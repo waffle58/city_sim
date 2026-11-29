@@ -19,6 +19,7 @@ pub struct Tunables {
     pub couple_rate_percent: u32,
     pub min_couple_interval: u64,
     pub max_couple_interval: u64,
+    pub sim_events_enabled: u32,
 }
 
 impl Default for Tunables {
@@ -40,6 +41,7 @@ impl Default for Tunables {
             couple_rate_percent: 5,
             min_couple_interval: 100,
             max_couple_interval: 200,
+            sim_events_enabled: 0,
         }
     }
 }
@@ -84,6 +86,7 @@ impl Tunables {
             "couple_rate_percent"    => self.couple_rate_percent = parse_u32(value)?,
             "min_couple_interval"    => self.min_couple_interval = parse_u64(value)?,
             "max_couple_interval"    => self.max_couple_interval = parse_u64(value)?,
+            "sim_events_enabled" => self.sim_events_enabled = parse_u32(value)?,
             other => return Err(format!("unknown field '{}'", other)),
         }
 
@@ -118,6 +121,7 @@ impl Tunables {
             format!("couple_rate_percent    = {}", self.couple_rate_percent),
             format!("min_couple_interval    = {} ticks ({:.2}s)", self.min_couple_interval, self.min_couple_interval as f64 / 20.0),
             format!("max_couple_interval    = {} ticks ({:.2}s)", self.max_couple_interval, self.max_couple_interval as f64 / 20.0),
+            format!("sim_events_enabled   = {}", self.sim_events_enabled),
         ]
     }
 }

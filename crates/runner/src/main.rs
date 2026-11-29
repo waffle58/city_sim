@@ -39,6 +39,10 @@ enum Command {
     },
     Stats,
     Households,
+    Spawn {
+        count: u32 
+    },
+    Pos { id: u32 },
     Help,
     Quit,
     Unknown(String),
@@ -118,6 +122,18 @@ fn parse_command(line: &str) -> Command {
         }
         "stats" => Command::Stats,
         "households" | "hh" => Command::Households,
+        "spawn" => Command::Spawn {
+            count: parts.next().and_then(|s| s.parse().ok()).unwrap_or(1),
+        },
+        "pos" => {
+            let raw = parts.next().unwrap_or("");
+            let cleaned = raw.trim_start_matches('0');
+            let to_parse = if cleaned.is_empty() { "0" } else { cleaned };
+            match to_parse.parse::<u32>() {
+                Ok(id) => Command::Pos { id },
+                _ => Command::Unknown(format!("pos {}", raw)),
+            }
+        }
         "help" | "?" => Command::Help,
         "quit" | "exit" | "q" => Command::Quit,
         "tune" => {
@@ -190,6 +206,8 @@ fn print_help() {
     println!("  cap <n>                set population cap to n");
     println!("  inspect <id>           show one citizen (9-digit or plain id)");
     println!("  stats                  population breakdown: gender, eq, aptitude");
+    println!("  spawn <n>              manually add n citizens");
+    println!("  pos <id>               show citizen (x,y) position");
     println!("  help                   this list");
     println!("  tune                   show current world's tunables");
     println!("  tune <field> <value>   modify a tunable live");
@@ -352,6 +370,19 @@ fn main() {
                             }
                             None => eprintln!("no world loaded"),
                         },
+                        Command::Pos { id } => match &sim {
+                            Some(s) => {
+                                if let Some(i) = s.civ_ids.iter().position(|&c| c == id) {
+                                    let p = s.civ_pos_at(i);
+                                    let t = s.civ_target[i];
+                                    println!("civ {:09}: pos=({:.2}, {:.2}) target=({:.2}, {:.2})",
+                                            id, p[0], p[1], t[0], t[1]);
+                                } else {
+                                    eprintln!("civ {:09} not found", id);
+                                }
+                            }
+                            None => eprintln!("no world loaded"),
+                        },
                         Command::Inspect { id } => match &sim {
                             Some(s) => match s.find_by_id(id) {
                                 Some(v) => {
@@ -396,6 +427,13 @@ fn main() {
                             }
                         }
                         None => eprintln!("no world loaded"),
+                        },
+                        Command::Spawn { count } => match &mut sim {
+                            Some(s) => {
+                                s.spawn_n(count);
+                                println!("spawned {}, total alive {}", count, s.civs());
+                            }
+                            None => eprintln!("no world loaded"),
                         },
                         Command::Tune { field, value } => match (&mut sim, field, value) {
                             (Some(s), None, _) => {

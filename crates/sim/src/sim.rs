@@ -2,6 +2,7 @@ use crate::random::stable_random;
 use crate::names;
 use serde::{Deserialize, Serialize};
 use crate::tunables::Tunables;
+
 const EQ_STEP: f32 = 0.02;
 const EVENT_INITIAL_EQ: u64 = 3;
 const EVENT_EQ_TRIGGER: u64 = 4;
@@ -17,6 +18,9 @@ const EVENT_SURNAME: u64 = 11;
 const EVENT_GENDER: u64 = 12;
 const EVENT_COUPLE_SHUFFLE: u64 = 13;
 const EVENT_COUPLE_INTERVAL: u64 = 14;
+const EVENT_INITIAL_POS_X: u64 = 17;
+const EVENT_INITIAL_POS_Y: u64 = 18;
+
 pub const MAX_CIV_ID: u32 = 999_999_999;
 
 #[derive(Serialize, Deserialize)]
@@ -35,6 +39,7 @@ pub struct Sim {
     pub civ_aptitude: Vec<f32>,
     pub civ_female: Vec<bool>,
     pub civ_surname_from: Vec<u32>, 
+    pub civ_pos: Vec<[f32; 2]>,
     pub civ_base_eq: Vec<f32>,
     pub civ_household: Vec<u32>,
     pub household_ids: Vec<u32>,
@@ -44,7 +49,7 @@ pub struct Sim {
     pub(crate) next_couple_tick: u64,
     pub(crate) next_growth_tick: u64,
     pub(crate) next_death_tick: u64,
-
+    pub civ_target: Vec<[f32; 2]>,
     pub dead_civ_ids: Vec<u32>,
     pub dead_civ_eq: Vec<f32>,
     pub dead_civ_death_tick: Vec<u64>,
@@ -98,9 +103,11 @@ impl Sim {
         dead_civ_death_tick: Vec::new(),
         total_deaths: 0,
         civ_household: Vec::new(),
+        civ_pos: Vec::new(),
         household_ids: Vec::new(),
         household_member_starts: vec![0],   // sentinel; empty table has starts=[0]
         household_member_ids: Vec::new(),
+        civ_target: Vec::new(),
         next_household_id: 0,
         next_couple_tick: 0,
         tunables,
@@ -145,6 +152,12 @@ impl Sim {
     self.civ_native_born.push(is_native);
     self.civ_aptitude.push(aptitude);
     self.civ_female.push(female);
+    let r_x = stable_random(id as u64, EVENT_INITIAL_POS_X, self.world_seed);
+    let r_y = stable_random(id as u64, EVENT_INITIAL_POS_Y, self.world_seed);
+    let px = (r_x % 20000) as f32 / 100.0 - 100.0;
+    let py = (r_y % 20000) as f32 / 100.0 - 100.0;
+    self.civ_pos.push([px, py]);
+    self.civ_target.push([px, py]);
     self.civ_surname_from.push(id);
     let h_id = self.create_household(id);
     self.civ_household.push(h_id);
@@ -166,10 +179,46 @@ impl Sim {
         self.dead_civ_death_tick.push(self.tick_count);
         self.civ_base_eq.swap_remove(idx);
         self.civ_surname_from.swap_remove(idx);
+        self.civ_pos.swap_remove(idx);
+        self.civ_target.swap_remove(idx);
         self.total_deaths += 1;
         self.cull_dead();
     }
+    fn move_civs(&mut self, dt: f32) {
+        const SPEED: f32 = 8.0;
+        const ARRIVE: f32 = 1.0;
 
+        for i in 0..self.civ_ids.len() {
+            let pos = self.civ_pos[i];
+            let target = self.civ_target[i];
+            let dx = target[0] - pos[0];
+            let dy = target[1] - pos[1];
+            let dist = (dx * dx + dy * dy).sqrt();
+
+            if dist < ARRIVE {
+                // Arrived. Pick a new random target in the plane.
+                let r_x = stable_random(
+                    (self.civ_ids[i] as u64) ^ (self.tick_count << 16),
+                    EVENT_INITIAL_POS_X,
+                    self.world_seed,
+                );
+                let r_y = stable_random(
+                    (self.civ_ids[i] as u64) ^ (self.tick_count << 16),
+                    EVENT_INITIAL_POS_Y,
+                    self.world_seed,
+                );
+                let nx = (r_x % 20000) as f32 / 100.0 - 100.0;
+                let ny = (r_y % 20000) as f32 / 100.0 - 100.0;
+                self.civ_target[i] = [nx, ny];
+            } else {
+                let step = (SPEED * dt).min(dist);
+                self.civ_pos[i] = [
+                    pos[0] + dx / dist * step,
+                    pos[1] + dy / dist * step,
+                ];
+            }
+        }
+    }
     fn cull_dead(&mut self) {
         let cap = self.tunables.max_dead_retained as usize;
         if cap == 0 || self.dead_civ_ids.len() <= cap {
@@ -249,6 +298,12 @@ impl Sim {
     pub fn tick(&mut self) -> (u32, u32) {
         self.tick_count += 1;
         let mut died = 0u32;
+        let dt = (1.0 / crate::TICKS_PER_SECOND) as f32;
+        self.move_civs(dt);
+        if self.tunables.sim_events_enabled == 0 {
+            return (0, died);
+        }
+
 
         for i in 0..self.civ_ids.len() {
             let key = (self.civ_ids[i] as u64) ^ (self.tick_count << 32);
@@ -321,6 +376,9 @@ impl Sim {
     pub fn civs(&self) -> u32 {
         self.civ_ids.len() as u32
     }
+    pub fn civ_pos_at(&self, i: usize) -> [f32; 2] {
+    self.civ_pos[i]
+    }
     pub fn dead_civs(&self) -> u32 {
         self.dead_civ_ids.len() as u32
     }
@@ -375,7 +433,7 @@ impl Sim {
         self.civ_household[f_idx] = male_h;
         self.cull_household_if_empty(female_h);
         let head_surname = self.civ_surname_from[m_idx];
-    self.civ_surname_from[f_idx] = head_surname;
+        self.civ_surname_from[f_idx] = head_surname;
     }
     fn bulk_form_couples(&mut self, percent: u32) {
         if self.civ_ids.len() < 2 || percent == 0 { return; }
@@ -402,6 +460,11 @@ impl Sim {
     }
     pub fn add_food(&mut self, amount: i64) {
         self.food += amount;
+    }
+    pub fn spawn_n(&mut self, n: u32) {
+    for _ in 0..n {
+        if self.spawn_civ(false).is_none() { break; }
+    }
     }
     pub fn set_cap(&mut self, cap: u32) {
         self.population_cap = cap;

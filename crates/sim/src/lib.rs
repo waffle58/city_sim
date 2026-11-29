@@ -103,6 +103,8 @@ mod tests {
         assert_eq!(a.dead_civ_ids, b.dead_civ_ids);
         assert_eq!(a.dead_civ_eq, b.dead_civ_eq);
         assert_eq!(a.dead_civ_death_tick, b.dead_civ_death_tick);
+        assert_eq!(a.civ_pos, b.civ_pos);
+        assert_eq!(a.civ_target, b.civ_target);
 
         for _ in 0..200 {
             a.tick();

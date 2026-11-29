@@ -41,6 +41,10 @@ struct Shard {
     household_id: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     surname_from: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pos: Vec<[f32; 2]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    target: Vec<[f32; 2]>,
 }
 #[derive(Serialize, Deserialize)]
 struct HouseholdShard {
@@ -89,9 +93,11 @@ fn save_shards(
     native_born: &[bool],
     aptitude: &[f32],
     female: &[bool],
-    death_tick: Option<&[u64]>,
     household_id: &[u32],
     surname_from: &[u32],
+    pos: &[[f32; 2]],
+    target: &[[f32; 2]],
+    death_tick: Option<&[u64]>,
 ) -> std::io::Result<()> {
     let n = ids.len();
     let shard_count = ((n + CITIZENS_PER_SHARD - 1) / CITIZENS_PER_SHARD).max(1);
@@ -108,6 +114,8 @@ fn save_shards(
             death_tick: death_tick.map(|d| d[start..end].to_vec()).unwrap_or_default(),
             household_id: household_id.get(start..end).map(|s| s.to_vec()).unwrap_or_default(),
             surname_from: surname_from.get(start..end).map(|s| s.to_vec()).unwrap_or_default(),
+            pos: pos.get(start..end).map(|s| s.to_vec()).unwrap_or_default(),
+            target: target.get(start..end).map(|s| s.to_vec()).unwrap_or_default(),
         };
         let shard_dir = dir.join(format!("{:03}", shard_idx));
         fs::create_dir_all(&shard_dir)?;
@@ -126,6 +134,8 @@ struct LoadedShards {
     death_tick: Vec<u64>,
     household_id: Vec<u32>,
     surname_from: Vec<u32>,
+    pos: Vec<[f32; 2]>,
+    target: Vec<[f32; 2]>,
 }
 
 fn load_shards(dir: &Path) -> std::io::Result<LoadedShards> {
@@ -139,6 +149,8 @@ fn load_shards(dir: &Path) -> std::io::Result<LoadedShards> {
         death_tick: Vec::new(),
         household_id: Vec::new(),
         surname_from: Vec::new(),
+        pos: Vec::new(),
+        target: Vec::new(),
     };
 
     let Ok(entries) = fs::read_dir(dir) else {
@@ -162,6 +174,8 @@ fn load_shards(dir: &Path) -> std::io::Result<LoadedShards> {
         out.death_tick.extend(s.death_tick);
         out.household_id.extend(s.household_id);
         out.surname_from.extend(s.surname_from);
+        out.pos.extend(s.pos);
+        out.target.extend(s.target);
     }
     Ok(out)
 }
@@ -204,21 +218,22 @@ impl Sim {
             &self.civ_native_born,
             &self.civ_aptitude,
             &self.civ_female,
-            None,
             &self.civ_household,
             &self.civ_surname_from,
+            &self.civ_pos,       // new
+            &self.civ_target,    // new
+            None,
         )?;
         save_shards(
             &dead_dir,
             &self.dead_civ_ids,
             &self.dead_civ_eq,
-            &[],
-            &[],
-            &[],
-            &[],
+            &[], &[], &[], &[],
+            &[],                 // household_id
+            &[],                 // surname_from
+            &[],                 // pos
+            &[],                 // target
             Some(&self.dead_civ_death_tick),
-            &[],
-            &[],
         )?;
         let households_dir = tmp_path.join("households");
         fs::create_dir_all(&households_dir)?;
@@ -291,6 +306,8 @@ impl Sim {
             || alive.aptitude.len() != n
             || alive.female.len() != n
             || alive.surname_from.len() != n
+            || alive.pos.len() != n
+            || alive.target.len() != n
         {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
@@ -336,6 +353,8 @@ impl Sim {
             next_household_id: meta.next_household_id,
             next_couple_tick: meta.next_couple_tick,
             civ_surname_from: alive.surname_from,
+            civ_pos: alive.pos,
+            civ_target: alive.target,
         })
     }
 }
