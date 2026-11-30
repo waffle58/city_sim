@@ -18,6 +18,15 @@ func _ready() -> void:
 
 	print("cubes ready: %d civs" % count)
 
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_accept"):
+		bridge.set_paused(not bridge.is_paused())
+	elif event is InputEventKey and event.pressed:
+		if event.keycode == KEY_EQUAL:
+			bridge.set_speed(bridge.get_speed() * 2.0)
+		elif event.keycode == KEY_MINUS:
+			bridge.set_speed(bridge.get_speed() / 2.0)
+
 func _process(delta: float) -> void:
 	if bridge == null:
 		return
