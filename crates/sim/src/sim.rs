@@ -54,7 +54,16 @@ pub struct Sim {
     pub dead_civ_eq: Vec<f32>,
     pub dead_civ_death_tick: Vec<u64>,
     pub total_deaths: u64,
+    pub nodes: Vec<Node>,
+    pub next_node_id: u32,
 }
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Node {
+    pub id: u32,
+    pub pos: [f32; 2],
+    pub kind: u8,   // 0=residential, 1=commercial, 2=industrial, 3=service
+}
+
 
 fn quantize_eq(x: f32) -> f32 {
     (x * 100.0).round() / 100.0
@@ -110,12 +119,25 @@ impl Sim {
         civ_target: Vec::new(),
         next_household_id: 0,
         next_couple_tick: 0,
+        nodes: Vec::new(),
+    next_node_id: 0,
         tunables,
     };
     for _ in 0..sim.tunables.starting_citizens {
         if sim.spawn_civ(false).is_none() {
             break;
         }
+    }
+        let node_specs: [(f32, f32, u8); 10] = [
+        (-60.0, -60.0, 0), (-60.0,  60.0, 0),
+        ( 60.0, -60.0, 0), ( 60.0,  60.0, 0),
+        (-40.0,   0.0, 1), (  0.0, -40.0, 1), ( 40.0,   0.0, 1),
+        (  0.0,  40.0, 2), (-80.0,   0.0, 2),
+        ( 80.0,   0.0, 3),
+    ];
+    for (x, y, kind) in node_specs {
+        sim.nodes.push(Node { id: sim.next_node_id, pos: [x, y], kind });
+        sim.next_node_id += 1;
     }
     sim.next_growth_tick = sim.tick_count + sim.roll_growth_interval(sim.tick_count);
     sim.next_death_tick = sim.tick_count + sim.roll_death_interval(sim.tick_count);
@@ -196,26 +218,25 @@ impl Sim {
             let dist = (dx * dx + dy * dy).sqrt();
 
             if dist < ARRIVE {
-                // Arrived. Pick a new random target in the plane.
-                let r_x = stable_random(
+            if !self.nodes.is_empty() {
+                let r = stable_random(
                     (self.civ_ids[i] as u64) ^ (self.tick_count << 16),
                     EVENT_INITIAL_POS_X,
                     self.world_seed,
                 );
-                let r_y = stable_random(
-                    (self.civ_ids[i] as u64) ^ (self.tick_count << 16),
-                    EVENT_INITIAL_POS_Y,
-                    self.world_seed,
-                );
-                let nx = (r_x % 20000) as f32 / 100.0 - 100.0;
-                let ny = (r_y % 20000) as f32 / 100.0 - 100.0;
-                self.civ_target[i] = [nx, ny];
-            } else {
-                let step = (SPEED * dt).min(dist);
-                self.civ_pos[i] = [
-                    pos[0] + dx / dist * step,
-                    pos[1] + dy / dist * step,
+                let target_node = &self.nodes[(r as usize) % self.nodes.len()];
+                self.civ_target[i] = target_node.pos;
+                } else {
+                // Wander
+                let r_x = stable_random((self.civ_ids[i] as u64) ^ (self.tick_count << 16),
+                                        EVENT_INITIAL_POS_X, self.world_seed);
+                let r_y = stable_random((self.civ_ids[i] as u64) ^ (self.tick_count << 16),
+                                        EVENT_INITIAL_POS_Y, self.world_seed);
+                self.civ_target[i] = [
+                    (r_x % 20000) as f32 / 100.0 - 100.0,
+                    (r_y % 20000) as f32 / 100.0 - 100.0,
                 ];
+                }
             }
         }
     }
@@ -414,6 +435,9 @@ impl Sim {
         let end = self.household_member_starts[h_idx + 1] as usize;
         self.household_member_ids[start..end].to_vec()
     }
+    pub fn node_count(&self) -> u32 { self.nodes.len() as u32 }
+    pub fn node(&self, i: usize) -> Node { self.nodes[i] }
+
     fn roll_couple_interval(&self, at_tick: u64) -> u64 {
     let span = self.tunables.max_couple_interval
         .saturating_sub(self.tunables.min_couple_interval)

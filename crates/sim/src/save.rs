@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
-const SAVE_VERSION: u32 = 11;
+const SAVE_VERSION: u32 = 12;
 const CITIZENS_PER_SHARD: usize = 10_000;
 
 #[derive(Serialize, Deserialize)]
@@ -21,6 +21,7 @@ struct Meta {
     total_deaths: u64,
     next_household_id: u32,
     next_couple_tick: u64,
+    next_node_id: u32,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -51,6 +52,13 @@ struct HouseholdShard {
     ids: Vec<u32>,
     member_starts: Vec<u32>,
     member_ids: Vec<u32>,
+}
+#[derive(Serialize, Deserialize)]
+struct NodesShard {
+    ids: Vec<u32>,
+    xs: Vec<f32>,
+    ys: Vec<f32>,
+    kinds: Vec<u8>,
 }
 
 
@@ -152,7 +160,6 @@ fn load_shards(dir: &Path) -> std::io::Result<LoadedShards> {
         pos: Vec::new(),
         target: Vec::new(),
     };
-
     let Ok(entries) = fs::read_dir(dir) else {
         return Ok(out);
     };
@@ -201,9 +208,18 @@ impl Sim {
             total_deaths: self.total_deaths,
             next_household_id: self.next_household_id,
             next_couple_tick: self.next_couple_tick,
+            next_node_id: self.next_node_id,
         };
         write_json(&tmp_path.join("meta.json"), &meta)?;
-
+        let nodes_dir = tmp_path.join("nodes");
+        fs::create_dir_all(&nodes_dir)?;
+        let nodes_shard = NodesShard {
+            ids: self.nodes.iter().map(|n| n.id).collect(),
+            xs: self.nodes.iter().map(|n| n.pos[0]).collect(),
+            ys: self.nodes.iter().map(|n| n.pos[1]).collect(),
+            kinds: self.nodes.iter().map(|n| n.kind).collect(),
+        };
+        write_json(&nodes_dir.join("data.json"), &nodes_shard)?;
         let citizens_dir = tmp_path.join("citizens");
         let alive_dir = citizens_dir.join("alive");
         let dead_dir = citizens_dir.join("dead");
@@ -267,6 +283,26 @@ impl Sim {
         let alive = load_shards(&citizens_dir.join("alive"))?;
         let dead = load_shards(&citizens_dir.join("dead"))?;
         let household_shard: HouseholdShard = read_json(&root.join("households/data.json"))?;
+        let nodes_shard: NodesShard = read_json(&root.join("nodes/data.json"))?;
+        if nodes_shard.ids.len() != nodes_shard.xs.len()
+            || nodes_shard.ids.len() != nodes_shard.ys.len()
+            || nodes_shard.ids.len() != nodes_shard.kinds.len()
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "nodes shard column lengths mismatched",
+            ));
+        }
+        let nodes: Vec<crate::sim::Node> = nodes_shard
+            .ids
+            .iter()
+            .enumerate()
+            .map(|(i, &id)| crate::sim::Node {
+                id,
+                pos: [nodes_shard.xs[i], nodes_shard.ys[i]],
+                kind: nodes_shard.kinds[i],
+            })
+            .collect();
 
         if household_shard.member_starts.len() != household_shard.ids.len() + 1 {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,
@@ -353,6 +389,8 @@ impl Sim {
             next_household_id: meta.next_household_id,
             next_couple_tick: meta.next_couple_tick,
             civ_surname_from: alive.surname_from,
+            nodes,
+            next_node_id: meta.next_node_id,
             civ_pos: alive.pos,
             civ_target: alive.target,
         })

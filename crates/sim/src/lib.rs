@@ -9,6 +9,7 @@ pub use self::sim::{
     Civ,
     DeadCiv, 
     InspectView, 
+    Node,
     PopStats,
     Sim
 };

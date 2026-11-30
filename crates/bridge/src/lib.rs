@@ -12,9 +12,9 @@ unsafe impl ExtensionLibrary for BridgeExtension {}
 struct CityBridge {
     sim: Option<Sim>,
     accumulator: f64,
-    paused: bool,           // new
-    speed: f64,             // new — 1.0 = normal, 2.0 = double, 0.5 = half
-    loaded_path: Option<String>,   // new — for save_world later
+    paused: bool,
+    speed: f64,
+    loaded_path: Option<String>,
     base: Base<Node>,
 }
 
@@ -49,8 +49,12 @@ impl CityBridge {
 
     #[func]
     fn tick(&mut self, delta: f64) -> bool {
-        if self.paused { return false; }
-        let Some(sim) = self.sim.as_mut() else { return false; };
+        if self.paused {
+            return false;
+        }
+        let Some(sim) = self.sim.as_mut() else {
+            return false;
+        };
 
         self.accumulator += delta * self.speed;
 
@@ -70,28 +74,9 @@ impl CityBridge {
     }
 
     #[func]
-    fn get_render_buffer(&self) -> PackedFloat32Array {
-        let Some(s) = &self.sim else {
-            return PackedFloat32Array::new();
-        };
-        let n = s.civs() as usize;
-        let mut buf = Vec::with_capacity(n * 12);
-        for i in 0..n {
-            let p = s.civ_pos_at(i);
-            // row-major 3x4 transform: identity basis, origin (x, 0.5, y)
-            buf.extend_from_slice(&[
-                1.0, 0.0, 0.0, p[0],
-                0.0, 1.0, 0.0, 0.5,
-                0.0, 0.0, 1.0, p[1],
-            ]);
-        }
-        PackedFloat32Array::from(buf.as_slice())
-    }
-    #[func]
     fn set_paused(&mut self, paused: bool) {
         self.paused = paused;
         if !paused {
-            // Clear backlog so resuming doesn't burst-catch-up
             self.accumulator = 0.0;
         }
     }
@@ -109,5 +94,50 @@ impl CityBridge {
     #[func]
     fn get_speed(&self) -> f64 {
         self.speed
+    }
+
+    #[func]
+    fn get_render_buffer(&self) -> PackedFloat32Array {
+        let Some(s) = &self.sim else {
+            return PackedFloat32Array::new();
+        };
+        let n = s.civs() as usize;
+        let mut buf = Vec::with_capacity(n * 12);
+        for i in 0..n {
+            let p = s.civ_pos_at(i);
+            buf.extend_from_slice(&[
+                1.0, 0.0, 0.0, p[0],
+                0.0, 1.0, 0.0, 0.5,
+                0.0, 0.0, 1.0, p[1],
+            ]);
+        }
+        PackedFloat32Array::from(buf.as_slice())
+    }
+
+    #[func]
+    fn get_nodes_buffer(&self) -> PackedFloat32Array {
+        let Some(s) = &self.sim else {
+            return PackedFloat32Array::new();
+        };
+        let n = s.node_count() as usize;
+        // 13 floats per node: 12 transform + 1 kind
+        let mut buf = Vec::with_capacity(n * 13);
+        for i in 0..n {
+            let node = s.node(i);
+            let x = node.pos[0];
+            let z = node.pos[1];
+            buf.extend_from_slice(&[
+                1.0, 0.0, 0.0, x,
+                0.0, 1.0, 0.0, 0.0,
+                0.0, 0.0, 1.0, z,
+                node.kind as f32,
+            ]);
+        }
+        PackedFloat32Array::from(buf.as_slice())
+    }
+
+    #[func]
+    fn get_node_count(&self) -> u32 {
+        self.sim.as_ref().map(|s| s.node_count()).unwrap_or(0)
     }
 }
