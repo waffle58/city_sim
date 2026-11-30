@@ -170,7 +170,6 @@ impl Sim {
     let female = derive_gender(id, self.world_seed);
 
     self.civ_ids.push(id);
-    self.civ_eq.push(quantize_eq(eq));
     self.civ_native_born.push(is_native);
     self.civ_aptitude.push(aptitude);
     self.civ_female.push(female);
@@ -218,25 +217,38 @@ impl Sim {
             let dist = (dx * dx + dy * dy).sqrt();
 
             if dist < ARRIVE {
-            if !self.nodes.is_empty() {
-                let r = stable_random(
-                    (self.civ_ids[i] as u64) ^ (self.tick_count << 16),
-                    EVENT_INITIAL_POS_X,
-                    self.world_seed,
-                );
-                let target_node = &self.nodes[(r as usize) % self.nodes.len()];
-                self.civ_target[i] = target_node.pos;
+                // Arrived — pick a new target.
+                if !self.nodes.is_empty() {
+                    let r = stable_random(
+                        (self.civ_ids[i] as u64) ^ (self.tick_count << 16),
+                        EVENT_INITIAL_POS_X,
+                        self.world_seed,
+                    );
+                    let target_node = &self.nodes[(r as usize) % self.nodes.len()];
+                    self.civ_target[i] = target_node.pos;
                 } else {
-                // Wander
-                let r_x = stable_random((self.civ_ids[i] as u64) ^ (self.tick_count << 16),
-                                        EVENT_INITIAL_POS_X, self.world_seed);
-                let r_y = stable_random((self.civ_ids[i] as u64) ^ (self.tick_count << 16),
-                                        EVENT_INITIAL_POS_Y, self.world_seed);
-                self.civ_target[i] = [
-                    (r_x % 20000) as f32 / 100.0 - 100.0,
-                    (r_y % 20000) as f32 / 100.0 - 100.0,
-                ];
+                    let r_x = stable_random(
+                        (self.civ_ids[i] as u64) ^ (self.tick_count << 16),
+                        EVENT_INITIAL_POS_X,
+                        self.world_seed,
+                    );
+                    let r_y = stable_random(
+                        (self.civ_ids[i] as u64) ^ (self.tick_count << 16),
+                        EVENT_INITIAL_POS_Y,
+                        self.world_seed,
+                    );
+                    self.civ_target[i] = [
+                        (r_x % 20000) as f32 / 100.0 - 100.0,
+                        (r_y % 20000) as f32 / 100.0 - 100.0,
+                    ];
                 }
+            } else {
+                // Moving — step toward target.
+                let step = (SPEED * dt).min(dist);
+                self.civ_pos[i] = [
+                    pos[0] + dx / dist * step,
+                    pos[1] + dy / dist * step,
+                ];
             }
         }
     }

@@ -12,6 +12,14 @@ transform_format = 1
 visible_instance_count = 0
 mesh = SubResource("BoxMesh_xvvda")
 
+[sub_resource type="BoxMesh" id="BoxMesh_ig7tw"]
+size = Vector3(3, 6, 3)
+
+[sub_resource type="MultiMesh" id="MultiMesh_xvvda"]
+transform_format = 1
+visible_instance_count = 0
+mesh = SubResource("BoxMesh_ig7tw")
+
 [node name="Main" type="Node3D" unique_id=894683745]
 
 [node name="Camera3D" type="Camera3D" parent="." unique_id=1373982964]
@@ -28,5 +36,8 @@ material = SubResource("StandardMaterial3D_xvvda")
 [node name="Cubes" type="MultiMeshInstance3D" parent="." unique_id=1786985458]
 multimesh = SubResource("MultiMesh_t4f5k")
 script = ExtResource("1_ig7tw")
+
+[node name="NodeMeshes" type="MultiMeshInstance3D" parent="." unique_id=637292842]
+multimesh = SubResource("MultiMesh_xvvda")
 
 [node name="CityBridge" type="CityBridge" parent="." unique_id=926095846]
