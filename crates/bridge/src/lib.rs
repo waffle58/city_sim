@@ -11,13 +11,14 @@ unsafe impl ExtensionLibrary for BridgeExtension {}
 #[class(base = Node)]
 struct CityBridge {
     sim: Option<Sim>,
+    accumulator: f64,
     base: Base<Node>,
 }
 
 #[godot_api]
 impl INode for CityBridge {
     fn init(base: Base<Node>) -> Self {
-        Self { sim: None, base }
+        Self { sim: None, accumulator: 0.0, base }
     }
 }
 
@@ -36,10 +37,26 @@ impl CityBridge {
     }
 
     #[func]
-    fn tick(&mut self) {
-        if let Some(s) = self.sim.as_mut() {
-            s.tick();
+    fn tick(&mut self, delta: f64) -> bool {
+        let Some(sim) = self.sim.as_mut() else { return false; };
+        self.accumulator += delta;
+
+        let tick_len = 1.0 / sim::TICKS_PER_SECOND;
+        let mut caught_up = 0;
+        let mut ticked = false;
+
+        while self.accumulator >= tick_len && caught_up < 5 {
+            sim.tick();
+            self.accumulator -= tick_len;
+            caught_up += 1;
+            ticked = true;
         }
+
+        if self.accumulator > tick_len * 10.0 {
+            self.accumulator = 0.0;
+        }
+
+        ticked
     }
 
     #[func]

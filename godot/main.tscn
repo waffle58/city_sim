@@ -28,3 +28,5 @@ material = SubResource("StandardMaterial3D_xvvda")
 [node name="Cubes" type="MultiMeshInstance3D" parent="." unique_id=1786985458]
 multimesh = SubResource("MultiMesh_t4f5k")
 script = ExtResource("1_ig7tw")
+
+[node name="CityBridge" type="CityBridge" parent="." unique_id=926095846]
