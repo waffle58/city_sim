@@ -120,7 +120,7 @@ impl Sim {
         next_household_id: 0,
         next_couple_tick: 0,
         nodes: Vec::new(),
-    next_node_id: 0,
+        next_node_id: 0,
         tunables,
     };
     for _ in 0..sim.tunables.starting_citizens {
@@ -202,6 +202,7 @@ impl Sim {
         self.civ_surname_from.swap_remove(idx);
         self.civ_pos.swap_remove(idx);
         self.civ_target.swap_remove(idx);
+        self.civ_household.swap_remove(idx);
         self.total_deaths += 1;
         self.cull_dead();
     }

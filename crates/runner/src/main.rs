@@ -62,17 +62,17 @@ fn load_config() -> sim::Tunables {
             println!("config loaded from {}", CONFIG_PATH);
             t
         }
-        Err(_) => {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
             let t = sim::Tunables::default();
-            if let Ok(()) = t.to_file(CONFIG_PATH) {
-                println!("no config at {}, wrote defaults", CONFIG_PATH);
-            } else {
-                println!(
-                    "no config at {}, using defaults (could not write)",
-                    CONFIG_PATH
-                );
+            match t.to_file(CONFIG_PATH) {
+                Ok(()) => println!("no config at {}, wrote defaults", CONFIG_PATH),
+                Err(_) => println!("no config at {}, using defaults (could not write)", CONFIG_PATH),
             }
             t
+        }
+        Err(e) => {
+            eprintln!("config at {} is unreadable ({}); using defaults and leaving the file alone", CONFIG_PATH, e);
+            sim::Tunables::default()
         }
     }
 }

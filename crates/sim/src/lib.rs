@@ -123,4 +123,36 @@ mod tests {
             assert!(seen.insert(s.civ_id_display(i)));
         }
     }
+    #[test]
+    fn columns_stay_aligned_after_deaths() {
+        let mut t = Tunables::default();
+        t.sim_events_enabled = 1;
+        let mut s = Sim::new_with_tunables(7, t);
+        s.add_food(10_000);
+        for _ in 0..2000 {
+            s.tick();
+        }
+        assert!(s.dead_civs() > 0, "test needs at least one death");
+
+        let n = s.civ_ids.len();
+        assert_eq!(s.civ_eq.len(), n);
+        assert_eq!(s.civ_base_eq.len(), n);
+        assert_eq!(s.civ_native_born.len(), n);
+        assert_eq!(s.civ_aptitude.len(), n);
+        assert_eq!(s.civ_female.len(), n);
+        assert_eq!(s.civ_surname_from.len(), n);
+        assert_eq!(s.civ_pos.len(), n);
+        assert_eq!(s.civ_target.len(), n);
+        assert_eq!(s.civ_household.len(), n);
+
+        for i in 0..n {
+            let h = s.civ_household[i];
+            assert!(
+                s.household_members(h).contains(&s.civ_ids[i]),
+                "civ {} is not in its own household {}",
+                s.civ_ids[i],
+                h
+            );
+        }
+    }
 }

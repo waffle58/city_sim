@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
-const SAVE_VERSION: u32 = 12;
+const SAVE_VERSION: u32 = 13;
 const CITIZENS_PER_SHARD: usize = 10_000;
 
 #[derive(Serialize, Deserialize)]
@@ -389,7 +389,7 @@ impl Sim {
             next_household_id: meta.next_household_id,
             next_couple_tick: meta.next_couple_tick,
             civ_surname_from: alive.surname_from,
-            nodes,
+            nodes: nodes,
             next_node_id: meta.next_node_id,
             civ_pos: alive.pos,
             civ_target: alive.target,

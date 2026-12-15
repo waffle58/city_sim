@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Tunables {
     pub starting_citizens: u32,
     pub starting_food: i64,
@@ -59,47 +60,53 @@ impl Tunables {
         fs::write(path, s)
     }
 
-    pub fn set_field(&mut self, field: &str, value: &str) -> Result<(), String> {
-        let parse_u64 = |v: &str| v.parse::<u64>().map_err(|_| format!("invalid number '{}'", v));
-        let parse_i64 = |v: &str| v.parse::<i64>().map_err(|_| format!("invalid number '{}'", v));
-        let parse_u32 = |v: &str| v.parse::<u32>().map_err(|_| format!("invalid number '{}'", v));
-        if self.min_couple_interval > self.max_couple_interval {
+pub fn validate(&self) -> Result<(), String> {
+    if self.min_growth_interval > self.max_growth_interval {
         return Err(format!(
-        "min_couple_interval ({}) > max_couple_interval ({})",
-        self.min_couple_interval, self.max_couple_interval));
+            "min_growth_interval ({}) > max_growth_interval ({})",
+            self.min_growth_interval, self.max_growth_interval));
+    }
+    if self.min_death_interval > self.max_death_interval {
+        return Err(format!(
+            "min_death_interval ({}) > max_death_interval ({})",
+            self.min_death_interval, self.max_death_interval));
+    }
+    if self.min_couple_interval > self.max_couple_interval {
+        return Err(format!(
+            "min_couple_interval ({}) > max_couple_interval ({})",
+            self.min_couple_interval, self.max_couple_interval));
+    }
+    Ok(())
 }
 
-        match field {
-            "starting_citizens"    => self.starting_citizens = parse_u32(value)?,
-            "starting_food"        => self.starting_food = parse_i64(value)?,
-            "default_cap"          => self.default_cap = parse_u32(value)?,
-            "food_per_spawn"       => self.food_per_spawn = parse_i64(value)?,
-            "min_growth_interval"  => self.min_growth_interval = parse_u64(value)?,
-            "max_growth_interval"  => self.max_growth_interval = parse_u64(value)?,
-            "max_growth"           => self.max_growth = parse_u32(value)?,
-            "min_death_interval"   => self.min_death_interval = parse_u64(value)?,
-            "max_death_interval"   => self.max_death_interval = parse_u64(value)?,
-            "max_death"            => self.max_death = parse_u32(value)?,
-            "eq_drift_period"      => self.eq_drift_period = parse_u64(value)?,
-            "max_dead_retained"    => self.max_dead_retained = parse_u32(value)?,
-            "initial_couple_percent" => self.initial_couple_percent = parse_u32(value)?,
-            "couple_rate_percent"    => self.couple_rate_percent = parse_u32(value)?,
-            "min_couple_interval"    => self.min_couple_interval = parse_u64(value)?,
-            "max_couple_interval"    => self.max_couple_interval = parse_u64(value)?,
-            "sim_events_enabled" => self.sim_events_enabled = parse_u32(value)?,
-            other => return Err(format!("unknown field '{}'", other)),
-        }
+pub fn set_field(&mut self, field: &str, value: &str) -> Result<(), String> {
+    let parse_u64 = |v: &str| v.parse::<u64>().map_err(|_| format!("invalid number '{}'", v));
+    let parse_i64 = |v: &str| v.parse::<i64>().map_err(|_| format!("invalid number '{}'", v));
+    let parse_u32 = |v: &str| v.parse::<u32>().map_err(|_| format!("invalid number '{}'", v));
 
-        if self.min_growth_interval > self.max_growth_interval {
-            return Err(format!(
-                "min_growth_interval ({}) > max_growth_interval ({})",
-                self.min_growth_interval, self.max_growth_interval));
+    let mut next = self.clone();
+    match field {
+            "starting_citizens"    => next.starting_citizens = parse_u32(value)?,
+            "starting_food"        => next.starting_food = parse_i64(value)?,
+            "default_cap"          => next.default_cap = parse_u32(value)?,
+            "food_per_spawn"       => next.food_per_spawn = parse_i64(value)?,
+            "min_growth_interval"  => next.min_growth_interval = parse_u64(value)?,
+            "max_growth_interval"  => next.max_growth_interval = parse_u64(value)?,
+            "max_growth"           => next.max_growth = parse_u32(value)?,
+            "min_death_interval"   => next.min_death_interval = parse_u64(value)?,
+            "max_death_interval"   => next.max_death_interval = parse_u64(value)?,
+            "max_death"            => next.max_death = parse_u32(value)?,
+            "eq_drift_period"      => next.eq_drift_period = parse_u64(value)?,
+            "max_dead_retained"    => next.max_dead_retained = parse_u32(value)?,
+            "initial_couple_percent" => next.initial_couple_percent = parse_u32(value)?,
+            "couple_rate_percent"    => next.couple_rate_percent = parse_u32(value)?,
+            "min_couple_interval"    => next.min_couple_interval = parse_u64(value)?,
+            "max_couple_interval"    => next.max_couple_interval = parse_u64(value)?,
+            "sim_events_enabled" => next.sim_events_enabled = parse_u32(value)?,
+             other => return Err(format!("unknown field '{}'", other)),
         }
-        if self.min_death_interval > self.max_death_interval {
-            return Err(format!(
-                "min_death_interval ({}) > max_death_interval ({})",
-                self.min_death_interval, self.max_death_interval));
-        }
+        next.validate()?;
+        *self = next;
         Ok(())
     }
 
