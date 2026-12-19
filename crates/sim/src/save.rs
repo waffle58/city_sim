@@ -1,10 +1,11 @@
-use crate::sim::Sim;
+use crate::sim::{Sim, CivRoute};
 use crate::tunables::Tunables;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 use crate::roads::Roads;
 use crate::terrain::Terrain;
+
 
 const SAVE_VERSION: u32 = 16;
 const CITIZENS_PER_SHARD: usize = 10_000;
@@ -409,6 +410,7 @@ impl Sim {
             next_site_id: meta.next_site_id,
             civ_pos: alive.pos,
             civ_target: alive.target,
+            civ_route: vec![CivRoute::default(); n],
             terrain: Terrain::default_world(),
             roads,
         };

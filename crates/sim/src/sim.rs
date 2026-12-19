@@ -27,6 +27,7 @@ const EVENT_INITIAL_POS_Y: u64 = 18;
 const EVENT_MOVE_KEY: u64 = 19;
 const EVENT_PICK_SITE: u64 = 20;
 
+pub const EVENT_SPAWN_AT_NODE: u64 = 21;
 pub const MAX_CIV_ID: u32 = 999_999_999;
 
 #[derive(Serialize, Deserialize)]
@@ -56,6 +57,8 @@ pub struct Sim {
     pub(crate) next_growth_tick: u64,
     pub(crate) next_death_tick: u64,
     pub civ_target: Vec<[f32; 2]>,
+    #[serde(skip)] 
+    pub civ_route: Vec<CivRoute>,
     pub dead_civ_ids: Vec<u32>,
     pub dead_civ_eq: Vec<f32>,
     pub dead_civ_death_tick: Vec<u64>,
@@ -134,9 +137,10 @@ impl Sim {
         civ_household: Vec::new(),
         civ_pos: Vec::new(),
         household_ids: Vec::new(),
-        household_member_starts: vec![0],   // sentinel; empty table has starts=[0]
+        household_member_starts: vec![0],
         household_member_ids: Vec::new(),
         civ_target: Vec::new(),
+        civ_route: Vec::new(),
         next_household_id: 0,
         next_couple_tick: 0,
         sites: Vec::new(),
@@ -201,6 +205,7 @@ impl Sim {
     let py = (r_y % 20000) as f32 / 100.0 - 100.0;
     self.civ_pos.push([px, py]);
     self.civ_target.push([px, py]);
+    self.civ_route.push(CivRoute::default());
     self.civ_surname_from.push(id);
     let h_id = self.create_household(id);
     self.civ_household.push(h_id);
@@ -224,6 +229,7 @@ impl Sim {
         self.civ_surname_from.swap_remove(idx);
         self.civ_pos.swap_remove(idx);
         self.civ_target.swap_remove(idx);
+        self.civ_route.swap_remove(idx);
         self.total_deaths += 1;
         self.cull_dead();
     }
@@ -231,7 +237,22 @@ impl Sim {
         const SPEED: f32 = 8.0;
         const ARRIVE: f32 = 1.0;
 
-        for i in 0..self.civ_ids.len() {
+        let n = self.civ_ids.len();
+        for i in 0..n {
+            // Route-following branch: precomputed path is active.
+            if !self.civ_route[i].positions.is_empty() {
+                let step = SPEED * dt;
+                self.civ_route[i].progress += step;
+                let total = *self.civ_route[i].cum_dist.last().unwrap_or(&0.0);
+                if self.civ_route[i].progress >= total {
+                    self.civ_route[i] = CivRoute::default();
+                } else {
+                    self.civ_pos[i] = self.interpolate_route_position(i);
+                }
+                continue;
+            }
+
+            // Straight-line branch: no route (off-road, or destination off-road).
             let pos = self.civ_pos[i];
             let target = self.civ_target[i];
             let dx = target[0] - pos[0];
@@ -239,7 +260,7 @@ impl Sim {
             let dist = (dx * dx + dy * dy).sqrt();
 
             if dist < ARRIVE {
-                // Arrived: pick a new target. One well-mixed key per (citizen, tick).
+                // Pick new target.
                 let key = stable_random(self.civ_ids[i] as u64, EVENT_MOVE_KEY, self.world_seed)
                     ^ self.tick_count;
                 if !self.sites.is_empty() {
@@ -253,8 +274,9 @@ impl Sim {
                         (r_y % 20000) as f32 / 100.0 - 100.0,
                     ];
                 }
+                // Try to use the road network.
+                self.assign_route(i);
             } else {
-                // Moving: step toward target.
                 let step = (SPEED * dt).min(dist);
                 self.civ_pos[i] = [pos[0] + dx / dist * step, pos[1] + dy / dist * step];
             }
@@ -468,6 +490,7 @@ impl Sim {
         assert_eq!(self.civ_surname_from.len(), n, "civ_surname_from length");
         assert_eq!(self.civ_pos.len(), n, "civ_pos length");
         assert_eq!(self.civ_target.len(), n, "civ_target length");
+        assert_eq!(self.civ_route.len(), n, "civ_route length");
         assert_eq!(self.civ_household.len(), n, "civ_household length");
         assert_eq!(self.dead_civ_ids.len(), self.dead_civ_eq.len(), "dead eq length");
         assert_eq!(self.dead_civ_ids.len(), self.dead_civ_death_tick.len(), "dead tick length");
@@ -688,6 +711,156 @@ impl Sim {
         self.sync_roads_terrain();
         Ok(id)
     }
+    fn nearest_road_node(&self, pos: [f32; 2]) -> Option<u32> {
+    if self.roads.nodes.is_empty() { return None; }
+    let mut best = None;
+    let mut best_sq = f32::MAX;
+    for node in &self.roads.nodes {
+        let dx = node.pos[0] - pos[0];
+        let dy = node.pos[1] - pos[1];
+        let sq = dx * dx + dy * dy;
+        if sq < best_sq {
+            best_sq = sq;
+            best = Some(node.id);
+        }
+    }
+    best
+    }
+
+    fn seg_direction(&self, seg_id: u32, from_a: bool) -> [f32; 2] {
+        let seg = &self.roads.segments[seg_id as usize];
+        let pa = self.roads.nodes[seg.a as usize].pos;
+        let pb = self.roads.nodes[seg.b as usize].pos;
+        let dx = pb[0] - pa[0];
+        let dy = pb[1] - pa[1];
+        let l = (dx * dx + dy * dy).sqrt();
+        let dir = if l > 1e-6 { [dx / l, dy / l] } else { [1.0, 0.0] };
+        if from_a { dir } else { [-dir[0], -dir[1]] }
+    }
+    pub fn assign_route(&mut self, i: usize) {
+        const ROAD_SNAP_RADIUS: f32 = 15.0;
+        let pos = self.civ_pos[i];
+        let target = self.civ_target[i];
+        let Some(start_node) = self.nearest_road_node(pos) else { return; };
+        let start_pos = self.roads.nodes[start_node as usize].pos;
+        let d2s = ((start_pos[0] - pos[0]).powi(2) + (start_pos[1] - pos[1]).powi(2)).sqrt();
+        if d2s > ROAD_SNAP_RADIUS { return; }
+        let Some(end_node) = self.nearest_road_node(target) else { return; };
+        let Some(node_path) = crate::pathfinding::find_path(&self.roads, &self.terrain, start_node, end_node) else { return; };
+        if node_path.len() < 2 { return; }
+
+        let positions = self.sample_route(&node_path);
+        if positions.len() < 2 { return; }
+
+        let mut cum_dist = Vec::with_capacity(positions.len());
+        cum_dist.push(0.0);
+        for k in 1..positions.len() {
+            let dx = positions[k][0] - positions[k - 1][0];
+            let dy = positions[k][1] - positions[k - 1][1];
+            cum_dist.push(cum_dist[k - 1] + (dx * dx + dy * dy).sqrt());
+        }
+        self.civ_route[i] = CivRoute { positions, cum_dist, progress: 0.0 };
+    }
+
+    /// Sample along a node sequence: sidewalk positions per segment, with cubic
+    /// Bézier corner-cutting at each turn so pedestrians don't visually "V" at
+    /// intersections.
+    fn sample_route(&self, node_path: &[u32]) -> Vec<[f32; 2]> {
+        const SAMPLE_STEP: f32 = 2.0;
+        const TURN_SAMPLES: usize = 4;
+
+        let mut positions: Vec<[f32; 2]> = Vec::new();
+        let mut prev_seg_id: Option<u32> = None;
+        let mut prev_from_a: bool = true;
+
+        for i in 0..node_path.len() - 1 {
+            let a = node_path[i];
+            let b = node_path[i + 1];
+            let Some(seg_id) = self.roads.segment_between(a, b) else { continue; };
+            let seg = &self.roads.segments[seg_id as usize];
+            let from_a = seg.a == a;
+            let side = self.roads.sidewalk_side_for_direction(from_a);
+
+            let n = ((seg.length / SAMPLE_STEP).ceil() as i32).max(1) as usize;
+            let seg_samples: Vec<[f32; 2]> = (0..=n).map(|j| {
+                let d_from_start = seg.length * (j as f32) / (n as f32);
+                let d_from_a = if from_a { d_from_start } else { seg.length - d_from_start };
+                self.roads.sidewalk_point(seg_id, side, d_from_a)
+            }).collect();
+
+            if positions.is_empty() {
+                positions.extend(seg_samples);
+            } else {
+                let prev_end = *positions.last().unwrap();
+                let next_start = seg_samples[0];
+                let start_tangent = self.seg_direction(prev_seg_id.unwrap(), prev_from_a);
+                let end_tangent = self.seg_direction(seg_id, from_a);
+                let turn = self.bezier_turn_cubic(prev_end, start_tangent, next_start, end_tangent, TURN_SAMPLES);
+                positions.extend(turn);
+                positions.extend(seg_samples.iter().skip(1));
+            }
+
+            prev_seg_id = Some(seg_id);
+            prev_from_a = from_a;
+        }
+        positions
+    }
+
+    /// Cubic Bézier with tangent-matched control points — C1 continuous with
+    /// both adjacent segments, so no "V" at corners. Turn radius is 3 sim units.
+    fn bezier_turn_cubic(
+        &self,
+        start: [f32; 2], start_tangent: [f32; 2],
+        end: [f32; 2], end_tangent: [f32; 2],
+        n: usize,
+    ) -> Vec<[f32; 2]> {
+        let d = 3.0;
+        let p0 = start;
+        let p1 = [start[0] + start_tangent[0] * d, start[1] + start_tangent[1] * d];
+        let p2 = [end[0] - end_tangent[0] * d, end[1] - end_tangent[1] * d];
+        let p3 = end;
+        let mut out = Vec::with_capacity(n);
+        for i in 0..n {
+            let t = (i + 1) as f32 / (n + 1) as f32;
+            let mt = 1.0 - t;
+            let mt2 = mt * mt;
+            let t2 = t * t;
+            let mt3 = mt2 * mt;
+            let t3 = t2 * t;
+            let c = |a: f32, b: f32, c: f32, d: f32| -> f32 {
+                mt3 * a + 3.0 * mt2 * t * b + 3.0 * mt * t2 * c + t3 * d
+            };
+            out.push([c(p0[0], p1[0], p2[0], p3[0]), c(p0[1], p1[1], p2[1], p3[1])]);
+        }
+        out
+    }
+
+    fn interpolate_route_position(&self, i: usize) -> [f32; 2] {
+        let route = &self.civ_route[i];
+        let p = route.progress;
+        if route.positions.is_empty() { return self.civ_pos[i]; }
+        if route.positions.len() == 1 { return route.positions[0]; }
+        let idx = route.cum_dist.partition_point(|&d| d <= p);
+        if idx == 0 { return route.positions[0]; }
+        if idx >= route.positions.len() { return *route.positions.last().unwrap(); }
+        let d0 = route.cum_dist[idx - 1];
+        let d1 = route.cum_dist[idx];
+        let t = if (d1 - d0).abs() > 1e-6 { (p - d0) / (d1 - d0) } else { 0.0 };
+        let p0 = route.positions[idx - 1];
+        let p1 = route.positions[idx];
+        [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t]
+    }
+
+    /// Spawn a citizen at a specific road node's position. Returns the new civ's id.
+    pub fn spawn_civ_at_node(&mut self, node_idx: u32, is_native: bool) -> Option<u32> {
+        if node_idx as usize >= self.roads.nodes.len() { return None; }
+        let id = self.spawn_civ(is_native)?;
+        let idx = self.civ_ids.len() - 1;
+        let pos = self.roads.nodes[node_idx as usize].pos;
+        self.civ_pos[idx] = pos;
+        self.civ_target[idx] = pos;
+        Some(id)
+    }
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Civ {
@@ -700,6 +873,12 @@ pub struct DeadCiv {
     pub id: u32,
     pub eq: f32,
     pub death_tick: u64,
+}
+#[derive(Clone, Debug, Default)]
+pub struct CivRoute {
+    pub positions: Vec<[f32; 2]>,
+    pub cum_dist: Vec<f32>,
+    pub progress: f32,
 }
 pub struct InspectView {
     pub id: u32,

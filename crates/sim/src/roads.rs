@@ -1,8 +1,5 @@
 use serde::{Deserialize, Serialize};
 use crate::terrain::Terrain;
-
-// ---------- Road type ----------
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RoadType {
     pub name: String,
@@ -25,19 +22,12 @@ impl RoadType {
         }
     }
 }
-
-// ---------- Nodes, curves, elevation ----------
-
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct RoadNode {
     pub id: u32,
     pub pos: [f32; 2],
 }
-
-/// How a curve's centerline is shaped between its endpoint nodes.
-/// `CubicBezier` uses two world-position control points; endpoints come
-/// from the nodes. More variants (Arc, Clothoid, Polyline) can be added
-/// later without touching any callers.
+/// More variants (Arc, Clothoid, Polyline) can be added
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum CurveType {
     CubicBezier { ctrl_a: [f32; 2], ctrl_b: [f32; 2] },
@@ -49,8 +39,6 @@ pub enum ElevationMode {
     Fixed { a: f32, b: f32 },
 }
 
-// ---------- Segment ----------
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RoadSegment {
     pub id: u32,
@@ -59,21 +47,14 @@ pub struct RoadSegment {
     pub road_type: u16,
     pub elevation: ElevationMode,
     pub curve: Option<CurveType>,
-    /// Total centerline length (arc length for curves).
     pub length: f32,
-    /// Baked centerline samples. First = node a's pos, last = node b's pos.
     #[serde(skip)]
     pub samples: Vec<[f32; 2]>,
-    /// Cumulative distance from a for each sample; `sample_dist.last() == length`.
     #[serde(skip)]
     pub sample_dist: Vec<f32>,
-    /// Unit tangent at each sample, in the direction of travel a→b.
     #[serde(skip)]
     pub sample_tangents: Vec<[f32; 2]>,
 }
-
-// ---------- Graph ----------
-
 #[derive(Clone, Debug)]
 pub struct TerrainRequest {
     pub segment_id: u32,
@@ -102,9 +83,6 @@ impl Default for Roads {
         }
     }
 }
-
-// ---------- Bake helpers ----------
-
 fn bezier(p0: [f32; 2], p1: [f32; 2], p2: [f32; 2], p3: [f32; 2], t: f32) -> [f32; 2] {
     let mt = 1.0 - t;
     let a = mt * mt * mt;
@@ -178,9 +156,6 @@ fn bake_segment(
     let sample_tangents = compute_tangents(&samples);
     (samples, sample_dist, sample_tangents, length)
 }
-
-// ---------- Roads impl ----------
-
 impl Roads {
     pub fn add_type(&mut self, rt: RoadType) -> u16 {
         let id = self.types.len() as u16;
@@ -277,8 +252,6 @@ impl Roads {
             (other, s)
         }).collect()
     }
-
-    /// Call after loading a save.
     pub fn rebuild_adjacency(&mut self) {
         self.adjacency = vec![Vec::new(); self.nodes.len()];
         for seg in &self.segments {
@@ -291,10 +264,6 @@ impl Roads {
         }
         self.rebake_all();
     }
-
-    /// Recompute baked samples/tangents from node positions + control points.
-    /// Needed after load (samples aren't serialized) and after any future
-    /// node-move edit.
     pub fn rebake_all(&mut self) {
         for i in 0..self.segments.len() {
             let pa = self.nodes[self.segments[i].a as usize].pos;
@@ -307,12 +276,6 @@ impl Roads {
             self.segments[i].length = length;
         }
     }
-
-    // ---------- Centerline lookup ----------
-
-    /// Centerline point and unit tangent at distance `d` from endpoint a.
-    /// Works for straight and curved segments identically (binary search
-    /// on `sample_dist`, linear interpolation between adjacent samples).
     pub fn centerline_at(&self, seg_id: u32, d: f32) -> ([f32; 2], [f32; 2]) {
         let seg = &self.segments[seg_id as usize];
         if seg.samples.is_empty() {
@@ -343,9 +306,6 @@ impl Roads {
         let tangent = if tl > 1e-6 { [tx / tl, ty / tl] } else { seg.sample_tangents[i] };
         (p, tangent)
     }
-
-    // ---------- Heights ----------
-
     pub fn height_at_distance(&self, seg_id: u32, d: f32, terrain: &Terrain) -> f32 {
         let Some(seg) = self.segments.get(seg_id as usize) else { return 0.0; };
         let t = if seg.length > 0.0 { (d / seg.length).clamp(0.0, 1.0) } else { 0.0 };
@@ -374,13 +334,6 @@ impl Roads {
         }
         out
     }
-
-    // ---------- Lane geometry (works for straight and curved) ----------
-
-    /// Signed distance of lane `lane`'s center from the centerline, in sim
-    /// units. Positive = left of direction a→b. Lane 0 is rightmost when
-    /// travelling a→b (right-hand traffic); lane (lanes-1) rightmost when
-    /// travelling b→a.
     pub fn lane_center_offset(&self, seg_id: u32, lane: u8) -> f32 {
         let seg = &self.segments[seg_id as usize];
         let rt = &self.types[seg.road_type as usize];
@@ -396,19 +349,25 @@ impl Roads {
         let n = self.types[seg.road_type as usize].lanes.max(1);
         if going_a_to_b { 0 } else { n - 1 }
     }
-
-    /// Sim-plane (x, y) position of lane `lane` at distance `d` from a.
-    /// For a straight segment this reduces to the old linear math; for a
-    /// curve it uses the centerline tangent at `d`.
     pub fn lane_point(&self, seg_id: u32, lane: u8, d: f32) -> [f32; 2] {
         let (center, tangent) = self.centerline_at(seg_id, d);
         let left = [-tangent[1], tangent[0]];
         let off = self.lane_center_offset(seg_id, lane);
         [center[0] + left[0] * off, center[1] + left[1] * off]
     }
-
-    /// Distance along the centerline of the closest point to `pos`.
-    /// Clamped to [0, length]. Generalizes the straight-line projection.
+    pub fn sidewalk_point(&self, seg_id: u32, side: u8, d: f32) -> [f32; 2] {
+        let seg = &self.segments[seg_id as usize];
+        let rt = &self.types[seg.road_type as usize];
+        let (center, tangent) = self.centerline_at(seg_id, d);
+        let left = [-tangent[1], tangent[0]];
+        let half = rt.width * 0.5;
+        let sw_off = half + rt.sidewalk_width * 0.5;
+        let off = if side == 0 { sw_off } else { -sw_off };
+        [center[0] + left[0] * off, center[1] + left[1] * off]
+    }
+    pub fn sidewalk_side_for_direction(&self, going_a_to_b: bool) -> u8 {
+        if going_a_to_b { 1 } else { 0 }
+    }
     pub fn distance_along(&self, seg_id: u32, pos: [f32; 2]) -> f32 {
         let seg = &self.segments[seg_id as usize];
         if seg.samples.len() < 2 { return 0.0; }
@@ -450,9 +409,6 @@ impl Roads {
         Vec::new()
     }
 }
-
-// ---------- tests ----------
-
 #[cfg(test)]
 mod tests {
     use super::*;

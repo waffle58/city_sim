@@ -15,6 +15,7 @@ pub use self::sim::{
     InspectView, 
     Site,
     PopStats,
+    EVENT_SPAWN_AT_NODE,
     Sim
 };
 pub use self::terrain::{Terrain, TerrainSource, EditSource, CellEdit, TerrainEditBatch, ChunkMesh};
@@ -83,7 +84,26 @@ mod tests {
             "no new citizens appeared after adding food"
         );
     }
-
+    #[test]
+    fn route_is_assigned_when_near_roads() {
+        use crate::tunables::Tunables;
+        let mut t = Tunables::default();
+        t.sim_events_enabled = 1;
+        let mut sim = Sim::new_with_tunables(7, t);
+        let n0 = sim.add_road_node([0.0, 0.0]);
+        let n1 = sim.add_road_node([50.0, 0.0]);
+        sim.add_road_segment(n0, n1, 0).unwrap();
+        sim.spawn_civ(false);
+        let idx = sim.civ_ids.len() - 1;
+        sim.civ_pos[idx] = [5.0, 0.0];
+        sim.civ_target[idx] = [45.0, 0.0];
+        sim.assign_route(idx);
+        assert!(!sim.civ_route[idx].positions.is_empty(), "route assigned");
+        assert!(sim.civ_route[idx].positions.len() >= 2);
+        // Tick a bit, invariants hold
+        for _ in 0..200 { sim.tick(); }
+        sim.check_invariants();
+    }
     #[test]
     fn columns_stay_aligned_through_deaths_and_couples() {
         let mut s = events_sim(7);

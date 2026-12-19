@@ -363,4 +363,114 @@ impl CityBridge {
     fn get_loaded_path(&self) -> String {
         self.loaded_path.clone().unwrap_or_default()
     }
-}
+    #[func]
+    fn get_debug_paths_buffer(&self) -> VarDictionary {
+        let Some(sim) = &self.sim else { return VarDictionary::new(); };
+        let terrain = &sim.terrain;
+        let roads = &sim.roads;
+
+        let mut lane_lines: Vec<Vector3> = Vec::new();
+        let mut sidewalk_lines: Vec<Vector3> = Vec::new();
+        const STEP: f32 = 4.0;
+        const H_OFF: f32 = 0.15;
+
+        for seg in &roads.segments {
+            let rt = &roads.types[seg.road_type as usize];
+            let length = seg.length;
+            if length <= 0.0 { continue; }
+            let n = ((length / STEP).ceil() as i32).max(1) as usize;
+
+            for lane in 0..rt.lanes {
+                let mut prev: Option<Vector3> = None;
+                for i in 0..=n {
+                    let d = length * (i as f32) / (n as f32);
+                    let p2 = roads.lane_point(seg.id, lane, d);
+                    let h = roads.height_at_distance(seg.id, d, terrain) + H_OFF;
+                    let p3 = Vector3::new(p2[0], h, p2[1]);
+                    if let Some(pp) = prev { lane_lines.push(pp); lane_lines.push(p3); }
+                    prev = Some(p3);
+                }
+            }
+            for side in 0..2u8 {
+                let mut prev: Option<Vector3> = None;
+                for i in 0..=n {
+                    let d = length * (i as f32) / (n as f32);
+                    let p2 = roads.sidewalk_point(seg.id, side, d);
+                    let h = roads.height_at_distance(seg.id, d, terrain) + H_OFF;
+                    let p3 = Vector3::new(p2[0], h, p2[1]);
+                    if let Some(pp) = prev { sidewalk_lines.push(pp); sidewalk_lines.push(p3); }
+                    prev = Some(p3);
+                }
+            }
+        }
+        let mut out = VarDictionary::new();
+        out.set("lane_lines", &PackedVector3Array::from(lane_lines.as_slice()));
+        out.set("sidewalk_lines", &PackedVector3Array::from(sidewalk_lines.as_slice()));
+        out
+    }
+
+    #[func]
+    fn inspect_civ(&self, civ_id: u32) -> VarDictionary {
+        let Some(sim) = &self.sim else { return VarDictionary::new(); };
+        let Some(view) = sim.find_by_id(civ_id) else { return VarDictionary::new(); };
+        let mut out = VarDictionary::new();
+        out.set("id", view.id as i32);
+        out.set("alive", view.alive);
+        out.set("female", view.female);
+        out.set("native_born", view.native_born);
+        out.set("eq", view.eq);
+        out.set("aptitude", view.aptitude);
+        out.set("given_name", view.given_name);
+        out.set("surname", view.surname);
+        out.set("birth_surname", view.birth_surname);
+        if let Some(dt) = view.death_tick { out.set("death_tick", dt as i64); }
+        out
+    }
+
+    #[func]
+    fn get_civ_route_buffer(&self, civ_id: u32) -> PackedVector3Array {
+        let Some(sim) = &self.sim else { return PackedVector3Array::new(); };
+        let Some(idx) = sim.civ_ids.iter().position(|&c| c == civ_id) else {
+            return PackedVector3Array::new();
+        };
+        let route = &sim.civ_route[idx];
+        if route.positions.is_empty() { return PackedVector3Array::new(); }
+        let mut out: Vec<Vector3> = Vec::with_capacity(route.positions.len());
+        for p in &route.positions {
+            let h = sim.terrain.height_at(p[0], p[1]) + 0.2;
+            out.push(Vector3::new(p[0], h, p[1]));
+        }
+        PackedVector3Array::from(out.as_slice())
+    }
+
+    #[func]
+    fn pick_civ_at(&self, x: f32, y: f32, radius: f32) -> i32 {
+        let Some(sim) = &self.sim else { return -1; };
+        let mut best_id = -1i32;
+        let mut best_sq = radius * radius;
+        for i in 0..sim.civ_ids.len() {
+            let pos = sim.civ_pos[i];
+            let dx = pos[0] - x;
+            let dy = pos[1] - y;
+            let sq = dx * dx + dy * dy;
+            if sq < best_sq { best_sq = sq; best_id = sim.civ_ids[i] as i32; }
+        }
+        best_id
+    }
+    #[func]
+    fn spawn_civs_at_road(&mut self, n: i32) -> i32 {
+        if n <= 0 { return 0; }
+        let Some(sim) = self.sim.as_mut() else { return 0; };
+        if sim.roads.nodes.is_empty() { return 0; }
+        let node_count = sim.roads.nodes.len() as u32;
+        let mut added = 0;
+        for _ in 0..n {
+            let key = sim.next_civ_id as u64;
+            let r = sim::stable_random(key, sim::EVENT_SPAWN_AT_NODE, sim.world_seed);
+            let node_idx = (r as u32) % node_count;
+            if sim.spawn_civ_at_node(node_idx, false).is_none() { break; }
+            added += 1;
+        }
+        added
+    }
+    }

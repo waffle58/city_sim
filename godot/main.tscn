@@ -6,6 +6,7 @@
 [ext_resource type="Script" uid="uid://vhpdcm7a1ffq" path="res://roads.gd" id="4_1bvp3"]
 [ext_resource type="Script" uid="uid://bu7fg15mqfusq" path="res://terrain.gd" id="5_lquwl"]
 [ext_resource type="Script" uid="uid://biemeyxg6seiu" path="res://hud.gd" id="6_7mycd"]
+[ext_resource type="Script" uid="uid://dtiu10yy32sol" path="res://debug_paths.gd" id="7_272bh"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_xvvda"]
 
@@ -56,3 +57,6 @@ terrain_material = SubResource("StandardMaterial3D_7mycd")
 
 [node name="Hud" type="CanvasLayer" parent="." unique_id=269849285]
 script = ExtResource("6_7mycd")
+
+[node name="DebugPaths" type="Node3D" parent="." unique_id=477368803]
+script = ExtResource("7_272bh")

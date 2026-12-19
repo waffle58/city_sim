@@ -6,6 +6,7 @@ extends Node3D
 ##   Left-click place: in straight mode, first click starts chain (node),
 ##              each subsequent click adds a segment from the last node.
 ##              In curve mode, 4 clicks: A, B, ctrl_a, ctrl_b -> curved seg.
+##	 N		    Toggle node snapping (only while road mode is on)
 ##   Right-click end the current chain (keeps placed roads)
 ##   Escape     reset chain, exit curve mode
 
@@ -14,9 +15,13 @@ extends Node3D
 
 var road_mode := false
 var curve_mode := false
+var snap_nodes_enabled := true
+
+const NODE_SNAP_RADIUS := 8.0
 
 # Straight chain state.
 var last_node := -1
+
 
 # Curve state machine. 0=idle, 1=have A, 2=have A+B, 3=have A+B+ctrl_a.
 var curve_state := 0
@@ -52,6 +57,11 @@ func _handle_key(event: InputEventKey) -> void:
 				_reset_chain()
 				curve_mode = false
 				print("chain reset")
+				get_viewport().set_input_as_handled()
+		KEY_N:
+			if road_mode:
+				snap_nodes_enabled = not snap_nodes_enabled
+				print("node snap: ", snap_nodes_enabled)
 				get_viewport().set_input_as_handled()
 
 func _reset_chain() -> void:
@@ -121,6 +131,24 @@ func _handle_curve_click(pos: Vector2) -> void:
 			last_node = -1
 
 func _new_node(pos: Vector2) -> int:
+	if snap_nodes_enabled:
+		var buf: PackedFloat32Array = bridge.get_road_nodes_buffer()
+		var count: int = buf.size() / 3
+		var best_id := -1
+		var best_sq := NODE_SNAP_RADIUS * NODE_SNAP_RADIUS
+		for i in count:
+			var nx := buf[i * 3 + 0]
+			var ny := buf[i * 3 + 1]
+			var nid := int(buf[i * 3 + 2])
+			var dx := nx - pos.x
+			var dy := ny - pos.y
+			var sq := dx * dx + dy * dy
+			if sq < best_sq:
+				best_sq = sq
+				best_id = nid
+		if best_id >= 0:
+			print("road: snap to node %d at (%.1f, %.1f)" % [best_id, pos.x, pos.y])
+			return best_id
 	var id: int = bridge.add_road_node(pos.x, pos.y)
 	print("road: node %d at (%.1f, %.1f)" % [id, pos.x, pos.y])
 	return id
