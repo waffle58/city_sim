@@ -319,4 +319,48 @@ impl CityBridge {
             .map(|s| s.terrain.height_at(x, z))
             .unwrap_or(0.0)
     }
+    #[func]
+    fn spawn_civs(&mut self, n: i32) -> i32 {
+        if n <= 0 { return 0; }
+        let Some(sim) = self.sim.as_mut() else { return 0; };
+        let mut added = 0;
+        for _ in 0..n {
+            if sim.spawn_civ(false).is_none() {
+                break;
+            }
+            added += 1;
+        }
+        added
+    }
+
+    #[func]
+    fn get_civ_count(&self) -> i32 {
+        self.sim.as_ref().map(|s| s.civ_count() as i32).unwrap_or(0)
+    }
+    #[func]
+    fn save_world(&self) -> bool {
+        let Some(sim) = self.sim.as_ref() else {
+            godot_error!("save_world: no sim loaded");
+            return false;
+        };
+        let Some(path) = self.loaded_path.as_deref() else {
+            godot_error!("save_world: no loaded_path set");
+            return false;
+        };
+        match sim.save(path) {
+            Ok(()) => {
+                godot_print!("bridge: saved to {}", path);
+                true
+            }
+            Err(e) => {
+                godot_error!("bridge: save failed: {}", e);
+                false
+            }
+        }
+    }
+
+    #[func]
+    fn get_loaded_path(&self) -> String {
+        self.loaded_path.clone().unwrap_or_default()
+    }
 }

@@ -260,6 +260,9 @@ impl Sim {
             }
         }
     }
+    pub fn civ_count(&self) -> u32 {
+    self.civ_ids.len() as u32
+    }
     fn cull_dead(&mut self) {
         let cap = self.tunables.max_dead_retained as usize;
         if cap == 0 || self.dead_civ_ids.len() <= cap {

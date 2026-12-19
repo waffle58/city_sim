@@ -44,10 +44,15 @@ func _sync_civs() -> void:
 		multimesh.visible_instance_count = count
 	multimesh.buffer = buf
 
+var _last_civ_count: int = -1
+
 func _process(delta: float) -> void:
 	if bridge == null:
 		return
-	if bridge.tick(delta):
+	var ticked: bool = bridge.tick(delta)
+	var count: int = bridge.get_civ_count()
+	if ticked or count != _last_civ_count:
+		_last_civ_count = count
 		_sync_civs()
 
 func _input(event: InputEvent) -> void:
