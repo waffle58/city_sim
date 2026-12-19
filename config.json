@@ -1,6 +1,6 @@
 {
-  "starting_citizens": 10,
-  "starting_food": 100,
+  "starting_citizens": 0,
+  "starting_food": 0,
   "default_cap": 50,
   "food_per_spawn": 10,
   "min_growth_interval": 35,

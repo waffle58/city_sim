@@ -1,7 +1,8 @@
 use crate::random::stable_random;
 use crate::names;
+use crate::terrain::{EditSource, Terrain};
 use crate::roads::Roads;
-use crate::terrain::Terrain;
+//use crate::terrain::Terrain;
 use serde::{Deserialize, Serialize};
 use crate::tunables::Tunables;
 
@@ -99,6 +100,18 @@ impl Sim {
     }
 
     pub fn new_with_tunables(world_seed: u64, tunables: Tunables) -> Self {
+
+    let terrain = Terrain::default_world();
+
+    let mut roads = Roads::default();
+    {
+        let ext = terrain.extent();
+        let road_y = ext[1] + (ext[3] - ext[1]) * 0.1;
+        let entry = roads.add_node([ext[0] + 20.0, road_y]);
+        let exit  = roads.add_node([ext[2] - 20.0, road_y]);
+        let _ = roads.add_segment(entry, exit, 0);
+    }
+
     let mut sim = Sim {
         world_seed,
         tick_count: 0,
@@ -128,26 +141,26 @@ impl Sim {
         next_couple_tick: 0,
         sites: Vec::new(),
         next_site_id: 0,
-        terrain: Terrain::default_world(),
-        roads: Roads::default(),
+        terrain,
+        roads,
         tunables,
     };
-    for _ in 0..sim.tunables.starting_citizens {
-        if sim.spawn_civ(false).is_none() {
-            break;
-        }
-    }
-        let site_specs: [(f32, f32, u8); 10] = [
+    /*let site_specs: [(f32, f32, u8); 10] = [
         (-60.0, -60.0, 0), (-60.0,  60.0, 0),
         ( 60.0, -60.0, 0), ( 60.0,  60.0, 0),
         (-40.0,   0.0, 1), (  0.0, -40.0, 1), ( 40.0,   0.0, 1),
         (  0.0,  40.0, 2), (-80.0,   0.0, 2),
         ( 80.0,   0.0, 3),
-    ];
-    for (x, y, kind) in site_specs {
+    ];*/
+    for _ in 0..sim.tunables.starting_citizens {
+        if sim.spawn_civ(false).is_none() {
+            break;
+        }
+    }
+    /*for (x, y, kind) in site_specs {
         sim.sites.push(Site { id: sim.next_site_id, pos: [x, y], kind });
         sim.next_site_id += 1;
-    }
+    }*/
     sim.next_growth_tick = sim.tick_count + sim.roll_growth_interval(sim.tick_count);
     sim.next_death_tick = sim.tick_count + sim.roll_death_interval(sim.tick_count);
     sim.next_couple_tick = sim.tick_count + sim.roll_couple_interval(sim.tick_count);
@@ -465,6 +478,22 @@ impl Sim {
             );
         }
     }
+    pub fn sync_roads_terrain(&mut self) {
+        let road_sources: std::collections::HashSet<EditSource> = self.terrain.edits.iter()
+            .filter_map(|b| match b.source {
+                EditSource::RoadCarve(_) => Some(b.source),
+                _ => None,
+            })
+            .collect();
+        for s in road_sources {
+            self.terrain.revert_source(s);
+        }
+        // Apply current requests.
+        let requests = self.roads.terrain_requests(&self.terrain);
+        for r in requests {
+            self.terrain.apply_edit(EditSource::RoadCarve(r.segment_id), &r.cells);
+        }
+    }
     pub fn site_count(&self) -> u32 { self.sites.len() as u32 }
     pub fn site(&self, i: usize) -> Site { self.sites[i] }
 
@@ -630,6 +659,31 @@ impl Sim {
             aptitude_max: apt_max,
             aptitude_mode: apt_mode_bucket as f32 / 100.0,
         }
+    }
+    /// Add a road node at sim position `pos`. Returns the new node id (== index).
+    /// Cheap; no sync needed since nodes alone change no terrain.
+    pub fn add_road_node(&mut self, pos: [f32; 2]) -> u32 {
+        self.roads.add_node(pos)
+    }
+
+    /// Add a straight road segment between two existing nodes.
+    /// Calls `sync_roads_terrain` so future Bridge/Tunnel roads re-carve terrain
+    /// without the caller remembering. No-op today (Follow/Fixed emit no requests).
+    pub fn add_road_segment(&mut self, a: u32, b: u32, road_type: u16) -> Result<u32, String> {
+        let id = self.roads.add_segment(a, b, road_type)?;
+        self.sync_roads_terrain();
+        Ok(id)
+    }
+
+    /// Add a cubic-Bézier curved segment. Same sync contract as `add_road_segment`.
+    pub fn add_road_segment_curved(
+        &mut self,
+        a: u32, b: u32, road_type: u16,
+        ctrl_a: [f32; 2], ctrl_b: [f32; 2],
+    ) -> Result<u32, String> {
+        let id = self.roads.add_curved_segment(a, b, road_type, ctrl_a, ctrl_b)?;
+        self.sync_roads_terrain();
+        Ok(id)
     }
 }
 #[derive(Clone, Copy, Debug)]

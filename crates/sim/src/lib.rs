@@ -17,16 +17,18 @@ pub use self::sim::{
     PopStats,
     Sim
 };
-pub use self::tunables::Tunables;
-pub use self::terrain::Terrain;
-pub use self::roads::{RoadNode, RoadSegment, RoadType, Roads};
+pub use self::terrain::{Terrain, TerrainSource, EditSource, CellEdit, TerrainEditBatch, ChunkMesh};
+pub use self::roads::{RoadNode, RoadSegment, RoadType, ElevationMode, Roads, TerrainRequest};
 pub use self::spatial::SpatialGrid;
-pub use self::pathfinding::find_path;
+pub use self::pathfinding::{find_path, segment_cost};
+pub use self::tunables::Tunables;
 
 pub const TICKS_PER_SECOND: f64 = 20.0;
 pub const TERRAIN_CELL_SIZE: f32 = 2.0;
 pub const TERRAIN_CELLS: u32 = 256;
 pub const HEIGHT_UNIT: f32 = 0.05;
+pub const TERRAIN_CHUNK_CELLS: u32 = 16;
+
 #[cfg(test)]
 mod tests {
     fn events_sim(seed: u64) -> Sim {

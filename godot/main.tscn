@@ -2,9 +2,9 @@
 
 [ext_resource type="Script" uid="uid://4a5k1kfgsowc" path="res://camera_rig.gd" id="1_0xm2m"]
 [ext_resource type="Script" uid="uid://bs1jxyc141fkj" path="res://scenes/cubes.gd" id="1_ig7tw"]
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_xvvda"]
-albedo_color = Color(0.6262097, 0.6262097, 0.6262097, 1)
+[ext_resource type="Script" uid="uid://cea178mk2yc10" path="res://road_editor.gd" id="3_h2yge"]
+[ext_resource type="Script" uid="uid://vhpdcm7a1ffq" path="res://roads.gd" id="4_1bvp3"]
+[ext_resource type="Script" uid="uid://bu7fg15mqfusq" path="res://terrain.gd" id="5_lquwl"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_xvvda"]
 
@@ -21,6 +21,10 @@ transform_format = 1
 visible_instance_count = 0
 mesh = SubResource("BoxMesh_ig7tw")
 
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7mycd"]
+cull_mode = 2
+albedo_color = Color(0.6262097, 0.735357, 0.58383155, 1)
+
 [node name="Main" type="Node3D" unique_id=894683745]
 
 [node name="Camera3D" type="Camera3D" parent="." unique_id=1373982964]
@@ -30,11 +34,6 @@ script = ExtResource("1_0xm2m")
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=551845218]
 transform = Transform3D(0.8660254, 0.35355338, -0.35355338, 0, 0.70710677, 0.70710677, 0.5, -0.6123724, 0.6123724, 0, 0, 0)
 
-[node name="Ground" type="CSGBox3D" parent="." unique_id=1127070274]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
-size = Vector3(500, 1, 500)
-material = SubResource("StandardMaterial3D_xvvda")
-
 [node name="Cubes" type="MultiMeshInstance3D" parent="." unique_id=1786985458]
 multimesh = SubResource("MultiMesh_t4f5k")
 script = ExtResource("1_ig7tw")
@@ -43,3 +42,13 @@ script = ExtResource("1_ig7tw")
 multimesh = SubResource("MultiMesh_xvvda")
 
 [node name="CityBridge" type="CityBridge" parent="." unique_id=926095846]
+
+[node name="RoadEditor" type="Node3D" parent="." unique_id=1940030062]
+script = ExtResource("3_h2yge")
+
+[node name="Roads" type="Node3D" parent="." unique_id=1614207259]
+script = ExtResource("4_1bvp3")
+
+[node name="Terrain" type="Node3D" parent="." unique_id=437817331]
+script = ExtResource("5_lquwl")
+terrain_material = SubResource("StandardMaterial3D_7mycd")

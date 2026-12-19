@@ -6,7 +6,7 @@ use std::path::Path;
 use crate::roads::Roads;
 use crate::terrain::Terrain;
 
-const SAVE_VERSION: u32 = 13;
+const SAVE_VERSION: u32 = 16;
 const CITIZENS_PER_SHARD: usize = 10_000;
 
 #[derive(Serialize, Deserialize)]
@@ -227,7 +227,9 @@ impl Sim {
         let dead_dir = citizens_dir.join("dead");
         fs::create_dir_all(&alive_dir)?;
         fs::create_dir_all(&dead_dir)?;
-
+        let roads_dir = tmp_path.join("roads");
+        fs::create_dir_all(&roads_dir)?;
+        write_json(&roads_dir.join("data.json"), &self.roads)?;
         save_shards(
             &alive_dir,
             &self.civ_ids,
@@ -294,6 +296,9 @@ impl Sim {
         let dead = load_shards(&citizens_dir.join("dead"))?;
         let household_shard: HouseholdShard = read_json(&root.join("households/data.json"))?;
         let sites_shard: SitesShard = read_json(&root.join("sites/data.json"))?;
+        let mut roads: Roads = read_json(&root.join("roads/data.json"))?;
+        roads.rebuild_adjacency();
+        roads.revision = roads.revision.max(1);
         if sites_shard.ids.len() != sites_shard.xs.len()
             || sites_shard.ids.len() != sites_shard.ys.len()
             || sites_shard.ids.len() != sites_shard.kinds.len()
@@ -374,7 +379,7 @@ impl Sim {
             ));
         }
 
-        Ok(Sim {
+        let mut sim = Sim {
             world_seed: meta.world_seed,
             tick_count: meta.tick_count,
             food: meta.food,
@@ -405,7 +410,9 @@ impl Sim {
             civ_pos: alive.pos,
             civ_target: alive.target,
             terrain: Terrain::default_world(),
-            roads: Roads::default(), //TODO ADD SHARD FOR THESE PLS
-        })
+            roads,
+        };
+        sim.sync_roads_terrain();
+        Ok(sim)
     }
 }
