@@ -59,14 +59,18 @@ impl CityBridge {
         self.accumulator += delta * self.speed;
 
         let tick_len = 1.0 / sim::TICKS_PER_SECOND;
-        let mut caught_up = 0;
+        let budget = std::time::Duration::from_millis(8);
+        let start = std::time::Instant::now();
         let mut ticked = false;
-        while self.accumulator >= tick_len && caught_up < 5 {
+        while self.accumulator >= tick_len {
             sim.tick();
             self.accumulator -= tick_len;
-            caught_up += 1;
             ticked = true;
+            if start.elapsed() >= budget {
+                break;
+            }
         }
+        // Still far behind after spending the budget: drop the backlog instead of spiralling.
         if self.accumulator > tick_len * 10.0 {
             self.accumulator = 0.0;
         }
@@ -115,29 +119,36 @@ impl CityBridge {
     }
 
     #[func]
-    fn get_nodes_buffer(&self) -> PackedFloat32Array {
+    fn get_sites_buffer(&self) -> PackedFloat32Array {
         let Some(s) = &self.sim else {
             return PackedFloat32Array::new();
         };
-        let n = s.node_count() as usize;
-        // 13 floats per node: 12 transform + 1 kind
+        let n = s.site_count() as usize;
+        // 13 floats per site: 12 transform + 1 kind
         let mut buf = Vec::with_capacity(n * 13);
         for i in 0..n {
-            let node = s.node(i);
-            let x = node.pos[0];
-            let z = node.pos[1];
+            let site = s.site(i);
+            let x = site.pos[0];
+            let z = site.pos[1];
             buf.extend_from_slice(&[
                 1.0, 0.0, 0.0, x,
-                0.0, 1.0, 0.0, 0.0,
+                0.0, 1.0, 0.0, 3.0,
                 0.0, 0.0, 1.0, z,
-                node.kind as f32,
+                site.kind as f32,
             ]);
         }
         PackedFloat32Array::from(buf.as_slice())
     }
-
     #[func]
-    fn get_node_count(&self) -> u32 {
-        self.sim.as_ref().map(|s| s.node_count()).unwrap_or(0)
+    fn get_site_count(&self) -> u32 {
+        self.sim.as_ref().map(|s| s.site_count()).unwrap_or(0)
+    }
+    #[func]
+    fn get_terrain_revision(&self) -> u32 {
+        self.sim.as_ref().map(|s| s.terrain.revision).unwrap_or(0)
+    }
+    #[func]
+    fn get_roads_revision(&self) -> u32 {
+        self.sim.as_ref().map(|s| s.roads.revision).unwrap_or(0)
     }
 }

@@ -1,48 +1,54 @@
 extends MultiMeshInstance3D
 
-@onready var bridge: Node = get_node_or_null("../CityBridge")
-@onready var node_meshes: MultiMeshInstance3D = get_node_or_null("../NodeMeshes")
+## Relative to the Godot project folder (city_sim/godot).
+@export var save_path := "res://../saves/bridge-test"
 
-var last_pause := false
-var last_speed := 1.0
+@onready var bridge: Node = get_node_or_null("../CityBridge")
+@onready var site_meshes: MultiMeshInstance3D = get_node_or_null("../SiteMeshes")
 
 func _ready() -> void:
 	if bridge == null:
 		push_error("CityBridge not found")
 		return
 
-	bridge.init_world("C:/Projects/city_sim/saves/bridge-test")
+	bridge.init_world(ProjectSettings.globalize_path(save_path))
 
-	# Citizens MultiMesh (this node)
-	var civ_buf: PackedFloat32Array = bridge.get_render_buffer()
-	var civ_count: int = int(civ_buf.size() / 12.0)
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.instance_count = civ_count
-	multimesh.visible_instance_count = civ_count
-	multimesh.buffer = civ_buf
-	print("cubes ready: %d civs" % civ_count)
+	_sync_civs()
+	print("cubes ready: %d civs" % multimesh.instance_count)
 
-	# Nodes MultiMesh (sibling)
-	if node_meshes != null:
-		var node_buf: PackedFloat32Array = bridge.get_nodes_buffer()
-		var node_count: int = int(node_buf.size() / 13.0)
-		node_meshes.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-		node_meshes.multimesh.instance_count = node_count
-		node_meshes.multimesh.visible_instance_count = node_count
-		# Strip per-node kind float, keep only the 12-float transforms
-		var node_transforms := PackedFloat32Array()
-		node_transforms.resize(node_count * 12)
-		for i in node_count:
-			for j in 12:
-				node_transforms[i * 12 + j] = node_buf[i * 13 + j]
-		node_meshes.multimesh.buffer = node_transforms
-		print("nodes ready: %d" % node_count)
+	if site_meshes != null:
+		_build_sites()
+
+func _build_sites() -> void:
+	var buf: PackedFloat32Array = bridge.get_sites_buffer()
+	var count: int = bridge.get_site_count()
+	var mm := site_meshes.multimesh
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.instance_count = count
+	mm.visible_instance_count = count
+	# Strip the per-site kind float, keep only the 12-float transforms.
+	var transforms := PackedFloat32Array()
+	transforms.resize(count * 12)
+	for i in count:
+		for j in 12:
+			transforms[i * 12 + j] = buf[i * 13 + j]
+	mm.buffer = transforms
+	print("sites ready: %d" % count)
+
+func _sync_civs() -> void:
+	var buf: PackedFloat32Array = bridge.get_render_buffer()
+	var count := int(buf.size() / 12.0)
+	if count != multimesh.instance_count:
+		multimesh.instance_count = count
+		multimesh.visible_instance_count = count
+	multimesh.buffer = buf
 
 func _process(delta: float) -> void:
 	if bridge == null:
 		return
 	if bridge.tick(delta):
-		multimesh.buffer = bridge.get_render_buffer()
+		_sync_civs()
 
 func _input(event: InputEvent) -> void:
 	if bridge == null:

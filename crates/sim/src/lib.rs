@@ -3,28 +3,43 @@ mod save;
 mod sim;
 mod tunables;
 mod names;
+mod terrain;
+mod roads;
+mod spatial;
+mod pathfinding;
 
 pub use self::random::stable_random;
 pub use self::sim::{
     Civ,
     DeadCiv, 
     InspectView, 
-    Node,
+    Site,
     PopStats,
     Sim
 };
 pub use self::tunables::Tunables;
-
+pub use self::terrain::Terrain;
+pub use self::roads::{RoadNode, RoadSegment, RoadType, Roads};
+pub use self::spatial::SpatialGrid;
+pub use self::pathfinding::find_path;
 
 pub const TICKS_PER_SECOND: f64 = 20.0;
+pub const TERRAIN_CELL_SIZE: f32 = 2.0;
+pub const TERRAIN_CELLS: u32 = 256;
+pub const HEIGHT_UNIT: f32 = 0.05;
 #[cfg(test)]
 mod tests {
+    fn events_sim(seed: u64) -> Sim {
+        let mut t = Tunables::default();
+        t.sim_events_enabled = 1;
+        Sim::new_with_tunables(seed, t)
+    }
     use super::*;
 
     #[test]
     fn same_seed_same_citizens() {
-        let mut a = Sim::new(7);
-        let mut b = Sim::new(7);
+        let mut a = events_sim(7);
+        let mut b = events_sim(7);
         for _ in 0..500 {
             a.tick();
             b.tick();
@@ -37,7 +52,7 @@ mod tests {
 
     #[test]
     fn food_limits_growth() {
-        let mut s = Sim::new(7);
+        let mut s = events_sim(7);
         for _ in 0..10_000 {
             s.tick();
         }
@@ -51,7 +66,7 @@ mod tests {
 
     #[test]
     fn adding_food_enables_more_growth() {
-        let mut s = Sim::new(7);
+        let mut s = events_sim(7);
         for _ in 0..2000 {
             s.tick();
         }
@@ -68,8 +83,22 @@ mod tests {
     }
 
     #[test]
+    fn columns_stay_aligned_through_deaths_and_couples() {
+        let mut s = events_sim(7);
+        s.add_food(10_000);
+        for t in 0..10_000 {
+            s.tick();
+            if t % 250 == 0 {
+                s.check_invariants();
+            }
+        }
+        s.check_invariants();
+        assert!(s.dead_civs() > 0, "test needs at least one death to mean anything");
+    }
+
+    #[test]
     fn death_moves_to_dead_columns() {
-        let mut s = Sim::new(7);
+        let mut s = events_sim(7);
         s.add_food(10_000);
         for _ in 0..2000 {
             s.tick();
@@ -83,7 +112,7 @@ mod tests {
 
     #[test]
     fn save_load_preserves_everything() {
-        let mut a = Sim::new(7);
+        let mut a = events_sim(7);
         a.add_food(10_000);
         a.set_cap(100);
         for _ in 0..2000 {
@@ -117,7 +146,7 @@ mod tests {
 
     #[test]
     fn citizen_codes_are_unique() {
-        let s = Sim::new(7);
+        let s = events_sim(7);
         let mut seen = std::collections::HashSet::new();
         for i in 0..s.civs() as usize {
             assert!(seen.insert(s.civ_id_display(i)));
@@ -127,7 +156,7 @@ mod tests {
     fn columns_stay_aligned_after_deaths() {
         let mut t = Tunables::default();
         t.sim_events_enabled = 1;
-        let mut s = Sim::new_with_tunables(7, t);
+        let mut s = events_sim(7);
         s.add_food(10_000);
         for _ in 0..2000 {
             s.tick();

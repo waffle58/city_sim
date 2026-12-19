@@ -3,6 +3,8 @@ use crate::tunables::Tunables;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
+use crate::roads::Roads;
+use crate::terrain::Terrain;
 
 const SAVE_VERSION: u32 = 13;
 const CITIZENS_PER_SHARD: usize = 10_000;
@@ -21,7 +23,7 @@ struct Meta {
     total_deaths: u64,
     next_household_id: u32,
     next_couple_tick: u64,
-    next_node_id: u32,
+    next_site_id: u32,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -54,7 +56,7 @@ struct HouseholdShard {
     member_ids: Vec<u32>,
 }
 #[derive(Serialize, Deserialize)]
-struct NodesShard {
+struct SitesShard {
     ids: Vec<u32>,
     xs: Vec<f32>,
     ys: Vec<f32>,
@@ -208,18 +210,18 @@ impl Sim {
             total_deaths: self.total_deaths,
             next_household_id: self.next_household_id,
             next_couple_tick: self.next_couple_tick,
-            next_node_id: self.next_node_id,
+            next_site_id: self.next_site_id,
         };
         write_json(&tmp_path.join("meta.json"), &meta)?;
-        let nodes_dir = tmp_path.join("nodes");
-        fs::create_dir_all(&nodes_dir)?;
-        let nodes_shard = NodesShard {
-            ids: self.nodes.iter().map(|n| n.id).collect(),
-            xs: self.nodes.iter().map(|n| n.pos[0]).collect(),
-            ys: self.nodes.iter().map(|n| n.pos[1]).collect(),
-            kinds: self.nodes.iter().map(|n| n.kind).collect(),
+        let sites_dir = tmp_path.join("sites");
+        fs::create_dir_all(&sites_dir)?;
+        let sites_shard = SitesShard {
+            ids: self.sites.iter().map(|s| s.id).collect(),
+            xs: self.sites.iter().map(|s| s.pos[0]).collect(),
+            ys: self.sites.iter().map(|s| s.pos[1]).collect(),
+            kinds: self.sites.iter().map(|s| s.kind).collect(),
         };
-        write_json(&nodes_dir.join("data.json"), &nodes_shard)?;
+        write_json(&sites_dir.join("data.json"), &sites_shard)?;
         let citizens_dir = tmp_path.join("citizens");
         let alive_dir = citizens_dir.join("alive");
         let dead_dir = citizens_dir.join("dead");
@@ -260,8 +262,16 @@ impl Sim {
         };
         write_json(&households_dir.join("data.json"), &household_shard)?;
 
-        let _ = fs::remove_dir_all(final_path);
-        fs::rename(&tmp_path, final_path)?;
+        let bak_path = final_path.with_extension("bak");
+        let _ = fs::remove_dir_all(&bak_path);
+        if final_path.exists() {
+            fs::rename(final_path, &bak_path)?;
+        }
+        if let Err(e) = fs::rename(&tmp_path, final_path) {
+            let _ = fs::rename(&bak_path, final_path); // best-effort restore
+            return Err(e);
+        }
+        let _ = fs::remove_dir_all(&bak_path);
         Ok(())
     }
 
@@ -283,24 +293,24 @@ impl Sim {
         let alive = load_shards(&citizens_dir.join("alive"))?;
         let dead = load_shards(&citizens_dir.join("dead"))?;
         let household_shard: HouseholdShard = read_json(&root.join("households/data.json"))?;
-        let nodes_shard: NodesShard = read_json(&root.join("nodes/data.json"))?;
-        if nodes_shard.ids.len() != nodes_shard.xs.len()
-            || nodes_shard.ids.len() != nodes_shard.ys.len()
-            || nodes_shard.ids.len() != nodes_shard.kinds.len()
+        let sites_shard: SitesShard = read_json(&root.join("sites/data.json"))?;
+        if sites_shard.ids.len() != sites_shard.xs.len()
+            || sites_shard.ids.len() != sites_shard.ys.len()
+            || sites_shard.ids.len() != sites_shard.kinds.len()
         {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
-                "nodes shard column lengths mismatched",
+                "sites shard column lengths mismatched",
             ));
         }
-        let nodes: Vec<crate::sim::Node> = nodes_shard
+        let sites: Vec<crate::sim::Site> = sites_shard
             .ids
             .iter()
             .enumerate()
-            .map(|(i, &id)| crate::sim::Node {
+            .map(|(i, &id)| crate::sim::Site {
                 id,
-                pos: [nodes_shard.xs[i], nodes_shard.ys[i]],
-                kind: nodes_shard.kinds[i],
+                pos: [sites_shard.xs[i], sites_shard.ys[i]],
+                kind: sites_shard.kinds[i],
             })
             .collect();
 
@@ -342,6 +352,7 @@ impl Sim {
             || alive.aptitude.len() != n
             || alive.female.len() != n
             || alive.surname_from.len() != n
+            || alive.household_id.len() != n
             || alive.pos.len() != n
             || alive.target.len() != n
         {
@@ -389,10 +400,12 @@ impl Sim {
             next_household_id: meta.next_household_id,
             next_couple_tick: meta.next_couple_tick,
             civ_surname_from: alive.surname_from,
-            nodes: nodes,
-            next_node_id: meta.next_node_id,
+            sites: sites,
+            next_site_id: meta.next_site_id,
             civ_pos: alive.pos,
             civ_target: alive.target,
+            terrain: Terrain::default_world(),
+            roads: Roads::default(), //TODO ADD SHARD FOR THESE PLS
         })
     }
 }

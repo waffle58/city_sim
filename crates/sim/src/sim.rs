@@ -1,7 +1,10 @@
 use crate::random::stable_random;
 use crate::names;
+use crate::roads::Roads;
+use crate::terrain::Terrain;
 use serde::{Deserialize, Serialize};
 use crate::tunables::Tunables;
+
 
 const EQ_STEP: f32 = 0.02;
 const EVENT_INITIAL_EQ: u64 = 3;
@@ -20,6 +23,8 @@ const EVENT_COUPLE_SHUFFLE: u64 = 13;
 const EVENT_COUPLE_INTERVAL: u64 = 14;
 const EVENT_INITIAL_POS_X: u64 = 17;
 const EVENT_INITIAL_POS_Y: u64 = 18;
+const EVENT_MOVE_KEY: u64 = 19;
+const EVENT_PICK_SITE: u64 = 20;
 
 pub const MAX_CIV_ID: u32 = 999_999_999;
 
@@ -54,11 +59,13 @@ pub struct Sim {
     pub dead_civ_eq: Vec<f32>,
     pub dead_civ_death_tick: Vec<u64>,
     pub total_deaths: u64,
-    pub nodes: Vec<Node>,
-    pub next_node_id: u32,
+    pub sites: Vec<Site>,
+    pub next_site_id: u32,
+    pub terrain: Terrain,
+    pub roads: Roads,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub struct Node {
+pub struct Site {
     pub id: u32,
     pub pos: [f32; 2],
     pub kind: u8,   // 0=residential, 1=commercial, 2=industrial, 3=service
@@ -119,8 +126,10 @@ impl Sim {
         civ_target: Vec::new(),
         next_household_id: 0,
         next_couple_tick: 0,
-        nodes: Vec::new(),
-        next_node_id: 0,
+        sites: Vec::new(),
+        next_site_id: 0,
+        terrain: Terrain::default_world(),
+        roads: Roads::default(),
         tunables,
     };
     for _ in 0..sim.tunables.starting_citizens {
@@ -128,16 +137,16 @@ impl Sim {
             break;
         }
     }
-        let node_specs: [(f32, f32, u8); 10] = [
+        let site_specs: [(f32, f32, u8); 10] = [
         (-60.0, -60.0, 0), (-60.0,  60.0, 0),
         ( 60.0, -60.0, 0), ( 60.0,  60.0, 0),
         (-40.0,   0.0, 1), (  0.0, -40.0, 1), ( 40.0,   0.0, 1),
         (  0.0,  40.0, 2), (-80.0,   0.0, 2),
         ( 80.0,   0.0, 3),
     ];
-    for (x, y, kind) in node_specs {
-        sim.nodes.push(Node { id: sim.next_node_id, pos: [x, y], kind });
-        sim.next_node_id += 1;
+    for (x, y, kind) in site_specs {
+        sim.sites.push(Site { id: sim.next_site_id, pos: [x, y], kind });
+        sim.next_site_id += 1;
     }
     sim.next_growth_tick = sim.tick_count + sim.roll_growth_interval(sim.tick_count);
     sim.next_death_tick = sim.tick_count + sim.roll_death_interval(sim.tick_count);
@@ -184,7 +193,6 @@ impl Sim {
     self.civ_household.push(h_id);
     Some(id)
     }
-    
     fn kill_civ(&mut self, idx: usize) {
         let civ_id = self.civ_ids[idx];
         let household_id = self.civ_household[idx];
@@ -195,6 +203,7 @@ impl Sim {
         self.civ_native_born.swap_remove(idx);
         self.civ_aptitude.swap_remove(idx);
         self.civ_female.swap_remove(idx);
+        self.civ_household.swap_remove(idx); // was missing: desynced every column after a death
         self.dead_civ_ids.push(id);
         self.dead_civ_eq.push(eq);
         self.dead_civ_death_tick.push(self.tick_count);
@@ -202,7 +211,6 @@ impl Sim {
         self.civ_surname_from.swap_remove(idx);
         self.civ_pos.swap_remove(idx);
         self.civ_target.swap_remove(idx);
-        self.civ_household.swap_remove(idx);
         self.total_deaths += 1;
         self.cull_dead();
     }
@@ -218,38 +226,24 @@ impl Sim {
             let dist = (dx * dx + dy * dy).sqrt();
 
             if dist < ARRIVE {
-                // Arrived — pick a new target.
-                if !self.nodes.is_empty() {
-                    let r = stable_random(
-                        (self.civ_ids[i] as u64) ^ (self.tick_count << 16),
-                        EVENT_INITIAL_POS_X,
-                        self.world_seed,
-                    );
-                    let target_node = &self.nodes[(r as usize) % self.nodes.len()];
-                    self.civ_target[i] = target_node.pos;
+                // Arrived: pick a new target. One well-mixed key per (citizen, tick).
+                let key = stable_random(self.civ_ids[i] as u64, EVENT_MOVE_KEY, self.world_seed)
+                    ^ self.tick_count;
+                if !self.sites.is_empty() {
+                    let r = stable_random(key, EVENT_PICK_SITE, self.world_seed);
+                    self.civ_target[i] = self.sites[(r as usize) % self.sites.len()].pos;
                 } else {
-                    let r_x = stable_random(
-                        (self.civ_ids[i] as u64) ^ (self.tick_count << 16),
-                        EVENT_INITIAL_POS_X,
-                        self.world_seed,
-                    );
-                    let r_y = stable_random(
-                        (self.civ_ids[i] as u64) ^ (self.tick_count << 16),
-                        EVENT_INITIAL_POS_Y,
-                        self.world_seed,
-                    );
+                    let r_x = stable_random(key, EVENT_INITIAL_POS_X, self.world_seed);
+                    let r_y = stable_random(key, EVENT_INITIAL_POS_Y, self.world_seed);
                     self.civ_target[i] = [
                         (r_x % 20000) as f32 / 100.0 - 100.0,
                         (r_y % 20000) as f32 / 100.0 - 100.0,
                     ];
                 }
             } else {
-                // Moving — step toward target.
+                // Moving: step toward target.
                 let step = (SPEED * dt).min(dist);
-                self.civ_pos[i] = [
-                    pos[0] + dx / dist * step,
-                    pos[1] + dy / dist * step,
-                ];
+                self.civ_pos[i] = [pos[0] + dx / dist * step, pos[1] + dy / dist * step];
             }
         }
     }
@@ -448,8 +442,31 @@ impl Sim {
         let end = self.household_member_starts[h_idx + 1] as usize;
         self.household_member_ids[start..end].to_vec()
     }
-    pub fn node_count(&self) -> u32 { self.nodes.len() as u32 }
-    pub fn node(&self, i: usize) -> Node { self.nodes[i] }
+    pub fn check_invariants(&self) {
+        let n = self.civ_ids.len();
+        assert_eq!(self.civ_eq.len(), n, "civ_eq length");
+        assert_eq!(self.civ_base_eq.len(), n, "civ_base_eq length");
+        assert_eq!(self.civ_native_born.len(), n, "civ_native_born length");
+        assert_eq!(self.civ_aptitude.len(), n, "civ_aptitude length");
+        assert_eq!(self.civ_female.len(), n, "civ_female length");
+        assert_eq!(self.civ_surname_from.len(), n, "civ_surname_from length");
+        assert_eq!(self.civ_pos.len(), n, "civ_pos length");
+        assert_eq!(self.civ_target.len(), n, "civ_target length");
+        assert_eq!(self.civ_household.len(), n, "civ_household length");
+        assert_eq!(self.dead_civ_ids.len(), self.dead_civ_eq.len(), "dead eq length");
+        assert_eq!(self.dead_civ_ids.len(), self.dead_civ_death_tick.len(), "dead tick length");
+        for i in 0..n {
+            let h = self.civ_household[i];
+            assert!(
+                self.household_members(h).contains(&self.civ_ids[i]),
+                "civ {} is not a member of its household {}",
+                self.civ_ids[i],
+                h
+            );
+        }
+    }
+    pub fn site_count(&self) -> u32 { self.sites.len() as u32 }
+    pub fn site(&self, i: usize) -> Site { self.sites[i] }
 
     fn roll_couple_interval(&self, at_tick: u64) -> u64 {
     let span = self.tunables.max_couple_interval

@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://1cvr3rtavimh"]
 
+[ext_resource type="Script" uid="uid://4a5k1kfgsowc" path="res://camera_rig.gd" id="1_0xm2m"]
 [ext_resource type="Script" uid="uid://bs1jxyc141fkj" path="res://scenes/cubes.gd" id="1_ig7tw"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_xvvda"]
@@ -24,6 +25,7 @@ mesh = SubResource("BoxMesh_ig7tw")
 
 [node name="Camera3D" type="Camera3D" parent="." unique_id=1373982964]
 transform = Transform3D(1, -3.5801972e-09, 2.9776217e-09, 0, 0.6394394, 0.7688415, -4.656613e-09, -0.7688415, 0.6394394, 0, 80, 80)
+script = ExtResource("1_0xm2m")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=551845218]
 transform = Transform3D(0.8660254, 0.35355338, -0.35355338, 0, 0.70710677, 0.70710677, 0.5, -0.6123724, 0.6123724, 0, 0, 0)
@@ -37,7 +39,7 @@ material = SubResource("StandardMaterial3D_xvvda")
 multimesh = SubResource("MultiMesh_t4f5k")
 script = ExtResource("1_ig7tw")
 
-[node name="NodeMeshes" type="MultiMeshInstance3D" parent="." unique_id=637292842]
+[node name="SiteMeshes" type="MultiMeshInstance3D" parent="." unique_id=637292842]
 multimesh = SubResource("MultiMesh_xvvda")
 
 [node name="CityBridge" type="CityBridge" parent="." unique_id=926095846]
