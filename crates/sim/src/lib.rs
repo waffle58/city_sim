@@ -16,6 +16,7 @@ pub use self::sim::{
     Site,
     PopStats,
     EVENT_SPAWN_AT_NODE,
+    EVENT_SPAWN_AT_NODE_END,
     Sim
 };
 pub use self::terrain::{Terrain, TerrainSource, EditSource, CellEdit, TerrainEditBatch, ChunkMesh};

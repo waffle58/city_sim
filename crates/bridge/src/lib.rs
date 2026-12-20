@@ -461,16 +461,71 @@ impl CityBridge {
     fn spawn_civs_at_road(&mut self, n: i32) -> i32 {
         if n <= 0 { return 0; }
         let Some(sim) = self.sim.as_mut() else { return 0; };
-        if sim.roads.nodes.is_empty() { return 0; }
-        let node_count = sim.roads.nodes.len() as u32;
+        let node_count = sim.roads.nodes.len();
+        if node_count < 2 { return 0; }
         let mut added = 0;
         for _ in 0..n {
             let key = sim.next_civ_id as u64;
             let r = sim::stable_random(key, sim::EVENT_SPAWN_AT_NODE, sim.world_seed);
-            let node_idx = (r as u32) % node_count;
-            if sim.spawn_civ_at_node(node_idx, false).is_none() { break; }
+            let start_idx = (r as usize) % node_count;
+            let r2 = sim::stable_random(key, sim::EVENT_SPAWN_AT_NODE_END, sim.world_seed);
+            let mut end_idx = (r2 as usize) % node_count;
+            if end_idx == start_idx {
+                end_idx = (end_idx + 1) % node_count;
+            }
+            let Some(id) = sim.spawn_civ_at_node(start_idx as u32, false) else { break; };
+            if let Some(idx) = sim.civ_ids.iter().position(|&c| c == id) {
+                sim.civ_target[idx] = sim.roads.nodes[end_idx].pos;
+                sim.assign_route(idx);
+            }
             added += 1;
         }
         added
+    }
+    #[func]
+    fn split_road_segment(&mut self, seg_id: i32, d: f32) -> i32 {
+        if seg_id < 0 { return -1; }
+        let Some(sim) = self.sim.as_mut() else { return -1; };
+        match sim.split_road_segment(seg_id as u32, d) {
+            Some(node_id) => node_id as i32,
+            None => {
+                godot_warn!("split_road_segment failed (seg={}, d={})", seg_id, d);
+                -1
+            }
+        }
+    }
+
+    #[func]
+    fn closest_road_segment(&self, x: f32, y: f32, radius: f32) -> VarDictionary {
+        let Some(sim) = &self.sim else { return VarDictionary::new(); };
+        let Some((seg_id, d, wp)) = sim.roads.closest_segment([x, y], radius) else {
+            return VarDictionary::new();
+        };
+        let mut out = VarDictionary::new();
+        out.set("seg_id", seg_id as i32);
+        out.set("d", d);
+        out.set("world_x", wp[0]);
+        out.set("world_y", wp[1]);
+        out
+    }
+    #[func]
+    fn ray_hit_road(
+        &self,
+        origin_x: f32, origin_y: f32,
+        dir_x: f32, dir_y: f32,
+        max_range: f32,
+    ) -> VarDictionary {
+        let Some(sim) = &self.sim else { return VarDictionary::new(); };
+        match sim.roads.ray_hit_road([origin_x, origin_y], [dir_x, dir_y], max_range) {
+            Some((seg_id, d, wp)) => {
+                let mut out = VarDictionary::new();
+                out.set("seg_id", seg_id as i32);
+                out.set("d", d);
+                out.set("world_x", wp[0]);
+                out.set("world_y", wp[1]);
+                out
+            }
+            None => VarDictionary::new(),
+        }
     }
     }

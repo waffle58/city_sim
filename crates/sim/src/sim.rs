@@ -28,6 +28,7 @@ const EVENT_MOVE_KEY: u64 = 19;
 const EVENT_PICK_SITE: u64 = 20;
 
 pub const EVENT_SPAWN_AT_NODE: u64 = 21;
+pub const EVENT_SPAWN_AT_NODE_END: u64 = 22;
 pub const MAX_CIV_ID: u32 = 999_999_999;
 
 #[derive(Serialize, Deserialize)]
@@ -710,6 +711,21 @@ impl Sim {
         let id = self.roads.add_curved_segment(a, b, road_type, ctrl_a, ctrl_b)?;
         self.sync_roads_terrain();
         Ok(id)
+    }
+    pub fn split_road_segment(&mut self, seg_id: u32, d: f32) -> Option<u32> {
+        match self.roads.split_segment(seg_id, d) {
+            Ok((new_node, _new_seg)) => {
+                // Route invalidation: existing routes reference the old segment
+                // as a direct edge between two nodes. After split, that edge
+                // doesn't exist. Clear routes so citizens recompute on next arrival.
+                for r in &mut self.civ_route {
+                    *r = CivRoute::default();
+                }
+                self.sync_roads_terrain();
+                Some(new_node)
+            }
+            Err(_) => None,
+        }
     }
     fn nearest_road_node(&self, pos: [f32; 2]) -> Option<u32> {
     if self.roads.nodes.is_empty() { return None; }

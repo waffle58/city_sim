@@ -404,7 +404,128 @@ impl Roads {
         let from_right = perp + rt.width * 0.5;
         ((from_right / lw).floor() as i32).clamp(0, n as i32 - 1) as u8
     }
+    /// Find the closest point on any segment to `pos`, within `max_radius`.
+    /// Returns (seg_id, distance_along_from_a, world_pos) of the nearest hit.
+    pub fn closest_segment(&self, pos: [f32; 2], max_radius: f32) -> Option<(u32, f32, [f32; 2])> {
+        let mut best: Option<(u32, f32, [f32; 2], f32)> = None;
+        for seg in &self.segments {
+            let d = self.distance_along(seg.id, pos);
+            let (wp, _) = self.centerline_at(seg.id, d);
+            let dx = wp[0] - pos[0];
+            let dy = wp[1] - pos[1];
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist > max_radius { continue; }
+            match &best {
+                None => best = Some((seg.id, d, wp, dist)),
+                Some((_, _, _, bd)) if dist < *bd => best = Some((seg.id, d, wp, dist)),
+                _ => {}
+            }
+        }
+        best.map(|(id, d, wp, _)| (id, d, wp))
+    }
+    pub fn ray_hit_road(
+        &self,
+        origin: [f32; 2],
+        dir: [f32; 2],
+        max_range: f32,
+    ) -> Option<(u32, f32, [f32; 2])> {
+        let dir_len = (dir[0] * dir[0] + dir[1] * dir[1]).sqrt();
+        if dir_len < 1e-6 { return None; }
+        let dx = dir[0] / dir_len;
+        let dy = dir[1] / dir_len;
 
+        const MIN_T: f32 = 1.0; // ignore hits too close to origin (the anchor itself)
+        let mut best: Option<(u32, f32, [f32; 2], f32)> = None;
+
+        for seg in &self.segments {
+            if seg.samples.len() < 2 { continue; }
+            for i in 0..seg.samples.len() - 1 {
+                let e = seg.samples[i];
+                let f = seg.samples[i + 1];
+                let ex = f[0] - e[0];
+                let ey = f[1] - e[1];
+                let det = ex * dy - dx * ey;    
+                if det.abs() < 1e-6 { continue; } // ray parallel to this sub-segment
+                let ox = e[0] - origin[0];
+                let oy = e[1] - origin[1];
+                let t = (ex * oy - ey * ox) / det;
+                let u = (dx * oy - dy * ox) / det;
+                if u < 0.0 || u > 1.0 { continue; }
+                if t < MIN_T || t > max_range { continue; }
+                let hit = [origin[0] + dx * t, origin[1] + dy * t];
+                let dist_along = seg.sample_dist[i]
+                    + u * (seg.sample_dist[i + 1] - seg.sample_dist[i]);
+                match &best {
+                    None => best = Some((seg.id, dist_along, hit, t)),
+                    Some((_, _, _, bt)) if t < *bt => best = Some((seg.id, dist_along, hit, t)),
+                    _ => {}
+                }
+            }
+        }
+        best.map(|(sid, d, hp, _)| (sid, d, hp))
+    }
+
+    /// Split segment `seg_id` at distance `d` from endpoint a. Creates a new
+    /// node at the split point, mutates the old segment into the left half,
+    /// appends a new segment for the right half. Curves split via de Casteljau
+    /// (exact). Returns (new_node_id, new_segment_id).
+    pub fn split_segment(&mut self, seg_id: u32, d: f32) -> Result<(u32, u32), String> {
+        let seg = self.segments.get(seg_id as usize)
+            .ok_or_else(|| format!("unknown segment {}", seg_id))?
+            .clone();
+        if d <= 0.01 || d >= seg.length - 0.01 {
+            return Err(format!("split point too close to endpoint (d={}, len={})", d, seg.length));
+        }
+        let (split_pos, _) = self.centerline_at(seg_id, d);
+
+        // For curves, de Casteljau gives exact control points for both halves.
+        let (curve_a, curve_b) = match &seg.curve {
+            None => (None, None),
+            Some(CurveType::CubicBezier { ctrl_a, ctrl_b }) => {
+                let pa = self.nodes[seg.a as usize].pos;
+                let pb = self.nodes[seg.b as usize].pos;
+                let t = (d / seg.length).clamp(0.0, 1.0);
+                let lerp2 = |p: [f32; 2], q: [f32; 2]| -> [f32; 2] {
+                    [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
+                };
+                let q0 = lerp2(pa, *ctrl_a);
+                let q1 = lerp2(*ctrl_a, *ctrl_b);
+                let q2 = lerp2(*ctrl_b, pb);
+                let r0 = lerp2(q0, q1);
+                let r1 = lerp2(q1, q2);
+                (
+                    Some(CurveType::CubicBezier { ctrl_a: q0, ctrl_b: r0 }),
+                    Some(CurveType::CubicBezier { ctrl_a: r1, ctrl_b: q2 }),
+                )
+            }
+        };
+
+        let new_node = self.add_node(split_pos);
+        let old_b = seg.b;
+        let old_road_type = seg.road_type;
+        let old_elevation = seg.elevation;
+
+        // Mutate old segment into the left half (a -> new_node).
+        {
+            let seg_mut = &mut self.segments[seg_id as usize];
+            seg_mut.b = new_node;
+            seg_mut.curve = curve_a;
+        }
+
+        // Append the right half (new_node -> old_b).
+        let new_seg_id = match curve_b {
+            None => self.add_segment_with_elevation(new_node, old_b, old_road_type, old_elevation)?,
+            Some(CurveType::CubicBezier { ctrl_a, ctrl_b }) => {
+                self.add_curved_segment_with_elevation(
+                    new_node, old_b, old_road_type, ctrl_a, ctrl_b, old_elevation,
+                )?
+            }
+        };
+
+        // Rebuild adjacency + rebake both halves (lengths changed).
+        self.rebuild_adjacency();
+        Ok((new_node, new_seg_id))
+    }
     pub fn terrain_requests(&self, _terrain: &Terrain) -> Vec<TerrainRequest> {
         Vec::new()
     }

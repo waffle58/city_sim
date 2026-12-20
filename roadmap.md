@@ -11,7 +11,18 @@ Last substantial update: after the citizen road-following + sidewalk + inspect
 + debug-paths round.
 
 ---
+## NODES UPDATE
+Straight mode: shows line from last_node to cursor. Exact path the segment will take.
 
+Curve state 1: line A → cursor. That'll be the segment direction; the curve shape comes later.
+
+Curve state 2: line B → cursor. Shows where ctrl_a will go.
+
+Curve state 3: real Bézier preview from A to B with ctrl_a and cursor as ctrl_b. Exact shape of the curve that will be placed.
+
+Snap: visible via the cursor marker turning green; the snapped node is underlined implicitly by the cursor sitting on top of the blue sphere.
+
+Angle markers / degree labels: not implemented. Deferred to a later round — the current preview is enough to place roads confidently.
 ## Project state (snapshot)
 
 **Architecture.** Rust holds three crates: `sim` (pure simulation, headless,

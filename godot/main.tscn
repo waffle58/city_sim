@@ -7,6 +7,7 @@
 [ext_resource type="Script" uid="uid://bu7fg15mqfusq" path="res://terrain.gd" id="5_lquwl"]
 [ext_resource type="Script" uid="uid://biemeyxg6seiu" path="res://hud.gd" id="6_7mycd"]
 [ext_resource type="Script" uid="uid://dtiu10yy32sol" path="res://debug_paths.gd" id="7_272bh"]
+[ext_resource type="Script" uid="uid://0oq4q665pn3y" path="res://road_nodes.gd" id="8_5vw27"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_xvvda"]
 
@@ -60,3 +61,6 @@ script = ExtResource("6_7mycd")
 
 [node name="DebugPaths" type="Node3D" parent="." unique_id=477368803]
 script = ExtResource("7_272bh")
+
+[node name="RoadNodes" type="Node3D" parent="." unique_id=494545863]
+script = ExtResource("8_5vw27")
