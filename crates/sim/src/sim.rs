@@ -701,7 +701,36 @@ impl Sim {
         self.sync_roads_terrain();
         Ok(id)
     }
+    pub fn add_road_segment_auto(&mut self, a: u32, b: u32, road_type: u16) -> Result<Vec<u32>, String> {
+        let ids = self.roads.add_segment_auto(a, b, road_type, None, crate::roads::ElevationMode::Follow)?;
+        self.sync_roads_terrain();
+        Ok(ids)
+    }
 
+    pub fn add_road_segment_curved_auto(
+        &mut self, a: u32, b: u32, road_type: u16,
+        ctrl_a: [f32; 2], ctrl_b: [f32; 2],
+    ) -> Result<Vec<u32>, String> {
+        let ids = self.roads.add_segment_auto(
+            a, b, road_type,
+            Some(crate::roads::CurveType::CubicBezier { ctrl_a, ctrl_b }),
+            crate::roads::ElevationMode::Follow,
+        )?;
+        self.sync_roads_terrain();
+        Ok(ids)
+    }
+
+    pub fn add_road_segment_quadratic_auto(
+        &mut self, a: u32, b: u32, road_type: u16, ctrl: [f32; 2],
+    ) -> Result<Vec<u32>, String> {
+        let ids = self.roads.add_segment_auto(
+            a, b, road_type,
+            Some(crate::roads::CurveType::QuadraticBezier { ctrl }),
+            crate::roads::ElevationMode::Follow,
+        )?;
+        self.sync_roads_terrain();
+        Ok(ids)
+    }
     /// Add a cubic-Bézier curved segment. Same sync contract as `add_road_segment`.
     pub fn add_road_segment_curved(
         &mut self,
@@ -777,6 +806,20 @@ impl Sim {
         }
         self.civ_route[i] = CivRoute { positions, cum_dist, progress: 0.0 };
     }
+    /// Segment to use for routing between two adjacent nodes. When multiple
+    /// segments connect the same pair (multiedge), pick the cheapest by
+    /// `segment_cost` so rendering matches what pathfinding selected.
+    fn route_segment(&self, a: u32, b: u32) -> Option<u32> {
+        let candidates: Vec<(u32, u32)> = self.roads.neighbors(a)
+            .into_iter()
+            .filter(|(v, _)| *v == b)
+            .collect();
+        if candidates.is_empty() { return None; }
+        if candidates.len() == 1 { return Some(candidates[0].1); }
+        candidates.iter()
+            .min_by_key(|(_, seg)| crate::pathfinding::segment_cost(*seg, &self.roads, &self.terrain))
+            .map(|(_, seg)| *seg)
+    }
 
     /// Sample along a node sequence: sidewalk positions per segment, with cubic
     /// Bézier corner-cutting at each turn so pedestrians don't visually "V" at
@@ -792,7 +835,7 @@ impl Sim {
         for i in 0..node_path.len() - 1 {
             let a = node_path[i];
             let b = node_path[i + 1];
-            let Some(seg_id) = self.roads.segment_between(a, b) else { continue; };
+            let Some(seg_id) = self.route_segment(a, b) else { continue; };
             let seg = &self.roads.segments[seg_id as usize];
             let from_a = seg.a == a;
             let side = self.roads.sidewalk_side_for_direction(from_a);
@@ -850,7 +893,13 @@ impl Sim {
         }
         out
     }
-
+    pub fn add_road_segment_quadratic(
+        &mut self, a: u32, b: u32, road_type: u16, ctrl: [f32; 2],
+    ) -> Result<u32, String> {
+        let id = self.roads.add_quadratic_segment(a, b, road_type, ctrl)?;
+        self.sync_roads_terrain();
+        Ok(id)
+    }
     fn interpolate_route_position(&self, i: usize) -> [f32; 2] {
         let route = &self.civ_route[i];
         let p = route.progress;

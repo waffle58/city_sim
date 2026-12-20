@@ -157,16 +157,25 @@ impl CityBridge {
         let Some(sim) = self.sim.as_mut() else { return -1; };
         sim.add_road_node([x, y]) as i32
     }
-
     #[func]
-    fn add_road_segment(&mut self, a: i32, b: i32) -> i32 {
-        if a < 0 || b < 0 { return -1; }
-        let Some(sim) = self.sim.as_mut() else { return -1; };
-        match sim.add_road_segment(a as u32, b as u32, 0) {
-            Ok(id) => id as i32,
+    fn add_road_segment(&mut self, a: i32, b: i32, auto_intersect: bool) -> VarDictionary {
+        if a < 0 || b < 0 { return VarDictionary::new(); }
+        let Some(sim) = self.sim.as_mut() else { return VarDictionary::new(); };
+        let result = if auto_intersect {
+            sim.add_road_segment_auto(a as u32, b as u32, 0)
+        } else {
+            sim.add_road_segment(a as u32, b as u32, 0).map(|id| vec![id])
+        };
+        match result {
+            Ok(ids) => {
+                let mut out = VarDictionary::new();
+                out.set("count", ids.len() as i32);
+                out.set("last_id", *ids.last().unwrap_or(&0) as i32);
+                out
+            }
             Err(e) => {
                 godot_warn!("add_road_segment failed: {}", e);
-                -1
+                VarDictionary::new()
             }
         }
     }
@@ -177,21 +186,86 @@ impl CityBridge {
         a: i32, b: i32,
         ctrl_a_x: f32, ctrl_a_y: f32,
         ctrl_b_x: f32, ctrl_b_y: f32,
-    ) -> i32 {
-        if a < 0 || b < 0 { return -1; }
-        let Some(sim) = self.sim.as_mut() else { return -1; };
-        match sim.add_road_segment_curved(
-            a as u32, b as u32, 0,
-            [ctrl_a_x, ctrl_a_y], [ctrl_b_x, ctrl_b_y],
-        ) {
-            Ok(id) => id as i32,
+        auto_intersect: bool,
+    ) -> VarDictionary {
+        if a < 0 || b < 0 { return VarDictionary::new(); }
+        let Some(sim) = self.sim.as_mut() else { return VarDictionary::new(); };
+        let result = if auto_intersect {
+            sim.add_road_segment_curved_auto(
+                a as u32, b as u32, 0,
+                [ctrl_a_x, ctrl_a_y], [ctrl_b_x, ctrl_b_y],
+            )
+        } else {
+            sim.add_road_segment_curved(
+                a as u32, b as u32, 0,
+                [ctrl_a_x, ctrl_a_y], [ctrl_b_x, ctrl_b_y],
+            ).map(|id| vec![id])
+        };
+        match result {
+            Ok(ids) => {
+                let mut out = VarDictionary::new();
+                out.set("count", ids.len() as i32);
+                out.set("last_id", *ids.last().unwrap_or(&0) as i32);
+                out
+            }
             Err(e) => {
                 godot_warn!("add_road_segment_curved failed: {}", e);
-                -1
+                VarDictionary::new()
             }
         }
     }
 
+    #[func]
+    fn add_road_segment_quadratic(
+        &mut self,
+        a: i32, b: i32,
+        ctrl_x: f32, ctrl_y: f32,
+        auto_intersect: bool,
+    ) -> VarDictionary {
+        if a < 0 || b < 0 { return VarDictionary::new(); }
+        let Some(sim) = self.sim.as_mut() else { return VarDictionary::new(); };
+        let result = if auto_intersect {
+            sim.add_road_segment_quadratic_auto(a as u32, b as u32, 0, [ctrl_x, ctrl_y])
+        } else {
+            sim.add_road_segment_quadratic(a as u32, b as u32, 0, [ctrl_x, ctrl_y]).map(|id| vec![id])
+        };
+        match result {
+            Ok(ids) => {
+                let mut out = VarDictionary::new();
+                out.set("count", ids.len() as i32);
+                out.set("last_id", *ids.last().unwrap_or(&0) as i32);
+                out
+            }
+            Err(e) => {
+                godot_warn!("add_road_segment_quadratic failed: {}", e);
+                VarDictionary::new()
+            }
+        }
+    }
+
+    /// 4 floats per intersection node: x, y, id, degree. Only includes nodes with
+    /// degree >= 3 (T-junctions and crosses). Used by road_nodes.gd for the
+    /// placeholder visualization.
+    #[func]
+    fn get_intersection_nodes_buffer(&self) -> PackedFloat32Array {
+        let Some(sim) = &self.sim else { return PackedFloat32Array::new(); };
+        let mut buf = Vec::new();
+        for node in &sim.roads.nodes {
+            let degree = sim.roads.neighbors(node.id).len();
+            if degree >= 3 {
+                buf.extend_from_slice(&[node.pos[0], node.pos[1], node.id as f32, degree as f32]);
+            }
+        }
+        PackedFloat32Array::from(buf.as_slice())
+    }
+
+    #[func]
+    fn snap_curve_endpoint(&self, node_id: i32, ctrl_x: f32, ctrl_y: f32) -> Vector2 {
+        if node_id < 0 { return Vector2::new(ctrl_x, ctrl_y); }
+        let Some(sim) = &self.sim else { return Vector2::new(ctrl_x, ctrl_y); };
+        let snapped = sim.roads.snap_curve_endpoint(node_id as u32, [ctrl_x, ctrl_y]);
+        Vector2::new(snapped[0], snapped[1])
+    }
     #[func]
     fn get_road_node_count(&self) -> u32 {
         self.sim.as_ref().map(|s| s.roads.nodes.len() as u32).unwrap_or(0)
@@ -201,7 +275,11 @@ impl CityBridge {
     fn get_road_segment_count(&self) -> u32 {
         self.sim.as_ref().map(|s| s.roads.segments.len() as u32).unwrap_or(0)
     }
-
+    #[func]
+    fn remove_trailing_orphan_nodes(&mut self) -> i32 {
+        let Some(sim) = self.sim.as_mut() else { return 0; };
+        sim.roads.remove_trailing_orphan_nodes() as i32
+    }
     /// 3 floats per node: x, y, id. For debug rendering / picking.
     /// id as f32 is exact up to 16M — more than enough.
     #[func]

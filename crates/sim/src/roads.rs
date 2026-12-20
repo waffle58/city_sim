@@ -31,6 +31,7 @@ pub struct RoadNode {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum CurveType {
     CubicBezier { ctrl_a: [f32; 2], ctrl_b: [f32; 2] },
+    QuadraticBezier { ctrl: [f32; 2] },
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -142,6 +143,34 @@ fn bake_segment(
             }
             out
         }
+            Some(CurveType::QuadraticBezier { ctrl }) => {
+            let rough_n = 32;
+            let mut rough_len = 0.0;
+            let mut prev = pa;
+            for i in 1..=rough_n {
+                let t = i as f32 / rough_n as f32;
+                let mt = 1.0 - t;
+                let p = [
+                    mt * mt * pa[0] + 2.0 * mt * t * ctrl[0] + t * t * pb[0],
+                    mt * mt * pa[1] + 2.0 * mt * t * ctrl[1] + t * t * pb[1],
+                ];
+                let dx = p[0] - prev[0];
+                let dy = p[1] - prev[1];
+                rough_len += (dx * dx + dy * dy).sqrt();
+                prev = p;
+            }
+            let n = ((rough_len / 2.0).ceil() as i32).max(16).min(128) as usize;
+            let mut out = Vec::with_capacity(n + 1);
+            for i in 0..=n {
+                let t = i as f32 / n as f32;
+                let mt = 1.0 - t;
+                out.push([
+                    mt * mt * pa[0] + 2.0 * mt * t * ctrl[0] + t * t * pb[0],
+                    mt * mt * pa[1] + 2.0 * mt * t * ctrl[1] + t * t * pb[1],
+                ]);
+            }
+            out
+        }
     };
 
     let n = samples.len();
@@ -155,6 +184,24 @@ fn bake_segment(
     let length = *sample_dist.last().unwrap_or(&0.0);
     let sample_tangents = compute_tangents(&samples);
     (samples, sample_dist, sample_tangents, length)
+}
+/// Convert arclength `d` on a segment to the Bezier parameter `t ∈ [0, 1]` by
+/// linear interpolation over `sample_dist`. Falls back to `d / total` on a
+/// 2-sample straight segment (which is exact for straight). Much more accurate
+/// than `d / total` for curves.
+pub fn arclength_to_param(sample_dist: &[f32], d: f32) -> f32 {
+    if sample_dist.len() < 2 { return 0.0; }
+    let total = *sample_dist.last().unwrap_or(&0.0);
+    if total <= 0.0 { return 0.0; }
+    let d = d.clamp(0.0, total);
+    let i = sample_dist.partition_point(|&sd| sd <= d);
+    if i == 0 { return 0.0; }
+    if i >= sample_dist.len() { return 1.0; }
+    let d0 = sample_dist[i - 1];
+    let d1 = sample_dist[i];
+    let frac = if (d1 - d0).abs() > 1e-6 { (d - d0) / (d1 - d0) } else { 0.0 };
+    let n = (sample_dist.len() - 1) as f32;
+    ((i - 1) as f32 + frac) / n
 }
 impl Roads {
     pub fn add_type(&mut self, rt: RoadType) -> u16 {
@@ -186,13 +233,16 @@ impl Roads {
             Some(CurveType::CubicBezier { ctrl_a, ctrl_b }),
         )
     }
-
+    pub fn add_quadratic_segment(
+        &mut self, a: u32, b: u32, road_type: u16, ctrl: [f32; 2],
+    ) -> Result<u32, String> {
+        self.add_full(a, b, road_type, ElevationMode::Follow, Some(CurveType::QuadraticBezier { ctrl }))
+    }
     pub fn add_segment_with_elevation(
         &mut self, a: u32, b: u32, road_type: u16, elevation: ElevationMode,
     ) -> Result<u32, String> {
         self.add_full(a, b, road_type, elevation, None)
     }
-
     pub fn add_curved_segment_with_elevation(
         &mut self,
         a: u32, b: u32, road_type: u16,
@@ -203,6 +253,11 @@ impl Roads {
             a, b, road_type, elevation,
             Some(CurveType::CubicBezier { ctrl_a, ctrl_b }),
         )
+    }
+    pub fn add_quadratic_segment_with_elevation(
+        &mut self, a: u32, b: u32, road_type: u16, ctrl: [f32; 2], elevation: ElevationMode,
+    ) -> Result<u32, String> {
+        self.add_full(a, b, road_type, elevation, Some(CurveType::QuadraticBezier { ctrl }))
     }
 
     fn add_full(
@@ -217,7 +272,7 @@ impl Roads {
         if road_type as usize >= self.types.len() {
             return Err(format!("unknown road type {}", road_type));
         }
-        if self.segment_between(a, b).is_some() {
+        if self.segment_between_with_geometry(a, b, &curve).is_some() {
             return Err(format!("segment {}-{} already exists", a, b));
         }
         let pa = self.nodes[a as usize].pos;
@@ -478,13 +533,12 @@ impl Roads {
         }
         let (split_pos, _) = self.centerline_at(seg_id, d);
 
-        // For curves, de Casteljau gives exact control points for both halves.
         let (curve_a, curve_b) = match &seg.curve {
             None => (None, None),
             Some(CurveType::CubicBezier { ctrl_a, ctrl_b }) => {
                 let pa = self.nodes[seg.a as usize].pos;
                 let pb = self.nodes[seg.b as usize].pos;
-                let t = (d / seg.length).clamp(0.0, 1.0);
+                let t = arclength_to_param(&seg.sample_dist, d);
                 let lerp2 = |p: [f32; 2], q: [f32; 2]| -> [f32; 2] {
                     [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
                 };
@@ -496,6 +550,20 @@ impl Roads {
                 (
                     Some(CurveType::CubicBezier { ctrl_a: q0, ctrl_b: r0 }),
                     Some(CurveType::CubicBezier { ctrl_a: r1, ctrl_b: q2 }),
+                )
+            }
+            Some(CurveType::QuadraticBezier { ctrl }) => {
+                let pa = self.nodes[seg.a as usize].pos;
+                let pb = self.nodes[seg.b as usize].pos;
+                let t = arclength_to_param(&seg.sample_dist, d);
+                let lerp2 = |p: [f32; 2], q: [f32; 2]| -> [f32; 2] {
+                    [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
+                };
+                let q0 = lerp2(pa, *ctrl);
+                let q1 = lerp2(*ctrl, pb);
+                (
+                    Some(CurveType::QuadraticBezier { ctrl: q0 }),
+                    Some(CurveType::QuadraticBezier { ctrl: q1 }),
                 )
             }
         };
@@ -520,14 +588,274 @@ impl Roads {
                     new_node, old_b, old_road_type, ctrl_a, ctrl_b, old_elevation,
                 )?
             }
+            Some(CurveType::QuadraticBezier { ctrl }) => {
+                self.add_quadratic_segment_with_elevation(
+                    new_node, old_b, old_road_type, ctrl, old_elevation,
+                )?
+            }
         };
-
         // Rebuild adjacency + rebake both halves (lengths changed).
         self.rebuild_adjacency();
         Ok((new_node, new_seg_id))
     }
     pub fn terrain_requests(&self, _terrain: &Terrain) -> Vec<TerrainRequest> {
         Vec::new()
+    }
+    /// Line segment vs line segment intersection.
+    /// Returns (t_along_p1_p2, u_along_q1_q2, hit_world_pos) or None.
+    fn line_segment_intersection(
+        p1: [f32; 2], p2: [f32; 2], q1: [f32; 2], q2: [f32; 2],
+    ) -> Option<(f32, f32, [f32; 2])> {
+        let px = p2[0] - p1[0];
+        let py = p2[1] - p1[1];
+        let qx = q2[0] - q1[0];
+        let qy = q2[1] - q1[1];
+        let det = px * qy - py * qx;
+        if det.abs() < 1e-9 { return None; }
+        let ox = q1[0] - p1[0];
+        let oy = q1[1] - p1[1];
+        let t = (ox * qy - oy * qx) / det;
+        let u = (ox * py - oy * px) / det;
+        if t < 0.0 || t > 1.0 || u < 0.0 || u > 1.0 { return None; }
+        Some((t, u, [p1[0] + px * t, p1[1] + py * t]))
+    }
+    /// Remove the most-recently-added node(s) if they're orphan (no segments
+    /// attached). Returns the number removed. Safe: orphan nodes have no segment
+    /// references, and they're at the end of `nodes` (so no id shifting).
+    pub fn remove_trailing_orphan_nodes(&mut self) -> u32 {
+        let mut removed = 0;
+        while !self.nodes.is_empty() {
+            let last = self.nodes.len() - 1;
+            if !self.adjacency[last].is_empty() { break; }
+            self.nodes.pop();
+            self.adjacency.pop();
+            removed += 1;
+            self.revision += 1;
+        }
+        removed
+    }
+    /// Find all crossings between a candidate new segment (its baked samples)
+    /// and every existing segment. Returns (dist_along_new, existing_seg_id,
+    /// dist_along_existing, world_pos), sorted by dist_along_new ascending.
+    pub fn find_crossings(
+        &self,
+        new_samples: &[[f32; 2]],
+        new_sample_dist: &[f32],
+    ) -> Vec<(f32, u32, f32, [f32; 2])> {
+        let mut crossings = Vec::new();
+        if new_samples.len() < 2 { return crossings; }
+        let new_total = *new_sample_dist.last().unwrap_or(&0.0);
+        for seg in &self.segments {
+            if seg.samples.len() < 2 { continue; }
+            for i in 0..new_samples.len() - 1 {
+                let p1 = new_samples[i];
+                let p2 = new_samples[i + 1];
+                for j in 0..seg.samples.len() - 1 {
+                    let q1 = seg.samples[j];
+                    let q2 = seg.samples[j + 1];
+                    if let Some((t, u, hit)) = Self::line_segment_intersection(p1, p2, q1, q2) {
+                        let new_d = new_sample_dist[i] + t * (new_sample_dist[i + 1] - new_sample_dist[i]);
+                        let existing_d = seg.sample_dist[j] + u * (seg.sample_dist[j + 1] - seg.sample_dist[j]);
+                        if new_d < 0.5 || new_d > new_total - 0.5 { continue; }
+                        if existing_d < 0.5 || existing_d > seg.length - 0.5 { continue; }
+                        crossings.push((new_d, seg.id, existing_d, hit));
+                    }
+                }
+            }
+        }
+        crossings.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        // Dedup crossings that are within 0.01 units (adjacent sub-segments sharing
+        // a vertex would be double-counted).
+        let mut deduped: Vec<(f32, u32, f32, [f32; 2])> = Vec::new();
+        for c in crossings {
+            if let Some(last) = deduped.last() {
+                let d = ((c.3[0] - last.3[0]).powi(2) + (c.3[1] - last.3[1]).powi(2)).sqrt();
+                if d < 0.01 { continue; }
+            }
+            deduped.push(c);
+        }
+        deduped
+    }
+
+    /// Direction pointing away from `node_id` along the first segment attached to it.
+    /// Used for curve entry snapping (perpendicular to this direction).
+    fn endpoint_road_direction(&self, node_id: u32) -> Option<[f32; 2]> {
+        let (_, seg_id) = self.neighbors(node_id).first().copied()?;
+        let seg = &self.segments[seg_id as usize];
+        let pa = self.nodes[seg.a as usize].pos;
+        let pb = self.nodes[seg.b as usize].pos;
+        let dx = pb[0] - pa[0];
+        let dy = pb[1] - pa[1];
+        let l = (dx * dx + dy * dy).sqrt();
+        if l < 1e-6 { return None; }
+        let sign = if seg.a == node_id { 1.0 } else { -1.0 };
+        Some([dx / l * sign, dy / l * sign])
+    }
+
+    /// Snap a curve control point to lie perpendicular to the road at `node_id`.
+    /// Preserves distance from the node — only direction is snapped.
+    pub fn snap_curve_endpoint(&self, node_id: u32, ctrl_pos: [f32; 2]) -> [f32; 2] {
+        let p = self.nodes[node_id as usize].pos;
+        let Some(road_dir) = self.endpoint_road_direction(node_id) else { return ctrl_pos; };
+        let perp = [-road_dir[1], road_dir[0]];
+        let delta = [ctrl_pos[0] - p[0], ctrl_pos[1] - p[1]];
+        let dist = (delta[0] * delta[0] + delta[1] * delta[1]).sqrt();
+        if dist < 1e-6 { return ctrl_pos; }
+        let dot = delta[0] * perp[0] + delta[1] * perp[1];
+        let sign = if dot >= 0.0 { 1.0 } else { -1.0 };
+        [p[0] + perp[0] * dist * sign, p[1] + perp[1] * dist * sign]
+    }
+
+    /// Add a segment with automatic intersection detection. If the new segment
+    /// crosses existing segments, both are split at the crossing points and a new
+    /// node is created at each. Returns the ids of all segments created for the
+    /// new chain (existing-segment splits are NOT in this list). Returns a
+    /// single-element vec if no crossings were found.
+    pub fn add_segment_auto(
+        &mut self,
+        a: u32, b: u32, road_type: u16,
+        curve: Option<CurveType>,
+        elevation: ElevationMode,
+    ) -> Result<Vec<u32>, String> {
+        if a == b { return Err("segment endpoints must differ".into()); }
+        if a as usize >= self.nodes.len() || b as usize >= self.nodes.len() {
+            return Err(format!("unknown node in segment {}-{}", a, b));
+        }
+        if road_type as usize >= self.types.len() {
+            return Err(format!("unknown road type {}", road_type));
+        }
+        if self.segment_between(a, b).is_some() {
+            return Err(format!("segment {}-{} already exists", a, b));
+        }
+
+        let pa = self.nodes[a as usize].pos;
+        let pb = self.nodes[b as usize].pos;
+        let (samples, sample_dist, _, _) = bake_segment(pa, pb, &curve);
+
+        let crossings = self.find_crossings(&samples, &sample_dist);
+        if crossings.is_empty() {
+            let id = self.add_full(a, b, road_type, elevation, curve)?;
+            return Ok(vec![id]);
+        }
+
+        // Split each existing segment at each crossing. Group by segment and
+        // split in ascending-existing_d order, so successive splits always target
+        // the right half of the previous split.
+        let mut waypoints: Vec<(f32, u32)> = Vec::new();
+        let mut by_seg: std::collections::HashMap<u32, Vec<(f32, f32)>> = std::collections::HashMap::new();
+        for (new_d, seg_id, existing_d, _wp) in &crossings {
+            by_seg.entry(*seg_id).or_default().push((*new_d, *existing_d));
+        }
+        for (seg_id, mut seg_crossings) in by_seg {
+            seg_crossings.sort_by(|x, y| x.1.partial_cmp(&y.1).unwrap_or(std::cmp::Ordering::Equal));
+            let mut current_seg = seg_id;
+            let mut offset = 0.0f32;
+            for (new_d, existing_d) in seg_crossings {
+                let relative_d = existing_d - offset;
+                if let Ok((new_node, right_seg)) = self.split_segment(current_seg, relative_d) {
+                    waypoints.push((new_d, new_node));
+                    current_seg = right_seg;
+                    offset = existing_d;
+                }
+            }
+        }
+
+        waypoints.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap_or(std::cmp::Ordering::Equal));
+
+        if waypoints.is_empty() {
+            // All splits failed. Fall back to a plain add.
+            let id = self.add_full(a, b, road_type, elevation, curve)?;
+            return Ok(vec![id]);
+        }
+
+        // Build the new segment as a chain through the waypoints. Curves are split
+        // using de Casteljau at each waypoint's parameter, threading the right half
+        // through to the next iteration.
+        let mut seg_ids: Vec<u32> = Vec::new();
+        let mut current_node = a;
+        let mut current_curve = curve.clone();
+        let mut current_start_t = 0.0f32;
+
+        for (new_d, waypoint_node) in &waypoints {
+            let t_orig = arclength_to_param(&sample_dist, *new_d);
+            let local_t = if current_start_t < 1.0 - 1e-6 {
+                (t_orig - current_start_t) / (1.0 - current_start_t)
+            } else { 0.0 };
+            let (left_curve, right_curve) = match &current_curve {
+                None => (None, None),
+                Some(CurveType::CubicBezier { ctrl_a, ctrl_b }) => {
+                    let p0 = self.nodes[current_node as usize].pos;
+                    let p3 = pb;
+                    let lt = local_t.clamp(0.0, 1.0);
+                    let lerp = |p: [f32; 2], q: [f32; 2]| -> [f32; 2] {
+                        [p[0] + (q[0] - p[0]) * lt, p[1] + (q[1] - p[1]) * lt]
+                    };
+                    let q0 = lerp(p0, *ctrl_a);
+                    let q1 = lerp(*ctrl_a, *ctrl_b);
+                    let q2 = lerp(*ctrl_b, p3);
+                    let r0 = lerp(q0, q1);
+                    let r1 = lerp(q1, q2);
+                    (Some(CurveType::CubicBezier { ctrl_a: q0, ctrl_b: r0 }),
+                    Some(CurveType::CubicBezier { ctrl_a: r1, ctrl_b: q2 }))
+                }
+                Some(CurveType::QuadraticBezier { ctrl }) => {
+                    let p0 = self.nodes[current_node as usize].pos;
+                    let p2 = pb;
+                    let lt = local_t.clamp(0.0, 1.0);
+                    let lerp = |p: [f32; 2], q: [f32; 2]| -> [f32; 2] {
+                        [p[0] + (q[0] - p[0]) * lt, p[1] + (q[1] - p[1]) * lt]
+                    };
+                    let q0 = lerp(p0, *ctrl);
+                    let q1 = lerp(*ctrl, p2);
+                    (Some(CurveType::QuadraticBezier { ctrl: q0 }),
+                    Some(CurveType::QuadraticBezier { ctrl: q1 }))
+                }
+            };
+            let seg_id = self.add_full(current_node, *waypoint_node, road_type, elevation, left_curve)?;
+            seg_ids.push(seg_id);
+            current_node = *waypoint_node;
+            current_curve = right_curve;
+            current_start_t = t_orig;
+        }
+
+        let seg_id = self.add_full(current_node, b, road_type, elevation, current_curve)?;
+        seg_ids.push(seg_id);
+
+        self.rebuild_adjacency();
+        Ok(seg_ids)
+    }
+    /// True if two curve specs are geometrically identical (same type, same
+    /// control points within a small tolerance).
+    fn same_geometry(&self, seg: &RoadSegment, curve: &Option<CurveType>) -> bool {
+        match (&seg.curve, curve) {
+            (None, None) => true,
+            (Some(CurveType::CubicBezier { ctrl_a: a1, ctrl_b: b1 }),
+            Some(CurveType::CubicBezier { ctrl_a: a2, ctrl_b: b2 })) => {
+                (a1[0] - a2[0]).abs() < 1e-3 && (a1[1] - a2[1]).abs() < 1e-3
+                    && (b1[0] - b2[0]).abs() < 1e-3 && (b1[1] - b2[1]).abs() < 1e-3
+            }
+            (Some(CurveType::QuadraticBezier { ctrl: c1 }),
+            Some(CurveType::QuadraticBezier { ctrl: c2 })) => {
+                (c1[0] - c2[0]).abs() < 1e-3 && (c1[1] - c2[1]).abs() < 1e-3
+            }
+            _ => false,
+        }
+    }
+
+    /// Like `segment_between`, but only returns a segment if its geometry matches
+    /// `curve`. Used by `add_full` so parallel segments with different geometry
+    /// can coexist between the same pair of nodes — e.g. a straight road crossing
+    /// a curved road twice needs both a straight and a quad segment between the
+    /// two crossings.
+    pub fn segment_between_with_geometry(
+        &self, a: u32, b: u32, curve: &Option<CurveType>,
+    ) -> Option<u32> {
+        self.adjacency.get(a as usize)?.iter().copied().find(|&s| {
+            let seg = &self.segments[s as usize];
+            let endpoints_match = (seg.a == a && seg.b == b) || (seg.a == b && seg.b == a);
+            if !endpoints_match { return false; }
+            self.same_geometry(seg, curve)
+        })
     }
 }
 #[cfg(test)]
@@ -557,7 +885,106 @@ mod tests {
         assert!(r.add_segment(a, b, 0).is_ok());
         assert!(r.add_segment(b, a, 0).is_err());
     }
+    #[test]
+    fn straight_crosses_quadratic_twice() {
+        let mut r = Roads::default();
+        // Quadratic that dips down to y = -5 at t=0.5: p(t) = (1-t)²·(-20,0) + 2(1-t)t·(0,-10) + t²·(20,0)
+        // y(t) = -20t + 20t², so it crosses y = -4 at t ≈ 0.276 and t ≈ 0.724.
+        let n0 = r.add_node([-20.0, 0.0]);
+        let n1 = r.add_node([20.0, 0.0]);
+        r.add_quadratic_segment(n0, n1, 0, [0.0, -10.0]).unwrap();
 
+        // Straight at y = -4 spanning x ∈ [-30, 30] — crosses the quad twice.
+        let a = r.add_node([-30.0, -4.0]);
+        let b = r.add_node([30.0, -4.0]);
+        let seg_ids = r.add_segment_auto(a, b, 0, None, ElevationMode::Follow).unwrap();
+
+        assert_eq!(seg_ids.len(), 3, "straight split into 3 pieces (2 crossings)");
+
+        // Two degree-4 intersection nodes exist.
+        let intersections: Vec<u32> = r.nodes.iter()
+            .filter(|n| r.neighbors(n.id).len() == 4)
+            .map(|n| n.id)
+            .collect();
+        assert_eq!(intersections.len(), 2, "two degree-4 crossings (both should be purple)");
+
+        // Both edges between the two intersections exist (multiedge: quad + straight).
+        let i1 = intersections[0];
+        let i2 = intersections[1];
+        let between: Vec<u32> = r.neighbors(i1)
+            .into_iter()
+            .filter(|(v, _)| *v == i2)
+            .map(|(_, s)| s)
+            .collect();
+        assert_eq!(between.len(), 2, "quad + straight both exist between intersections");
+    }
+    #[test]
+    fn auto_intersection_splits_straight() {
+        let mut r = Roads::default();
+        // Horizontal road
+        let a = r.add_node([-20.0, 0.0]);
+        let b = r.add_node([20.0, 0.0]);
+        r.add_segment(a, b, 0).unwrap();
+        // Vertical road crossing at origin
+        let c = r.add_node([0.0, -20.0]);
+        let d = r.add_node([0.0, 20.0]);
+        let seg_ids = r.add_segment_auto(c, d, 0, None, ElevationMode::Follow).unwrap();
+        assert_eq!(seg_ids.len(), 2, "vertical road split into 2 pieces");
+        // Original horizontal road also split
+        assert_eq!(r.segments.len(), 4, "2 horizontal + 2 vertical pieces");
+        // The crossing point should be a new node with degree 4
+        let mid_nodes: Vec<u32> = r.nodes.iter().filter(|n| {
+            (n.pos[0]).abs() < 0.5 && (n.pos[1]).abs() < 0.5
+        }).map(|n| n.id).collect();
+        assert!(!mid_nodes.is_empty(), "crossing node created");
+        let crossing = mid_nodes[0];
+        assert_eq!(r.neighbors(crossing).len(), 4, "degree 4 at crossing");
+    }
+
+    #[test]
+    fn auto_intersection_quadratic_curve() {
+        let mut r = Roads::default();
+        let a = r.add_node([-20.0, 0.0]);
+        let b = r.add_node([20.0, 0.0]);
+        r.add_segment(a, b, 0).unwrap();
+        // Curved vertical road crossing the horizontal one
+        let c = r.add_node([0.0, -20.0]);
+        let d = r.add_node([0.0, 20.0]);
+        let seg_ids = r.add_segment_auto(
+            c, d, 0,
+            Some(CurveType::QuadraticBezier { ctrl: [5.0, 0.0] }),
+            ElevationMode::Follow,
+        ).unwrap();
+        assert!(seg_ids.len() >= 2, "curve split at crossing");
+    }
+
+    #[test]
+    fn quadratic_curve_roundtrips_through_split() {
+        let mut r = Roads::default();
+        let a = r.add_node([0.0, 0.0]);
+        let b = r.add_node([20.0, 0.0]);
+        let s = r.add_quadratic_segment(a, b, 0, [10.0, 10.0]).unwrap();
+        let original_len = r.segments[s as usize].length;
+        let original_mid = r.centerline_at(s, original_len * 0.5).0;
+        let (new_node, _) = r.split_segment(s, original_len * 0.5).unwrap();
+        assert_eq!(r.segments.len(), 2);
+        // New node should be at approximately the midpoint
+        let n = r.nodes[new_node as usize].pos;
+        assert!((n[0] - original_mid[0]).abs() < 1.0);
+        assert!((n[1] - original_mid[1]).abs() < 1.0);
+    }
+
+    #[test]
+    fn snap_curve_endpoint_perpendicular() {
+        let mut r = Roads::default();
+        let a = r.add_node([0.0, 0.0]);
+        let b = r.add_node([10.0, 0.0]);
+        r.add_segment(a, b, 0).unwrap();
+        let snapped = r.snap_curve_endpoint(a, [5.0, 5.0]);
+        assert!((snapped[0]).abs() < 1e-3, "x snapped to 0");
+        let expected_dist = (5.0f32 * 5.0 + 5.0 * 5.0).sqrt();  // sqrt(50) ≈ 7.07
+        assert!((snapped[1].abs() - expected_dist).abs() < 0.1, "distance preserved");
+    }
     #[test]
     fn curved_segment_bakes_and_differs_from_straight() {
         let mut r = Roads::default();
