@@ -63,40 +63,45 @@ void fragment() {
     METALLIC = clamp(metallic_strength * orm.b, 0.0, 1.0);
     AO = mix(1.0, orm.r, ao_strength);
 
-    // Derive a tangent frame from the actual surface position/UV derivatives.
-    // This keeps tangent-space normal detail aligned with curved road ribbons.
     vec3 geometric_normal = normalize(world_geometric_normal);
-    vec3 dp1 = dFdx(world_position);
-    vec3 dp2 = dFdy(world_position);
-    vec2 duv1 = dFdx(UV);
-    vec2 duv2 = dFdy(UV);
-    vec3 tangent = dp1 * duv2.y - dp2 * duv1.y;
-    vec3 bitangent = -dp1 * duv2.x + dp2 * duv1.x;
+    NORMAL = normalize(mat3(VIEW_MATRIX) * geometric_normal);
 
-    if (length(tangent) < 0.0001 || length(bitangent) < 0.0001) {
-        tangent = vec3(1.0, 0.0, 0.0)
-            - geometric_normal * dot(geometric_normal, vec3(1.0, 0.0, 0.0));
-        if (length(tangent) < 0.001) {
-            tangent = vec3(0.0, 0.0, 1.0)
-                - geometric_normal * dot(geometric_normal, vec3(0.0, 0.0, 1.0));
+    // Normal maps are currently disabled for the placeholder materials.
+    // Keep the optional path available, but skip derivative/tangent work and
+    // the normal texture fetch entirely when strength is zero.
+    if (normal_strength > 0.001) {
+        vec3 dp1 = dFdx(world_position);
+        vec3 dp2 = dFdy(world_position);
+        vec2 duv1 = dFdx(UV);
+        vec2 duv2 = dFdy(UV);
+        vec3 tangent = dp1 * duv2.y - dp2 * duv1.y;
+        vec3 bitangent = -dp1 * duv2.x + dp2 * duv1.x;
+
+        if (length(tangent) < 0.0001 || length(bitangent) < 0.0001) {
+            tangent = vec3(1.0, 0.0, 0.0)
+                - geometric_normal * dot(geometric_normal, vec3(1.0, 0.0, 0.0));
+            if (length(tangent) < 0.001) {
+                tangent = vec3(0.0, 0.0, 1.0)
+                    - geometric_normal * dot(geometric_normal, vec3(0.0, 0.0, 1.0));
+            }
+            tangent = normalize(tangent);
+            bitangent = normalize(cross(geometric_normal, tangent));
+        } else {
+            tangent = normalize(tangent);
+            bitangent = normalize(bitangent);
         }
-        tangent = normalize(tangent);
-        bitangent = normalize(cross(geometric_normal, tangent));
-    } else {
-        tangent = normalize(tangent);
-        bitangent = normalize(bitangent);
-    }
 
-    if (dot(cross(tangent, bitangent), geometric_normal) < 0.0) {
-        bitangent = -bitangent;
-    }
+        if (dot(cross(tangent, bitangent), geometric_normal) < 0.0) {
+            bitangent = -bitangent;
+        }
 
-    vec3 sampled_normal = texture(normal_texture, material_uv).rgb * 2.0 - 1.0;
-    sampled_normal.xy *= normal_strength;
-    vec3 world_normal = normalize(
-        tangent * sampled_normal.x
-        + bitangent * sampled_normal.y
-        + geometric_normal * max(sampled_normal.z, 0.001)
-    );
-    NORMAL = normalize(mat3(VIEW_MATRIX) * world_normal);
+        vec3 sampled_normal = texture(normal_texture, material_uv).rgb * 2.0 - 1.0;
+        sampled_normal.xy *= normal_strength;
+        vec3 world_normal = normalize(
+            tangent * sampled_normal.x
+            + bitangent * sampled_normal.y
+            + geometric_normal * max(sampled_normal.z, 0.001)
+        );
+        NORMAL = normalize(mat3(VIEW_MATRIX) * world_normal);
+    }
 }

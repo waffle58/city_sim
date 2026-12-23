@@ -227,9 +227,9 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 **Follow-up**
 - Godot 4.7 reported a shader parser error in the normal sampler declaration, preventing the road material from loading. PR 5 (26), formal identifier `0.01-5-26-PreAlpha`, removes the unsupported default-normal hint and cleans the GDScript warnings reported during startup.
 
-## In progress — [PR 5 (26): `0.01-5-26-PreAlpha` — Fix Godot road shader and startup warnings](https://github.com/waffle58/city_sim/pull/26)
+## 2026-12-23 — [PR 5 (26): `0.01-5-26-PreAlpha` — Fix Godot road shader and startup warnings](https://github.com/waffle58/city_sim/pull/26)
 
-**Status:** Draft / awaiting review and merge.
+**Status:** Merged; the user confirmed the startup/shader fix works.
 
 **Proposed changes**
 - Remove the unsupported `hint_default_normal` sampler hint while retaining Godot's documented `hint_normal` import hint and texture filtering/repeat settings.
@@ -240,7 +240,7 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 - Not run in Godot 4.7 in this environment. Verify shader compilation, material loading, road visibility, and a clean GDScript reload in the editor.
 
 
-## In progress — [PR 6 (27): `0.01-6-27-PreAlpha` — Improve road materials and scene lighting](https://github.com/waffle58/city_sim/pull/27)
+## 2026-12-23 — [PR 6 (27): `0.01-6-27-PreAlpha` — Improve road materials and scene lighting](https://github.com/waffle58/city_sim/pull/27)
 
 **Proposed changes**
 - Replace high-contrast placeholder speckle patterns with broader, lower-contrast asphalt and concrete albedo variation.
@@ -252,7 +252,7 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 - Not run in Godot 4.7 in this environment. Check scene/resource parsing, sky and shadow appearance, material import, and road/terrain balance in the editor.
 
 
-## In progress — [PR 7 (28): `0.01-7-28-PreAlpha` — Stabilize terrain and scene lighting](https://github.com/waffle58/city_sim/pull/28)
+## 2026-12-23 — [PR 7 (28): `0.01-7-28-PreAlpha` — Stabilize terrain and scene lighting](https://github.com/waffle58/city_sim/pull/28)
 
 **Diagnosis**
 - The Rust terrain mesh exports upward-facing vertex normals and upward-facing triangle winding; the reported top-dark/underside-white split is not explained by an inverted terrain mesh normal.
@@ -266,7 +266,7 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 **Validation**
 - Not run in Godot 4.7 in this environment. Verify that the terrain top is evenly readable, the underside is no longer blown out, and road/terrain contrast remains usable. Check both close and overview views.
 
-## In progress — [PR 8 (29): `0.01-8-29-PreAlpha` — Terrain rendering diagnostics and generated import cleanup]
+## 2026-12-23 — [PR 8 (29): `0.01-8-29-PreAlpha` — Terrain rendering diagnostics and generated import cleanup]
 
 **Reported behavior**
 - Terrain renders nearly black from above and very pale from below; the issue persisted after the previous ambient-light adjustment.
@@ -281,3 +281,17 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 **Validation**
 - Not run in Godot 4.7 in this environment. This is a diagnostic rendering change; verify the terrain from above and below, then re-enable shadows/SSAO individually after the surface orientation and lighting are understood.
 - Existing tracked `.import` files are not automatically removed by the ignore rule.
+
+
+## In progress — [PR 9 (30): `0.01-9-30-PreAlpha` — Terrain and road rendering optimization](https://github.com/waffle58/city_sim/pull/30)
+
+**Scope**
+- Add per-chunk terrain revision access and rebuild only modified terrain chunks.
+- Generate two terrain index LODs and pass them to Godot's procedural ArrayMesh LOD interface.
+- Add terrain mesh winding/normal regression coverage while retaining two-sided rendering until Godot visual validation confirms the front-face convention.
+- Remove high-frequency procedural and placeholder microdetail from road materials to reduce distance aliasing; disable placeholder normal-map detail pending proper source textures.
+- Add lightweight dirty-chunk rebuild timing output.
+
+**Validation**
+- Rust and Godot builds/tests have not yet been run in this environment. Validate ArrayMesh LOD transitions and chunk seams in Godot 4.7, inspect road materials at close and overview distances, and profile before/after.
+- Per-chunk LOD may expose boundary discontinuities when adjacent chunks select different levels; inspect seams carefully before treating LOD as production-ready.
