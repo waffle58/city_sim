@@ -245,6 +245,6 @@ The repository-wide PR references below describe completed historical developmen
 
 ### Terrain lit-rendering isolation — PR 15 (36)
 - The corrected unshaded diagnostic confirmed that generated terrain is visible and the configured material reaches its mesh instances. Its uniform green appearance is expected and does not validate lighting or normals.
-- Next isolate ordinary terrain rendering with per-pixel shading and conventional back-face culling. Keep light/environment settings, mesh data, normals, and LOD unchanged during this test.
+- Next isolate ordinary terrain rendering with per-pixel shading and `cull_mode = 1` (front-face culling). The user's test showed `cull_mode = 0` hides the top and exposes the underside, so verify this renderer-side correction before touching Rust winding or normals. Keep light/environment settings, mesh data, and LOD unchanged.
 - Rust-side regression tests already assert upward geometric triangle normals and positive-Y vertex normals for the exported terrain. If the lit top surface remains black after this material-only test, add a temporary world-space normal visualization and inspect the actual Godot mesh data before changing the normal-generation algorithm.
 - Do not add terrain textures as a workaround for incorrect lighting. Introduce shared, tiling terrain PBR maps only after the lit material baseline is correct; textures change surface appearance, not mesh normals or light response.
