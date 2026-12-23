@@ -48,3 +48,22 @@ This document tracks intended near-term and future work. It is a planning refere
 - Keep the simple drag workflow usable while complex handle editing is developed.
 - Do not implement circular arcs as rendering-only geometry; all road geometry operations must agree.
 - Preserve stable road and segment IDs through edits and save/load.
+
+
+## Camera and navigation
+
+### Standard city camera
+- Perspective camera starting point: 55-degree vertical FOV, with a configurable range rather than a hard-coded one-off value.
+- Default view should be a comfortable elevated city overview (roughly 50–55 degrees downward pitch), with enough pitch range to inspect citizens and street-level activity.
+- WASD moves across the ground plane relative to camera yaw; Shift accelerates movement.
+- Q/E rotates yaw.
+- Right-mouse drag orbits and tilts the camera; vertical look is mouse-driven, with pitch limits to prevent flipping or looking below the ground.
+- Middle-mouse drag pans the view in screen-relative ground-plane directions.
+- Mouse wheel dollies the camera in/out with sensible near/far limits and speed scaling.
+- Camera movement, pan, orbit, and zoom should remain smooth and frame-rate independent.
+- Input bindings should eventually be configurable through a rebindable controls/settings layer.
+
+### Future free camera
+- Add an optional free/drone camera mode with full six-axis movement (forward/back, left/right, up/down) and free look.
+- Free camera should be distinct from the standard city-builder camera, which remains ground-plane focused and easy to navigate.
+- Provide a clear toggle between standard city camera and free camera, with predictable mode-specific controls.
