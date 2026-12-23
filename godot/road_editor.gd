@@ -65,7 +65,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_key(event)
 		return
 	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT:
+		if event.button_index == MOUSE_BUTTON_LEFT or (event.button_index == MOUSE_BUTTON_RIGHT and event.shift_pressed):
 			_handle_mouse(event)
 			get_viewport().set_input_as_handled()
 
@@ -119,7 +119,7 @@ func _reset_chain() -> void:
 
 func _handle_mouse(event: InputEventMouseButton) -> void:
 	if bridge == null: return
-	if event.button_index == MOUSE_BUTTON_RIGHT:
+	if event.button_index == MOUSE_BUTTON_RIGHT and event.shift_pressed:
 		_reset_chain()
 		print("chain ended")
 		return
