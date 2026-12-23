@@ -890,43 +890,66 @@ impl Roads {
 
     pub fn split_segment(&mut self, seg_id: u32, d: f32) -> Result<(u32, u32), String> {
         let seg = self.get_segment(seg_id)
+            .ok_or_else(|| format!("unknown segment {}", seg_id))?;
+        if d <= 0.01 || d >= seg.length - 0.01 {
+            return Err(format!("split point too close to endpoint (d={}, len={})", d, seg.length));
+        }
+        let (split_pos, _) = self.centerline_at(seg_id, d);
+        let new_node = self.add_node(split_pos);
+        let new_seg_id = self.split_segment_at_node(seg_id, d, new_node)?;
+        Ok((new_node, new_seg_id))
+    }
+
+    /// Split a segment so the new connection uses an already-created graph node.
+    /// This lets several roads meeting at one geometric crossing share topology.
+    fn split_segment_at_node(
+        &mut self,
+        seg_id: u32,
+        d: f32,
+        split_node: u32,
+    ) -> Result<u32, String> {
+        let seg = self.get_segment(seg_id)
             .ok_or_else(|| format!("unknown segment {}", seg_id))?
             .clone();
         if d <= 0.01 || d >= seg.length - 0.01 {
             return Err(format!("split point too close to endpoint (d={}, len={})", d, seg.length));
         }
-        let (split_pos, _) = self.centerline_at(seg_id, d);
+        let split_pos = self.node_pos(split_node);
+        let (expected_pos, _) = self.centerline_at(seg_id, d);
+        let dx = split_pos[0] - expected_pos[0];
+        let dy = split_pos[1] - expected_pos[1];
+        if dx * dx + dy * dy > 0.05 * 0.05 {
+            return Err("shared intersection node is not on segment".into());
+        }
 
         let pa = self.node_pos(seg.a);
         let pb = self.node_pos(seg.b);
         let t = arclength_to_param(&seg.sample_dist, d);
         let (curve_a, curve_b) = split_curve(pa, pb, &seg.curve, t);
-
-        let new_node = self.add_node(split_pos);
         let old_b = seg.b;
         let old_road_type = seg.road_type;
         let old_elevation = seg.elevation;
 
         if let Some(seg_mut) = self.get_segment_mut(seg_id) {
-            seg_mut.b = new_node;
+            seg_mut.b = split_node;
             seg_mut.curve = curve_a;
         }
 
         let new_seg_id = match curve_b {
-            None => self.add_segment_with_elevation(new_node, old_b, old_road_type, old_elevation)?,
+            None => self.add_segment_with_elevation(split_node, old_b, old_road_type, old_elevation)?,
             Some(CurveType::CubicBezier { ctrl_a, ctrl_b }) => {
                 self.add_curved_segment_with_elevation(
-                    new_node, old_b, old_road_type, ctrl_a, ctrl_b, old_elevation,
+                    split_node, old_b, old_road_type, ctrl_a, ctrl_b, old_elevation,
                 )?
             }
             Some(CurveType::QuadraticBezier { ctrl }) => {
                 self.add_quadratic_segment_with_elevation(
-                    new_node, old_b, old_road_type, ctrl, old_elevation,
+                    split_node, old_b, old_road_type, ctrl, old_elevation,
                 )?
             }
         };
         self.rebuild_adjacency();
-        Ok((new_node, new_seg_id))
+        Ok(new_seg_id)
     }
 
     pub fn terrain_requests(&self, _terrain: &Terrain) -> Vec<TerrainRequest> {
@@ -1112,6 +1135,7 @@ impl Roads {
         for (new_d, seg_id, existing_d, _wp) in &crossings {
             by_seg.entry(*seg_id).or_default().push((*new_d, *existing_d));
         }
+        let mut shared_intersection_nodes: Vec<(f32, u32)> = Vec::new();
         for (seg_id, mut seg_crossings) in by_seg {
             seg_crossings.sort_by(|x, y| x.1.partial_cmp(&y.1).unwrap_or(std::cmp::Ordering::Equal));
             let mut current_seg = seg_id;
@@ -1121,16 +1145,34 @@ impl Roads {
             let original_length = self.get_segment(seg_id).map(|s| s.length).unwrap_or(0.0);
             for (new_d, existing_d) in seg_crossings {
                 if existing_d <= 0.5 {
+                    shared_intersection_nodes.push((new_d, original_a));
                     waypoints.push((new_d, original_a));
                     continue;
                 }
                 if existing_d >= original_length - 0.5 {
+                    shared_intersection_nodes.push((new_d, original_b));
                     waypoints.push((new_d, original_b));
                     continue;
                 }
+
+                let shared_node = shared_intersection_nodes.iter()
+                    .find(|(d, _)| (*d - new_d).abs() < 0.05)
+                    .map(|(_, node)| *node);
                 let relative_d = existing_d - offset;
-                if let Ok((new_node, right_seg)) = self.split_segment(current_seg, relative_d) {
-                    waypoints.push((new_d, new_node));
+                let split_node = match shared_node {
+                    Some(node) => node,
+                    None => {
+                        let point = crossings.iter()
+                            .find(|(d, sid, _, _)| *sid == seg_id && (*d - new_d).abs() < 0.05)
+                            .map(|crossing| crossing.3)
+                            .unwrap_or_else(|| self.centerline_at(current_seg, relative_d).0);
+                        let node = self.add_node(point);
+                        shared_intersection_nodes.push((new_d, node));
+                        node
+                    }
+                };
+                if let Ok(right_seg) = self.split_segment_at_node(current_seg, relative_d, split_node) {
+                    waypoints.push((new_d, split_node));
                     current_seg = right_seg;
                     offset = existing_d;
                 }
@@ -1408,6 +1450,19 @@ mod tests {
         let (mid, _) = r.centerline_at(s, len * 0.5);
         assert!((mid[0] - 10.0).abs() < 0.5);
         assert!((mid[1] + 4.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn endpoint_adjacent_intersection_reuses_existing_node() {
+        let mut r = Roads::default();
+        let a = r.add_node([0.0, 0.0]);
+        let b = r.add_node([20.0, 0.0]);
+        r.add_segment(a, b, 0).unwrap();
+        let c = r.add_node([0.2, -10.0]);
+        let d = r.add_node([0.2, 10.0]);
+        let ids = r.add_segment_auto(c, d, 0, None, ElevationMode::Follow).unwrap();
+        assert_eq!(ids.len(), 2);
+        assert_eq!(r.neighbors(a).len(), 2, "new road should connect to the existing endpoint");
     }
 
     #[test]
