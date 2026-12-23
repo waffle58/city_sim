@@ -311,3 +311,13 @@ The PRs should remain coherent and substantial. Do not split each technique into
 - Test frame-time percentiles and edit-triggered rebuild duration, not average FPS alone.
 - Track video/texture memory before and after import changes, including mipmap overhead.
 - Preserve the existing road-marking priority: geometry-defined marking overlays must be implemented before the next proper-intersection implementation.
+
+
+## Road surface anti-tiling — PR 25 (46) experiment
+
+- Test stochastic hex tiling on asphalt using the existing world-XZ projection and current albedo/ORM source maps. The shader uses three randomized samples per map with explicit gradients and shared blend weights for albedo/ORM.
+- Keep the feature switchable per material. Asphalt enables the experiment; concrete remains on the original single-sample path as a control.
+- No replacement texture or preprocessing asset is required by this hex-tiling implementation. Existing source maps must still be seamless/tileable and stochastic in appearance; replace them only if visual inspection reveals edge seams or directional content incompatible with randomized rotation.
+- Compare straight roads, curves, splits, junctions, close views, and overview views. Measure GPU frame time and frame-time percentiles against the same baseline.
+- If the six-read path is too expensive or blurs detail, test lower rotation/contrast settings, then evaluate albedo-only stochastic sampling or the planned Wang-tile fallback rather than layering more noise.
+- This is an experiment, not a final material approval. User visual and Godot 4.7.2 runtime validation are required.
