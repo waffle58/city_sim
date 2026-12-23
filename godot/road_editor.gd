@@ -15,6 +15,7 @@ const ROAD_SNAP_RADIUS := 5.0
 
 var is_active: bool = false
 var curve_kind := 0  # 0=straight, 1=cubic, 2=quadratic
+var selected_profile_id: int = 0
 var last_node := -1
 
 var curve_state := 0
@@ -179,7 +180,7 @@ func _apply_angle_snap(anchor: Vector2, cursor: Vector2) -> Vector2:
 func _handle_straight_click(pos: Vector2) -> void:
 	var new_node := _new_node(pos)
 	if last_node >= 0:
-		var result: Dictionary = bridge.add_road_segment(last_node, new_node, auto_intersect_enabled)
+		var result: Dictionary = bridge.add_road_segment(last_node, new_node, auto_intersect_enabled, selected_profile_id)
 		if not result.is_empty():
 			var count: int = result.get("count", 0)
 			if count > 1:
@@ -210,7 +211,7 @@ func _handle_cubic_click(pos: Vector2) -> void:
 				curve_a, curve_b,
 				curve_ctrl_a.x, curve_ctrl_a.y,
 				ctrl_b.x, ctrl_b.y,
-				auto_intersect_enabled,
+				auto_intersect_enabled, selected_profile_id,
 			)
 			if not result.is_empty():
 				var count: int = result.get("count", 0)
@@ -239,7 +240,7 @@ func _handle_quadratic_click(pos: Vector2) -> void:
 			var result: Dictionary = bridge.add_road_segment_quadratic(
 				curve_a, curve_b,
 				pos.x, pos.y,
-				auto_intersect_enabled,
+				auto_intersect_enabled, selected_profile_id,
 			)
 			if not result.is_empty():
 				var count: int = result.get("count", 0)
