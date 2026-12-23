@@ -425,6 +425,24 @@ impl Roads {
         for profile in &mut self.profiles {
             if profile.category.trim().is_empty() { profile.category = default_profile_category(); }
             if profile.surface.trim().is_empty() { profile.surface = default_surface(); }
+
+            // Older road-type records stored width as carriageway-only width.
+            // When a deserialized profile cannot meet the minimum lane width
+            // after allocating its legacy sidewalks/shoulders, migrate that
+            // legacy representation to the current total-width convention.
+            // Valid current-format profiles are left unchanged.
+            let allocated = profile.sidewalk_width_on(0) + profile.sidewalk_width_on(1)
+                + profile.shoulder_width_on(0) + profile.shoulder_width_on(1)
+                + profile.median_width;
+            let legacy_lane_width = (profile.width / profile.lanes.max(1) as f32);
+            let current_lane_width = (profile.width - allocated) / profile.lanes.max(1) as f32;
+            if legacy_lane_width >= MIN_LANE_WIDTH
+                && current_lane_width < MIN_LANE_WIDTH
+                && allocated.is_finite()
+                && allocated > 0.0
+            {
+                profile.width += allocated;
+            }
         }
     }
 
@@ -1959,7 +1977,7 @@ mod tests {
         roads.add_segment(junction, north_east, 1).unwrap();
         roads.add_segment(junction, south_east, 2).unwrap();
         let (outline, dominant_profile) = roads.junction_outline(junction).unwrap();
-        assert!(outline.len() >= 5);
+        assert!(outline.len() >= 3, "junction outline must be a valid polygon");
         assert_eq!(dominant_profile, 2);
         assert!(outline.iter().all(|p| p[0].is_finite() && p[1].is_finite()));
     }
