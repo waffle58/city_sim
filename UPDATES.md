@@ -187,3 +187,19 @@ The growing road/profile controls exceeded the available screen space. This make
 ## Release numbering transition
 
 The entries above use the repository-wide GitHub PR numbers from the initial development phase. Starting with the first versioned game update, ordinary project discussion uses the release-PR number followed by the permanent GitHub PR number in parentheses: **PR 1 (22)**, **PR 2 (23)**, and so on. The formal identifier records the version, release-PR number, GitHub PR number, and development stage; for example, **`0.01-1-22-PreAlpha`** and **`0.01-2-23-PreAlpha`**. The release-PR counter resets to #1 for each new version/update, while GitHub's repository-wide PR numbering continues. See [PLANNED_FEATURES.md](PLANNED_FEATURES.md) for the versioning policy and release milestones.
+
+## 2026-12-23 — [PR 1 (22): 0.01-1-22-PreAlpha — Road rendering and intersection foundations](https://github.com/waffle58/city_sim/pull/22)
+
+**What changed**
+- Redefined road profile width as a total cross-section budget, with lane, sidewalk, shoulder, and reserved median allocations.
+- Added side-specific sidewalk and shoulder overrides, carriageway/lane-width calculations, and minimum lane-width validation.
+- Migrated the save format to version 19 and added compatibility handling for earlier road-width semantics.
+- Updated lane placement and sidewalk offsets to use the cross-section allocation.
+- Added separate batched asphalt, concrete, and lane-marking geometry, plus initial junction outline generation from connected carriageway boundaries.
+- Replaced the single-color road renderer with separate material batches.
+
+**Why**
+This establishes the first versioned road-rendering foundation: road profiles now describe the complete cross-section, and rendering can represent carriageways, pedestrian space, markings, and basic junction surfaces independently.
+
+**Follow-up**
+The workspace test run reported two failures in legacy road-profile normalization and a junction-outline vertex-count assumption. Their corrections are being handled in PR 2 (23), formal identifier 0.01-2-23-PreAlpha; do not treat those fixes as included in PR 1 (22).
