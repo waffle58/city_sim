@@ -189,3 +189,11 @@ The repository-wide PR references below describe completed historical developmen
 - Segment splits currently restart the longitudinal UV at the segment start. A later continuity pass should preserve texture phase across split/connected segments using stable network-distance offsets; do not claim global continuity until that is implemented and tested.
 - Junction patches temporarily retain world-aligned UVs. Proper multi-arm junction mapping is part of the future topology-aware junction forming work.
 - Placeholder SVG maps are development assets, not final art. Replace them with seamless sourced PBR maps while retaining the same filenames/resource slots or updating the material resources accordingly.
+
+
+### Godot material startup validation follow-up — PR 5 (26)
+
+- Godot 4.7 rejected the normal sampler's `hint_default_normal` modifier. Keep the documented `hint_normal` sampler hint, but do not combine it with an unsupported default-normal hint.
+- Startup validation must include shader compilation and material loading before judging road geometry visibility.
+- Clean GDScript shadowing/confusable-local warnings encountered in the same startup pass; these are code-quality fixes, not intended behavior changes.
+- After this patch, verify straight and curved roads render with both asphalt and concrete materials, then check editor startup warnings independently of shader errors.
