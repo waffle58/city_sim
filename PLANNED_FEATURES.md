@@ -33,6 +33,7 @@ This document tracks intended near-term and future work. It is a planning refere
 - Keep complex select-then-edit handles distinct from simple click-and-drag. Both workflows are intended to coexist; neither should silently replace the other.
 
 ### General cleanup
+- Keep the current editor UI explicitly treated as a prototype. Apply only necessary layout/functional fixes until the planned larger UI redesign is ready; do not mistake these interim controls for the final interface.
 - Fix UI/input discrepancies when encountered, including stale shortcut hints and outdated interaction instructions.
 - Reconcile `roadmap.md` against the current source without deleting historical reasoning. Mark resolved work as implemented and move intentional deferrals into the appropriate planning sections.
 
@@ -78,7 +79,7 @@ This document tracks intended near-term and future work. It is a planning refere
 - A circle/roundabout tool built from circular geometry.
 - A consistent curve-type selector and handle visualization across curve types.
 
-## Proposed PR sequence (#16–#24)
+## Proposed PR sequence (#16–#25)
 
 This is a working sequence for the next road-system milestones. PR numbers are planning labels, not a requirement to force unrelated work into a single change; adjust the order if implementation or research shows a better dependency sequence.
 
@@ -93,13 +94,14 @@ This is a working sequence for the next road-system milestones. PR numbers are p
 - **PR #17 — Road geometry consolidation:** unify curve evaluation, derivatives/tangents, arc-length sampling, closest-point queries, splitting, intersection primitives, and serialization behavior for the existing curve types.
 - **PR #19 — Reliable intersections and live preview:** combine intersection reliability with continuous automatic intersections during road dragging. Strengthen detection and graph topology for near-tangent crossings, multiple crossings, endpoint-adjacent intersections, overlapping roads, and nearby intersections; add regression coverage. Provide ghosted preview geometry for proposed splits/connections. Preview and commit must consume the same deterministic intersection result, and invalid or ambiguous results must not partially mutate the graph. Profile continuous recalculation and keep the preview responsive; optimize or constrain its update cadence rather than allowing unstable interaction.
 - **PR #20 — Editable road profiles:** replace index-based road types with stable-ID, save-owned profiles; separate the decorative UI category from profile behavior; support lane count, travel direction, width, speed limit, surface, sidewalks, and shoulders; expose profile create/edit/delete and segment assignment APIs; preserve profile references through save/load and road splitting; include legacy save normalization and the endpoint-adjacent intersection test correction.
-- **PR #21 — Road mesh and material improvements:** improve road-surface mesh generation, intersection surfaces, materials/texturing, and transitions across road types.
+- **PR #21 — Editor UI viewport/layout fix:** establish a 1920×1080 default viewport/window and keep tall editor panels within the available screen height using scrolling. This is a prototype usability fix, not the planned UI redesign.
+- **PR #22 — Road mesh and material improvements:** improve road-surface mesh generation, intersection surfaces, materials/texturing, and transitions across road types.
 
 ### Advanced road editing
 
-- **PR #22 — Simple edit refinement:** revisit quadratic click-and-drag behavior, continuous-drag stability, and endpoint handling while preserving the simple workflow.
-- **PR #23 — Complex road selection:** add click-to-select/highlight behavior without moving the road, plus persistent selection and deselection behavior.
-- **PR #24 — Complex control editing:** reveal and manipulate curve control handles for selected roads; keep this workflow separate from simple click-and-drag.
+- **PR #23 — Simple edit refinement:** revisit quadratic click-and-drag behavior, continuous-drag stability, and endpoint handling while preserving the simple workflow.
+- **PR #24 — Complex road selection:** add click-to-select/highlight behavior without moving the road, plus persistent selection and deselection behavior.
+- **PR #25 — Complex control editing:** reveal and manipulate curve control handles for selected roads; keep this workflow separate from simple click-and-drag.
 - **Future — Circular-arc geometry:** add circular arcs as a first-class curve type across simulation geometry, sampling, tangents, length, closest-point queries, intersections, splitting, serialization, and bridge APIs.
 - **Future — Arc and circular-road tools:** add arc handle editing and its optional dotted full-circle guide, then provide dedicated arc and circle/roundabout creation workflows.
 
