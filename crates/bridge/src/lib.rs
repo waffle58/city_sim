@@ -547,50 +547,13 @@ impl CityBridge {
             }
         }
 
-        // Build a junction patch from the cross-section boundaries of every
-        // connected carriageway arm. Sorting the boundary around the node
-        // supports T, skewed, unequal-width, and multi-arm junctions without
-        // assuming a four-way orthogonal layout.
+        // Rust owns the authoritative junction outline. The bridge only
+        // triangulates it into the selected material batch.
         for node in &roads.nodes {
-            let arms = roads.neighbors(node.id);
-            if arms.len() < 2 { continue; }
-
-            let mut boundary: Vec<[f32; 2]> = Vec::with_capacity(arms.len() * 2);
-            let mut patch_is_concrete = false;
-            let mut widest_width = -1.0f32;
-            for (_, seg_id) in &arms {
-                let Some(seg) = roads.get_segment(*seg_id) else { continue; };
-                let Some(profile) = roads.get_profile(seg.profile_id) else { continue; };
-                let (center, mut tangent) = if seg.a == node.id {
-                    roads.centerline_at(seg.id, 0.0)
-                } else {
-                    roads.centerline_at(seg.id, seg.length)
-                };
-                if seg.b == node.id {
-                    tangent = [-tangent[0], -tangent[1]];
-                }
-                let left = [-tangent[1], tangent[0]];
-                let half = profile.carriageway_width() * 0.5;
-                boundary.push([center[0] + left[0] * half, center[1] + left[1] * half]);
-                boundary.push([center[0] - left[0] * half, center[1] - left[1] * half]);
-                if profile.width > widest_width {
-                    widest_width = profile.width;
-                    patch_is_concrete = profile.surface == "concrete";
-                }
-            }
-            if boundary.len() < 3 { continue; }
-            boundary.sort_by(|a, b| {
-                let aa = (a[1] - node.pos[1]).atan2(a[0] - node.pos[0]);
-                let ba = (b[1] - node.pos[1]).atan2(b[0] - node.pos[0]);
-                aa.partial_cmp(&ba).unwrap_or(std::cmp::Ordering::Equal)
-            });
-            boundary.dedup_by(|a, b| {
-                let dx = a[0] - b[0];
-                let dz = a[1] - b[1];
-                dx * dx + dz * dz < 1e-6
-            });
-            if boundary.len() < 3 { continue; }
-
+            let Some((boundary, dominant_profile_id)) = roads.junction_outline(node.id) else { continue; };
+            let patch_is_concrete = roads.get_profile(dominant_profile_id)
+                .map(|profile| profile.surface == "concrete")
+                .unwrap_or(false);
             let (positions, normals, uvs, indices) = if patch_is_concrete {
                 (&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs, &mut concrete_indices)
             } else {
@@ -609,7 +572,6 @@ impl CityBridge {
             for i in 0..boundary.len() {
                 let current = base + 1 + i as i32;
                 let next = base + 1 + ((i + 1) % boundary.len()) as i32;
-                // Reverse angular order for an upward-facing surface in X/Z.
                 indices.extend_from_slice(&[base, next, current]);
             }
         }
