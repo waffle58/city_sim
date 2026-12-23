@@ -36,6 +36,13 @@ This document tracks intended near-term and future work. It is a planning refere
 - Fix UI/input discrepancies when encountered, including stale shortcut hints and outdated interaction instructions.
 - Reconcile `roadmap.md` against the current source without deleting historical reasoning. Mark resolved work as implemented and move intentional deferrals into the appropriate planning sections.
 
+## Road profiles
+
+- Profiles are save-owned records with stable IDs; road segments reference those IDs rather than positions in a profile array.
+- Each profile combines independently editable properties. Its name and category are presentation metadata, and the category never dictates lane count, direction, speed, width, or surface.
+- Built-in profile templates are copied into new cities. Existing saves keep their own profile collection.
+- Future portability: optionally import profiles from another save when creating or continuing a city, and optionally export a city's profiles into game-wide persistent storage.
+
 ## Road editing
 
 ### Simple edit: click and drag
