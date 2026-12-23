@@ -598,9 +598,16 @@ impl CityBridge {
             if end_idx == start_idx {
                 end_idx = (end_idx + 1) % node_count;
             }
-            let Some(id) = sim.spawn_civ_at_node(start_idx as u32, false) else { break; };
+            // The random choices above are vector positions; convert them to
+            // persistent IDs before crossing the simulation API boundary.
+            let start_node_id = sim.roads.nodes[start_idx].id;
+            let end_node_id = sim.roads.nodes[end_idx].id;
+            let Some(end_pos) = sim.roads.get_node(end_node_id).map(|node| node.pos) else {
+                continue;
+            };
+            let Some(id) = sim.spawn_civ_at_node(start_node_id, false) else { break; };
             if let Some(idx) = sim.civ_ids.iter().position(|&c| c == id) {
-                sim.civ_target[idx] = sim.roads.nodes[end_idx].pos;
+                sim.civ_target[idx] = end_pos;
                 sim.assign_route(idx);
             }
             added += 1;

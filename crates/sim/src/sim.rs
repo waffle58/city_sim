@@ -962,11 +962,11 @@ impl Sim {
         Some(result)
     }
     /// Spawn a citizen at a specific road node's position. Returns the new civ's id.
-    pub fn spawn_civ_at_node(&mut self, node_idx: u32, is_native: bool) -> Option<u32> {
-        if node_idx as usize >= self.roads.nodes.len() { return None; }
+    pub fn spawn_civ_at_node(&mut self, node_id: u32, is_native: bool) -> Option<u32> {
+        // Road node IDs are persistent identifiers, not positions in the nodes vector.
+        let pos = self.roads.get_node(node_id)?.pos;
         let id = self.spawn_civ(is_native)?;
         let idx = self.civ_ids.len() - 1;
-        let pos = self.roads.nodes[node_idx as usize].pos;
         self.civ_pos[idx] = pos;
         self.civ_target[idx] = pos;
         Some(id)
@@ -1014,4 +1014,34 @@ pub struct PopStats {
     pub aptitude_min: f32,
     pub aptitude_max: f32,
     pub aptitude_mode: f32,
+}
+
+#[cfg(test)]
+mod road_id_tests {
+    use super::*;
+
+    #[test]
+    fn spawn_civ_at_node_resolves_persistent_id_after_compaction() {
+        let mut sim = Sim::new(1234);
+
+        // Removing the first node compacts the vector but must not renumber IDs.
+        assert!(sim.delete_road_node(0));
+        let node_id = sim.add_road_node([321.0, -123.0]);
+        assert_eq!(node_id, 2);
+        assert_eq!(sim.roads.nodes[1].id, node_id);
+
+        let civ_id = sim.spawn_civ_at_node(node_id, false).expect("valid persistent node ID");
+        let civ_idx = sim.civ_ids.iter().position(|&id| id == civ_id).unwrap();
+        assert_eq!(sim.civ_pos[civ_idx], [321.0, -123.0]);
+        assert_eq!(sim.civ_target[civ_idx], [321.0, -123.0]);
+    }
+
+    #[test]
+    fn spawn_civ_at_node_rejects_unknown_id_without_spawning() {
+        let mut sim = Sim::new(5678);
+        let before = sim.civ_count();
+
+        assert!(sim.spawn_civ_at_node(u32::MAX, false).is_none());
+        assert_eq!(sim.civ_count(), before);
+    }
 }
