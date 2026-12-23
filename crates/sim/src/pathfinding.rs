@@ -1,17 +1,17 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
-use crate::roads::Roads;
+use crate::roads::{Roads, RoadProfile, RoadDirection};
 use crate::terrain::Terrain;
 
 /// Cost of traversing one segment, integer cost units. Deterministic across
 /// machines because every input is integer or f32 with fixed operation order.
 pub fn segment_cost(seg_id: u32, roads: &Roads, terrain: &Terrain) -> u32 {
     let Some(seg) = roads.get_segment(seg_id) else { return u32::MAX; };
-    let Some(road_type) = roads.types.get(seg.road_type as usize) else { return u32::MAX; };
+    let Some(profile) = roads.get_profile(seg.profile_id) else { return u32::MAX; };
     let Some(a) = roads.get_node(seg.a) else { return u32::MAX; };
     let Some(b) = roads.get_node(seg.b) else { return u32::MAX; };
     let base = (seg.length * 1000.0) as u32;
-    let speed_penalty = ((100.0 / road_type.speed.max(0.1)) as u32).max(1);
+    let speed_penalty = ((100.0 / profile.speed_limit.max(0.1)) as u32).max(1);
     let ha = terrain.height_at(a.pos[0], a.pos[1]);
     let hb = terrain.height_at(b.pos[0], b.pos[1]);
     let rise = ((hb - ha).abs() * 100.0) as u32;
@@ -52,7 +52,7 @@ pub fn find_path(roads: &Roads, terrain: &Terrain, from: u32, to: u32) -> Option
 
         for (next_id, seg_id) in roads.neighbors(node_id) {
             let Some(next_idx) = roads.node_index(next_id) else { continue; };
-            let step = segment_cost(seg_id, roads, terrain);
+            if !roads.can_traverse(seg_id, node_id, next_id) { continue; }\n            let step = segment_cost(seg_id, roads, terrain);
             if step == u32::MAX { continue; }
             let next_cost = cost.saturating_add(step);
             if next_cost < dist[next_idx] {
@@ -88,6 +88,22 @@ mod tests {
         let t = Terrain::default_world();
         let path = find_path(&r, &t, a, c).unwrap();
         assert_eq!(path, vec![a, b, c]);
+    }
+
+    #[test]
+    fn one_way_profiles_restrict_reverse_pathfinding() {
+        let mut r = Roads::default();
+        let a = r.add_node([0.0, 0.0]);
+        let b = r.add_node([10.0, 0.0]);
+        let profile_id = r.add_profile(RoadProfile {
+            id: 0, name: "One way dirt".into(), category: "Highway".into(),
+            width: 3.0, lanes: 1, direction: RoadDirection::OneWayAToB,
+            speed_limit: 2.2, surface: "dirt".into(), sidewalk_width: 0.0, shoulder_width: 0.0,
+        }).unwrap();
+        r.add_segment(a, b, profile_id).unwrap();
+        let t = Terrain::default_world();
+        assert_eq!(find_path(&r, &t, a, b), Some(vec![a, b]));
+        assert_eq!(find_path(&r, &t, b, a), None);
     }
 
     #[test]
