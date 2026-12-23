@@ -271,6 +271,40 @@ fn bake_segment(
     (samples, sample_dist, sample_tangents, length)
 }
 
+/// Project a point onto a baked centerline and return its cumulative distance,
+/// projected point, and squared separation. Shared by road picking and distance queries.
+fn closest_point_on_polyline(
+    samples: &[[f32; 2]],
+    sample_dist: &[f32],
+    pos: [f32; 2],
+) -> Option<(f32, [f32; 2], f32)> {
+    if samples.len() < 2 || sample_dist.len() != samples.len() {
+        return None;
+    }
+    let mut best: Option<(f32, [f32; 2], f32)> = None;
+    for i in 0..samples.len() - 1 {
+        let p0 = samples[i];
+        let p1 = samples[i + 1];
+        let dx = p1[0] - p0[0];
+        let dy = p1[1] - p0[1];
+        let length_sq = dx * dx + dy * dy;
+        if length_sq <= 1e-12 {
+            continue;
+        }
+        let t = (((pos[0] - p0[0]) * dx + (pos[1] - p0[1]) * dy) / length_sq)
+            .clamp(0.0, 1.0);
+        let point = [p0[0] + dx * t, p0[1] + dy * t];
+        let ox = pos[0] - point[0];
+        let oy = pos[1] - point[1];
+        let distance_sq = ox * ox + oy * oy;
+        let distance = sample_dist[i] + t * (sample_dist[i + 1] - sample_dist[i]);
+        if best.map_or(true, |(_, _, best_sq)| distance_sq < best_sq) {
+            best = Some((distance, point, distance_sq));
+        }
+    }
+    best
+}
+
 pub fn arclength_to_param(sample_dist: &[f32], d: f32) -> f32 {
     if sample_dist.len() < 2 { return 0.0; }
     let total = *sample_dist.last().unwrap_or(&0.0);
@@ -763,26 +797,9 @@ impl Roads {
 
     pub fn distance_along(&self, seg_id: u32, pos: [f32; 2]) -> f32 {
         let Some(seg) = self.get_segment(seg_id) else { return 0.0; };
-        if seg.samples.len() < 2 { return 0.0; }
-        let mut best_d = 0.0;
-        let mut best_sq = f32::MAX;
-        for i in 0..seg.samples.len() - 1 {
-            let p0 = seg.samples[i];
-            let p1 = seg.samples[i + 1];
-            let dx = p1[0] - p0[0];
-            let dy = p1[1] - p0[1];
-            let len_sq = dx * dx + dy * dy;
-            if len_sq < 1e-9 { continue; }
-            let t = (((pos[0] - p0[0]) * dx + (pos[1] - p0[1]) * dy) / len_sq).clamp(0.0, 1.0);
-            let proj_x = p0[0] + t * dx;
-            let proj_y = p0[1] + t * dy;
-            let sq = (pos[0] - proj_x).powi(2) + (pos[1] - proj_y).powi(2);
-            if sq < best_sq {
-                best_sq = sq;
-                best_d = seg.sample_dist[i] + t * (seg.sample_dist[i + 1] - seg.sample_dist[i]);
-            }
-        }
-        best_d.clamp(0.0, seg.length)
+        closest_point_on_polyline(&seg.samples, &seg.sample_dist, pos)
+            .map(|(distance, _, _)| distance.clamp(0.0, seg.length))
+            .unwrap_or(0.0)
     }
 
     pub fn nearest_lane(&self, seg_id: u32, pos: [f32; 2], _going_a_to_b: bool) -> u8 {
@@ -801,15 +818,15 @@ impl Roads {
     pub fn closest_segment(&self, pos: [f32; 2], max_radius: f32) -> Option<(u32, f32, [f32; 2])> {
         let mut best: Option<(u32, f32, [f32; 2], f32)> = None;
         for seg in &self.segments {
-            let d = self.distance_along(seg.id, pos);
-            let (wp, _) = self.centerline_at(seg.id, d);
-            let dx = wp[0] - pos[0];
-            let dy = wp[1] - pos[1];
-            let dist = (dx * dx + dy * dy).sqrt();
+            let Some((d, point, distance_sq)) =
+                closest_point_on_polyline(&seg.samples, &seg.sample_dist, pos)
+            else { continue; };
+            let dist = distance_sq.sqrt();
             if dist > max_radius { continue; }
             match &best {
-                None => best = Some((seg.id, d, wp, dist)),
-                Some((_, _, _, bd)) if dist < *bd => best = Some((seg.id, d, wp, dist)),
+                None => best = Some((seg.id, d, point, dist)),
+                Some((_, _, _, best_dist)) if dist < *best_dist =>
+                    best = Some((seg.id, d, point, dist)),
                 _ => {}
             }
         }
@@ -1374,6 +1391,17 @@ mod tests {
         assert!((snapped[0]).abs() < 1e-3);
         let expected_dist = (5.0f32 * 5.0 + 5.0 * 5.0).sqrt();
         assert!((snapped[1].abs() - expected_dist).abs() < 0.1);
+    }
+
+    #[test]
+    fn shared_polyline_projection_returns_point_and_distance() {
+        let samples = vec![[0.0, 0.0], [5.0, 0.0], [10.0, 0.0]];
+        let distances = vec![0.0, 5.0, 10.0];
+        let (distance, point, distance_sq) =
+            closest_point_on_polyline(&samples, &distances, [7.0, 3.0]).unwrap();
+        assert!((distance - 7.0).abs() < 1e-6);
+        assert!((point[0] - 7.0).abs() < 1e-6 && point[1].abs() < 1e-6);
+        assert!((distance_sq - 9.0).abs() < 1e-6);
     }
 
     #[test]
