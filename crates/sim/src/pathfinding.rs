@@ -1,6 +1,6 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
-use crate::roads::{Roads, RoadProfile, RoadDirection};
+use crate::roads::Roads;
 use crate::terrain::Terrain;
 
 /// Cost of traversing one segment, integer cost units. Deterministic across
@@ -69,7 +69,7 @@ pub fn find_path(roads: &Roads, terrain: &Terrain, from: u32, to: u32) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Terrain;
+    use crate::Terrain;\n    use crate::roads::{RoadProfile, RoadDirection};
 
     #[test]
     fn same_node_is_trivial() {
