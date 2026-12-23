@@ -16,11 +16,15 @@ extends Camera3D
 @export_range(0.0, 20.0, 1.0) var min_pitch_deg := 5.0
 @export_range(65.0, 89.0, 1.0) var max_pitch_deg := 85.0
 
+const RIGHT_DRAG_THRESHOLD := 6.0
+
 var _yaw := 0.0
 var _pitch_deg := 52.0
 var _focus_point := Vector3.ZERO
 var _distance := 0.0
 var _drag_button := MOUSE_BUTTON_NONE
+var _right_press_pending := false
+var _right_press_position := Vector2.ZERO
 var _previous_mouse_mode := Input.MOUSE_MODE_VISIBLE
 
 func _ready() -> void:
@@ -76,11 +80,23 @@ func _input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
 			_dolly(-1.0)
 			get_viewport().set_input_as_handled()
-		elif event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE:
-			# Shift+right-click remains available to editor tools (road-chain end
-			# and segment split). Plain right mouse is reserved for camera orbit.
-			if event.button_index == MOUSE_BUTTON_RIGHT and event.shift_pressed:
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			# Let a plain click reach editor tools. Only claim the gesture once
+			# mouse movement proves that the user is rotating the camera.
+			if event.shift_pressed:
 				return
+			if event.pressed:
+				if _drag_button == MOUSE_BUTTON_NONE:
+					_right_press_pending = true
+					_right_press_position = event.position
+			elif _drag_button == MOUSE_BUTTON_RIGHT:
+				_drag_button = MOUSE_BUTTON_NONE
+				Input.mouse_mode = _previous_mouse_mode
+				get_viewport().set_input_as_handled()
+			else:
+				# No drag began: this was an editor right-click, not camera input.
+				_right_press_pending = false
+		elif event.button_index == MOUSE_BUTTON_MIDDLE:
 			if event.pressed:
 				if _drag_button == MOUSE_BUTTON_NONE:
 					_drag_button = event.button_index
@@ -91,22 +107,29 @@ func _input(event: InputEvent) -> void:
 				_drag_button = MOUSE_BUTTON_NONE
 				Input.mouse_mode = _previous_mouse_mode
 				get_viewport().set_input_as_handled()
-	elif event is InputEventMouseMotion and _drag_button != MOUSE_BUTTON_NONE:
-		if _drag_button == MOUSE_BUTTON_RIGHT:
-			_yaw = wrapf(_yaw - event.relative.x * mouse_look_sensitivity, -PI, PI)
-			_pitch_deg = clampf(
-				_pitch_deg + rad_to_deg(event.relative.y * mouse_look_sensitivity),
-				min_pitch_deg,
-				max_pitch_deg
-			)
-			_apply_camera_transform()
-		elif _drag_button == MOUSE_BUTTON_MIDDLE:
-			var right := Vector3(cos(_yaw), 0.0, -sin(_yaw))
-			var forward := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
-			var scale := maxf(_distance, 10.0) * pan_sensitivity
-			_focus_point += (-right * event.relative.x + forward * event.relative.y) * scale
-			_apply_camera_transform()
-		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion:
+		if _right_press_pending and (event.button_mask & MOUSE_BUTTON_MASK_RIGHT) != 0:
+			if event.position.distance_to(_right_press_position) >= RIGHT_DRAG_THRESHOLD:
+				_right_press_pending = false
+				_drag_button = MOUSE_BUTTON_RIGHT
+				_previous_mouse_mode = Input.mouse_mode
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if _drag_button != MOUSE_BUTTON_NONE:
+			if _drag_button == MOUSE_BUTTON_RIGHT:
+				_yaw = wrapf(_yaw - event.relative.x * mouse_look_sensitivity, -PI, PI)
+				_pitch_deg = clampf(
+					_pitch_deg + rad_to_deg(event.relative.y * mouse_look_sensitivity),
+					min_pitch_deg,
+					max_pitch_deg
+				)
+				_apply_camera_transform()
+			elif _drag_button == MOUSE_BUTTON_MIDDLE:
+				var right := Vector3(cos(_yaw), 0.0, -sin(_yaw))
+				var forward := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
+				var scale := maxf(_distance, 10.0) * pan_sensitivity
+				_focus_point += (-right * event.relative.x + forward * event.relative.y) * scale
+				_apply_camera_transform()
+			get_viewport().set_input_as_handled()
 
 func _apply_camera_transform() -> void:
 	rotation = Vector3(-deg_to_rad(_pitch_deg), _yaw, 0.0)
