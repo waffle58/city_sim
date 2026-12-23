@@ -515,28 +515,28 @@ impl Roads {
     }
 
     /// Bend a segment at parameter `t0` so the grabbed point follows `new_pos`.
-    /// Repeated calls replace the cubic handles from the fixed endpoints, making
-    /// this suitable for continuous mouse dragging without accumulating drift.
-    /// Quadratic curves remain reserved for their dedicated control-point editor.
+    /// The simple click-and-drag editor uses a single quadratic control point.
+    /// Repeated calls solve from the fixed endpoints, avoiding cumulative drift.
     pub fn drag_straight_segment_to(&mut self, seg_id: u32, t0: f32, new_pos: [f32; 2]) -> bool {
         let Some(seg) = self.get_segment(seg_id) else { return false; };
-        if matches!(seg.curve.as_ref(), Some(CurveType::QuadraticBezier { .. })) {
-            return false;
-        }
         let (a_id, b_id) = (seg.a, seg.b);
         let pa = self.node_pos(a_id);
         let pb = self.node_pos(b_id);
-        let t0 = t0.clamp(0.01, 0.99);
-        let u = (1.0 - t0).powi(2) * (1.0 + 2.0 * t0);
-        let v = t0 * t0 * (3.0 - 2.0 * t0);
-        let w = 3.0 * t0 * (1.0 - t0);
-        if w.abs() < 1e-6 { return false; }
-        let dx = (new_pos[0] - u * pa[0] - v * pb[0]) / w;
-        let dy = (new_pos[1] - u * pa[1] - v * pb[1]) / w;
-        let ctrl_a = [pa[0] + dx, pa[1] + dy];
-        let ctrl_b = [pb[0] + dx, pb[1] + dy];
+
+        // Keep the handle away from the endpoints, where solving for the
+        // quadratic control point becomes numerically unstable.
+        let t = t0.clamp(0.15, 0.85);
+        let mt = 1.0 - t;
+        let denom = 2.0 * mt * t;
+        if denom.abs() < 1e-6 { return false; }
+
+        let ctrl = [
+            (new_pos[0] - mt * mt * pa[0] - t * t * pb[0]) / denom,
+            (new_pos[1] - mt * mt * pa[1] - t * t * pb[1]) / denom,
+        ];
+
         if let Some(seg_mut) = self.get_segment_mut(seg_id) {
-            seg_mut.curve = Some(CurveType::CubicBezier { ctrl_a, ctrl_b });
+            seg_mut.curve = Some(CurveType::QuadraticBezier { ctrl });
         }
         self.rebake_one(seg_id);
         self.revision += 1;
@@ -1160,17 +1160,22 @@ mod tests {
     }
 
     #[test]
-    fn drag_straight_creates_cubic_through_cursor() {
+    fn drag_straight_creates_quadratic_through_cursor() {
         let mut r = Roads::default();
         let a = r.add_node([0.0, 0.0]);
         let b = r.add_node([20.0, 0.0]);
         let s = r.add_segment(a, b, 0).unwrap();
         assert!(r.drag_straight_segment_to(s, 0.5, [10.0, 5.0]));
-        // Midpoint of new cubic should be at (10, 5)
+        // Midpoint of new quadratic should be at (10, 5)
         let len = r.get_segment(s).unwrap().length;
         let (mid, _) = r.centerline_at(s, len * 0.5);
         assert!((mid[0] - 10.0).abs() < 0.5);
         assert!((mid[1] - 5.0).abs() < 0.5);
+
+        assert!(matches!(
+            r.get_segment(s).unwrap().curve.as_ref(),
+            Some(CurveType::QuadraticBezier { .. })
+        ));
 
         // A second update during the same drag must keep working and use the
         // original endpoints rather than compounding the previous curve.
