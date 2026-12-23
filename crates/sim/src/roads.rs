@@ -1173,7 +1173,7 @@ mod tests {
         assert!((mid[1] - 5.0).abs() < 0.5);
 
         assert!(matches!(
-            r.get_segment(s).unwrap().curve,
+            r.get_segment(s).unwrap().curve.as_ref(),
             Some(CurveType::QuadraticBezier { .. })
         ));
 
