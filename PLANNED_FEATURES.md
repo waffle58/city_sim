@@ -236,3 +236,8 @@ The repository-wide PR references below describe completed historical developmen
 - Validate material assignment independently from lighting, winding, normals, and LOD selection. A temporary unshaded diagnostic material must visibly affect the generated terrain before it is considered a valid test.
 - Confirm the directional light using its basis/rotation, not its world position: Godot DirectionalLight3D ignores position and emits along local -Z. Keep a clear downward-facing key light and moderate energy after the material path is verified.
 - Once the baseline works, reintroduce lit terrain, then LODs and terrain texture maps independently. Do not conflate roadbed depth/overlap with terrain illumination.
+
+
+### Terrain diagnostic correction
+- Godot 4 `BaseMaterial3D.SHADING_MODE_UNSHADED` is enum value `0`; value `1` is per-pixel shading. Previous diagnostic scene settings used the wrong enum value, so those tests did not actually bypass lighting.
+- Re-run the material/lighting isolation with the correct enum before making further changes to terrain normals, winding, or light setup.

@@ -338,3 +338,18 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Static code/scene review only; Godot 4.7 runtime validation has not been performed. After merging, check whether the terrain becomes the configured unshaded green. If the fallback warning appears, the scene export is not reaching the renderer. If the material is logged but terrain remains black/white, the next investigation should move below material assignment into mesh surface data/rendering.
+
+
+## In progress — [PR 14 (35): `0.01-14-35-PreAlpha` — Correct terrain unshaded diagnostic enum](https://github.com/waffle58/city_sim/pull/35)
+
+**Root cause**
+- The previous terrain diagnostic set `shading_mode = 1`, which Godot 4 maps to `SHADING_MODE_PER_PIXEL`, not `SHADING_MODE_UNSHADED`.
+- Godot 4 defines `SHADING_MODE_UNSHADED = 0`, `SHADING_MODE_PER_PIXEL = 1`, and `SHADING_MODE_PER_VERTEX = 2`. The earlier "unshaded" tests were therefore still lit and could not isolate lighting/normals as intended.
+
+**Changes**
+- Set the scene's terrain material to actual unshaded mode (0).
+- Keep the explicit mesh/surface material handoff and fallback diagnostic from PR 13 (34).
+- Record the enum correction and corrected test expectation.
+
+**Validation**
+- Godot 4.7 runtime validation has not been performed. After merging, terrain should render in its configured flat green regardless of light direction or normals. If it remains black/white, material assignment or the active terrain draw path is still not the one being inspected.
