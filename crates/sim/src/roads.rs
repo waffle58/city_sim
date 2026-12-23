@@ -1075,6 +1075,42 @@ impl Roads {
 
     /// Return the intersection points for a proposed segment without mutating
     /// the graph. The editor uses this same calculation as the commit path.
+    fn line_segments_overlap(p1: [f32; 2], p2: [f32; 2], q1: [f32; 2], q2: [f32; 2]) -> bool {
+        let px = (p2[0] - p1[0]) as f64;
+        let py = (p2[1] - p1[1]) as f64;
+        let qx = (q2[0] - q1[0]) as f64;
+        let qy = (q2[1] - q1[1]) as f64;
+        let plen = (px * px + py * py).sqrt();
+        let qlen = (qx * qx + qy * qy).sqrt();
+        if plen < 1e-6 || qlen < 1e-6 { return false; }
+        let cross_dir = px * qy - py * qx;
+        let ox = (q1[0] - p1[0]) as f64;
+        let oy = (q1[1] - p1[1]) as f64;
+        let cross_offset = ox * py - oy * px;
+        if cross_dir.abs() > plen * qlen * 1e-7
+            || cross_offset.abs() > plen * 0.01 {
+            return false;
+        }
+        let q0 = (ox * px + oy * py) / (plen * plen);
+        let q1t = (((q2[0] - p1[0]) as f64) * px + ((q2[1] - p1[1]) as f64) * py) / (plen * plen);
+        let overlap_start = 0.0f64.max(q0.min(q1t));
+        let overlap_end = 1.0f64.min(q0.max(q1t));
+        (overlap_end - overlap_start) * plen > 0.5
+    }
+
+    fn has_collinear_overlap(&self, samples: &[[f32; 2]]) -> bool {
+        for existing in &self.segments {
+            for p in samples.windows(2) {
+                for q in existing.samples.windows(2) {
+                    if Self::line_segments_overlap(p[0], p[1], q[0], q[1]) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     pub fn preview_segment_intersections(
         &self,
         a: u32,
@@ -1123,6 +1159,9 @@ impl Roads {
         let pa = self.node_pos(a);
         let pb = self.node_pos(b);
         let (samples, sample_dist, _, _) = bake_segment(pa, pb, &curve);
+        if self.has_collinear_overlap(&samples) {
+            return Err("proposed road overlaps existing road geometry".into());
+        }
 
         let crossings = self.find_crossings(&samples, &sample_dist);
         if crossings.is_empty() {
@@ -1450,6 +1489,33 @@ mod tests {
         let (mid, _) = r.centerline_at(s, len * 0.5);
         assert!((mid[0] - 10.0).abs() < 0.5);
         assert!((mid[1] + 4.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn shallow_angle_crossing_is_detected() {
+        let mut r = Roads::default();
+        let a = r.add_node([-1000.0, 0.0]);
+        let b = r.add_node([1000.0, 0.0]);
+        r.add_segment(a, b, 0).unwrap();
+        let c = r.add_node([-1000.0, -0.01]);
+        let d = r.add_node([1000.0, 0.01]);
+        let (samples, distances, _, _) = bake_segment(r.node_pos(c), r.node_pos(d), &None);
+        assert_eq!(r.find_crossings(&samples, &distances).len(), 1);
+    }
+
+    #[test]
+    fn partial_collinear_overlap_is_rejected_atomically() {
+        let mut r = Roads::default();
+        let a = r.add_node([0.0, 0.0]);
+        let b = r.add_node([20.0, 0.0]);
+        r.add_segment(a, b, 0).unwrap();
+        let c = r.add_node([10.0, 0.0]);
+        let d = r.add_node([30.0, 0.0]);
+        let before_nodes = r.nodes.len();
+        let before_segments = r.segments.len();
+        assert!(r.add_segment_auto(c, d, 0, None, ElevationMode::Follow).is_err());
+        assert_eq!(r.nodes.len(), before_nodes);
+        assert_eq!(r.segments.len(), before_segments);
     }
 
     #[test]
