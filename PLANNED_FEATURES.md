@@ -66,26 +66,27 @@ This document tracks intended near-term and future work. It is a planning refere
 - A circle/roundabout tool built from circular geometry.
 - A consistent curve-type selector and handle visualization across curve types.
 
-## Proposed PR sequence (#12–#21)
+## Proposed PR sequence (#14–#22)
 
 This is a working sequence for the next road-system milestones. PR numbers are planning labels, not a requirement to force unrelated work into a single change; adjust the order if implementation or research shows a better dependency sequence.
 
 ### Stabilization and road foundations
 
 - **PR #10 — Persistent road ID audit:** resolve persistent node IDs through road lookup maps at simulation and bridge boundaries; audit remaining node/segment ID-versus-vector-index assumptions; add sparse-ID and post-compaction regression tests.
-- **PR #12 — Road ID compaction regression-test correction:** ensure the test removes the default connecting segment before deleting node 0, then verifies that vector compaction does not change the surviving node's persistent ID.
-- **PR #13 — Road editing research and interaction specification:** study Cities: Skylines road editing and the Move It! mod; document selection, control-handle, endpoint, curve, and intersection behavior; agree on an interaction/geometry design before implementing complex editing.
-- **PR #14 — Road geometry consolidation:** unify curve evaluation, derivatives/tangents, arc-length sampling, closest-point queries, splitting, intersection primitives, and serialization behavior for the existing curve types.
-- **PR #15 — Intersection reliability:** strengthen intersection geometry and graph topology, including near-tangent crossings, multiple crossings, endpoint-adjacent intersections, overlapping roads, and nearby intersections; add regression coverage.
-- **PR #16 — Road type and profile foundations:** establish data-driven road profiles such as width, lane count/configuration, sidewalks, shoulders, and speed, with consistent serialization and geometry integration.
-- **PR #17 — Road mesh and material improvements:** improve road-surface mesh generation, intersection surfaces, materials/texturing, and transitions across road types.
+- **PR #13 — Initial road ID compaction test correction (superseded):** the first retry deleted the default segment separately, but segment deletion also removed both orphan endpoints. This setup was insufficient.
+- **PR #14 — Road ID compaction regression-test correction:** keep node 1 connected to a second segment, delete node 0 through the cascading node-delete path, then verify the new node retains ID 3 while occupying vector slot 2.
+- **PR #15 — Road editing research and interaction specification:** study Cities: Skylines road editing and the Move It! mod; document selection, control-handle, endpoint, curve, and intersection behavior; agree on an interaction/geometry design before implementing complex editing.
+- **PR #16 — Road geometry consolidation:** unify curve evaluation, derivatives/tangents, arc-length sampling, closest-point queries, splitting, intersection primitives, and serialization behavior for the existing curve types.
+- **PR #17 — Intersection reliability:** strengthen intersection geometry and graph topology, including near-tangent crossings, multiple crossings, endpoint-adjacent intersections, overlapping roads, and nearby intersections; add regression coverage.
+- **PR #18 — Road type and profile foundations:** establish data-driven road profiles such as width, lane count/configuration, sidewalks, shoulders, and speed, with consistent serialization and geometry integration.
+- **PR #19 — Road mesh and material improvements:** improve road-surface mesh generation, intersection surfaces, materials/texturing, and transitions across road types.
 
 ### Advanced road editing
 
-- **PR #18 — Simple edit refinement:** revisit quadratic click-and-drag behavior, continuous-drag stability, and endpoint handling while preserving the simple workflow.
-- **PR #19 — Complex road selection:** add click-to-select/highlight behavior without moving the road, plus persistent selection and deselection behavior.
-- **PR #20 — Complex control editing:** reveal and manipulate curve control handles for selected roads; keep this workflow separate from simple click-and-drag.
-- **PR #21 — Circular-arc geometry:** add circular arcs as a first-class curve type across simulation geometry, sampling, tangents, length, closest-point queries, intersections, splitting, serialization, and bridge APIs.
+- **PR #20 — Simple edit refinement:** revisit quadratic click-and-drag behavior, continuous-drag stability, and endpoint handling while preserving the simple workflow.
+- **PR #21 — Complex road selection:** add click-to-select/highlight behavior without moving the road, plus persistent selection and deselection behavior.
+- **PR #22 — Complex control editing:** reveal and manipulate curve control handles for selected roads; keep this workflow separate from simple click-and-drag.
+- **Future — Circular-arc geometry:** add circular arcs as a first-class curve type across simulation geometry, sampling, tangents, length, closest-point queries, intersections, splitting, serialization, and bridge APIs.
 - **Future — Arc and circular-road tools:** add arc handle editing and its optional dotted full-circle guide, then provide dedicated arc and circle/roundabout creation workflows.
 
 ## Implementation order
