@@ -413,3 +413,15 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Static resource/shader review only. Godot 4.7 shader compilation, texture import verification, and in-game visual testing have not been run here. After pulling, allow Godot to import the PNGs and verify that the maps appear correctly on asphalt and concrete.
+
+## In progress — [PR 21 (42): `0.01-21-42-PreAlpha` — Establish a lean road shader and runtime performance reporting]
+
+**What changed**
+- Disable tangent-space normal mapping entirely in the shared road shader for a clean, low-cost baseline; remove its texture binding, derivative tangent-frame work, procedural grain, and unused detail sampling.
+- Keep albedo and packed ORM maps active so source color, AO, roughness, and metallic data remain represented.
+- Increase the physical road texture footprint to reduce repeated high-frequency detail; asphalt uses a larger cross-road footprint to avoid the visibly doubled tile across typical road widths.
+- Add a lightweight Godot runtime performance reporter. After a short warm-up it prints rolling five-second frame-time distributions (average, p50, p95, p99, min, max), derived FPS, engine process/physics timings, rendering object/primitive/draw-call counts, video/texture/static memory, and scene object counts.
+- Keep concrete albedo untinted; the current evidence does not isolate whether its brown cast originates in the source albedo or scene lighting, so no speculative global lighting adjustment is included.
+
+**Validation**
+- Static GDScript, scene, material, and shader review only. Godot 4.7 execution and shader compilation have not been run here. Use a normal rendered run (not headless) and compare the printed reports in the same scene/camera position before and after the change.
