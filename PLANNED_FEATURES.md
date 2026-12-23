@@ -67,7 +67,7 @@ This document tracks intended near-term and future work. It is a planning refere
 - A circle/roundabout tool built from circular geometry.
 - A consistent curve-type selector and handle visualization across curve types.
 
-## Proposed PR sequence (#16–#23)
+## Proposed PR sequence (#16–#24)
 
 This is a working sequence for the next road-system milestones. PR numbers are planning labels, not a requirement to force unrelated work into a single change; adjust the order if implementation or research shows a better dependency sequence.
 
@@ -80,9 +80,9 @@ This is a working sequence for the next road-system milestones. PR numbers are p
 
 - **PR #16 — Road editing research and interaction specification:** document Cities: Skylines road construction, Move It! selection/manipulation patterns, City Sim's current editor, and the proposed simple-drag versus complex-handle workflows. See [ROAD_EDITING_DESIGN.md](ROAD_EDITING_DESIGN.md).
 - **PR #17 — Road geometry consolidation:** unify curve evaluation, derivatives/tangents, arc-length sampling, closest-point queries, splitting, intersection primitives, and serialization behavior for the existing curve types.
-- **PR #18 — Reliable intersections and live preview:** combine intersection reliability with continuous automatic intersections during road dragging. Strengthen detection and graph topology for near-tangent crossings, multiple crossings, endpoint-adjacent intersections, overlapping roads, and nearby intersections; add regression coverage. Provide ghosted preview geometry for proposed splits/connections. Preview and commit must consume the same deterministic intersection result, and invalid or ambiguous results must not partially mutate the graph. Profile continuous recalculation and keep the preview responsive; optimize or constrain its update cadence rather than allowing unstable interaction.
-- **PR #19 — Road type and profile foundations:** establish data-driven road profiles such as width, lane count/configuration, sidewalks, shoulders, and speed, with consistent serialization and geometry integration.
-- **PR #20 — Road mesh and material improvements:** improve road-surface mesh generation, intersection surfaces, materials/texturing, and transitions across road types.
+- **PR #19 — Reliable intersections and live preview:** combine intersection reliability with continuous automatic intersections during road dragging. Strengthen detection and graph topology for near-tangent crossings, multiple crossings, endpoint-adjacent intersections, overlapping roads, and nearby intersections; add regression coverage. Provide ghosted preview geometry for proposed splits/connections. Preview and commit must consume the same deterministic intersection result, and invalid or ambiguous results must not partially mutate the graph. Profile continuous recalculation and keep the preview responsive; optimize or constrain its update cadence rather than allowing unstable interaction.
+- **PR #20 — Road type and profile foundations:** establish data-driven road profiles such as width, lane count/configuration, sidewalks, shoulders, and speed, with consistent serialization and geometry integration.
+- **PR #21 — Road mesh and material improvements:** improve road-surface mesh generation, intersection surfaces, materials/texturing, and transitions across road types.
 
 ### Advanced road editing
 
