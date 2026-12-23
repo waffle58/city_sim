@@ -376,3 +376,19 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Static scene review only; Godot 4.7 runtime validation has not been performed. Verify that the terrain top is no longer black. If it remains black or reacts incorrectly, use a temporary world-space normal visualization and inspect the actual generated Godot mesh before changing Rust normals or light direction.
+
+
+## In progress — [PR 18 (39): `0.01-18-39-PreAlpha` — Improve road surface texture mapping and material controls]
+
+**Scope**
+- Replace the scalar UV multiplier with per-material world-space tile dimensions in metres, allowing different source texture footprints (including non-square maps).
+- Set conservative initial repeats of 4.0 m for asphalt and 3.4 m for concrete, with independent material parameters.
+- Remove broad procedural UV variation responsible for the wavy appearance; retain only low-amplitude fallback grain.
+- Enable normal-map sampling conservatively and keep the existing shared albedo/normal/ORM material interface.
+- Preserve the 2K-ready import path: mipmaps are enabled and the current import settings request GPU-compressed textures. SVG files remain placeholders for replacement with 2048×2048 seamless PBR maps.
+
+**Known follow-up**
+- Longitudinal UV phase still restarts at segment starts, and junctions still use provisional world-aligned UVs. This PR does not claim those seams are solved; a stable network-distance phase and consistent junction mapping need a separate, tested bridge change.
+
+**Validation**
+- Static shader/material and project-plan review only. Godot 4.7 shader compilation and in-game close/overview visual testing have not been run here. Verify material scale, normal strength, junction transitions, and tiling visibility after inserting real textures.
