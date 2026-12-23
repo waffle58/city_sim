@@ -298,7 +298,8 @@ impl Sim {
         let household_shard: HouseholdShard = read_json(&root.join("households/data.json"))?;
         let sites_shard: SitesShard = read_json(&root.join("sites/data.json"))?;
         let mut roads: Roads = read_json(&root.join("roads/data.json"))?;
-        roads.normalize_profiles();\n        roads.validate_ids().map_err(|e| {
+        roads.normalize_profiles();
+        roads.validate_ids().map_err(|e| {
             std::io::Error::new(std::io::ErrorKind::InvalidData, format!("invalid road graph: {}", e))
         })?;
         roads.rebuild_adjacency();
