@@ -1,20 +1,22 @@
 extends Camera3D
 
 ## Perspective city-builder camera. FOV is vertical, in degrees.
-@export_range(35.0, 75.0, 1.0) var city_fov := 55.0
+@export_range(45.0, 70.0, 1.0) var city_fov := 60.0
 @export var move_speed := 60.0
 @export var fast_mult := 3.0
 @export var yaw_speed := 1.5
 @export var mouse_look_sensitivity := 0.0035
 @export var pan_sensitivity := 0.0025
 @export var zoom_fraction := 0.12
-@export var min_height := 3.0
-@export var max_height := 500.0
-@export_range(5.0, 35.0, 1.0) var min_pitch_deg := 12.0
-@export_range(65.0, 89.0, 1.0) var max_pitch_deg := 82.0
+@export var min_distance := 12.0
+@export var max_distance := 500.0
+@export_range(10.0, 35.0, 1.0) var min_pitch_deg := 12.0
+@export_range(65.0, 89.0, 1.0) var max_pitch_deg := 85.0
 
 var _yaw := 0.0
 var _pitch_deg := 52.0
+var _focus_point := Vector3.ZERO
+var _distance := 0.0
 var _drag_button := MOUSE_BUTTON_NONE
 var _previous_mouse_mode := Input.MOUSE_MODE_VISIBLE
 
@@ -22,7 +24,11 @@ func _ready() -> void:
 	fov = city_fov
 	_yaw = rotation.y
 	_pitch_deg = clampf(rad_to_deg(-rotation.x), min_pitch_deg, max_pitch_deg)
-	_apply_rotation()
+	# Preserve the scene's current camera framing as the initial orbit distance
+	# and focus point, rather than snapping to a new world position on startup.
+	_distance = maxf(global_position.length(), min_distance)
+	_focus_point = global_position - global_transform.basis.z * _distance
+	_apply_camera_transform()
 
 func _process(delta: float) -> void:
 	var move := Vector3.ZERO
@@ -31,16 +37,19 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_A): move.x -= 1.0
 	if Input.is_key_pressed(KEY_D): move.x += 1.0
 	if move != Vector3.ZERO:
-		var speed := move_speed * (fast_mult if Input.is_key_pressed(KEY_SHIFT) else 1.0)
-		# Movement stays on the ground plane and follows the current camera yaw.
-		global_position += Basis(Vector3.UP, _yaw) * move.normalized() * speed * delta
+		var speed := move_speed * (_distance / 100.0)
+		if Input.is_key_pressed(KEY_SHIFT):
+			speed *= fast_mult
+		# WASD translates the ground-plane focus point, not the camera's height.
+		_focus_point += Basis(Vector3.UP, _yaw) * move.normalized() * speed * delta
+		_apply_camera_transform()
 
 	var turn := 0.0
 	if Input.is_key_pressed(KEY_Q): turn += 1.0
 	if Input.is_key_pressed(KEY_E): turn -= 1.0
 	if turn != 0.0:
 		_yaw = wrapf(_yaw + turn * yaw_speed * delta, -PI, PI)
-		_apply_rotation()
+		_apply_camera_transform()
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
@@ -51,6 +60,10 @@ func _input(event: InputEvent) -> void:
 			_dolly(-1.0)
 			get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE:
+			# Shift+right-click remains available to editor tools (road-chain end
+			# and segment split). Plain right mouse is reserved for camera orbit.
+			if event.button_index == MOUSE_BUTTON_RIGHT and event.shift_pressed:
+				return
 			if event.pressed:
 				if _drag_button == MOUSE_BUTTON_NONE:
 					_drag_button = event.button_index
@@ -65,27 +78,27 @@ func _input(event: InputEvent) -> void:
 		if _drag_button == MOUSE_BUTTON_RIGHT:
 			_yaw = wrapf(_yaw - event.relative.x * mouse_look_sensitivity, -PI, PI)
 			_pitch_deg = clampf(
-				_pitch_deg + event.relative.y * mouse_look_sensitivity *  rad_to_deg(1.0),
+				_pitch_deg + rad_to_deg(event.relative.y * mouse_look_sensitivity),
 				min_pitch_deg,
 				max_pitch_deg
 			)
-			_apply_rotation()
+			_apply_camera_transform()
 		elif _drag_button == MOUSE_BUTTON_MIDDLE:
-			var basis := global_transform.basis
-			var screen_right := Vector3(basis.x.x, 0.0, basis.x.z).normalized()
-			var screen_up := Vector3(basis.y.x, 0.0, basis.y.z).normalized()
-			var scale := maxf(global_position.y, 10.0) * pan_sensitivity
-			global_position += (-screen_right * event.relative.x + screen_up * event.relative.y) * scale
+			var right := Vector3(cos(_yaw), 0.0, -sin(_yaw))
+			var forward := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
+			var scale := maxf(_distance, 10.0) * pan_sensitivity
+			_focus_point += (-right * event.relative.x + forward * event.relative.y) * scale
+			_apply_camera_transform()
 		get_viewport().set_input_as_handled()
 
-func _apply_rotation() -> void:
+func _apply_camera_transform() -> void:
 	rotation = Vector3(-deg_to_rad(_pitch_deg), _yaw, 0.0)
+	global_position = _focus_point - global_transform.basis.z * _distance
 
 func _dolly(direction: float) -> void:
-	var step := maxf(global_position.y * zoom_fraction, 2.0)
-	var target := global_position - global_transform.basis.z * step * direction
-	target.y = clampf(target.y, min_height, max_height)
-	global_position = target
+	var factor := 1.0 - zoom_fraction if direction > 0.0 else 1.0 + zoom_fraction
+	_distance = clampf(_distance * factor, min_distance, max_distance)
+	_apply_camera_transform()
 
 ## World point under the screen position on the plane y = plane_y, or null.
 ## TODO: Replace with a terrain raycast once terrain has elevation.
