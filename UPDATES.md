@@ -93,3 +93,24 @@ Road node IDs are stable identifiers and must not be treated as vector positions
 
 **Follow-up**
 - Segment deletion also ran orphan cleanup and removed both endpoint nodes, so the subsequent node deletion failed. PR #14 replaces this setup with a second connection that keeps the surviving node alive.
+
+## 2026-12-23 — [PR #14: Fix road ID compaction regression test setup](https://github.com/waffle58/city_sim/pull/14)
+
+**What changed**
+- Reworked the regression-test graph so node 1 remains connected while node 0 is deleted through the normal cascading node-deletion path.
+- Verified the intended sparse-ID/compaction scenario: the newly allocated node receives persistent ID 3 while occupying vector slot 2.
+- Reconciled the planned road-system milestone sequence.
+
+**Why**
+The earlier test setups deleted the only segment connecting the default nodes, and orphan cleanup removed both endpoints. The corrected setup keeps one node alive through a second connection so the test actually exercises vector compaction.
+
+## 2026-12-23 — [PR #15: Restore right-click editor actions without losing camera orbit](https://github.com/waffle58/city_sim/pull/15)
+
+**What changed**
+- Restored plain right-click cancellation of an in-progress road chain and plain right-click deselection in Select mode.
+- Deferred camera orbit until a right-button drag crosses a 6-pixel movement threshold.
+- Preserved Shift+right-click editor actions and middle-button camera panning.
+- Moved continuous auto-intersection during drag, including ghosted preview geometry, into the planned sequence after geometry consolidation and intersection reliability.
+
+**Why**
+Camera orbit had consumed stationary right-clicks, preventing editor cancellation and deselection. Distinguishing a click from a drag restores both actions without removing right-drag orbit.
