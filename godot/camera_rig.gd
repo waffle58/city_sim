@@ -26,7 +26,8 @@ func _ready() -> void:
 	_pitch_deg = clampf(rad_to_deg(-rotation.x), min_pitch_deg, max_pitch_deg)
 	# Preserve the scene's current camera framing as the initial orbit distance
 	# and focus point, rather than snapping to a new world position on startup.
-	_distance = maxf(global_position.length(), min_distance)
+	var forward_vertical := maxf(global_transform.basis.z.y, 0.001)
+	_distance = clampf(global_position.y / forward_vertical, min_distance, max_distance)
 	_focus_point = global_position - global_transform.basis.z * _distance
 	_apply_camera_transform()
 
