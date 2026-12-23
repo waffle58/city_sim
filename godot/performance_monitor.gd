@@ -18,8 +18,8 @@ func _process(delta: float) -> void:
 
     _elapsed += delta
     _frame_ms.append(delta * 1000.0)
-    _process_ms.append(float(Performance.get_monitor(Performance.TIME_PROCESS)))
-    _physics_ms.append(float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)))
+    _process_ms.append(float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0)
+    _physics_ms.append(float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0)
 
     if _elapsed >= report_interval_seconds:
         _print_report()
@@ -73,9 +73,9 @@ func _print_report() -> void:
     print("Process    : " + _range_text(_process_ms))
     print("Physics    : " + _range_text(_physics_ms))
     print("Rendering  : objects=%d / primitives=%d / draw_calls=%d" % [
-        int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS)),
-        int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES)),
-        int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS))
+        int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
+        int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+        int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
     ])
     print("Memory     : video=%.1f MiB / textures=%.1f MiB / static=%.1f MiB" % [
         _memory_mb(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)),
