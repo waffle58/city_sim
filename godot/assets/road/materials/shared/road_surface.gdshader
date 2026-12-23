@@ -9,12 +9,8 @@ uniform sampler2D normal_texture : hint_normal, repeat_enable, filter_linear_mip
 uniform sampler2D orm_texture : repeat_enable, filter_linear_mipmap, hint_default_white;
 uniform sampler2D detail_texture : repeat_enable, filter_linear_mipmap, hint_default_white;
 
-uniform vec4 base_color : source_color = vec4(0.105, 0.11, 0.12, 1.0);
 uniform vec2 texture_world_size = vec2(4.0, 4.0);
-uniform float roughness = 0.92;
 uniform float normal_strength = 0.15;
-uniform float ao_strength = 1.0;
-uniform float metallic_strength = 0.0;
 uniform float grain_strength = 0.008;
 uniform float detail_strength = 0.0;
 
@@ -47,16 +43,18 @@ void fragment() {
     // UVs are metres, not normalized 0..1 coordinates. Each material can
     // match the physical width/height of its own seamless source map.
     vec2 material_uv = UV / max(texture_world_size, vec2(0.1));
-    vec4 base_sample = texture(albedo_texture, material_uv);
+    vec3 albedo = texture(albedo_texture, material_uv).rgb;
     vec3 orm = texture(orm_texture, material_uv).rgb;
     float detail = texture(detail_texture, material_uv).r - 0.5;
     float grain = value_noise(UV * 2.3) - 0.5;
     float variation = 1.0 + grain * grain_strength + detail * detail_strength;
 
-    ALBEDO = base_color.rgb * base_sample.rgb * variation;
-    ROUGHNESS = clamp(roughness * mix(0.85, 1.0, orm.g), 0.04, 1.0);
-    METALLIC = clamp(metallic_strength * orm.b, 0.0, 1.0);
-    AO = mix(1.0, orm.r, ao_strength);
+    // The source maps are authoritative: do not tint albedo or suppress the
+    // packed ORM channels with scalar material overrides.
+    ALBEDO = albedo * variation;
+    ROUGHNESS = clamp(orm.g, 0.04, 1.0);
+    METALLIC = clamp(orm.b, 0.0, 1.0);
+    AO = clamp(orm.r, 0.0, 1.0);
 
     vec3 geometric_normal = normalize(world_geometric_normal);
     NORMAL = normalize(mat3(VIEW_MATRIX) * geometric_normal);
