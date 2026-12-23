@@ -68,11 +68,25 @@ func _add_surface(mesh: ArrayMesh, data: Dictionary, prefix: String, material: M
 func _rebuild() -> void:
 	if bridge == null:
 		return
+	var started_usec := Time.get_ticks_usec()
 	var data: Dictionary = bridge.get_road_segments_buffer()
+	var fetched_usec := Time.get_ticks_usec()
 	var mesh := ArrayMesh.new()
-
 	_add_surface(mesh, data, "asphalt", asphalt_material)
 	_add_surface(mesh, data, "concrete", concrete_material)
 	_add_surface(mesh, data, "marking", marking_material)
-
+	var built_usec := Time.get_ticks_usec()
 	mesh_instance.mesh = mesh if mesh.get_surface_count() > 0 else null
+	var assigned_usec := Time.get_ticks_usec()
+	var vertex_count := 0
+	var index_count := 0
+	for prefix in ["asphalt", "concrete", "marking"]:
+		vertex_count += (data.get(prefix + "_positions", PackedVector3Array()) as PackedVector3Array).size()
+		index_count += (data.get(prefix + "_indices", PackedInt32Array()) as PackedInt32Array).size()
+	print("road rebuild: vertices=%d / triangles=%d / bridge_fetch=%.2fms / mesh_build=%.2fms / assign=%.2fms / total=%.2fms" % [
+		vertex_count, int(index_count / 3),
+		float(fetched_usec - started_usec) / 1000.0,
+		float(built_usec - fetched_usec) / 1000.0,
+		float(assigned_usec - built_usec) / 1000.0,
+		float(assigned_usec - started_usec) / 1000.0
+	])

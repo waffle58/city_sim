@@ -10,6 +10,8 @@ var _warmup_elapsed := 0.0
 var _frame_ms: Array[float] = []
 var _process_ms: Array[float] = []
 var _physics_ms: Array[float] = []
+var _frames_over_16_ms := 0
+var _frames_over_33_ms := 0
 
 func _process(delta: float) -> void:
     _warmup_elapsed += delta
@@ -17,7 +19,13 @@ func _process(delta: float) -> void:
         return
 
     _elapsed += delta
-    _frame_ms.append(delta * 1000.0)
+    var frame_ms := delta * 1000.0
+    _frame_ms.append(frame_ms)
+    if frame_ms > 16.6667:
+        _frames_over_16_ms += 1
+    if frame_ms > 33.3333:
+        _frames_over_33_ms += 1
+    # These are aggregate callback costs, not extra wall-clock frame latency.
     _process_ms.append(float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0)
     _physics_ms.append(float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0)
 
@@ -27,6 +35,8 @@ func _process(delta: float) -> void:
         _frame_ms.clear()
         _process_ms.clear()
         _physics_ms.clear()
+        _frames_over_16_ms = 0
+        _frames_over_33_ms = 0
 
 func _percentile(values: Array[float], fraction: float) -> float:
     if values.is_empty():
@@ -70,8 +80,9 @@ func _print_report() -> void:
         1000.0 / maxf(_frame_ms.max(), 0.001),
         1000.0 / maxf(_frame_ms.min(), 0.001)
     ])
-    print("Process    : " + _range_text(_process_ms))
-    print("Physics    : " + _range_text(_physics_ms))
+    print("Frame budget: >16.67ms=%d / >33.33ms=%d" % [_frames_over_16_ms, _frames_over_33_ms])
+    print("Process callbacks (aggregate): " + _range_text(_process_ms))
+    print("Physics callbacks (aggregate): " + _range_text(_physics_ms))
     print("Rendering  : objects=%d / primitives=%d / draw_calls=%d" % [
         int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
         int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
