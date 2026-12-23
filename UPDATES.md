@@ -492,7 +492,7 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 - The Select editor previously called `drag_road_segment` and rebuilt the selected highlight every process frame for the entire duration of a segment drag, including while the cursor was stationary. Node dragging already avoided this repeated work.
 
 **Validation**
-- Static GDScript review only. Godot 4.7.2 runtime validation and before/after profiling remain pending. The normal hover-picking path still runs while dragging, so profile again if idle-drag frame time does not recover.
+- User tested the change in Godot: stationary simple segment dragging no longer causes the sustained ~50 FPS drop. Moving drags still incur their expected update cost; broader project performance remains under investigation.
 
 
 ## In progress — [PR 27 (48): `0.01-27-48-PreAlpha` — Write profiler sessions to structured log files]

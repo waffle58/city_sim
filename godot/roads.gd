@@ -17,7 +17,6 @@ var asphalt_material: Material
 var concrete_material: Material
 var marking_material: Material
 @onready var performance_monitor: Node = get_node_or_null("../PerformanceMonitor")
-@onready var performance_monitor: Node = get_node_or_null("../PerformanceMonitor")
 
 func _ready() -> void:
 	mesh_instance = MeshInstance3D.new()
