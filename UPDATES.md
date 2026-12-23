@@ -114,3 +114,24 @@ The earlier test setups deleted the only segment connecting the default nodes, a
 
 **Why**
 Camera orbit had consumed stationary right-clicks, preventing editor cancellation and deselection. Distinguishing a click from a drag restores both actions without removing right-drag orbit.
+
+## 2026-12-23 — [PR #16: Document road editing research and interaction design](https://github.com/waffle58/city_sim/pull/16)
+
+**What changed**
+- Added `ROAD_EDITING_DESIGN.md` documenting the player-facing road construction patterns in Cities: Skylines, network selection/manipulation patterns in Move It!, and the current City Sim road editor.
+- Defined the intended separation between simple click-and-drag editing and complex select-then-manipulate-handle editing.
+- Updated the planned road-system sequence to make geometry consolidation, intersection reliability, road profiles, mesh/material work, and advanced editing explicit milestones.
+
+**Why**
+The road editor needs a deliberate interaction contract before more tools and curve types are layered onto it. The research distinguishes documented user-facing behavior from assumptions about proprietary implementations.
+
+## 2026-12-23 — [PR #17: Consolidate road curve geometry operations](https://github.com/waffle58/city_sim/pull/17)
+
+**What changed**
+- Consolidated straight, quadratic Bézier, and cubic Bézier evaluation, analytic derivatives, tangent generation, and curve baking into shared geometry helpers.
+- Reused de Casteljau subdivision for manual segment splits and automatic intersection splits.
+- Added a shared closest-point projection for road picking and distance-along queries.
+- Added regression tests for curve endpoints/derivatives, subdivision fidelity, and polyline projection.
+
+**Why**
+Intersection work and future curve families need consistent geometry operations. Sharing evaluation, splitting, and projection also removes duplicated paths that could otherwise disagree during editing and topology changes.
