@@ -57,3 +57,23 @@ The previous camera controls lacked the orbit, tilt, and conventional middle-mou
 
 **Why**
 The previous orbit transform used the wrong direction for the camera's backward axis, which placed the camera below its focus point. Startup calculations also produced an invalid orbit setup, while the lack of vertical movement made it difficult to recover camera height or inspect the map from different elevations.
+
+
+## 2026-12-23 — [PR #8: Add cargo verify build-and-test shortcut](https://github.com/waffle58/city_sim/pull/8)
+
+**What changed**
+- Introduced a `cargo verify` alias intended to run the workspace build and tests.
+
+**Follow-up**
+- The initial alias used shell-style command chaining, which Cargo aliases do not interpret as a shell. It was superseded by the xtask-based correction in PR #9.
+
+## 2026-12-23 — [PR #10: Audit and fix persistent road node ID handling](https://github.com/waffle58/city_sim/pull/10)
+
+**What changed**
+- Changed `Sim::spawn_civ_at_node` to accept a persistent road node ID and resolve it through the road ID lookup map.
+- Updated the bridge to convert randomly selected node vector positions into persistent IDs before calling the simulation API.
+- Added regression tests for sparse IDs after compaction and unknown IDs.
+- Added the proposed road-system milestone sequence to `PLANNED_FEATURES.md`.
+
+**Why**
+Persistent road IDs must not be confused with current vector positions. The bridge may select by vector position internally, but simulation APIs must receive stable IDs and resolve them explicitly.
