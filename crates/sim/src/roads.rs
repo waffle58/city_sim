@@ -940,13 +940,24 @@ impl Roads {
         let py = p2[1] - p1[1];
         let qx = q2[0] - q1[0];
         let qy = q2[1] - q1[1];
-        let det = px * qy - py * qx;
-        if det.abs() < 1e-9 { return None; }
-        let ox = q1[0] - p1[0];
-        let oy = q1[1] - p1[1];
-        let t = (ox * qy - oy * qx) / det;
-        let u = (ox * py - oy * px) / det;
-        if t < 0.0 || t > 1.0 || u < 0.0 || u > 1.0 { return None; }
+        // Use f64 for the determinant and parameters: shallow-angle crossings
+        // can have a very small determinant in world units, and f32 rounding
+        // otherwise makes the result depend on segment scale.
+        let px64 = px as f64;
+        let py64 = py as f64;
+        let qx64 = qx as f64;
+        let qy64 = qy as f64;
+        let det = px64 * qy64 - py64 * qx64;
+        if det.abs() <= 1e-12 { return None; }
+        let ox = (q1[0] - p1[0]) as f64;
+        let oy = (q1[1] - p1[1]) as f64;
+        let t = (ox * qy64 - oy * qx64) / det;
+        let u = (ox * py64 - oy * px64) / det;
+        const PARAM_EPS: f64 = 1e-7;
+        if t < -PARAM_EPS || t > 1.0 + PARAM_EPS
+            || u < -PARAM_EPS || u > 1.0 + PARAM_EPS { return None; }
+        let t = t.clamp(0.0, 1.0) as f32;
+        let u = u.clamp(0.0, 1.0) as f32;
         Some((t, u, [p1[0] + px * t, p1[1] + py * t]))
     }
 
@@ -984,22 +995,33 @@ impl Roads {
                     if let Some((t, u, hit)) = Self::line_segment_intersection(p1, p2, q1, q2) {
                         let new_d = new_sample_dist[i] + t * (new_sample_dist[i + 1] - new_sample_dist[i]);
                         let existing_d = seg.sample_dist[j] + u * (seg.sample_dist[j + 1] - seg.sample_dist[j]);
+                        // Keep intersections near an existing road endpoint. The
+                        // topology pass reuses that endpoint node instead of splitting
+                        // off a tiny segment. Only candidate-road endpoints are ignored.
                         if new_d < 0.5 || new_d > new_total - 0.5 { continue; }
-                        if existing_d < 0.5 || existing_d > seg.length - 0.5 { continue; }
                         crossings.push((new_d, seg.id, existing_d, hit));
                     }
                 }
             }
         }
-        crossings.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        // Adjacent baked sample pairs can report the same crossing. Deduplicate
+        // along each existing segment, not globally by the last spatial point:
+        // two distinct roads may legitimately meet at the same junction.
+        crossings.sort_by(|a, b| {
+            a.1.cmp(&b.1).then_with(|| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal))
+        });
         let mut deduped: Vec<(f32, u32, f32, [f32; 2])> = Vec::new();
-        for c in crossings {
-            if let Some(last) = deduped.last() {
-                let d = ((c.3[0] - last.3[0]).powi(2) + (c.3[1] - last.3[1]).powi(2)).sqrt();
-                if d < 0.01 { continue; }
-            }
-            deduped.push(c);
+        for crossing in crossings {
+            let duplicate = deduped.last().map_or(false, |last| {
+                if last.1 != crossing.1 { return false; }
+                let along_delta = (last.2 - crossing.2).abs();
+                let dx = last.3[0] - crossing.3[0];
+                let dy = last.3[1] - crossing.3[1];
+                along_delta < 0.05 && dx * dx + dy * dy < 0.0025
+            });
+            if !duplicate { deduped.push(crossing); }
         }
+        deduped.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         deduped
     }
 
@@ -1028,7 +1050,37 @@ impl Roads {
         [p[0] + perp[0] * dist * sign, p[1] + perp[1] * dist * sign]
     }
 
+    /// Return the intersection points for a proposed segment without mutating
+    /// the graph. The editor uses this same calculation as the commit path.
+    pub fn preview_segment_intersections(
+        &self,
+        a: u32,
+        end_pos: [f32; 2],
+        curve: Option<CurveType>,
+    ) -> Vec<[f32; 2]> {
+        let Some(start) = self.get_node(a) else { return Vec::new(); };
+        let (samples, sample_dist, _, _) = bake_segment(start.pos, end_pos, &curve);
+        self.find_crossings(&samples, &sample_dist)
+            .into_iter()
+            .map(|crossing| crossing.3)
+            .collect()
+    }
+
+    /// Stage auto-intersection edits on a clone. If any split or segment creation
+    /// fails, the original graph remains untouched.
     pub fn add_segment_auto(
+        &mut self,
+        a: u32, b: u32, road_type: u16,
+        curve: Option<CurveType>,
+        elevation: ElevationMode,
+    ) -> Result<Vec<u32>, String> {
+        let mut staged = self.clone();
+        let ids = staged.add_segment_auto_in_place(a, b, road_type, curve, elevation)?;
+        *self = staged;
+        Ok(ids)
+    }
+
+    fn add_segment_auto_in_place(
         &mut self,
         a: u32, b: u32, road_type: u16,
         curve: Option<CurveType>,
@@ -1064,7 +1116,18 @@ impl Roads {
             seg_crossings.sort_by(|x, y| x.1.partial_cmp(&y.1).unwrap_or(std::cmp::Ordering::Equal));
             let mut current_seg = seg_id;
             let mut offset = 0.0f32;
+            let (original_a, original_b) = self.get_segment(seg_id)
+                .map(|s| (s.a, s.b)).unwrap_or((u32::MAX, u32::MAX));
+            let original_length = self.get_segment(seg_id).map(|s| s.length).unwrap_or(0.0);
             for (new_d, existing_d) in seg_crossings {
+                if existing_d <= 0.5 {
+                    waypoints.push((new_d, original_a));
+                    continue;
+                }
+                if existing_d >= original_length - 0.5 {
+                    waypoints.push((new_d, original_b));
+                    continue;
+                }
                 let relative_d = existing_d - offset;
                 if let Ok((new_node, right_seg)) = self.split_segment(current_seg, relative_d) {
                     waypoints.push((new_d, new_node));
@@ -1075,6 +1138,10 @@ impl Roads {
         }
 
         waypoints.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap_or(std::cmp::Ordering::Equal));
+        // A crossing at a multi-road junction may be reported by more than
+        // one existing segment. Keep one waypoint at that position on the
+        // proposed road to avoid zero-length new segments.
+        waypoints.dedup_by(|a, b| (a.0 - b.0).abs() < 0.05);
 
         if waypoints.is_empty() {
             let id = self.add_full(a, b, road_type, elevation, curve)?;
@@ -1341,6 +1408,52 @@ mod tests {
         let (mid, _) = r.centerline_at(s, len * 0.5);
         assert!((mid[0] - 10.0).abs() < 0.5);
         assert!((mid[1] + 4.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn intersection_dedup_is_per_existing_segment() {
+        let mut r = Roads::default();
+        let h0 = r.add_node([-10.0, 0.0]);
+        let h1 = r.add_node([10.0, 0.0]);
+        let v0 = r.add_node([0.0, -10.0]);
+        let v1 = r.add_node([0.0, 10.0]);
+        r.add_segment(h0, h1, 0).unwrap();
+        r.add_segment(v0, v1, 0).unwrap();
+        let a = r.add_node([-5.0, -5.0]);
+        let b = r.add_node([5.0, 5.0]);
+        let (samples, distances, _, _) = bake_segment(r.node_pos(a), r.node_pos(b), &None);
+        let crossings = r.find_crossings(&samples, &distances);
+        assert_eq!(crossings.len(), 2, "both roads at the shared crossing must be represented");
+    }
+
+    #[test]
+    fn intersection_preview_does_not_mutate_graph() {
+        let mut r = Roads::default();
+        let a = r.add_node([-10.0, 0.0]);
+        let b = r.add_node([10.0, 0.0]);
+        r.add_segment(a, b, 0).unwrap();
+        let start = r.add_node([0.0, -10.0]);
+        let before_nodes = r.nodes.len();
+        let before_segments = r.segments.len();
+        let points = r.preview_segment_intersections(start, [0.0, 10.0], None);
+        assert_eq!(points.len(), 1);
+        assert_eq!(r.nodes.len(), before_nodes);
+        assert_eq!(r.segments.len(), before_segments);
+    }
+
+    #[test]
+    fn auto_intersection_failure_is_atomic() {
+        let mut r = Roads::default();
+        let a = r.add_node([-10.0, 0.0]);
+        let b = r.add_node([10.0, 0.0]);
+        r.add_segment(a, b, 0).unwrap();
+        let c = r.add_node([0.0, -10.0]);
+        let d = r.add_node([0.0, 10.0]);
+        let before_nodes = r.nodes.len();
+        let before_segments = r.segments.len();
+        assert!(r.add_segment_auto(c, d, 99, None, ElevationMode::Follow).is_err());
+        assert_eq!(r.nodes.len(), before_nodes);
+        assert_eq!(r.segments.len(), before_segments);
     }
 
     #[test]
