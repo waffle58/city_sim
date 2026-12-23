@@ -271,3 +271,43 @@ The repository-wide PR references below describe completed historical developmen
 - Godot's `Environment.AMBIENT_SOURCE_DISABLED` is enum value 1, while `AMBIENT_SOURCE_COLOR` is 2. The scene had `ambient_light_source = 1` despite specifying an ambient color and energy, so those values were ignored. PR 17 (38) changes only the source to 2, activating the already configured color fill. Keep directional light, material, mesh data, normals, and LOD unchanged for this test.
 - Rust-side regression tests already assert upward geometric triangle normals and positive-Y vertex normals for the exported terrain. If the lit top surface remains black after this material-only test, add a temporary world-space normal visualization and inspect the actual Godot mesh data before changing the normal-generation algorithm.
 - Do not add terrain textures as a workaround for incorrect lighting. Introduce shared, tiling terrain PBR maps only after the lit material baseline is correct; textures change surface appearance, not mesh normals or light response.
+
+
+## Road surface tiling and rendering performance strategy
+
+### Texture repetition — ranked methods and decisions
+
+1. **Stochastic texturing — first implementation experiment for asphalt.** Use the existing seamless asphalt source and an offline preprocessing step to generate the data required by the shader. Compare visual repetition, sharpness, and GPU frame time against the current world-XZ single-sample material. The published Unity Labs approach uses three source-texture samples per fragment plus a lookup table; account for the cost of every material map rather than assuming the albedo result represents the full PBR cost. Prefer applying stochastic sampling to albedo first if full-map stochastic sampling is too expensive, and keep ORM behavior coherent with the visible surface.
+2. **Wang tiles / aperiodic texture atlas — preferred fallback.** Prepare a small compatible set of seamless tiles offline and assemble them non-periodically. This moves complexity into asset preparation and should keep runtime sampling comparatively cheap. Use this if stochastic sampling has unacceptable GPU cost, filtering artifacts, or loss of fine detail.
+3. **Macro-scale variation — complementary technique, not a standalone anti-tiling solution.** Add only subtle low-frequency color/roughness variation after the base anti-tiling method is validated. Prefer a small shared variation map or very inexpensive deterministic variation; avoid broad procedural noise that creates visible waves or increases shader cost unnecessarily.
+4. **Rotated/offset multi-sampling — defer.** It can disguise repetition but increases texture reads and can produce ghosting or softened detail. Revisit only if the first two methods fail.
+5. **Texture bombing — reject for continuous asphalt.** Reserve it for discrete scattered details such as debris or localized wear, where individual fragments make visual sense.
+
+Keep world-XZ projection as the current continuity baseline for isotropic asphalt. Do not assume it is appropriate for directional materials; preserve or restore road-aligned coordinates for surfaces whose grain or pattern has a meaningful direction. The separate geometry-defined road-marking overlay remains independent of all base-surface anti-tiling methods.
+
+### Performance methods — ranked by project relevance
+
+1. **Measure before optimizing — mandatory first step.** Capture Godot 4.7.2 Visual Profiler CPU/GPU frame graphs and the standard script profiler at a fixed viewport size, camera position, and scene state. Record average and tail frame times, GPU time, rendering CPU time, script hotspots, road rebuild timings, draw calls, primitives, and video/texture memory. Distinguish steady-state rendering from edit-triggered rebuild spikes.
+2. **Spatial road/terrain chunking — highest architectural priority after profiling.** Replace whole-network road mesh replacement with bounded spatial chunks and dirty-chunk updates. A road edit should rebuild only affected chunks plus neighboring chunks required for continuity. Preserve shared materials and per-chunk frustum culling. Choose chunk size from measured rebuild cost, draw-call overhead, and culling behavior; do not create one node per road segment.
+3. **Texture import and bandwidth discipline — high priority.** Audit actual Godot import settings and runtime formats for albedo, normal, and ORM maps. Use supported GPU block compression, correct sRGB treatment for albedo and linear treatment for data maps, packed channels where appropriate, and mipmaps for 3D materials. Mipmaps improve distant sampling/bandwidth but increase resident texture memory, so measure both. Do not infer VRAM usage from PNG file size.
+4. **Mesh LOD and hierarchical visibility — high priority as content grows.** Extend the existing terrain LOD direction to roads and future buildings/props. Use distance/error-based mesh LOD for geometry and HLOD/visibility ranges for groups or distant representations. Keep close-range geometry detailed; avoid global simplification.
+5. **Material reuse and instancing — foundational policy.** Reuse shader/material resources and shared geometry. Use automatic instancing or MultiMesh for genuinely repeated opaque assets such as props, vehicles, vegetation, and citizens; partition MultiMeshes spatially because their instances are not individually culled.
+6. **Occlusion culling — later, scene-dependent.** Evaluate once buildings create meaningful street/building occlusion. It is less compelling in the current open prototype and has CPU/setup costs; combine it with LOD/HLOD only when representative city layouts show sufficient occlusion opportunities.
+7. **Texture arrays and atlases — conditional tools, not default memory optimizations.** Use them when compatible material families or measured material/state changes justify them. They can reduce binding/material changes but do not inherently reduce texel memory. Keep GPU compression and residency as separate concerns.
+8. **Texture streaming / virtual texturing — defer.** Investigate only if compressed mipmapped assets, resolution tiers, and distance-based residency still exceed measured memory budgets.
+
+### Planned implementation PRs — minimize fragmentation
+
+- **PR 1 — Road surface anti-tiling and material validation.** Establish a repeatable baseline; implement the stochastic asphalt experiment with an easy comparison against the existing world-space material; verify the offline preprocessing path and shader cost; diagnose asphalt/concrete color through source albedo, import color space, ORM interpretation, and lighting rather than arbitrary tint multipliers. Keep the Wang-tile path documented as the fallback and select the final approach from the user's visual test plus profiler measurements. Do not include unrelated city-wide renderer refactors.
+- **PR 2 — City-scale rendering performance foundation.** Use the profiling evidence to implement spatially chunked road updates and appropriate terrain/road visibility or LOD improvements; audit and correct the shared texture import/compression/mipmap policy; retain shared materials and establish measurable memory/rebuild budgets. Add instancing/HLOD for repeated asset families when those assets exist. Keep occlusion culling, texture arrays, streaming, and virtual texturing conditional on measured need.
+
+The PRs should remain coherent and substantial. Do not split each technique into a separate PR. PR 2 may be sequenced after PR 1's baseline and profiling results, but should not begin with speculative optimization before those results exist.
+
+### Validation gates
+
+- Compare the current shader and candidate anti-tiling method at the same viewport resolution, camera distances, lighting, and scene geometry.
+- Inspect long straight roads, curves, road splits, junction transitions, and close/overview views. Check albedo repetition, texture sharpness, normal/roughness consistency, and color.
+- Record GPU frame time and rendering CPU time before and after. Reject a visual improvement that causes a material frame-time regression at representative camera coverage.
+- Test frame-time percentiles and edit-triggered rebuild duration, not average FPS alone.
+- Track video/texture memory before and after import changes, including mipmap overhead.
+- Preserve the existing road-marking priority: geometry-defined marking overlays must be implemented before the next proper-intersection implementation.
