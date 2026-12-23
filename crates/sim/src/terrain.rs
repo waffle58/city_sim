@@ -74,6 +74,8 @@ pub struct ChunkMesh {
     pub normals: Vec<[f32; 3]>,
     pub uvs: Vec<[f32; 2]>,
     pub indices: Vec<i32>,
+    pub lod2_indices: Vec<i32>,
+    pub lod4_indices: Vec<i32>,
 }
 
 impl Terrain {
@@ -465,18 +467,30 @@ impl Terrain {
             }
         }
 
-        let mut indices = Vec::new();
-        for j in 0..cells_y {
-            for i in 0..cells_x {
-                let a = (j * vx + i) as i32;
-                let b = a + 1;
-                let c = a + vx as i32;
-                let d = c + 1;
-                indices.extend_from_slice(&[a, c, b, b, c, d]);
+        let build_indices = |step: u32| -> Vec<i32> {
+            let mut out = Vec::new();
+            let mut j = 0;
+            while j < cells_y {
+                let mut i = 0;
+                while i < cells_x {
+                    let next_i = (i + step).min(cells_x);
+                    let next_j = (j + step).min(cells_y);
+                    let a = (j * vx + i) as i32;
+                    let b = (j * vx + next_i) as i32;
+                    let c = (next_j * vx + i) as i32;
+                    let d = (next_j * vx + next_i) as i32;
+                    out.extend_from_slice(&[a, c, b, b, c, d]);
+                    i = next_i;
+                }
+                j = next_j;
             }
-        }
+            out
+        };
+        let indices = build_indices(1);
+        let lod2_indices = build_indices(2);
+        let lod4_indices = build_indices(4);
 
-        ChunkMesh { positions, normals, uvs, indices }
+        ChunkMesh { positions, normals, uvs, indices, lod2_indices, lod4_indices }
     }
 }
 
@@ -653,5 +667,26 @@ mod tests {
         assert_eq!(m.normals.len(), 9);
         assert_eq!(m.uvs.len(), 9);
         assert_eq!(m.indices.len(), 24); // 4 cells * 2 tris * 3
+        assert!(m.lod2_indices.len() < m.indices.len());
+        assert!(m.lod4_indices.len() <= m.lod2_indices.len());
+        assert!(m.indices.iter().all(|&i| i >= 0 && (i as usize) < m.positions.len()));
+        assert!(m.lod2_indices.iter().all(|&i| i >= 0 && (i as usize) < m.positions.len()));
+        assert!(m.lod4_indices.iter().all(|&i| i >= 0 && (i as usize) < m.positions.len()));
+    }
+
+    #[test]
+    fn chunk_mesh_front_face_cross_products_match_upward_normals() {
+        let terrain = Terrain::flat(2, 2, 1.0, 0);
+        let mesh = terrain.chunk_mesh(0, 0);
+        for tri in mesh.indices.chunks_exact(3) {
+            let a = mesh.positions[tri[0] as usize];
+            let b = mesh.positions[tri[1] as usize];
+            let c = mesh.positions[tri[2] as usize];
+            let ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+            let ac = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+            let cross_y = ab[2] * ac[0] - ab[0] * ac[2];
+            assert!(cross_y > 0.0, "terrain triangle must have upward geometric normal");
+        }
+        assert!(mesh.normals.iter().all(|n| n[1] > 0.0));
     }
 }
