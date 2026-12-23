@@ -151,8 +151,8 @@ func _resolve_snap_pos(pos: Vector2) -> Dictionary:
 			return {"kind": "node", "pos": _node_position(snap_id), "node_id": snap_id, "seg_info": {}}
 	if angle_snap_enabled and last_node >= 0 and curve_kind == 0:
 		var anchor := _node_position(last_node)
-		var snapped := _apply_angle_snap(anchor, pos)
-		var ray_dir := snapped - anchor
+		var snapped_pos := _apply_angle_snap(anchor, pos)
+		var ray_dir := snapped_pos - anchor
 		var ray_len := ray_dir.length()
 		if ray_len > 0.001:
 			var max_range := ray_len + ROAD_SNAP_RADIUS
@@ -160,7 +160,7 @@ func _resolve_snap_pos(pos: Vector2) -> Dictionary:
 			if not hit_info.is_empty():
 				var wp := Vector2(hit_info["world_x"], hit_info["world_y"])
 				return {"kind": "angle+road", "pos": wp, "node_id": -1, "seg_info": hit_info}
-		return {"kind": "angle", "pos": snapped, "node_id": -1, "seg_info": {}}
+		return {"kind": "angle", "pos": snapped_pos, "node_id": -1, "seg_info": {}}
 	if snap_nodes_enabled:
 		var seg_info: Dictionary = bridge.closest_road_segment(pos.x, pos.y, ROAD_SNAP_RADIUS)
 		if not seg_info.is_empty():
@@ -377,16 +377,16 @@ func _update_intersection_preview(cursor_pos: Vector2) -> void:
 	if points.is_empty():
 		_intersection_preview.mesh = null
 		return
-	var im := ImmediateMesh.new()
-	im.surface_begin(Mesh.PRIMITIVE_LINES, _line_mat())
+	var intersection_preview_mesh := ImmediateMesh.new()
+	intersection_preview_mesh.surface_begin(Mesh.PRIMITIVE_LINES, _line_mat())
 	for point in points:
 		var h: float = bridge.get_terrain_height(point.x, point.y) + 0.65
 		var arm := 1.1
-		im.surface_add_vertex(Vector3(point.x - arm, h, point.y))
-		im.surface_add_vertex(Vector3(point.x + arm, h, point.y))
-		im.surface_add_vertex(Vector3(point.x, h, point.y - arm))
-		im.surface_add_vertex(Vector3(point.x, h, point.y + arm))
-	im.surface_end()
+		intersection_preview_mesh.surface_add_vertex(Vector3(point.x - arm, h, point.y))
+		intersection_preview_mesh.surface_add_vertex(Vector3(point.x + arm, h, point.y))
+		intersection_preview_mesh.surface_add_vertex(Vector3(point.x, h, point.y - arm))
+		intersection_preview_mesh.surface_add_vertex(Vector3(point.x, h, point.y + arm))
+	intersection_preview_mesh.surface_end()
 	_intersection_preview.mesh = im
 
 func _update_preview_line(cursor_pos: Vector2, cursor_h: float) -> void:
@@ -399,16 +399,16 @@ func _update_preview_line(cursor_pos: Vector2, cursor_h: float) -> void:
 		var ca_h: float = bridge.get_terrain_height(curve_ctrl_a.x, curve_ctrl_a.y) + 0.15
 		var cb_h: float = bridge.get_terrain_height(ctrl_b_snapped.x, ctrl_b_snapped.y) + 0.15
 		var steps := 24
-		var im := ImmediateMesh.new()
-		im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, _line_mat())
+		var cubic_preview_mesh := ImmediateMesh.new()
+		cubic_preview_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, _line_mat())
 		for i in steps + 1:
 			var t := i / float(steps)
 			var mt := 1.0 - t
 			var x := mt*mt*mt*a_pos.x + 3*mt*mt*t*curve_ctrl_a.x + 3*mt*t*t*ctrl_b_snapped.x + t*t*t*b_pos.x
 			var y := mt*mt*mt*a_h + 3*mt*mt*t*ca_h + 3*mt*t*t*cb_h + t*t*t*b_h
 			var z := mt*mt*mt*a_pos.y + 3*mt*mt*t*curve_ctrl_a.y + 3*mt*t*t*ctrl_b_snapped.y + t*t*t*b_pos.y
-			im.surface_add_vertex(Vector3(x, y, z))
-		im.surface_end()
+			cubic_preview_mesh.surface_add_vertex(Vector3(x, y, z))
+		cubic_preview_mesh.surface_end()
 		_preview_line.mesh = im
 		return
 	if curve_kind == 2 and curve_state == 2 and curve_a >= 0 and curve_b >= 0:
@@ -418,16 +418,16 @@ func _update_preview_line(cursor_pos: Vector2, cursor_h: float) -> void:
 		var b_h: float = bridge.get_terrain_height(b_pos.x, b_pos.y) + 0.15
 		var c_h: float = bridge.get_terrain_height(cursor_pos.x, cursor_pos.y) + 0.15
 		var steps := 24
-		var im := ImmediateMesh.new()
-		im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, _line_mat())
+		var quadratic_preview_mesh := ImmediateMesh.new()
+		quadratic_preview_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, _line_mat())
 		for i in steps + 1:
 			var t := i / float(steps)
 			var mt := 1.0 - t
 			var x := mt*mt*a_pos.x + 2*mt*t*cursor_pos.x + t*t*b_pos.x
 			var y := mt*mt*a_h + 2*mt*t*c_h + t*t*b_h
 			var z := mt*mt*a_pos.y + 2*mt*t*cursor_pos.y + t*t*b_pos.y
-			im.surface_add_vertex(Vector3(x, y, z))
-		im.surface_end()
+			quadratic_preview_mesh.surface_add_vertex(Vector3(x, y, z))
+		quadratic_preview_mesh.surface_end()
 		_preview_line.mesh = im
 		return
 	var anchor := Vector2.ZERO
@@ -448,11 +448,11 @@ func _update_preview_line(cursor_pos: Vector2, cursor_h: float) -> void:
 		_preview_line.mesh = null
 		return
 	var anchor_h: float = bridge.get_terrain_height(anchor.x, anchor.y) + 1.2
-	var im := ImmediateMesh.new()
-	im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, _line_mat())
-	im.surface_add_vertex(Vector3(anchor.x, anchor_h, anchor.y))
-	im.surface_add_vertex(Vector3(cursor_pos.x, cursor_h, cursor_pos.y))
-	im.surface_end()
+	var line_preview_mesh := ImmediateMesh.new()
+	line_preview_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, _line_mat())
+	line_preview_mesh.surface_add_vertex(Vector3(anchor.x, anchor_h, anchor.y))
+	line_preview_mesh.surface_add_vertex(Vector3(cursor_pos.x, cursor_h, cursor_pos.y))
+	line_preview_mesh.surface_end()
 	_preview_line.mesh = im
 
 func _line_mat() -> StandardMaterial3D:
