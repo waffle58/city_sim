@@ -392,3 +392,13 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Static shader/material and project-plan review only. Godot 4.7 shader compilation and in-game close/overview visual testing have not been run here. Verify material scale, normal strength, junction transitions, and tiling visibility after inserting real textures.
+## In progress — [PR 19 (40): `0.01-19-40-PreAlpha` — Plan geometry-defined road marking overlays](https://github.com/waffle58/city_sim/pull/40)
+
+**Scope**
+- Prioritize a geometry-defined road-marking overlay system ahead of the next proper-intersection implementation.
+- Define marking shape and placement through generated geometry or geometry-defined UV regions; keep the separate overlay texture/material responsible only for paint appearance, never its shape.
+- Support variable marking dimensions and layouts independently of the texture asset, including lane lines, dashes, tapers, stop bars, arrows, and crosswalk patterns.
+- Keep the overlay independent from base asphalt textures and road structural geometry, and make it consume lane/profile and road-curve data.
+
+**Validation**
+- Planning/documentation change only. No renderer implementation or runtime validation is included.
