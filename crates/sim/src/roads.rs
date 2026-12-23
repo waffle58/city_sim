@@ -1210,11 +1210,10 @@ impl Roads {
                         node
                     }
                 };
-                if let Ok(right_seg) = self.split_segment_at_node(current_seg, relative_d, split_node) {
-                    waypoints.push((new_d, split_node));
-                    current_seg = right_seg;
-                    offset = existing_d;
-                }
+                let right_seg = self.split_segment_at_node(current_seg, relative_d, split_node)?;
+                waypoints.push((new_d, split_node));
+                current_seg = right_seg;
+                offset = existing_d;
             }
         }
 
@@ -1489,6 +1488,25 @@ mod tests {
         let (mid, _) = r.centerline_at(s, len * 0.5);
         assert!((mid[0] - 10.0).abs() < 0.5);
         assert!((mid[1] + 4.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn multi_road_crossing_uses_one_shared_graph_node() {
+        let mut r = Roads::default();
+        let h0 = r.add_node([-10.0, 0.0]);
+        let h1 = r.add_node([10.0, 0.0]);
+        let v0 = r.add_node([0.0, -10.0]);
+        let v1 = r.add_node([0.0, 10.0]);
+        r.add_segment(h0, h1, 0).unwrap();
+        r.add_segment(v0, v1, 0).unwrap();
+        let a = r.add_node([-5.0, -5.0]);
+        let b = r.add_node([5.0, 5.0]);
+        let ids = r.add_segment_auto(a, b, 0, None, ElevationMode::Follow).unwrap();
+        assert_eq!(ids.len(), 2);
+        let junction = r.nodes.iter()
+            .find(|node| node.pos[0].abs() < 0.05 && node.pos[1].abs() < 0.05)
+            .expect("one shared intersection node should be created");
+        assert_eq!(r.neighbors(junction.id).len(), 6);
     }
 
     #[test]
