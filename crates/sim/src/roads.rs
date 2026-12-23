@@ -1651,6 +1651,65 @@ mod tests {
     }
 
     #[test]
+    fn profile_ids_remain_stable_when_profiles_are_removed() {
+        let mut roads = Roads::default();
+        let a = roads.add_node([0.0, 0.0]);
+        let b = roads.add_node([20.0, 0.0]);
+        let custom = RoadProfile {
+            id: 0, name: "Dirt one-way highway".into(), category: "Highway".into(),
+            width: 3.0, lanes: 1, direction: RoadDirection::OneWayAToB,
+            speed_limit: 2.2352, surface: "dirt".into(), sidewalk_width: 0.0, shoulder_width: 0.0,
+        };
+        let custom_id = roads.add_profile(custom).unwrap();
+        let segment = roads.add_segment(a, b, custom_id).unwrap();
+        assert!(roads.delete_profile(1).is_ok());
+        assert_eq!(roads.get_segment(segment).unwrap().profile_id, custom_id);
+        assert_eq!(roads.get_profile(custom_id).unwrap().name, "Dirt one-way highway");
+        assert!(roads.delete_profile(custom_id).is_err(), "profiles in use cannot be deleted");
+        assert!(roads.validate_ids().is_ok());
+    }
+
+    #[test]
+    fn updating_profile_preserves_its_id_and_changes_shared_profile_data() {
+        let mut roads = Roads::default();
+        let a = roads.add_node([0.0, 0.0]);
+        let b = roads.add_node([20.0, 0.0]);
+        let segment = roads.add_segment(a, b, 0).unwrap();
+        let mut edited = roads.get_profile(0).unwrap().clone();
+        edited.name = "Narrow gravel lane".into();
+        edited.category = "Highway".into();
+        edited.width = 3.0;
+        edited.lanes = 1;
+        edited.surface = "gravel".into();
+        roads.update_profile(0, edited).unwrap();
+        assert_eq!(roads.get_segment(segment).unwrap().profile_id, 0);
+        assert_eq!(roads.get_profile(0).unwrap().width, 3.0);
+        assert_eq!(roads.get_profile(0).unwrap().category, "Highway");
+    }
+
+    #[test]
+    fn legacy_road_type_save_data_normalizes_to_stable_profiles() {
+        let legacy = r#"{
+            "types":[
+                {"name":"Old Street","width":6.0,"lanes":2,"speed":8.0,"texture":"","sidewalk_width":1.5},
+                {"name":"Old Avenue","width":12.0,"lanes":4,"speed":14.0,"texture":"asphalt","sidewalk_width":2.0}
+            ],
+            "nodes":[{"id":0,"pos":[0.0,0.0]},{"id":1,"pos":[10.0,0.0]}],
+            "segments":[{"id":0,"a":0,"b":1,"road_type":1,"elevation":"Follow","curve":null,"length":10.0}],
+            "next_node_id":2,"next_segment_id":1
+        }"#;
+        let mut roads: Roads = serde_json::from_str(legacy).unwrap();
+        roads.normalize_profiles();
+        assert_eq!(roads.profiles[0].id, 0);
+        assert_eq!(roads.profiles[1].id, 1);
+        assert_eq!(roads.segments[0].profile_id, 1);
+        assert_eq!(roads.profiles[0].surface, "asphalt");
+        assert!(roads.validate_ids().is_ok());
+        roads.rebuild_adjacency();
+        assert_eq!(roads.next_profile_id, 2);
+    }
+
+    #[test]
     fn endpoint_adjacent_intersection_reuses_existing_node() {
         let mut r = Roads::default();
         let a = r.add_node([0.0, 0.0]);
