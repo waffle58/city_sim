@@ -13,6 +13,7 @@ extends CanvasLayer
 var toolbar: PanelContainer
 var context_panel: PanelContainer
 var context_box: VBoxContainer
+var context_scroll: ScrollContainer
 
 var btn_road: Button
 var btn_select: Button
@@ -95,15 +96,22 @@ func _build_context_panel() -> void:
 	context_panel.anchor_left = 1.0
 	context_panel.anchor_right = 1.0
 	context_panel.anchor_top = 0.0
-	context_panel.anchor_bottom = 0.0
+	context_panel.anchor_bottom = 1.0
 	context_panel.offset_left = -520
 	context_panel.offset_right = -20
 	context_panel.offset_top = 90
-	context_panel.offset_bottom = 650
+	context_panel.offset_bottom = -24
 	add_child(context_panel)
+	context_scroll = ScrollContainer.new()
+	context_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	context_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	context_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	context_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	context_panel.add_child(context_scroll)
 	context_box = VBoxContainer.new()
 	context_box.add_theme_constant_override("separation", 4)
-	context_panel.add_child(context_box)
+	context_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	context_scroll.add_child(context_box)
 
 func _request_mode(mode: int) -> void:
 	if editor_modes: editor_modes.set_mode(mode)
