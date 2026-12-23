@@ -45,3 +45,15 @@ Road IDs must remain stable when roads are deleted, storage vectors compact, map
 
 **Why**
 The previous camera controls lacked the orbit, tilt, and conventional middle-mouse pan needed for flexible city inspection. The goal is a city-builder-style perspective that remains adjustable rather than locking the player into an isometric view.
+
+## 2026-12-22 — [PR #5: Fix city camera height and vertical controls](https://github.com/waffle58/city_sim/pull/5)
+
+**What changed**
+- Corrected the orbit transform so the camera sits behind its focus point instead of being positioned below the map.
+- Reworked startup initialization to derive the orbit direction, pitch, distance, and ground-plane focus from the camera's actual forward vector.
+- Adjusted the pitch range so right-drag can move from the elevated city view toward a near-level view.
+- Added R/F controls to raise and lower the camera's orbit focus, with Shift for faster vertical movement.
+- Updated the planned camera controls in `PLANNED_FEATURES.md`.
+
+**Why**
+The previous orbit transform used the wrong direction for the camera's backward axis, which placed the camera below its focus point. Startup calculations also produced an invalid orbit setup, while the lack of vertical movement made it difficult to recover camera height or inspect the map from different elevations.
