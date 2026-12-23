@@ -13,7 +13,7 @@ This document tracks intended near-term and future work. It is a planning refere
 - Reserve **0.10** for the first genuine building framework. Reaching it requires the road, terrain, parcel, and zoning foundations to be developed and polished enough to support real buildings. Temporary test blocks or placeholder meshes do not count as the building framework.
 - `UPDATES.md` records merged work across both the historical development-PR era and the versioned release-PR era. Each versioned entry should include the ordinary PR notation and the formal identifier, and link to the corresponding GitHub PR.
 
-## Stabilization and foundations
+## Performance and scalability — highest priority\n- Treat runtime performance and frame pacing as the top engineering priority across simulation, rendering, editor tooling, and data structures. Establish repeatable Godot runtime profiling before making speculative optimizations.\n- Track frame-time distributions (not just average FPS), CPU process/physics cost, rendering counts, memory use, and subsystem rebuild timings in representative scenes. Keep profiler output suitable for comparing baseline and later changes.\n- Preserve visual quality while reducing unnecessary per-pixel shader work, texture bandwidth, draw calls, allocations, and rebuilds. Profile before and after each optimization; do not accept a higher average FPS if frame-time tails regress.\n\n## Stabilization and foundations
 
 ### Editor input and world picking
 - Change the Road mode shortcut to **Alt+R**. Road mode is expected to become a sub-tool within a future Build toolbar, so it should not occupy a primary single-key mode shortcut.
