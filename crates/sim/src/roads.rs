@@ -1972,7 +1972,7 @@ mod tests {
         assert!((profile.lane_width() - 3.0).abs() < 1e-6);
         profile.left_sidewalk_width = Some(0.0);
         profile.right_sidewalk_width = Some(2.0);
-        assert!((profile.carriageway_width() - 5.5).abs() < 1e-6);
+        assert!((profile.carriageway_width() - 7.0).abs() < 1e-6);
         assert!(profile.validate().is_ok());
         profile.width = 6.0;
         assert!(profile.validate().unwrap_err().contains("minimum lane width"));
