@@ -99,16 +99,103 @@ impl Default for Roads {
     }
 }
 
-fn bezier(p0: [f32; 2], p1: [f32; 2], p2: [f32; 2], p3: [f32; 2], t: f32) -> [f32; 2] {
+const CURVE_ROUGH_SAMPLES: usize = 32;
+const CURVE_SAMPLE_SPACING: f32 = 0.25;
+const CURVE_MIN_SAMPLES: usize = 16;
+const CURVE_MAX_SAMPLES: usize = 512;
+
+fn lerp2(a: [f32; 2], b: [f32; 2], t: f32) -> [f32; 2] {
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+}
+
+/// Evaluate every currently supported road geometry using one parameterization.
+/// A missing curve is the straight-line special case.
+fn curve_position(
+    pa: [f32; 2],
+    pb: [f32; 2],
+    curve: &Option<CurveType>,
+    t: f32,
+) -> [f32; 2] {
+    let t = t.clamp(0.0, 1.0);
     let mt = 1.0 - t;
-    let a = mt * mt * mt;
-    let b = 3.0 * mt * mt * t;
-    let c = 3.0 * mt * t * t;
-    let d = t * t * t;
-    [
-        a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0],
-        a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1],
-    ]
+    match curve {
+        None => lerp2(pa, pb, t),
+        Some(CurveType::QuadraticBezier { ctrl }) => [
+            mt * mt * pa[0] + 2.0 * mt * t * ctrl[0] + t * t * pb[0],
+            mt * mt * pa[1] + 2.0 * mt * t * ctrl[1] + t * t * pb[1],
+        ],
+        Some(CurveType::CubicBezier { ctrl_a, ctrl_b }) => {
+            let a = mt * mt * mt;
+            let b = 3.0 * mt * mt * t;
+            let c = 3.0 * mt * t * t;
+            let d = t * t * t;
+            [
+                a * pa[0] + b * ctrl_a[0] + c * ctrl_b[0] + d * pb[0],
+                a * pa[1] + b * ctrl_a[1] + c * ctrl_b[1] + d * pb[1],
+            ]
+        }
+    }
+}
+
+/// Analytic derivative with respect to the normalized curve parameter.
+fn curve_derivative(
+    pa: [f32; 2],
+    pb: [f32; 2],
+    curve: &Option<CurveType>,
+    t: f32,
+) -> [f32; 2] {
+    let t = t.clamp(0.0, 1.0);
+    let mt = 1.0 - t;
+    match curve {
+        None => [pb[0] - pa[0], pb[1] - pa[1]],
+        Some(CurveType::QuadraticBezier { ctrl }) => [
+            2.0 * (mt * (ctrl[0] - pa[0]) + t * (pb[0] - ctrl[0])),
+            2.0 * (mt * (ctrl[1] - pa[1]) + t * (pb[1] - ctrl[1])),
+        ],
+        Some(CurveType::CubicBezier { ctrl_a, ctrl_b }) => [
+            3.0 * (mt * mt * (ctrl_a[0] - pa[0])
+                + 2.0 * mt * t * (ctrl_b[0] - ctrl_a[0])
+                + t * t * (pb[0] - ctrl_b[0])),
+            3.0 * (mt * mt * (ctrl_a[1] - pa[1])
+                + 2.0 * mt * t * (ctrl_b[1] - ctrl_a[1])
+                + t * t * (pb[1] - ctrl_b[1])),
+        ],
+    }
+}
+
+/// Split a curve at normalized parameter t using de Casteljau subdivision.
+/// The two returned curves reproduce the original geometry on [0,t] and [t,1].
+fn split_curve(
+    pa: [f32; 2],
+    pb: [f32; 2],
+    curve: &Option<CurveType>,
+    t: f32,
+) -> (Option<CurveType>, Option<CurveType>) {
+    let t = t.clamp(0.0, 1.0);
+    match curve {
+        None => (None, None),
+        Some(CurveType::QuadraticBezier { ctrl }) => {
+            let q0 = lerp2(pa, *ctrl, t);
+            let q1 = lerp2(*ctrl, pb, t);
+            let shared = lerp2(q0, q1, t);
+            (
+                Some(CurveType::QuadraticBezier { ctrl: q0 }),
+                Some(CurveType::QuadraticBezier { ctrl: q1 }),
+            )
+        }
+        Some(CurveType::CubicBezier { ctrl_a, ctrl_b }) => {
+            let q0 = lerp2(pa, *ctrl_a, t);
+            let q1 = lerp2(*ctrl_a, *ctrl_b, t);
+            let q2 = lerp2(*ctrl_b, pb, t);
+            let r0 = lerp2(q0, q1, t);
+            let r1 = lerp2(q1, q2, t);
+            let _shared = lerp2(r0, r1, t);
+            (
+                Some(CurveType::CubicBezier { ctrl_a: q0, ctrl_b: r0 }),
+                Some(CurveType::CubicBezier { ctrl_a: r1, ctrl_b: q2 }),
+            )
+        }
+    }
 }
 
 fn compute_tangents(samples: &[[f32; 2]]) -> Vec<[f32; 2]> {
@@ -130,74 +217,40 @@ fn compute_tangents(samples: &[[f32; 2]]) -> Vec<[f32; 2]> {
     tangents
 }
 
-/// Sample density — bump from 0.5 to 0.25 for smoother close-up curves.
-/// Road ribbon renderer uses 0.25 too (bridge get_road_segments_buffer).
+/// Bake all supported curve types through the shared evaluator. The rough pass
+/// chooses a bounded sample count; distances and tangents are derived from the
+/// exact same ordered sample set.
 fn bake_segment(
     pa: [f32; 2],
     pb: [f32; 2],
     curve: &Option<CurveType>,
 ) -> (Vec<[f32; 2]>, Vec<f32>, Vec<[f32; 2]>, f32) {
-    let samples: Vec<[f32; 2]> = match curve {
-        None => vec![pa, pb],
-        Some(CurveType::CubicBezier { ctrl_a, ctrl_b }) => {
-            let rough_n = 32;
-            let mut rough_len = 0.0;
-            let mut prev = pa;
-            for i in 1..=rough_n {
-                let t = i as f32 / rough_n as f32;
-                let p = bezier(pa, *ctrl_a, *ctrl_b, pb, t);
-                let dx = p[0] - prev[0];
-                let dy = p[1] - prev[1];
-                rough_len += (dx * dx + dy * dy).sqrt();
-                prev = p;
-            }
-            let n = ((rough_len / 0.25).ceil() as i32).max(16).min(512) as usize;
-            let mut out = Vec::with_capacity(n + 1);
-            for i in 0..=n {
-                let t = i as f32 / n as f32;
-                out.push(bezier(pa, *ctrl_a, *ctrl_b, pb, t));
-            }
-            out
-        }
-        Some(CurveType::QuadraticBezier { ctrl }) => {
-            let rough_n = 32;
-            let mut rough_len = 0.0;
-            let mut prev = pa;
-            for i in 1..=rough_n {
-                let t = i as f32 / rough_n as f32;
-                let mt = 1.0 - t;
-                let p = [
-                    mt * mt * pa[0] + 2.0 * mt * t * ctrl[0] + t * t * pb[0],
-                    mt * mt * pa[1] + 2.0 * mt * t * ctrl[1] + t * t * pb[1],
-                ];
-                let dx = p[0] - prev[0];
-                let dy = p[1] - prev[1];
-                rough_len += (dx * dx + dy * dy).sqrt();
-                prev = p;
-            }
-            let n = ((rough_len / 0.25).ceil() as i32).max(16).min(512) as usize;
-            let mut out = Vec::with_capacity(n + 1);
-            for i in 0..=n {
-                let t = i as f32 / n as f32;
-                let mt = 1.0 - t;
-                out.push([
-                    mt * mt * pa[0] + 2.0 * mt * t * ctrl[0] + t * t * pb[0],
-                    mt * mt * pa[1] + 2.0 * mt * t * ctrl[1] + t * t * pb[1],
-                ]);
-            }
-            out
-        }
-    };
-
-    let n = samples.len();
-    let mut sample_dist = Vec::with_capacity(n);
-    sample_dist.push(0.0);
-    for i in 1..n {
-        let dx = samples[i][0] - samples[i - 1][0];
-        let dy = samples[i][1] - samples[i - 1][1];
-        sample_dist.push(sample_dist[i - 1] + (dx * dx + dy * dy).sqrt());
+    let mut rough_len = 0.0;
+    let mut previous = pa;
+    for i in 1..=CURVE_ROUGH_SAMPLES {
+        let t = i as f32 / CURVE_ROUGH_SAMPLES as f32;
+        let point = curve_position(pa, pb, curve, t);
+        let dx = point[0] - previous[0];
+        let dy = point[1] - previous[1];
+        rough_len += (dx * dx + dy * dy).sqrt();
+        previous = point;
     }
-    let length = *sample_dist.last().unwrap_or(&0.0);
+
+    let sample_count = ((rough_len / CURVE_SAMPLE_SPACING).ceil() as usize)
+        .clamp(CURVE_MIN_SAMPLES, CURVE_MAX_SAMPLES);
+    let samples: Vec<[f32; 2]> = (0..=sample_count)
+        .map(|i| curve_position(pa, pb, curve, i as f32 / sample_count as f32))
+        .collect();
+
+    let mut sample_dist = Vec::with_capacity(samples.len());
+    sample_dist.push(0.0);
+    for pair in samples.windows(2) {
+        let dx = pair[1][0] - pair[0][0];
+        let dy = pair[1][1] - pair[0][1];
+        let next = sample_dist.last().copied().unwrap_or(0.0) + (dx * dx + dy * dy).sqrt();
+        sample_dist.push(next);
+    }
+    let length = sample_dist.last().copied().unwrap_or(0.0);
     let sample_tangents = compute_tangents(&samples);
     (samples, sample_dist, sample_tangents, length)
 }
@@ -811,40 +864,10 @@ impl Roads {
         }
         let (split_pos, _) = self.centerline_at(seg_id, d);
 
-        let (curve_a, curve_b) = match &seg.curve {
-            None => (None, None),
-            Some(CurveType::CubicBezier { ctrl_a, ctrl_b }) => {
-                let pa = self.node_pos(seg.a);
-                let pb = self.node_pos(seg.b);
-                let t = arclength_to_param(&seg.sample_dist, d);
-                let lerp2 = |p: [f32; 2], q: [f32; 2]| -> [f32; 2] {
-                    [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
-                };
-                let q0 = lerp2(pa, *ctrl_a);
-                let q1 = lerp2(*ctrl_a, *ctrl_b);
-                let q2 = lerp2(*ctrl_b, pb);
-                let r0 = lerp2(q0, q1);
-                let r1 = lerp2(q1, q2);
-                (
-                    Some(CurveType::CubicBezier { ctrl_a: q0, ctrl_b: r0 }),
-                    Some(CurveType::CubicBezier { ctrl_a: r1, ctrl_b: q2 }),
-                )
-            }
-            Some(CurveType::QuadraticBezier { ctrl }) => {
-                let pa = self.node_pos(seg.a);
-                let pb = self.node_pos(seg.b);
-                let t = arclength_to_param(&seg.sample_dist, d);
-                let lerp2 = |p: [f32; 2], q: [f32; 2]| -> [f32; 2] {
-                    [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
-                };
-                let q0 = lerp2(pa, *ctrl);
-                let q1 = lerp2(*ctrl, pb);
-                (
-                    Some(CurveType::QuadraticBezier { ctrl: q0 }),
-                    Some(CurveType::QuadraticBezier { ctrl: q1 }),
-                )
-            }
-        };
+        let pa = self.node_pos(seg.a);
+        let pb = self.node_pos(seg.b);
+        let t = arclength_to_param(&seg.sample_dist, d);
+        let (curve_a, curve_b) = split_curve(pa, pb, &seg.curve, t);
 
         let new_node = self.add_node(split_pos);
         let old_b = seg.b;
@@ -1035,36 +1058,9 @@ impl Roads {
             let local_t = if current_start_t < 1.0 - 1e-6 {
                 (t_orig - current_start_t) / (1.0 - current_start_t)
             } else { 0.0 };
-            let (left_curve, right_curve) = match &current_curve {
-                None => (None, None),
-                Some(CurveType::CubicBezier { ctrl_a, ctrl_b }) => {
-                    let p0 = self.node_pos(current_node);
-                    let p3 = pb;
-                    let lt = local_t.clamp(0.0, 1.0);
-                    let lerp = |p: [f32; 2], q: [f32; 2]| -> [f32; 2] {
-                        [p[0] + (q[0] - p[0]) * lt, p[1] + (q[1] - p[1]) * lt]
-                    };
-                    let q0 = lerp(p0, *ctrl_a);
-                    let q1 = lerp(*ctrl_a, *ctrl_b);
-                    let q2 = lerp(*ctrl_b, p3);
-                    let r0 = lerp(q0, q1);
-                    let r1 = lerp(q1, q2);
-                    (Some(CurveType::CubicBezier { ctrl_a: q0, ctrl_b: r0 }),
-                     Some(CurveType::CubicBezier { ctrl_a: r1, ctrl_b: q2 }))
-                }
-                Some(CurveType::QuadraticBezier { ctrl }) => {
-                    let p0 = self.node_pos(current_node);
-                    let p2 = pb;
-                    let lt = local_t.clamp(0.0, 1.0);
-                    let lerp = |p: [f32; 2], q: [f32; 2]| -> [f32; 2] {
-                        [p[0] + (q[0] - p[0]) * lt, p[1] + (q[1] - p[1]) * lt]
-                    };
-                    let q0 = lerp(p0, *ctrl);
-                    let q1 = lerp(*ctrl, p2);
-                    (Some(CurveType::QuadraticBezier { ctrl: q0 }),
-                     Some(CurveType::QuadraticBezier { ctrl: q1 }))
-                }
-            };
+            let p0 = self.node_pos(current_node);
+            let (left_curve, right_curve) =
+                split_curve(p0, pb, &current_curve, local_t.clamp(0.0, 1.0));
             let seg_id = self.add_full(current_node, *waypoint_node, road_type, elevation, left_curve)?;
             seg_ids.push(seg_id);
             current_node = *waypoint_node;
@@ -1157,6 +1153,52 @@ mod tests {
         roads.add_segment(b, c, 0).unwrap();
         roads.nodes[1].id = roads.nodes[0].id;
         assert!(roads.validate_ids().is_err());
+    }
+
+    #[test]
+    fn shared_curve_evaluation_and_derivatives_match_endpoints() {
+        let curves = vec![
+            None,
+            Some(CurveType::QuadraticBezier { ctrl: [5.0, 8.0] }),
+            Some(CurveType::CubicBezier { ctrl_a: [3.0, 9.0], ctrl_b: [7.0, -4.0] }),
+        ];
+        let pa = [0.0, 0.0];
+        let pb = [10.0, 2.0];
+        for curve in curves {
+            let start = curve_position(pa, pb, &curve, 0.0);
+            let end = curve_position(pa, pb, &curve, 1.0);
+            assert!((start[0] - pa[0]).abs() < 1e-6 && (start[1] - pa[1]).abs() < 1e-6);
+            assert!((end[0] - pb[0]).abs() < 1e-6 && (end[1] - pb[1]).abs() < 1e-6);
+            let tangent = curve_derivative(pa, pb, &curve, 0.0);
+            assert!(tangent.iter().all(|v| v.is_finite()));
+        }
+    }
+
+    #[test]
+    fn shared_curve_split_reproduces_original_geometry() {
+        let curves = vec![
+            None,
+            Some(CurveType::QuadraticBezier { ctrl: [5.0, 8.0] }),
+            Some(CurveType::CubicBezier { ctrl_a: [3.0, 9.0], ctrl_b: [7.0, -4.0] }),
+        ];
+        let pa = [0.0, 0.0];
+        let pb = [10.0, 2.0];
+        let split_t = 0.37;
+        for curve in curves {
+            let (left, right) = split_curve(pa, pb, &curve, split_t);
+            let shared = curve_position(pa, pb, &curve, split_t);
+            for i in 0..=20 {
+                let local_t = i as f32 / 20.0;
+                let original_left = curve_position(pa, pb, &curve, local_t * split_t);
+                let subdivided_left = curve_position(pa, shared, &left, local_t);
+                let original_right = curve_position(pa, pb, &curve, split_t + local_t * (1.0 - split_t));
+                let subdivided_right = curve_position(shared, pb, &right, local_t);
+                for axis in 0..2 {
+                    assert!((original_left[axis] - subdivided_left[axis]).abs() < 1e-4);
+                    assert!((original_right[axis] - subdivided_right[axis]).abs() < 1e-4);
+                }
+            }
+        }
     }
 
     #[test]
