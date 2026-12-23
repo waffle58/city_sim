@@ -36,8 +36,8 @@ func _process(delta: float) -> void:
 		global_position += Basis(Vector3.UP, _yaw) * move.normalized() * speed * delta
 
 	var turn := 0.0
-	if Input.is_key_pressed(KEY_Q): turn -= 1.0
-	if Input.is_key_pressed(KEY_E): turn += 1.0
+	if Input.is_key_pressed(KEY_Q): turn += 1.0
+	if Input.is_key_pressed(KEY_E): turn -= 1.0
 	if turn != 0.0:
 		_yaw = wrapf(_yaw + turn * yaw_speed * delta, -PI, PI)
 		_apply_rotation()
@@ -45,10 +45,10 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			_dolly(-1.0)
+			_dolly(1.0)
 			get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			_dolly(1.0)
+			_dolly(-1.0)
 			get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE:
 			if event.pressed:
