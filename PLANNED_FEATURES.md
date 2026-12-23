@@ -206,3 +206,11 @@ The repository-wide PR references below describe completed historical developmen
 - The main scene previously had a directional light but no WorldEnvironment or sky resource. Add a procedural sky with restrained ambient contribution and retain a slightly angled directional light for readable surface contrast and shadows.
 - Keep terrain explicitly WIP. Only make a modest base-color adjustment for scene readability; do not introduce terrain texturing or terrain shader work in this road-material pass.
 - Validate at both city overview and close camera distances. Watch for speckle aliasing, overly dark shadows, washed-out albedo, and terrain/road contrast.
+
+
+### Terrain and scene-lighting follow-up — PR 7 (28)
+
+- The terrain mesh generator should retain upward-facing normals and triangle winding; verify both whenever terrain topology/export changes.
+- Keep the visible sky background independent from the ambient illumination model. Use a predictable neutral ambient fill for the current prototype until a deliberate day/night and sky-driven lighting system is implemented.
+- Define the directional key light with an explicit downward-facing orientation rather than relying on an opaque serialized transform. Validate top and underside behavior with two-sided terrain rendering enabled.
+- Future day/night lighting must reduce direct and ambient illumination naturally; terrain and road albedo must not remain artificially bright in darkness. Emission should be reserved for actual light sources.
