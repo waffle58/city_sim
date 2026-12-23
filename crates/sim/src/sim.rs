@@ -1024,15 +1024,22 @@ mod road_id_tests {
     fn spawn_civ_at_node_resolves_persistent_id_after_compaction() {
         let mut sim = Sim::new(1234);
 
-        // The default graph connects nodes 0 and 1, so remove that segment first.
-        // Nodes with incident segments cannot be deleted.
-        assert!(sim.delete_road_segment(0));
+        // Keep node 1 alive while deleting node 0: the default graph only has
+        // one segment, and deleting it would orphan and remove both endpoints.
+        let retained_node_id = 1;
+        let extra_node_id = sim.add_road_node([200.0, 200.0]);
+        sim.add_road_segment(retained_node_id, extra_node_id, 0)
+            .expect("connect the retained node so orphan cleanup preserves it");
 
-        // Removing the first node compacts the vector but must not renumber IDs.
+        // Deleting node 0 cascades its original segment. Node 1 remains attached
+        // to the extra segment, so the node vector compacts without losing it.
         assert!(sim.delete_road_node(0));
+        assert_eq!(sim.roads.nodes.len(), 2);
+        assert_eq!(sim.roads.nodes[0].id, retained_node_id);
+
         let node_id = sim.add_road_node([321.0, -123.0]);
-        assert_eq!(node_id, 2);
-        assert_eq!(sim.roads.nodes[1].id, node_id);
+        assert_eq!(node_id, 3);
+        assert_eq!(sim.roads.nodes[2].id, node_id);
 
         let civ_id = sim.spawn_civ_at_node(node_id, false).expect("valid persistent node ID");
         let civ_idx = sim.civ_ids.iter().position(|&id| id == civ_id).unwrap();
