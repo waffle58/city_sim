@@ -43,15 +43,13 @@ background_mode = 2
 sky = SubResource("Sky_city")
 ambient_light_source = 1
 ambient_light_color = Color(0.55, 0.58, 0.62, 1)
-ambient_light_energy = 0.45
+ambient_light_energy = 0.8
 tonemap_mode = 2
 tonemap_exposure = 1.0
-ssao_enabled = true
-ssao_radius = 1.2
-ssao_intensity = 1.0
+ssao_enabled = false
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7mycd"]
-cull_mode = 2
+cull_mode = 0
 albedo_color = Color(0.68, 0.75, 0.63, 1)
 roughness = 1.0
 
@@ -68,7 +66,7 @@ environment = SubResource("Environment_city")
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=551845218]
 rotation_degrees = Vector3(-45, -30, 0)
 light_energy = 1.0
-shadow_enabled = true
+shadow_enabled = false
 directional_shadow_max_distance = 250.0
 
 [node name="Cubes" type="MultiMeshInstance3D" parent="." unique_id=1786985458]
