@@ -296,6 +296,14 @@ Keep world-XZ projection as the current continuity baseline for isotropic asphal
 7. **Texture arrays and atlases — conditional tools, not default memory optimizations.** Use them when compatible material families or measured material/state changes justify them. They can reduce binding/material changes but do not inherently reduce texel memory. Keep GPU compression and residency as separate concerns.
 8. **Texture streaming / virtual texturing — defer.** Investigate only if compressed mipmapped assets, resolution tiers, and distance-based residency still exceed measured memory budgets.
 
+### Repeatable profiler capture and log format
+
+- The runtime profiler writes one timestamped JSON Lines file per game session under `user://performance_logs/`; generated captures must remain outside the repository.
+- Each session begins with engine/OS/window metadata, then records interval summaries for frame-time percentiles, FPS, frame-budget misses, aggregate process/physics callback costs, rendering counts, memory, and scene object counts.
+- Subsystem events (starting with road mesh rebuilds) are written into the same file with named timing fields and geometry counts. Avoid repeated console reports; print only the output path once.
+- Capture comparable runs with the same scene, camera, resolution, and interaction sequence. Keep idle, camera movement, selection, stationary drag, moving drag, and road-edit rebuilds as separate test phases. Use the Godot Visual Profiler alongside these CPU/runtime records to distinguish GPU-bound from CPU-bound frames.
+- Do not begin broad renderer refactors until captures identify the dominant cost. Prioritize the largest repeatable frame-time contributors and verify each change against the same capture sequence.
+
 ### Editor interaction update gating
 
 - During an active road-segment drag, compare the current ground-projected cursor position with the previous frame's position before calling the Rust bridge. If movement is below 0.001 world units, skip the road mutation and selected-highlight mesh rebuild for that frame.
