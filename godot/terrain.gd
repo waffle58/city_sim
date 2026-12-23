@@ -13,6 +13,22 @@ var last_rev := -1
 var last_chunk_count := Vector2i(-1, -1)
 var chunks: Dictionary = {} # Vector2i -> MeshInstance3D
 var chunk_revisions: Dictionary = {} # Vector2i -> int
+var active_terrain_material: Material
+
+func _ready() -> void:
+	active_terrain_material = terrain_material
+	if active_terrain_material == null:
+		var fallback := StandardMaterial3D.new()
+		fallback.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fallback.cull_mode = BaseMaterial3D.CULL_DISABLED
+		fallback.albedo_color = Color(1.0, 0.0, 1.0, 1.0)
+		active_terrain_material = fallback
+		push_warning("Terrain material export is empty; using an unshaded magenta fallback.")
+	else:
+		print("Terrain renderer material: %s (%s)" % [
+			active_terrain_material.resource_path,
+			active_terrain_material.get_class()
+		])
 
 func _process(_delta: float) -> void:
 	if bridge == null:
@@ -66,6 +82,8 @@ func _rebuild_changed_chunks(count: Vector2i) -> void:
 
 			var mesh := ArrayMesh.new()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
+			if mesh.get_surface_count() > 0:
+				mesh.surface_set_material(0, active_terrain_material)
 
 			var instance: MeshInstance3D = chunks.get(key)
 			if instance == null:
@@ -73,8 +91,8 @@ func _rebuild_changed_chunks(count: Vector2i) -> void:
 				add_child(instance)
 				chunks[key] = instance
 			instance.mesh = mesh
-			if terrain_material != null:
-				instance.material_override = terrain_material
+			instance.material_override = active_terrain_material
+			instance.set_surface_override_material(0, active_terrain_material)
 
 			chunk_revisions[key] = revision
 			rebuilt += 1
