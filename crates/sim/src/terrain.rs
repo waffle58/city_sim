@@ -132,10 +132,31 @@ impl Terrain {
         (y * self.cols + x) as usize
     }
 
-    fn chunk_index_for_cell(&self, x: u32, y: u32) -> usize {
-        let cx = x / TERRAIN_CHUNK_CELLS;
-        let cy = y / TERRAIN_CHUNK_CELLS;
-        (cy * self.chunks_x() + cx) as usize
+    /// Return every chunk that contains this grid vertex. Vertices on an
+    /// internal chunk boundary are shared by both adjacent chunks (four at a
+    /// corner), so every owner must be invalidated when the vertex changes.
+    fn chunk_indices_for_vertex(&self, x: u32, y: u32) -> Vec<usize> {
+        let chunks_x = self.chunks_x();
+        let chunks_y = self.chunks_y();
+        let primary_x = (x / TERRAIN_CHUNK_CELLS).min(chunks_x - 1);
+        let primary_y = (y / TERRAIN_CHUNK_CELLS).min(chunks_y - 1);
+        let mut xs = vec![primary_x];
+        let mut ys = vec![primary_y];
+        if x > 0 && x % TERRAIN_CHUNK_CELLS == 0 {
+            let previous = x / TERRAIN_CHUNK_CELLS - 1;
+            if previous != primary_x { xs.push(previous); }
+        }
+        if y > 0 && y % TERRAIN_CHUNK_CELLS == 0 {
+            let previous = y / TERRAIN_CHUNK_CELLS - 1;
+            if previous != primary_y { ys.push(previous); }
+        }
+        let mut indices = Vec::with_capacity(xs.len() * ys.len());
+        for cy in ys {
+            for &cx in &xs {
+                indices.push((cy * chunks_x + cx) as usize);
+            }
+        }
+        indices
     }
 
     /// Raw height at a vertex. Out-of-range coordinates clamp to the edge.
@@ -157,8 +178,9 @@ impl Terrain {
         }
         self.heights[i] = value;
         self.revision += 1;
-        let ci = self.chunk_index_for_cell(x, y);
-        self.chunk_revision[ci] = self.chunk_revision[ci].wrapping_add(1);
+        for ci in self.chunk_indices_for_vertex(x, y) {
+            self.chunk_revision[ci] = self.chunk_revision[ci].wrapping_add(1);
+        }
         true
     }
 
@@ -183,7 +205,7 @@ impl Terrain {
         }
         let mut touched = std::collections::HashSet::new();
         for c in &changed {
-            touched.insert(self.chunk_index_for_cell(c.x, c.y));
+            touched.extend(self.chunk_indices_for_vertex(c.x, c.y));
         }
         for ci in touched {
             self.chunk_revision[ci] = self.chunk_revision[ci].wrapping_add(1);
@@ -208,7 +230,7 @@ impl Terrain {
                 if cell.x < self.cols && cell.y < self.rows {
                     let idx = self.index(cell.x, cell.y);
                     self.heights[idx] = cell.old;
-                    touched.insert(self.chunk_index_for_cell(cell.x, cell.y));
+                    touched.extend(self.chunk_indices_for_vertex(cell.x, cell.y));
                     changed_any = true;
                 }
             }
@@ -655,6 +677,21 @@ mod tests {
                 let i = (y * cx + x) as usize;
                 let expected = x == 0 && y == 0;
                 assert_eq!(t.chunk_revision[i] > before[i], expected);
+            }
+        }
+    }
+
+    #[test]
+    fn chunk_revision_invalidates_all_chunks_sharing_boundary_vertices() {
+        let mut terrain = Terrain::flat(32, 32, 1.0, 0);
+        let before = terrain.chunk_revision.clone();
+        terrain.set_raw(16, 16, 25);
+        let chunks_x = terrain.chunks_x();
+        for cy in 0..terrain.chunks_y() {
+            for cx in 0..chunks_x {
+                let index = (cy * chunks_x + cx) as usize;
+                let should_change = cx <= 1 && cy <= 1;
+                assert_eq!(terrain.chunk_revision[index] > before[index], should_change);
             }
         }
     }
