@@ -354,11 +354,11 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 - The user confirmed that the terrain now renders as a uniform bright green on both sides. This verifies that the generated terrain is visible and the configured material reaches it. The result does not validate lit shading, normals, or the final terrain appearance.
 
 
-## In progress — [PR 15 (36): `0.01-15-36-PreAlpha` — Restore lit terrain with front-face culling]
+## In progress — [PR 16 (37): `0.01-16-37-PreAlpha` — Correct terrain face-culling orientation]
 
 **Scope**
 - Restore standard per-pixel lighting on the terrain material.
-- Enable conventional back-face culling so the upward-facing terrain surface is rendered from above, rather than shading the underside as a second visible surface.
+- Switch the terrain material to `cull_mode = 1` (front-face culling) based on the user's visual test: `cull_mode = 0` culled the visible top and exposed the underside. Keep Rust mesh winding and vertex normals unchanged.
 - Leave the directional light, ambient environment, Rust mesh generation, normals, and LOD data unchanged to keep this diagnostic to two material settings.
 
 **Validation**
