@@ -25,7 +25,8 @@ var _drag_kind: String = "none"  # "node" | "segment" | "none"
 var _drag_start_sim: Vector2 = Vector2.ZERO
 var _drag_last_sim: Vector2 = Vector2.ZERO
 var _drag_seg_id: int = -1
-var _drag_seg_d: float = 0.0
+var _drag_seg_t: float = 0.5
+const SEGMENT_DRAG_THRESHOLD := 0.25
 
 # Hover state (for highlight)
 var _hover_kind: String = "none"
@@ -65,7 +66,7 @@ func _pick(sim_pos: Vector2) -> Dictionary:
 		return {"kind": "node", "id": node_info["id"], "pos": Vector2(node_info["x"], node_info["y"])}
 	var seg_info: Dictionary = bridge.closest_road_segment(sim_pos.x, sim_pos.y, SEG_PICK_RADIUS)
 	if not seg_info.is_empty():
-		return {"kind": "segment", "id": seg_info["seg_id"], "d": seg_info["d"]}
+		return {"kind": "segment", "id": seg_info["seg_id"], "t": seg_info["t"]}
 	return {"kind": "none"}
 
 func _is_selected(kind: String, id: int) -> bool:
@@ -250,7 +251,7 @@ func _handle_left_click(sim_pos: Vector2, shift: bool) -> void:
 			_dragging = true
 			_drag_kind = "segment"
 			_drag_seg_id = pick["id"]
-			_drag_seg_d = pick["d"]
+			_drag_seg_t = pick["t"]
 
 func _end_drag() -> void:
 	_dragging = false
@@ -278,7 +279,8 @@ func _process(_delta: float) -> void:
 	var sim_pos := Vector2(hit.x, hit.z)
 
 	if _dragging:
-		_apply_drag(sim_pos)
+		if _drag_kind != "segment" or _drag_start_sim.distance_to(sim_pos) >= SEGMENT_DRAG_THRESHOLD:
+			_apply_drag(sim_pos)
 		_drag_last_sim = sim_pos
 
 	# Update hover visual
@@ -310,7 +312,7 @@ func _apply_drag(sim_pos: Vector2) -> void:
 			bridge.move_road_nodes(ids, xs, ys)
 			_refresh_selection_visual()
 	elif _drag_kind == "segment":
-		bridge.drag_road_segment(_drag_seg_id, _drag_seg_d, sim_pos.x, sim_pos.y)
+		bridge.drag_road_segment(_drag_seg_id, _drag_seg_t, sim_pos.x, sim_pos.y)
 		_refresh_selection_visual()
 
 func _delete_selection() -> void:
