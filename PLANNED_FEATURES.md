@@ -2,6 +2,15 @@
 
 This document tracks intended near-term and future work. It is a planning reference, not a statement that these features are already implemented.
 
+## Versioning and release milestones
+
+- The repository's existing GitHub PR numbers (#1–#21) are historical development PRs. The first versioned game update begins a separate project release-PR counter; GitHub's own repository-wide PR numbers remain unchanged and cannot be reset.
+- The next substantive game update is planned as **0.01-PreAlpha**, and its first release-tracked change will be **release PR #1**. Release PR numbers restart at #1 for each new version/update.
+- Use **0.011** for a small patch to 0.01, and **0.02** for the next meaningful update. Treat these as version labels, not decimal quantities. Every new version/update starts its release-PR counter at #1.
+- PreAlpha is the initial development stage. Progress toward Alpha and Beta as the game becomes more complete; **1.0** is the long-term full-release goal.
+- Reserve **0.10** for the first genuine building framework. Reaching it requires the road, terrain, parcel, and zoning foundations to be developed and polished enough to support real buildings. Temporary test blocks or placeholder meshes do not count as the building framework.
+- `UPDATES.md` records merged work across both the historical development-PR era and the versioned release-PR era. Each versioned entry should show its project release version/PR number and link to the corresponding GitHub PR, whose repository-wide number may differ.
+
 ## Stabilization and foundations
 
 ### Editor input and world picking
@@ -30,6 +39,7 @@ This document tracks intended near-term and future work. It is a planning refere
 - Ship a small set of game-provided default profiles and copy them into a new save. Once a save exists, its profile collection is authoritative and is serialized with that save.
 - Future profile portability: when creating or continuing a save, optionally import profiles from another save; optionally export a save's profiles into game-wide persistent profile storage. These are planned features, not part of the initial profile foundation.
 - Road profiles, procedural road construction, and road surface texturing/materials are near-term foundations. Keep their data model and rendering pipeline coordinated with road geometry and intersections.
+- Long-term, the road editor should become a hybrid of precise text-based controls and direct in-world manipulation, in the spirit of Cities: Skylines 2. Both interfaces must edit the same underlying road/profile data; they must not become separate editing systems. The current prototype UI remains a temporary functional interface until the larger redesign is scheduled.
 - Keep complex select-then-edit handles distinct from simple click-and-drag. Both workflows are intended to coexist; neither should silently replace the other.
 
 ### General cleanup
@@ -79,9 +89,9 @@ This document tracks intended near-term and future work. It is a planning refere
 - A circle/roundabout tool built from circular geometry.
 - A consistent curve-type selector and handle visualization across curve types.
 
-## Proposed PR sequence (#16–#25)
+## Historical engineering PR sequence and upcoming release work
 
-This is a working sequence for the next road-system milestones. PR numbers are planning labels, not a requirement to force unrelated work into a single change; adjust the order if implementation or research shows a better dependency sequence.
+The repository-wide PR references below describe completed historical development work. The next game-facing road milestone is not GitHub PR #22 as a release identifier: it is planned as **City Sim 0.01-PreAlpha, release PR #1**. GitHub will still assign that pull request its next repository-wide number. Keep the two numbering systems distinct.
 
 ### Completed stabilization and editor-input work
 
@@ -95,15 +105,28 @@ This is a working sequence for the next road-system milestones. PR numbers are p
 - **PR #19 — Reliable intersections and live preview:** combine intersection reliability with continuous automatic intersections during road dragging. Strengthen detection and graph topology for near-tangent crossings, multiple crossings, endpoint-adjacent intersections, overlapping roads, and nearby intersections; add regression coverage. Provide ghosted preview geometry for proposed splits/connections. Preview and commit must consume the same deterministic intersection result, and invalid or ambiguous results must not partially mutate the graph. Profile continuous recalculation and keep the preview responsive; optimize or constrain its update cadence rather than allowing unstable interaction.
 - **PR #20 — Editable road profiles:** replace index-based road types with stable-ID, save-owned profiles; separate the decorative UI category from profile behavior; support lane count, travel direction, width, speed limit, surface, sidewalks, and shoulders; expose profile create/edit/delete and segment assignment APIs; preserve profile references through save/load and road splitting; include legacy save normalization and the endpoint-adjacent intersection test correction.
 - **PR #21 — Editor UI viewport/layout fix:** establish a 1920×1080 default viewport/window and keep tall editor panels within the available screen height using scrolling. This is a prototype usability fix, not the planned UI redesign.
-- **PR #22 — Road mesh and material improvements:** improve road-surface mesh generation, intersection surfaces, materials/texturing, and transitions across road types.
+- **0.01-PreAlpha / release PR #1 — Road rendering and intersection foundations:** implement the agreed cross-section, materials, markings, and initial junction-surface work described below.
 
 ### Advanced road editing
 
-- **PR #23 — Simple edit refinement:** revisit quadratic click-and-drag behavior, continuous-drag stability, and endpoint handling while preserving the simple workflow.
-- **PR #24 — Complex road selection:** add click-to-select/highlight behavior without moving the road, plus persistent selection and deselection behavior.
-- **PR #25 — Complex control editing:** reveal and manipulate curve control handles for selected roads; keep this workflow separate from simple click-and-drag.
+- **Future — Simple edit refinement:** revisit quadratic click-and-drag behavior, continuous-drag stability, and endpoint handling while preserving the simple workflow.
+- **Future — Complex road selection:** add click-to-select/highlight behavior without moving the road, plus persistent selection and deselection behavior.
+- **Future — Complex control editing:** reveal and manipulate curve control handles for selected roads; keep this workflow separate from simple click-and-drag.
 - **Future — Circular-arc geometry:** add circular arcs as a first-class curve type across simulation geometry, sampling, tangents, length, closest-point queries, intersections, splitting, serialization, and bridge APIs.
 - **Future — Arc and circular-road tools:** add arc handle editing and its optional dotted full-circle guide, then provide dedicated arc and circle/roundabout creation workflows.
+
+### 0.01-PreAlpha road rendering milestone
+
+- Treat total cross-section width as a budget shared by the carriageway, sidewalks, shoulders, and a future median. Support asymmetric layouts in the data model even if the first editor controls are simpler.
+- Keep lane count independent from total road width. Divide the allocated carriageway width among the lanes, enforce a configurable modest minimum lane width, and reject or flag impossible combinations rather than silently generating absurdly narrow lanes.
+- Clarify and migrate the existing profile `width` semantics if needed: the intended long-term meaning is total cross-section budget, not merely the drivable carriageway width. Make any save-format migration explicit and tested.
+- Generate actual road surface, shoulder, and sidewalk geometry from profile dimensions. Preserve curved-road continuity and terrain conformity.
+- Use an extensible material catalogue keyed by stable material identifiers. Begin with asphalt and concrete; adding built-in materials should not require changes to road geometry. Keep future player-created materials as a later content-authoring feature.
+- Keep markings separate from base surface materials so lane lines can be added and changed without baking them into every road texture.
+- Use world-scaled, seamless textures and material parameters designed for future physically based lighting. Avoid per-segment unique high-resolution textures. Texture variation, normal/roughness detail, texture arrays/atlases, and more advanced transitions can be staged as rendering capabilities mature.
+- Build junction surfaces from connected road boundaries rather than overlapping road ribbons. Initial target is robust Cities: Skylines 1-level structural fidelity: T-junctions, skewed intersections, unequal widths, multi-road junctions, and material boundaries. Cities: Skylines 2-level quality remains the long-term target.
+- Design rendering around optimization without accepting poor visual quality: batch compatible materials, cache resources, avoid unnecessary full-network rebuilds, support dirty-segment/region updates, and separate simulation/collision geometry from visual detail. Use curvature/error-based tessellation as the system matures.
+- Do not implement the full lighting system in this milestone. Ensure materials are not dependent on baked lighting and will respond appropriately when real lighting is added.
 
 ## Implementation order
 
