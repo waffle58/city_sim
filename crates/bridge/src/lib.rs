@@ -2,7 +2,7 @@
 use godot::prelude::*;
 use godot::classes::Node;
 use sim::Sim;
-use sim::roads::CurveType;
+use sim::CurveType;
 
 struct BridgeExtension;
 
