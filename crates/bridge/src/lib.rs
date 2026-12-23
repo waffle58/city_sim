@@ -2,6 +2,7 @@
 use godot::prelude::*;
 use godot::classes::Node;
 use sim::Sim;
+use sim::roads::CurveType;
 
 struct BridgeExtension;
 
@@ -158,16 +159,34 @@ impl CityBridge {
         let Some(sim) = self.sim.as_mut() else { return -1; };
         sim.add_road_node([x, y]) as i32
     }
-    /// Preview proposed auto-intersections without changing the simulation graph.
-    /// The underlying Roads query is also used by the commit path.
+    /// Preview proposed auto-intersections without changing the graph.
+    /// The same Roads intersection query is used when the segment is committed.
     #[func]
-    fn preview_road_segment_auto(&self, start_node: i32, end_x: f32, end_y: f32) -> PackedVector2Array {
+    fn preview_road_intersections(
+        &self,
+        start_node: i32,
+        end_x: f32,
+        end_y: f32,
+        curve_kind: i32,
+        ctrl_a_x: f32,
+        ctrl_a_y: f32,
+        ctrl_b_x: f32,
+        ctrl_b_y: f32,
+    ) -> PackedVector2Array {
         if start_node < 0 { return PackedVector2Array::new(); }
         let Some(sim) = &self.sim else { return PackedVector2Array::new(); };
+        let curve = match curve_kind {
+            1 => Some(CurveType::CubicBezier {
+                ctrl_a: [ctrl_a_x, ctrl_a_y],
+                ctrl_b: [ctrl_b_x, ctrl_b_y],
+            }),
+            2 => Some(CurveType::QuadraticBezier { ctrl: [ctrl_a_x, ctrl_a_y] }),
+            _ => None,
+        };
         let points = sim.roads.preview_segment_intersections(
             start_node as u32,
             [end_x, end_y],
-            None,
+            curve,
         );
         let converted: Vec<Vector2> = points.iter()
             .map(|p| Vector2::new(p[0], p[1]))
