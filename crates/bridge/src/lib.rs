@@ -2,7 +2,7 @@
 use godot::prelude::*;
 use godot::classes::Node;
 use sim::Sim;
-use sim::CurveType;
+use sim::{CurveType, RoadProfile, RoadDirection};
 
 struct BridgeExtension;
 
@@ -309,6 +309,85 @@ impl CityBridge {
     }
 
     #[func]
+    fn get_road_profiles(&self) -> Array<VarDictionary> {
+        let mut out = Array::<VarDictionary>::new();
+        let Some(sim) = &self.sim else { return out; };
+        for profile in &sim.roads.profiles {
+            let mut item = VarDictionary::new();
+            item.set("id", profile.id as i64);
+            item.set("name", profile.name.clone());
+            item.set("category", profile.category.clone());
+            item.set("width", profile.width);
+            item.set("lanes", profile.lanes as i32);
+            item.set("direction", match profile.direction {
+                RoadDirection::TwoWay => "two_way",
+                RoadDirection::OneWayAToB => "one_way_a_to_b",
+                RoadDirection::OneWayBToA => "one_way_b_to_a",
+            });
+            item.set("speed_limit", profile.speed_limit);
+            item.set("surface", profile.surface.clone());
+            item.set("sidewalk_width", profile.sidewalk_width);
+            item.set("shoulder_width", profile.shoulder_width);
+            out.push(&item);
+        }
+        out
+    }
+
+    #[func]
+    fn create_road_profile(&mut self, name: GString, category: GString, width: f32, lanes: i32,
+        direction: GString, speed_limit: f32, surface: GString, sidewalk_width: f32, shoulder_width: f32) -> i64 {
+        let Some(sim) = self.sim.as_mut() else { return -1; };
+        let direction = match direction.to_string().as_str() {
+            "one_way_a_to_b" => RoadDirection::OneWayAToB,
+            "one_way_b_to_a" => RoadDirection::OneWayBToA,
+            _ => RoadDirection::TwoWay,
+        };
+        let profile = RoadProfile { id: 0, name: name.to_string(), category: category.to_string(),
+            width, lanes: lanes.clamp(1, 32) as u8, direction, speed_limit, surface: surface.to_string(),
+            sidewalk_width, shoulder_width };
+        match sim.roads.add_profile(profile) {
+            Ok(id) => id as i64,
+            Err(error) => { godot_warn!("create_road_profile failed: {}", error); -1 }
+        }
+    }
+
+    #[func]
+    fn update_road_profile(&mut self, id: i64, name: GString, category: GString, width: f32, lanes: i32,
+        direction: GString, speed_limit: f32, surface: GString, sidewalk_width: f32, shoulder_width: f32) -> bool {
+        if id < 0 { return false; }
+        let Some(sim) = self.sim.as_mut() else { return false; };
+        let direction = match direction.to_string().as_str() {
+            "one_way_a_to_b" => RoadDirection::OneWayAToB,
+            "one_way_b_to_a" => RoadDirection::OneWayBToA,
+            _ => RoadDirection::TwoWay,
+        };
+        let profile = RoadProfile { id: id as u32, name: name.to_string(), category: category.to_string(),
+            width, lanes: lanes.clamp(1, 32) as u8, direction, speed_limit, surface: surface.to_string(),
+            sidewalk_width, shoulder_width };
+        match sim.roads.update_profile(id as u32, profile) {
+            Ok(()) => true,
+            Err(error) => { godot_warn!("update_road_profile failed: {}", error); false }
+        }
+    }
+
+    #[func]
+    fn delete_road_profile(&mut self, id: i64) -> bool {
+        if id < 0 { return false; }
+        let Some(sim) = self.sim.as_mut() else { return false; };
+        match sim.roads.delete_profile(id as u32) {
+            Ok(()) => true,
+            Err(error) => { godot_warn!("delete_road_profile failed: {}", error); false }
+        }
+    }
+
+    #[func]
+    fn set_road_segment_profile(&mut self, segment_id: i64, profile_id: i64) -> bool {
+        if segment_id < 0 || profile_id < 0 { return false; }
+        let Some(sim) = self.sim.as_mut() else { return false; };
+        sim.roads.set_segment_profile(segment_id as u32, profile_id as u32)
+    }
+
+    #[func]
     fn get_road_segment_count(&self) -> u32 {
         self.sim.as_ref().map(|s| s.roads.segments.len() as u32).unwrap_or(0)
     }
@@ -343,7 +422,7 @@ impl CityBridge {
         const OFFSET_Y: f32 = 0.05;
 
         for seg in &roads.segments {
-            let rt = &roads.types[seg.road_type as usize];
+            let Some(rt) = roads.get_profile(seg.profile_id) else { continue; };
             let half_width = rt.width * 0.5;
             let length = seg.length;
             if length <= 0.0 { continue; }
@@ -512,7 +591,7 @@ impl CityBridge {
         const H_OFF: f32 = 0.15;
 
         for seg in &roads.segments {
-            let rt = &roads.types[seg.road_type as usize];
+            let Some(rt) = roads.get_profile(seg.profile_id) else { continue; };
             let length = seg.length;
             if length <= 0.0 { continue; }
             let n = ((length / STEP).ceil() as i32).max(1) as usize;
@@ -771,7 +850,7 @@ impl CityBridge {
         if seg_id < 0 { return VarDictionary::new(); }
         let Some(sim) = &self.sim else { return VarDictionary::new(); };
         let Some(seg) = sim.roads.get_segment(seg_id as u32) else { return VarDictionary::new(); };
-        let rt = &sim.roads.types[seg.road_type as usize];
+        let Some(rt) = sim.roads.get_profile(seg.profile_id) else { continue; };
         let half_width = rt.width * 0.5 + 0.8;
         let length = seg.length;
         if length <= 0.0 { return VarDictionary::new(); }
