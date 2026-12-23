@@ -2,18 +2,14 @@ extends Node3D
 
 @export var bridge_path: NodePath = "../CityBridge"
 @export var node_radius := 1.5
-@export var intersection_radius := 2.5
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
 var last_rev := -1
 var node_mi: MultiMeshInstance3D
-var intersection_mi: MultiMeshInstance3D
 
 func _ready() -> void:
-	node_mi = _make_mm(SphereMesh.new(), node_radius, Color(0.2, 0.6, 1.0))
-	intersection_mi = _make_mm(SphereMesh.new(), intersection_radius, Color(1.0, 0.2, 1.0))
+	node_mi = _make_mm(SphereMesh.new(), node_radius, Color(1.0, 0.9, 0.2))
 	add_child(node_mi)
-	add_child(intersection_mi)
 
 func _make_mm(sphere: SphereMesh, radius: float, color: Color) -> MultiMeshInstance3D:
 	var mi := MultiMeshInstance3D.new()
@@ -21,15 +17,15 @@ func _make_mm(sphere: SphereMesh, radius: float, color: Color) -> MultiMeshInsta
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	sphere.radius = radius
 	sphere.height = radius * 2.0
-	sphere.radial_segments = 8
-	sphere.rings = 4
+	sphere.radial_segments = 24
+	sphere.rings = 12
 	mm.mesh = sphere
 	mi.multimesh = mm
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.emission_enabled = true
 	mat.emission = color
-	mat.emission_energy_multiplier = 2.5
+	mat.emission_energy_multiplier = 1.5
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mi.material_override = mat
 	return mi
@@ -42,12 +38,9 @@ func _process(_delta: float) -> void:
 	_rebuild()
 
 func _rebuild() -> void:
-	_set_nodes(node_mi, bridge.get_road_nodes_buffer(), 3, 1.0)
-	_set_nodes(intersection_mi, bridge.get_intersection_nodes_buffer(), 4, 1.2)
-
-func _set_nodes(mi: MultiMeshInstance3D, buf: PackedFloat32Array, stride: int, y_offset: float) -> void:
-	var count := int(buf.size() / float(stride))
-	var mm := mi.multimesh
+	var buf: PackedFloat32Array = bridge.get_road_nodes_buffer()
+	var count := int(buf.size() / 3.0)
+	var mm := node_mi.multimesh
 	mm.instance_count = count
 	mm.visible_instance_count = count
 	if count == 0:
@@ -55,9 +48,9 @@ func _set_nodes(mi: MultiMeshInstance3D, buf: PackedFloat32Array, stride: int, y
 	var transforms := PackedFloat32Array()
 	transforms.resize(count * 12)
 	for i in count:
-		var x := buf[i * stride + 0]
-		var z := buf[i * stride + 1]
-		var y: float = bridge.get_terrain_height(x, z) + y_offset
+		var x := buf[i * 3 + 0]
+		var z := buf[i * 3 + 1]
+		var y: float = bridge.get_terrain_height(x, z) + 1.0
 		transforms[i * 12 + 0] = 1.0
 		transforms[i * 12 + 1] = 0.0
 		transforms[i * 12 + 2] = 0.0

@@ -55,7 +55,7 @@ func _process(delta: float) -> void:
 		_sync_civs()
 	_refresh_route_overlay()
 
-func _input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
 	if bridge == null: return
 	if event.is_action_pressed("ui_accept"):
 		bridge.set_paused(not bridge.is_paused())

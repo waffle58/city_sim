@@ -8,6 +8,10 @@
 [ext_resource type="Script" uid="uid://biemeyxg6seiu" path="res://hud.gd" id="6_7mycd"]
 [ext_resource type="Script" uid="uid://dtiu10yy32sol" path="res://debug_paths.gd" id="7_272bh"]
 [ext_resource type="Script" uid="uid://0oq4q665pn3y" path="res://road_nodes.gd" id="8_5vw27"]
+[ext_resource type="Script" uid="uid://70pp583koi1d" path="res://editor_modes.gd" id="9_kek77"]
+[ext_resource type="Script" uid="uid://8mxo0lqtc3pc" path="res://editor_ui.gd" id="10_4c57u"]
+[ext_resource type="Script" uid="uid://b4i460lb8p36m" path="res://select_editor.gd" id="11_efxa6"]
+[ext_resource type="Script" uid="uid://b0x03rtas6q1t" path="res://destruction_editor.gd" id="12_dg77c"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_xvvda"]
 
@@ -64,3 +68,15 @@ script = ExtResource("7_272bh")
 
 [node name="RoadNodes" type="Node3D" parent="." unique_id=494545863]
 script = ExtResource("8_5vw27")
+
+[node name="EditorModes" type="Node3D" parent="." unique_id=1672360761]
+script = ExtResource("9_kek77")
+
+[node name="EditorUI" type="CanvasLayer" parent="." unique_id=1958095817]
+script = ExtResource("10_4c57u")
+
+[node name="SelectEditor" type="Node3D" parent="." unique_id=114452391]
+script = ExtResource("11_efxa6")
+
+[node name="DestructionEditor" type="Node3D" parent="." unique_id=1408456745]
+script = ExtResource("12_dg77c")

@@ -7,6 +7,7 @@ extends CanvasLayer
 
 var inspect_panel: PanelContainer
 var inspect_label: Label
+var fps_label: Label
 
 func _ready() -> void:
 	var button := Button.new()
@@ -31,7 +32,7 @@ func _ready() -> void:
 	add_child(at_road)
 
 	var save_btn := Button.new()
-	save_btn.text = "Save"
+	save_btn.text = "Save (Ctrl+S)"
 	save_btn.position = Vector2(20, 170)
 	save_btn.size = Vector2(220, 40)
 	save_btn.pressed.connect(_on_save)
@@ -46,6 +47,15 @@ func _ready() -> void:
 	inspect_label = Label.new()
 	inspect_label.text = ""
 	inspect_panel.add_child(inspect_label)
+
+	fps_label = Label.new()
+	fps_label.position = Vector2(20, 400)
+	fps_label.text = "0 fps"
+	add_child(fps_label)
+
+func _process(_delta: float) -> void:
+	if fps_label:
+		fps_label.text = "%d fps" % Engine.get_frames_per_second()
 
 func _on_sprinkle() -> void:
 	_on_sprinkle_n(sprinkle_count)

@@ -6,13 +6,14 @@ extends Node3D
 @export var angle_snap_step_deg := 15.0
 @export var auto_intersect_enabled := true
 @export var curve_snap_enabled := true
+@export var tangent_snap_enabled := false
 
 const NODE_SNAP_RADIUS := 8.0
 const ROAD_SNAP_RADIUS := 5.0
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
 
-var road_mode := false
+var is_active: bool = false
 var curve_kind := 0  # 0=straight, 1=cubic, 2=quadratic
 var last_node := -1
 
@@ -31,13 +32,21 @@ func _ready() -> void:
 	_preview_line = MeshInstance3D.new()
 	add_child(_preview_line)
 
+func set_active(active: bool) -> void:
+	if active == is_active: return
+	is_active = active
+	if not active:
+		_reset_chain()
+		if _cursor_marker: _cursor_marker.visible = false
+		if _preview_line: _preview_line.mesh = null
+
 func _make_sphere(color: Color, radius: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
 	sphere.radius = radius
 	sphere.height = radius * 2.0
-	sphere.radial_segments = 8
-	sphere.rings = 4
+	sphere.radial_segments = 16
+	sphere.rings = 8
 	mi.mesh = sphere
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
@@ -49,57 +58,54 @@ func _make_sphere(color: Color, radius: float) -> MeshInstance3D:
 	mi.material_override = mat
 	return mi
 
-func _input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_active:
+		return
 	if event is InputEventKey and event.pressed:
 		_handle_key(event)
 		return
 	if event is InputEventMouseButton and event.pressed:
-		if road_mode and (event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT):
+		if event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT:
 			_handle_mouse(event)
 			get_viewport().set_input_as_handled()
 
 func _handle_key(event: InputEventKey) -> void:
 	if event.echo:
 		return
-	match event.keycode:
-		KEY_R:
-			road_mode = not road_mode
-			curve_kind = 0
-			_reset_chain()
-			print("road mode: ", road_mode)
-			get_viewport().set_input_as_handled()
-		KEY_C:
-			if road_mode:
+	# Sub-tools use Alt+letter (so they don't clash with camera WASD or mode keys).
+	if event.alt_pressed:
+		match event.keycode:
+			KEY_C:
 				curve_kind = (curve_kind + 1) % 3
 				_reset_chain()
 				var names := ["straight", "cubic", "quadratic"]
 				print("curve mode: ", names[curve_kind])
 				get_viewport().set_input_as_handled()
-		KEY_N:
-			if road_mode:
+			KEY_N:
 				snap_nodes_enabled = not snap_nodes_enabled
 				print("node snap: ", snap_nodes_enabled)
 				get_viewport().set_input_as_handled()
-		KEY_G:
-			if road_mode:
+			KEY_G:
 				angle_snap_enabled = not angle_snap_enabled
 				print("angle snap: ", angle_snap_enabled)
 				get_viewport().set_input_as_handled()
-		KEY_F:
-			if road_mode:
+			KEY_F:
 				curve_snap_enabled = not curve_snap_enabled
 				print("curve snap: ", curve_snap_enabled)
 				get_viewport().set_input_as_handled()
-		KEY_B:
-			if road_mode:
+			KEY_H:
+				tangent_snap_enabled = not tangent_snap_enabled
+				print("tangent snap: ", tangent_snap_enabled, " (not implemented yet — Step 3)")
+				get_viewport().set_input_as_handled()
+			KEY_X:
 				auto_intersect_enabled = not auto_intersect_enabled
 				print("auto-intersect: ", auto_intersect_enabled)
 				get_viewport().set_input_as_handled()
-		KEY_ESCAPE:
-			if road_mode:
-				_reset_chain()
-				print("chain reset")
-				get_viewport().set_input_as_handled()
+		return
+	if event.keycode == KEY_ESCAPE:
+		_reset_chain()
+		print("chain reset")
+		get_viewport().set_input_as_handled()
 
 func _reset_chain() -> void:
 	if bridge != null:
@@ -110,7 +116,7 @@ func _reset_chain() -> void:
 	curve_state = 0
 	curve_a = -1
 	curve_b = -1
-	
+
 func _handle_mouse(event: InputEventMouseButton) -> void:
 	if bridge == null: return
 	if event.button_index == MOUSE_BUTTON_RIGHT:
@@ -291,7 +297,7 @@ func _node_position(node_id: int) -> Vector2:
 	return Vector2.ZERO
 
 func _process(_delta: float) -> void:
-	if not road_mode or bridge == null:
+	if not is_active or bridge == null:
 		if _cursor_marker != null: _cursor_marker.visible = false
 		if _preview_line != null: _preview_line.mesh = null
 		return
@@ -325,7 +331,6 @@ func _process(_delta: float) -> void:
 	_update_preview_line(display_pos, h)
 
 func _update_preview_line(cursor_pos: Vector2, cursor_h: float) -> void:
-	# Cubic state 3: Bézier preview from A to B with ctrl_a and snapped cursor.
 	if curve_kind == 1 and curve_state == 3 and curve_a >= 0 and curve_b >= 0:
 		var a_pos := _node_position(curve_a)
 		var b_pos := _node_position(curve_b)
@@ -347,7 +352,6 @@ func _update_preview_line(cursor_pos: Vector2, cursor_h: float) -> void:
 		im.surface_end()
 		_preview_line.mesh = im
 		return
-	# Quadratic state 2: quadratic preview from A to B with cursor as ctrl.
 	if curve_kind == 2 and curve_state == 2 and curve_a >= 0 and curve_b >= 0:
 		var a_pos := _node_position(curve_a)
 		var b_pos := _node_position(curve_b)
@@ -367,7 +371,6 @@ func _update_preview_line(cursor_pos: Vector2, cursor_h: float) -> void:
 		im.surface_end()
 		_preview_line.mesh = im
 		return
-	# Straight line from last anchor / ctrl marker.
 	var anchor := Vector2.ZERO
 	var has_anchor := false
 	if curve_kind == 0:

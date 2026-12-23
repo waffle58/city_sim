@@ -915,7 +915,50 @@ impl Sim {
         let p1 = route.positions[idx];
         [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t]
     }
+    pub fn delete_road_segment(&mut self, seg_id: u32) -> bool {
+        if !self.roads.delete_segment(seg_id) { return false; }
+        for r in &mut self.civ_route { *r = CivRoute::default(); }
+        self.sync_roads_terrain();
+        true
+    }
 
+    pub fn delete_road_node(&mut self, node_id: u32) -> bool {
+        if !self.roads.delete_node(node_id) { return false; }
+        for r in &mut self.civ_route { *r = CivRoute::default(); }
+        self.sync_roads_terrain();
+        true
+    }
+
+    pub fn move_road_node(&mut self, node_id: u32, new_pos: [f32; 2]) -> bool {
+        if !self.roads.move_node(node_id, new_pos) { return false; }
+        for r in &mut self.civ_route { *r = CivRoute::default(); }
+        self.sync_roads_terrain();
+        true
+    }
+
+    pub fn move_road_nodes(&mut self, moves: &[(u32, [f32; 2])]) -> u32 {
+        let n = self.roads.move_nodes(moves);
+        if n > 0 {
+            for r in &mut self.civ_route { *r = CivRoute::default(); }
+            self.sync_roads_terrain();
+        }
+        n
+    }
+
+    pub fn drag_road_segment_to(&mut self, seg_id: u32, t0: f32, new_pos: [f32; 2]) -> bool {
+        if !self.roads.drag_straight_segment_to(seg_id, t0, new_pos) { return false; }
+        for r in &mut self.civ_route { *r = CivRoute::default(); }
+        self.sync_roads_terrain();
+        true
+    }
+
+    pub fn split_road_segment_at_pos(&mut self, pos: [f32; 2], radius: f32) -> Option<(u32, u32)> {
+        let (seg_id, d, _) = self.roads.closest_segment(pos, radius)?;
+        let result = self.roads.split_segment(seg_id, d).ok()?;
+        for r in &mut self.civ_route { *r = CivRoute::default(); }
+        self.sync_roads_terrain();
+        Some(result)
+    }
     /// Spawn a citizen at a specific road node's position. Returns the new civ's id.
     pub fn spawn_civ_at_node(&mut self, node_idx: u32, is_native: bool) -> Option<u32> {
         if node_idx as usize >= self.roads.nodes.len() { return None; }

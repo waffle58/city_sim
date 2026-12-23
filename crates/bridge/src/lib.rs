@@ -1,3 +1,4 @@
+//crates/bridge/src
 use godot::prelude::*;
 use godot::classes::Node;
 use sim::Sim;
@@ -302,7 +303,7 @@ impl CityBridge {
         let mut uvs: Vec<Vector2> = Vec::new();
         let mut indices: Vec<i32> = Vec::new();
 
-        const STEP: f32 = 2.0;
+        const STEP: f32 = 0.25;
         const OFFSET_Y: f32 = 0.05;
 
         for seg in &roads.segments {
@@ -504,7 +505,6 @@ impl CityBridge {
         if let Some(dt) = view.death_tick { out.set("death_tick", dt as i64); }
         out
     }
-
     #[func]
     fn get_civ_route_buffer(&self, civ_id: u32) -> PackedVector3Array {
         let Some(sim) = &self.sim else { return PackedVector3Array::new(); };
@@ -513,11 +513,36 @@ impl CityBridge {
         };
         let route = &sim.civ_route[idx];
         if route.positions.is_empty() { return PackedVector3Array::new(); }
-        let mut out: Vec<Vector3> = Vec::with_capacity(route.positions.len());
-        for p in &route.positions {
-            let h = sim.terrain.height_at(p[0], p[1]) + 0.2;
-            out.push(Vector3::new(p[0], h, p[1]));
+
+        let p = route.progress;
+        let start_idx = route.cum_dist.partition_point(|&d| d <= p);
+
+        let mut out: Vec<Vector3> = Vec::new();
+        if start_idx == 0 {
+            for pos in &route.positions {
+                let h = sim.terrain.height_at(pos[0], pos[1]) + 0.2;
+                out.push(Vector3::new(pos[0], h, pos[1]));
+            }
+        } else if start_idx >= route.positions.len() {
+            let pos = *route.positions.last().unwrap();
+            let h = sim.terrain.height_at(pos[0], pos[1]) + 0.2;
+            out.push(Vector3::new(pos[0], h, pos[1]));
+        } else {
+            let d0 = route.cum_dist[start_idx - 1];
+            let d1 = route.cum_dist[start_idx];
+            let t = if (d1 - d0).abs() > 1e-6 { (p - d0) / (d1 - d0) } else { 0.0 };
+            let pos0 = route.positions[start_idx - 1];
+            let pos1 = route.positions[start_idx];
+            let cur = [pos0[0] + (pos1[0] - pos0[0]) * t, pos0[1] + (pos1[1] - pos0[1]) * t];
+            let h = sim.terrain.height_at(cur[0], cur[1]) + 0.2;
+            out.push(Vector3::new(cur[0], h, cur[1]));
+            for k in start_idx..route.positions.len() {
+                let pos = route.positions[k];
+                let h = sim.terrain.height_at(pos[0], pos[1]) + 0.2;
+                out.push(Vector3::new(pos[0], h, pos[1]));
+            }
         }
+
         PackedVector3Array::from(out.as_slice())
     }
 
@@ -606,4 +631,118 @@ impl CityBridge {
             None => VarDictionary::new(),
         }
     }
+    #[func]
+    fn pick_road_node(&self, x: f32, y: f32, radius: f32) -> VarDictionary {
+        let Some(sim) = &self.sim else { return VarDictionary::new(); };
+        let Some(id) = sim.roads.pick_node([x, y], radius) else { return VarDictionary::new(); };
+        let pos = sim.roads.get_node(id).map(|n| n.pos).unwrap_or([0.0, 0.0]);
+        let mut out = VarDictionary::new();
+        out.set("id", id as i32);
+        out.set("x", pos[0]);
+        out.set("y", pos[1]);
+        out
     }
+
+    #[func]
+    fn delete_road_segment(&mut self, seg_id: i32) -> bool {
+        if seg_id < 0 { return false; }
+        let Some(sim) = self.sim.as_mut() else { return false; };
+        sim.delete_road_segment(seg_id as u32)
+    }
+
+    #[func]
+    fn delete_road_node(&mut self, node_id: i32) -> bool {
+        if node_id < 0 { return false; }
+        let Some(sim) = self.sim.as_mut() else { return false; };
+        sim.delete_road_node(node_id as u32)
+    }
+
+    #[func]
+    fn move_road_node(&mut self, node_id: i32, x: f32, y: f32) -> bool {
+        if node_id < 0 { return false; }
+        let Some(sim) = self.sim.as_mut() else { return false; };
+        sim.move_road_node(node_id as u32, [x, y])
+    }
+
+    #[func]
+    fn move_road_nodes(&mut self, ids: PackedInt32Array, xs: PackedFloat32Array, ys: PackedFloat32Array) -> i32 {
+        let Some(sim) = self.sim.as_mut() else { return 0; };
+        let n = ids.len().min(xs.len()).min(ys.len());
+        let mut moves: Vec<(u32, [f32; 2])> = Vec::with_capacity(n);
+        for i in 0..n {
+            if ids[i] < 0 { continue; }
+            moves.push((ids[i] as u32, [xs[i], ys[i]]));
+        }
+        sim.move_road_nodes(&moves) as i32
+    }
+
+    #[func]
+    fn drag_road_segment(&mut self, seg_id: i32, d: f32, x: f32, y: f32) -> bool {
+        if seg_id < 0 { return false; }
+        let Some(sim) = self.sim.as_mut() else { return false; };
+        let Some(seg) = sim.roads.get_segment(seg_id as u32) else { return false; };
+        let length = seg.length;
+        if length <= 0.0 { return false; }
+        let t0 = (d / length).clamp(0.01, 0.99);
+        sim.drag_road_segment_to(seg_id as u32, t0, [x, y])
+    }
+
+    #[func]
+    fn split_road_segment_at(&mut self, x: f32, y: f32, radius: f32) -> VarDictionary {
+        let Some(sim) = self.sim.as_mut() else { return VarDictionary::new(); };
+        let Some((new_node, new_seg)) = sim.split_road_segment_at_pos([x, y], radius) else {
+            return VarDictionary::new();
+        };
+        let mut out = VarDictionary::new();
+        out.set("new_node_id", new_node as i32);
+        out.set("new_seg_id", new_seg as i32);
+        out
+    }
+
+    /// Highlight ribbon for a single segment — slightly wider + slightly higher
+    /// than the road ribbon. Used by select_editor and destruction_editor for
+    /// hover/selected tints. Only top surface (no thickness).
+    #[func]
+    fn get_segment_highlight_mesh(&self, seg_id: i32) -> VarDictionary {
+        if seg_id < 0 { return VarDictionary::new(); }
+        let Some(sim) = &self.sim else { return VarDictionary::new(); };
+        let Some(seg) = sim.roads.get_segment(seg_id as u32) else { return VarDictionary::new(); };
+        let rt = &sim.roads.types[seg.road_type as usize];
+        let half_width = rt.width * 0.5 + 0.8;
+        let length = seg.length;
+        if length <= 0.0 { return VarDictionary::new(); }
+
+        const STEP: f32 = 0.5;
+        const OFFSET_Y: f32 = 0.12;
+        let n = ((length / STEP).ceil() as i32).max(1) as usize;
+
+        let mut positions: Vec<Vector3> = Vec::new();
+        let mut indices: Vec<i32> = Vec::new();
+
+        for i in 0..=n {
+            let d = length * (i as f32) / (n as f32);
+            let (center, tangent) = sim.roads.centerline_at(seg_id as u32, d);
+            let left = [-tangent[1], tangent[0]];
+            let h = sim.roads.height_at_distance(seg_id as u32, d, &sim.terrain) + OFFSET_Y;
+            let lx = center[0] + left[0] * half_width;
+            let lz = center[1] + left[1] * half_width;
+            let rx = center[0] - left[0] * half_width;
+            let rz = center[1] - left[1] * half_width;
+            positions.push(Vector3::new(lx, h, lz));
+            positions.push(Vector3::new(rx, h, rz));
+        }
+
+        for i in 0..n {
+            let a = (i as i32) * 2;
+            let b = a + 1;
+            let c = a + 2;
+            let d_idx = a + 3;
+            indices.extend_from_slice(&[a, c, b, b, c, d_idx]);
+        }
+
+        let mut out = VarDictionary::new();
+        out.set("positions", &PackedVector3Array::from(positions.as_slice()));
+        out.set("indices", &PackedInt32Array::from(indices.as_slice()));
+        out
+    }
+}

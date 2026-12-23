@@ -7,7 +7,7 @@ use crate::roads::Roads;
 use crate::terrain::Terrain;
 
 
-const SAVE_VERSION: u32 = 16;
+const SAVE_VERSION: u32 = 17;
 const CITIZENS_PER_SHARD: usize = 10_000;
 
 #[derive(Serialize, Deserialize)]
