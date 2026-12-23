@@ -1041,6 +1041,31 @@ mod road_id_tests {
     use super::*;
 
     #[test]
+    fn changing_road_profile_invalidates_cached_routes() {
+        let mut sim = Sim::new(7);
+        sim.spawn_civ(false).unwrap();
+        sim.civ_route[0] = CivRoute {
+            positions: vec![[0.0, 0.0], [10.0, 0.0]],
+            cum_dist: vec![0.0, 10.0],
+            progress: 2.0,
+        };
+        let profile = sim.roads.get_profile(0).unwrap().clone();
+        sim.update_road_profile(0, profile).unwrap();
+        assert!(sim.civ_route[0].positions.is_empty());
+
+        let a = sim.add_road_node([0.0, 0.0]);
+        let b = sim.add_road_node([10.0, 0.0]);
+        let segment = sim.add_road_segment(a, b, 0).unwrap();
+        sim.civ_route[0] = CivRoute {
+            positions: vec![[0.0, 0.0], [10.0, 0.0]],
+            cum_dist: vec![0.0, 10.0],
+            progress: 2.0,
+        };
+        assert!(sim.set_road_segment_profile(segment, 1));
+        assert!(sim.civ_route[0].positions.is_empty());
+    }
+
+    #[test]
     fn spawn_civ_at_node_resolves_persistent_id_after_compaction() {
         let mut sim = Sim::new(1234);
 
