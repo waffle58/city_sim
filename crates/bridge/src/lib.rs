@@ -379,10 +379,18 @@ impl CityBridge {
         profile.direction = direction;
         profile.speed_limit = speed_limit;
         profile.surface = surface.to_string();
+        if (profile.sidewalk_width != sidewalk_width) {
+            profile.left_sidewalk_width = None;
+            profile.right_sidewalk_width = None;
+        }
+        if (profile.shoulder_width != shoulder_width) {
+            profile.left_shoulder_width = None;
+            profile.right_shoulder_width = None;
+        }
         profile.sidewalk_width = sidewalk_width;
         profile.shoulder_width = shoulder_width;
-        // Preserve any per-side overrides and median allocation that the
-        // current prototype UI does not expose yet.
+        // Preserve asymmetric values unless the corresponding prototype UI
+        // control was deliberately changed.
         match sim.update_road_profile(id as u32, profile) {
             Ok(()) => true,
             Err(error) => { godot_warn!("update_road_profile failed: {}", error); false }
@@ -562,7 +570,20 @@ impl CityBridge {
                 (&mut asphalt_positions, &mut asphalt_normals, &mut asphalt_uvs, &mut asphalt_indices)
             };
             let base = positions.len() as i32;
-            let height = terrain.height_at(node.pos[0], node.pos[1]) + ROAD_OFFSET_Y;
+            let arms = roads.neighbors(node.id);
+            let mut height_sum = 0.0;
+            for (_, seg_id) in &arms {
+                if let Some(seg) = roads.get_segment(*seg_id) {
+                    let d = if seg.a == node.id { 0.0 } else { seg.length };
+                    height_sum += roads.height_at_distance(seg.id, d, terrain);
+                }
+            }
+            let junction_height = if arms.is_empty() {
+                terrain.height_at(node.pos[0], node.pos[1])
+            } else {
+                height_sum / arms.len() as f32
+            };
+            let height = junction_height + ROAD_OFFSET_Y;
             positions.push(Vector3::new(node.pos[0], height, node.pos[1]));
             normals.push(Vector3::new(0.0, 1.0, 0.0));
             uvs.push(Vector2::new(node.pos[0] * 0.1, node.pos[1] * 0.1));
