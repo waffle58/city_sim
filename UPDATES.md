@@ -479,3 +479,17 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Static shader/material/documentation review only. Godot 4.7.2 shader compilation and in-game visual/performance testing have not been run here. The stochastic branch performs six material texture reads per fragment versus two in the baseline; compare GPU frame time in Godot Visual Profiler under identical conditions.
+
+
+## In progress — [PR 26 (47): `0.01-26-47-PreAlpha` — Skip unchanged road-segment drag updates](https://github.com/waffle58/city_sim/pull/47)
+
+**What changed**
+- Add a 0.001-world-unit cursor-delta guard to simple road-segment dragging, matching the existing node-drag guard.
+- Skip the Rust bridge mutation and selected-segment highlight mesh rebuild when the cursor has not meaningfully moved.
+- Preserve the existing drag threshold, grab parameter, and continuous update behavior while the cursor moves.
+
+**Why**
+- The Select editor previously called `drag_road_segment` and rebuilt the selected highlight every process frame for the entire duration of a segment drag, including while the cursor was stationary. Node dragging already avoided this repeated work.
+
+**Validation**
+- Static GDScript review only. Godot 4.7.2 runtime validation and before/after profiling remain pending. The normal hover-picking path still runs while dragging, so profile again if idle-drag frame time does not recover.

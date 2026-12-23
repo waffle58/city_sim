@@ -321,6 +321,8 @@ func _apply_drag(sim_pos: Vector2) -> void:
 			bridge.move_road_nodes(ids, xs, ys)
 			_refresh_selection_visual()
 	elif _drag_kind == "segment":
+		var delta := sim_pos - _drag_last_sim
+		if delta.length() < 0.001: return
 		bridge.drag_road_segment(_drag_seg_id, _drag_seg_t, sim_pos.x, sim_pos.y)
 		_refresh_selection_visual()
 

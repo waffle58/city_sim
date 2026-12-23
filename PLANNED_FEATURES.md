@@ -296,6 +296,13 @@ Keep world-XZ projection as the current continuity baseline for isotropic asphal
 7. **Texture arrays and atlases — conditional tools, not default memory optimizations.** Use them when compatible material families or measured material/state changes justify them. They can reduce binding/material changes but do not inherently reduce texel memory. Keep GPU compression and residency as separate concerns.
 8. **Texture streaming / virtual texturing — defer.** Investigate only if compressed mipmapped assets, resolution tiers, and distance-based residency still exceed measured memory budgets.
 
+### Editor interaction update gating
+
+- During an active road-segment drag, compare the current ground-projected cursor position with the previous frame's position before calling the Rust bridge. If movement is below 0.001 world units, skip the road mutation and selected-highlight mesh rebuild for that frame.
+- Keep the existing simple-drag threshold and update continuously while the cursor moves. Apply the same principle to other editor interactions: avoid repeated geometry, bridge, collision, or visual rebuild work when their inputs have not changed.
+- Validate with separate profiler captures for selection only, stationary segment drag, moving segment drag, stationary node drag, and moving node drag. Compare frame-time distributions and road rebuild timings under the same camera and scene conditions.
+- This is an update-gating optimization, not a replacement for later spatial road chunking. If stationary segment dragging remains expensive, profile the remaining cursor picking/hover path before expanding the fix.
+
 ### Planned implementation PRs — minimize fragmentation
 
 - **PR 1 — Road surface anti-tiling and material validation.** Establish a repeatable baseline; implement the stochastic asphalt experiment with an easy comparison against the existing world-space material; verify the offline preprocessing path and shader cost; diagnose asphalt/concrete color through source albedo, import color space, ORM interpretation, and lighting rather than arbitrary tint multipliers. Keep the Wang-tile path documented as the fallback and select the final approach from the user's visual test plus profiler measurements. Do not include unrelated city-wide renderer refactors.
