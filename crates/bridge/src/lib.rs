@@ -371,10 +371,18 @@ impl CityBridge {
             "one_way_b_to_a" => RoadDirection::OneWayBToA,
             _ => RoadDirection::TwoWay,
         };
-        let profile = RoadProfile { id: id as u32, name: name.to_string(), category: category.to_string(),
-            width, lanes: lanes.clamp(1, 32) as u8, direction, speed_limit, surface: surface.to_string(),
-            sidewalk_width, shoulder_width, left_sidewalk_width: None, right_sidewalk_width: None,
-            left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0 };
+        let Some(mut profile) = sim.roads.get_profile(id as u32).cloned() else { return false; };
+        profile.name = name.to_string();
+        profile.category = category.to_string();
+        profile.width = width;
+        profile.lanes = lanes.clamp(1, 32) as u8;
+        profile.direction = direction;
+        profile.speed_limit = speed_limit;
+        profile.surface = surface.to_string();
+        profile.sidewalk_width = sidewalk_width;
+        profile.shoulder_width = shoulder_width;
+        // Preserve any per-side overrides and median allocation that the
+        // current prototype UI does not expose yet.
         match sim.update_road_profile(id as u32, profile) {
             Ok(()) => true,
             Err(error) => { godot_warn!("update_road_profile failed: {}", error); false }
