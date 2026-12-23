@@ -229,7 +229,7 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 ## 2026-12-23 — [PR 5 (26): `0.01-5-26-PreAlpha` — Fix Godot road shader and startup warnings](https://github.com/waffle58/city_sim/pull/26)
 
-**Status:** Draft / awaiting review and merge.
+**Status:** Merged; the user confirmed the startup/shader fix works.
 
 **Proposed changes**
 - Remove the unsupported `hint_default_normal` sampler hint while retaining Godot's documented `hint_normal` import hint and texture filtering/repeat settings.
@@ -283,7 +283,7 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 - Existing tracked `.import` files are not automatically removed by the ignore rule.
 
 
-## In progress — [PR 9 (30): `0.01-9-30-PreAlpha` — Terrain and road rendering optimization
+## In progress — [PR 9 (30): `0.01-9-30-PreAlpha` — Terrain and road rendering optimization](https://github.com/waffle58/city_sim/pull/30)
 
 **Scope**
 - Add per-chunk terrain revision access and rebuild only modified terrain chunks.
