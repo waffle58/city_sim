@@ -59,7 +59,7 @@ func _build_toolbar() -> void:
 	hbox.add_theme_constant_override("separation", 8)
 	toolbar.add_child(hbox)
 
-	btn_road = _make_mode_button("Road (R)", MODE_ROAD)
+	btn_road = _make_mode_button("Road (Alt+R)", MODE_ROAD)
 	hbox.add_child(btn_road)
 	btn_select = _make_mode_button("Select (V)", MODE_SELECT)
 	hbox.add_child(btn_select)
@@ -149,7 +149,7 @@ func _build_select_panel() -> void:
 	select_info_label.text = "Nothing selected"
 	context_box.add_child(select_info_label)
 	var hint := Label.new()
-	hint.text = "Click to select • Shift+click to add\nDrag a node to move • Drag a segment to bend it\nRight-click segment to split\nDelete: remove selection"
+	hint.text = "Click to select • Shift+click to add\nDrag a node to move • Drag a segment to bend it\nShift+right-click segment to split\nDelete: remove selection"
 	context_box.add_child(hint)
 	_refresh_select_panel()
 

@@ -2,6 +2,35 @@
 
 This document tracks intended near-term and future work. It is a planning reference, not a statement that these features are already implemented.
 
+## Stabilization and foundations
+
+### Editor input and world picking
+- Change the Road mode shortcut to **Alt+R**. Road mode is expected to become a sub-tool within a future Build toolbar, so it should not occupy a primary single-key mode shortcut.
+- Update all UI labels, help text, and input documentation to advertise Alt+R.
+- Replace the camera's flat y=0 ground-plane picking with a terrain-aware raycast that returns the actual terrain surface position. Use one shared picking path for road placement, selection, snapping, and future terrain/build tools.
+- Ensure picking behaves correctly at map edges, on steep terrain, and when the ray is nearly parallel to the surface; return no hit when the ray misses the terrain.
+
+### Persistent road ID audit
+- Fix `Sim::spawn_civ_at_node` and its callers so road node IDs are resolved through the road ID lookup rather than used as vector indices.
+- Audit simulation and bridge code for any remaining assumptions that persistent road node/segment IDs equal dense storage indices.
+- Add sparse-ID and post-compaction regression tests for every corrected API boundary.
+
+### Save integrity backlog
+- Add household save cross-reference validation when household work resumes: unique household IDs, every member ID alive, each alive citizen's household field agrees with household membership, and both representations agree in both directions.
+- Keep this validation planned rather than pulling household work into the current road/editor stabilization effort. Simulation events remain intentionally disabled for now.
+
+### Road-system consolidation
+- Treat the current road editor and geometry as work in progress. Consolidate shared curve evaluation, derivatives/tangents, arc length, closest-point queries, splitting, intersection tests, and serialization before adding more curve families.
+- Revisit simple drag editing and endpoint behavior; the current quadratic drag is provisional and still needs a better interaction/geometry model.
+- Research Cities: Skylines and the Move It! mod before committing to a final curve-editing interaction. Record observed behavior and design decisions before implementation.
+- Develop automatic intersections toward a high-quality, Cities: Skylines 2-level system. This is a major subsystem, not a small follow-up to node snapping; it needs explicit intersection geometry, topology, rendering, and robust regression coverage.
+- Road types, procedural road construction, and road surface texturing/materials are near-term foundations. Keep their data model and rendering pipeline coordinated with road geometry and intersections.
+- Keep complex select-then-edit handles distinct from simple click-and-drag. Both workflows are intended to coexist; neither should silently replace the other.
+
+### General cleanup
+- Fix UI/input discrepancies when encountered, including stale shortcut hints and outdated interaction instructions.
+- Reconcile `roadmap.md` against the current source without deleting historical reasoning. Mark resolved work as implemented and move intentional deferrals into the appropriate planning sections.
+
 ## Road editing
 
 ### Simple edit: click and drag
@@ -57,7 +86,7 @@ This document tracks intended near-term and future work. It is a planning refere
 - WASD moves across the ground plane relative to camera yaw; Shift accelerates movement.
 - Q/E rotates yaw.
 - Right-mouse drag orbits and tilts the camera from a near-level downward view to a steep city overview; the camera should never be forced to start at its maximum downward pitch.
-- R/F raises and lowers the camera's orbit focus vertically without changing its pitch; Shift accelerates vertical movement.
+- R/F raises and lowers the camera's orbit focus vertically without changing its pitch; Shift accelerates vertical movement. These camera controls must not conflict with editor-mode shortcuts.
 - Shift+right-click is reserved for editor actions (ending a road chain / splitting a segment), avoiding a conflict with camera orbit.
 - Middle-mouse drag pans the view in screen-relative ground-plane directions.
 - Mouse wheel dollies the camera in/out by scaling orbit distance, with sensible near/far limits and speed scaling.
