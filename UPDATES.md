@@ -205,15 +205,25 @@ This establishes the first versioned road-rendering foundation: road profiles no
 The workspace test run reported two failures in legacy road-profile normalization and a junction-outline vertex-count assumption. Their corrections are being handled in PR 2 (23), formal identifier 0.01-2-23-PreAlpha; do not treat those fixes as included in PR 1 (22).
 
 
-## In progress — [PR 3 (24): `0.01-3-24-PreAlpha` — Shared road texture materials](https://github.com/waffle58/city_sim/pull/24)
+## 2026-12-23 — [PR 3 (24): 0.01-3-24-PreAlpha — Shared road texture material foundation](https://github.com/waffle58/city_sim/pull/24)
+
+**What changed**
+- Added reusable asphalt and concrete ShaderMaterials with optional albedo, tangent-space normal, and packed ORM inputs.
+- Added the shared road-surface shader, procedural fallback grain, organized Godot material folders, and future marking-mask slots.
+- Documented the texture budget, shared-resource strategy, and future chunked-rendering/LOD direction.
+
+**Follow-up**
+- The initial shader projected the main road surfaces along world X/Z. PR 4 (25), formal identifier `0.01-4-25-PreAlpha`, corrects this to road-aligned ribbon UVs and supplies real placeholder map assets. Junction patches remain temporarily world-aligned pending proper junction mapping.
+
+## In progress — [PR 4 (25): `0.01-4-25-PreAlpha` — Road-aligned texture mapping and placeholder assets](https://github.com/waffle58/city_sim/pull/25)
 
 **Status:** Draft / awaiting review and merge.
 
 **Proposed changes**
-- Add a shared world-space road surface shader for asphalt and concrete, with optional albedo, normal, and packed ORM maps.
-- Add organized Godot asset slots for asphalt, concrete, shared shader resources, and future localized marking masks.
-- Keep the current batched mesh renderer and separate marking geometry while replacing flat road colors with reusable material resources.
-- Document texture resolution/compression targets and future chunked geometry LOD readiness.
+- Change road ribbon UVs to use centerline distance and lateral distance, so asphalt and concrete textures follow straight and curved road directions at a consistent physical scale.
+- Derive tangent-space normal mapping from the road surface's position/UV derivatives.
+- Add tileable placeholder albedo, normal, and ORM maps for asphalt and concrete, plus shared detail variation and sample marking masks.
+- Keep material resources shared and replaceable with sourced maps; leave junction patch mapping as a documented interim world-aligned path.
 
 **Validation**
-- Not yet run in Godot 4.7. The shader, imported-resource paths, and visual result still need editor/runtime validation.
+- Not yet run in Godot 4.7. SVG import, shader compilation, curved-road orientation, normal-map response, and segment-split continuity still require editor/runtime validation.
