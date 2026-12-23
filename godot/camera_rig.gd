@@ -10,7 +10,7 @@ extends Camera3D
 @export var zoom_fraction := 0.12
 @export var min_distance := 12.0
 @export var max_distance := 500.0
-@export_range(10.0, 35.0, 1.0) var min_pitch_deg := 12.0
+@export_range(0.0, 20.0, 1.0) var min_pitch_deg := 5.0
 @export_range(65.0, 89.0, 1.0) var max_pitch_deg := 85.0
 
 var _yaw := 0.0
@@ -22,13 +22,15 @@ var _previous_mouse_mode := Input.MOUSE_MODE_VISIBLE
 
 func _ready() -> void:
 	fov = city_fov
-	_yaw = rotation.y
-	_pitch_deg = clampf(rad_to_deg(-rotation.x), min_pitch_deg, max_pitch_deg)
-	# Preserve the scene's current camera framing as the initial orbit distance
-	# and focus point, rather than snapping to a new world position on startup.
-	var forward_vertical := maxf(global_transform.basis.z.y, 0.001)
-	_distance = clampf(global_position.y / forward_vertical, min_distance, max_distance)
-	_focus_point = global_position - global_transform.basis.z * _distance
+	# Derive the initial orbit from the camera's actual forward direction and
+	# intersect that ray with the ground plane. This avoids sign mistakes when
+	# converting between camera position and its orbit focus.
+	var forward := -global_transform.basis.z.normalized()
+	_yaw = atan2(-forward.x, -forward.z)
+	_pitch_deg = clampf(rad_to_deg(asin(clampf(-forward.y, -1.0, 1.0))), min_pitch_deg, max_pitch_deg)
+	var downward := maxf(-forward.y, sin(deg_to_rad(min_pitch_deg)))
+	_distance = clampf(global_position.y / downward, min_distance, max_distance)
+	_focus_point = global_position + forward * _distance
 	_apply_camera_transform()
 
 func _process(delta: float) -> void:
@@ -41,8 +43,19 @@ func _process(delta: float) -> void:
 		var speed := move_speed * (_distance / 100.0)
 		if Input.is_key_pressed(KEY_SHIFT):
 			speed *= fast_mult
-		# WASD translates the ground-plane focus point, not the camera's height.
 		_focus_point += Basis(Vector3.UP, _yaw) * move.normalized() * speed * delta
+		_apply_camera_transform()
+
+	# R/F raise or lower the orbit focus and camera together. This is separate
+	# from mouse pitch, so the camera can gain altitude without changing aim.
+	var vertical := 0.0
+	if Input.is_key_pressed(KEY_R): vertical += 1.0
+	if Input.is_key_pressed(KEY_F): vertical -= 1.0
+	if vertical != 0.0:
+		var lift_speed := move_speed * maxf(_distance / 100.0, 0.25)
+		if Input.is_key_pressed(KEY_SHIFT):
+			lift_speed *= fast_mult
+		_focus_point.y += vertical * lift_speed * delta
 		_apply_camera_transform()
 
 	var turn := 0.0
@@ -94,7 +107,9 @@ func _input(event: InputEvent) -> void:
 
 func _apply_camera_transform() -> void:
 	rotation = Vector3(-deg_to_rad(_pitch_deg), _yaw, 0.0)
-	global_position = _focus_point - global_transform.basis.z * _distance
+	# The camera sits behind its focus along local +Z (the camera's backward
+	# axis). Subtracting this vector put the camera below the map.
+	global_position = _focus_point + global_transform.basis.z * _distance
 
 func _dolly(direction: float) -> void:
 	var factor := 1.0 - zoom_fraction if direction > 0.0 else 1.0 + zoom_fraction
