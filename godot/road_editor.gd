@@ -24,6 +24,7 @@ var curve_ctrl_a := Vector2.ZERO
 
 var _cursor_marker: MeshInstance3D
 var _preview_line: MeshInstance3D
+var _intersection_preview: MeshInstance3D
 
 func _ready() -> void:
 	_cursor_marker = _make_sphere(Color(1.0, 1.0, 0.0), 1.2)
@@ -31,6 +32,8 @@ func _ready() -> void:
 	add_child(_cursor_marker)
 	_preview_line = MeshInstance3D.new()
 	add_child(_preview_line)
+	_intersection_preview = MeshInstance3D.new()
+	add_child(_intersection_preview)
 
 func set_active(active: bool) -> void:
 	if active == is_active: return
@@ -39,6 +42,7 @@ func set_active(active: bool) -> void:
 		_reset_chain()
 		if _cursor_marker: _cursor_marker.visible = false
 		if _preview_line: _preview_line.mesh = null
+		if _intersection_preview: _intersection_preview.mesh = null
 
 func _make_sphere(color: Color, radius: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -304,6 +308,7 @@ func _process(_delta: float) -> void:
 	if not is_active or bridge == null:
 		if _cursor_marker != null: _cursor_marker.visible = false
 		if _preview_line != null: _preview_line.mesh = null
+		if _intersection_preview != null: _intersection_preview.mesh = null
 		return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
@@ -333,6 +338,29 @@ func _process(_delta: float) -> void:
 		_:
 			mat.albedo_color = Color(1.0, 1.0, 0.0); mat.emission = mat.albedo_color
 	_update_preview_line(display_pos, h)
+	_update_intersection_preview(display_pos)
+
+func _update_intersection_preview(cursor_pos: Vector2) -> void:
+	if _intersection_preview == null:
+		return
+	if not auto_intersect_enabled or curve_kind != 0 or last_node < 0 or bridge == null:
+		_intersection_preview.mesh = null
+		return
+	var points: PackedVector2Array = bridge.preview_road_segment_auto(last_node, cursor_pos.x, cursor_pos.y)
+	if points.is_empty():
+		_intersection_preview.mesh = null
+		return
+	var im := ImmediateMesh.new()
+	im.surface_begin(Mesh.PRIMITIVE_LINES, _line_mat())
+	for point in points:
+		var h: float = bridge.get_terrain_height(point.x, point.y) + 0.65
+		var arm := 1.1
+		im.surface_add_vertex(Vector3(point.x - arm, h, point.y))
+		im.surface_add_vertex(Vector3(point.x + arm, h, point.y))
+		im.surface_add_vertex(Vector3(point.x, h, point.y - arm))
+		im.surface_add_vertex(Vector3(point.x, h, point.y + arm))
+	im.surface_end()
+	_intersection_preview.mesh = im
 
 func _update_preview_line(cursor_pos: Vector2, cursor_h: float) -> void:
 	if curve_kind == 1 and curve_state == 3 and curve_a >= 0 and curve_b >= 0:
