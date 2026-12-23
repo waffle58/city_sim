@@ -773,9 +773,11 @@ impl Sim {
     }
 
     fn seg_direction(&self, seg_id: u32, from_a: bool) -> [f32; 2] {
-        let seg = &self.roads.segments[seg_id as usize];
-        let pa = self.roads.nodes[seg.a as usize].pos;
-        let pb = self.roads.nodes[seg.b as usize].pos;
+        let Some(seg) = self.roads.get_segment(seg_id) else { return [1.0, 0.0]; };
+        let Some(a) = self.roads.get_node(seg.a) else { return [1.0, 0.0]; };
+        let Some(b) = self.roads.get_node(seg.b) else { return [1.0, 0.0]; };
+        let pa = a.pos;
+        let pb = b.pos;
         let dx = pb[0] - pa[0];
         let dy = pb[1] - pa[1];
         let l = (dx * dx + dy * dy).sqrt();
@@ -787,7 +789,7 @@ impl Sim {
         let pos = self.civ_pos[i];
         let target = self.civ_target[i];
         let Some(start_node) = self.nearest_road_node(pos) else { return; };
-        let start_pos = self.roads.nodes[start_node as usize].pos;
+        let start_pos = self.roads.get_node(start_node)?.pos;
         let d2s = ((start_pos[0] - pos[0]).powi(2) + (start_pos[1] - pos[1]).powi(2)).sqrt();
         if d2s > ROAD_SNAP_RADIUS { return; }
         let Some(end_node) = self.nearest_road_node(target) else { return; };
@@ -836,7 +838,7 @@ impl Sim {
             let a = node_path[i];
             let b = node_path[i + 1];
             let Some(seg_id) = self.route_segment(a, b) else { continue; };
-            let seg = &self.roads.segments[seg_id as usize];
+            let Some(seg) = self.roads.get_segment(seg_id) else { continue; };
             let from_a = seg.a == a;
             let side = self.roads.sidewalk_side_for_direction(from_a);
 
