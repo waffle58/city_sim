@@ -28,9 +28,32 @@ transform_format = 1
 visible_instance_count = 0
 mesh = SubResource("BoxMesh_ig7tw")
 
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_city"]
+sky_top_color = Color(0.22, 0.34, 0.52, 1)
+sky_horizon_color = Color(0.68, 0.75, 0.82, 1)
+ground_bottom_color = Color(0.16, 0.18, 0.20, 1)
+ground_horizon_color = Color(0.58, 0.62, 0.65, 1)
+energy_multiplier = 0.8
+
+[sub_resource type="Sky" id="Sky_city"]
+sky_material = SubResource("ProceduralSkyMaterial_city")
+
+[sub_resource type="Environment" id="Environment_city"]
+background_mode = 2
+sky = SubResource("Sky_city")
+ambient_light_source = 2
+ambient_light_energy = 0.55
+ambient_light_sky_contribution = 0.65
+tonemap_mode = 2
+tonemap_exposure = 1.0
+ssao_enabled = true
+ssao_radius = 1.2
+ssao_intensity = 1.0
+
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7mycd"]
 cull_mode = 2
-albedo_color = Color(0.6262097, 0.735357, 0.58383155, 1)
+albedo_color = Color(0.68, 0.75, 0.63, 1)
+roughness = 1.0
 
 [node name="Main" type="Node3D" unique_id=894683745]
 
@@ -39,8 +62,14 @@ transform = Transform3D(1, -3.5801972e-09, 2.9776217e-09, 0, 0.6156615, 0.788010
 fov = 55.0
 script = ExtResource("1_0xm2m")
 
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=551845219]
+environment = SubResource("Environment_city")
+
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=551845218]
 transform = Transform3D(0.8660254, 0.35355338, -0.35355338, 0, 0.70710677, 0.70710677, 0.5, -0.6123724, 0.6123724, 0, 0, 0)
+light_energy = 1.15
+shadow_enabled = true
+directional_shadow_max_distance = 250.0
 
 [node name="Cubes" type="MultiMeshInstance3D" parent="." unique_id=1786985458]
 multimesh = SubResource("MultiMesh_t4f5k")
