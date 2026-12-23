@@ -1024,6 +1024,10 @@ mod road_id_tests {
     fn spawn_civ_at_node_resolves_persistent_id_after_compaction() {
         let mut sim = Sim::new(1234);
 
+        // The default graph connects nodes 0 and 1, so remove that segment first.
+        // Nodes with incident segments cannot be deleted.
+        assert!(sim.delete_road_segment(0));
+
         // Removing the first node compacts the vector but must not renumber IDs.
         assert!(sim.delete_road_node(0));
         let node_id = sim.add_road_node([321.0, -123.0]);
