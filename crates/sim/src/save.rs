@@ -300,7 +300,7 @@ impl Sim {
         let mut roads: Roads = read_json(&root.join("roads/data.json"))?;
         // Version 18 treated profile.width as carriageway-only width. Version 19
         // defines it as the full cross-section budget, so migrate v18 exactly once.
-        if meta.version == 18 {
+        if meta.version < SAVE_VERSION {
             for profile in &mut roads.profiles {
                 profile.width += profile.sidewalk_width * 2.0 + profile.shoulder_width * 2.0;
             }
