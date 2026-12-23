@@ -177,7 +177,6 @@ fn split_curve(
         Some(CurveType::QuadraticBezier { ctrl }) => {
             let q0 = lerp2(pa, *ctrl, t);
             let q1 = lerp2(*ctrl, pb, t);
-            let shared = lerp2(q0, q1, t);
             (
                 Some(CurveType::QuadraticBezier { ctrl: q0 }),
                 Some(CurveType::QuadraticBezier { ctrl: q1 }),
@@ -189,7 +188,6 @@ fn split_curve(
             let q2 = lerp2(*ctrl_b, pb, t);
             let r0 = lerp2(q0, q1, t);
             let r1 = lerp2(q1, q2, t);
-            let _shared = lerp2(r0, r1, t);
             (
                 Some(CurveType::CubicBezier { ctrl_a: q0, ctrl_b: r0 }),
                 Some(CurveType::CubicBezier { ctrl_a: r1, ctrl_b: q2 }),
@@ -198,23 +196,35 @@ fn split_curve(
     }
 }
 
-fn compute_tangents(samples: &[[f32; 2]]) -> Vec<[f32; 2]> {
-    let n = samples.len();
-    let mut tangents = Vec::with_capacity(n);
-    for i in 0..n {
-        let (dx, dy) = if n < 2 {
-            (1.0, 0.0)
-        } else if i == 0 {
-            (samples[1][0] - samples[0][0], samples[1][1] - samples[0][1])
-        } else if i == n - 1 {
-            (samples[n - 1][0] - samples[n - 2][0], samples[n - 1][1] - samples[n - 2][1])
+fn compute_curve_tangents(
+    pa: [f32; 2],
+    pb: [f32; 2],
+    curve: &Option<CurveType>,
+    sample_count: usize,
+    samples: &[[f32; 2]],
+) -> Vec<[f32; 2]> {
+    samples.iter().enumerate().map(|(i, _)| {
+        let t = if sample_count > 0 { i as f32 / sample_count as f32 } else { 0.0 };
+        let derivative = curve_derivative(pa, pb, curve, t);
+        let len = (derivative[0] * derivative[0] + derivative[1] * derivative[1]).sqrt();
+        if len > 1e-6 {
+            [derivative[0] / len, derivative[1] / len]
+        } else if samples.len() > 1 {
+            let (before, after) = if i == 0 {
+                (samples[0], samples[1])
+            } else if i + 1 == samples.len() {
+                (samples[i - 1], samples[i])
+            } else {
+                (samples[i - 1], samples[i + 1])
+            };
+            let dx = after[0] - before[0];
+            let dy = after[1] - before[1];
+            let fallback_len = (dx * dx + dy * dy).sqrt();
+            if fallback_len > 1e-6 { [dx / fallback_len, dy / fallback_len] } else { [1.0, 0.0] }
         } else {
-            (samples[i + 1][0] - samples[i - 1][0], samples[i + 1][1] - samples[i - 1][1])
-        };
-        let len = (dx * dx + dy * dy).sqrt();
-        tangents.push(if len > 1e-6 { [dx / len, dy / len] } else { [1.0, 0.0] });
-    }
-    tangents
+            [1.0, 0.0]
+        }
+    }).collect()
 }
 
 /// Bake all supported curve types through the shared evaluator. The rough pass
@@ -251,7 +261,7 @@ fn bake_segment(
         sample_dist.push(next);
     }
     let length = sample_dist.last().copied().unwrap_or(0.0);
-    let sample_tangents = compute_tangents(&samples);
+    let sample_tangents = compute_curve_tangents(pa, pb, curve, sample_count, &samples);
     (samples, sample_dist, sample_tangents, length)
 }
 
