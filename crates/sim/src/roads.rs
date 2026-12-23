@@ -227,7 +227,7 @@ impl Roads {
 
     pub fn add_node(&mut self, pos: [f32; 2]) -> u32 {
         let id = self.next_node_id;
-        self.next_node_id += 1;
+        self.next_node_id = id.checked_add(1).expect("road node ID space exhausted");
         let idx = self.nodes.len();
         self.nodes.push(RoadNode { id, pos });
         self.adjacency.push(Vec::new());
@@ -246,6 +246,30 @@ impl Roads {
         self.seg_map.get(&id).map(|&i| &self.segments[i])
     }
 
+    /// Reject malformed persisted graphs before rebuilding their lookup maps.
+    pub fn validate_ids(&self) -> Result<(), String> {
+        let mut node_ids = std::collections::HashSet::with_capacity(self.nodes.len());
+        for node in &self.nodes {
+            if !node_ids.insert(node.id) {
+                return Err(format!("duplicate road node ID {}", node.id));
+            }
+        }
+
+        let mut segment_ids = std::collections::HashSet::with_capacity(self.segments.len());
+        for seg in &self.segments {
+            if !segment_ids.insert(seg.id) {
+                return Err(format!("duplicate road segment ID {}", seg.id));
+            }
+            if !node_ids.contains(&seg.a) || !node_ids.contains(&seg.b) {
+                return Err(format!(
+                    "road segment {} references missing endpoint(s) {}-{}",
+                    seg.id, seg.a, seg.b
+                ));
+            }
+        }
+        Ok(())
+    }
+
     fn get_segment_mut(&mut self, id: u32) -> Option<&mut RoadSegment> {
         let idx = *self.seg_map.get(&id)?;
         self.segments.get_mut(idx)
@@ -258,6 +282,15 @@ impl Roads {
     // ---- Maps / adjacency ----
 
     fn rebuild_maps(&mut self) {
+        // Persistent IDs are independent of vector positions. Repair stale
+        // allocation counters when rebuilding derived state after a load.
+        if let Some(max_id) = self.nodes.iter().map(|n| n.id).max() {
+            self.next_node_id = self.next_node_id.max(max_id.saturating_add(1));
+        }
+        if let Some(max_id) = self.segments.iter().map(|s| s.id).max() {
+            self.next_segment_id = self.next_segment_id.max(max_id.saturating_add(1));
+        }
+
         self.node_map.clear();
         self.node_map.reserve(self.nodes.len());
         for (idx, node) in self.nodes.iter().enumerate() {
@@ -379,7 +412,7 @@ impl Roads {
         let (samples, sample_dist, sample_tangents, length) = bake_segment(pa, pb, &curve);
 
         let id = self.next_segment_id;
-        self.next_segment_id += 1;
+        self.next_segment_id = id.checked_add(1).expect("road segment ID space exhausted");
         let idx = self.segments.len();
         self.segments.push(RoadSegment {
             id, a, b, road_type, elevation, curve, length,
@@ -1076,6 +1109,51 @@ impl Roads {
 mod tests {
     use super::*;
     use crate::Terrain;
+
+    #[test]
+    fn persistent_ids_survive_compaction_and_rebuild() {
+        let mut roads = Roads::default();
+        let a = roads.add_node([0.0, 0.0]);
+        let b = roads.add_node([10.0, 0.0]);
+        let c = roads.add_node([20.0, 0.0]);
+        let d = roads.add_node([30.0, 0.0]);
+        let first = roads.add_segment(a, b, 0).unwrap();
+        let middle = roads.add_segment(b, c, 0).unwrap();
+        let last = roads.add_segment(c, d, 0).unwrap();
+
+        assert!(roads.delete_segment(middle));
+        assert!(roads.get_segment(first).is_some());
+        assert!(roads.get_segment(last).is_some());
+
+        // Simulate stale persisted counters. Rebuilding maps must not reuse
+        // IDs already present in the compacted graph.
+        let encoded = serde_json::to_string(&roads).unwrap();
+        let mut loaded: Roads = serde_json::from_str(&encoded).unwrap();
+        loaded.next_node_id = 0;
+        loaded.next_segment_id = 0;
+        loaded.rebuild_adjacency();
+
+        assert_eq!(loaded.get_segment(first).unwrap().id, first);
+        assert_eq!(loaded.get_segment(last).unwrap().id, last);
+        let new_node = loaded.add_node([40.0, 0.0]);
+        let new_segment = loaded.add_segment(d, new_node, 0).unwrap();
+        assert!(new_node > d);
+        assert!(new_segment > last);
+        assert_eq!(loaded.nodes.iter().map(|n| n.id).collect::<std::collections::HashSet<_>>().len(), loaded.nodes.len());
+        assert_eq!(loaded.segments.iter().map(|s| s.id).collect::<std::collections::HashSet<_>>().len(), loaded.segments.len());
+    }
+
+    #[test]
+    fn malformed_duplicate_road_ids_are_rejected() {
+        let mut roads = Roads::default();
+        let a = roads.add_node([0.0, 0.0]);
+        let b = roads.add_node([10.0, 0.0]);
+        let c = roads.add_node([20.0, 0.0]);
+        roads.add_segment(a, b, 0).unwrap();
+        roads.add_segment(b, c, 0).unwrap();
+        roads.nodes[1].id = roads.nodes[0].id;
+        assert!(roads.validate_ids().is_err());
+    }
 
     #[test]
     fn straight_basics() {
