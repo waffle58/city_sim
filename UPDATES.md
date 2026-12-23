@@ -307,12 +307,23 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 - Awaiting a fresh workspace build and test run. No runtime or Godot validation is claimed.
 
 
-## In progress — [PR 11 (32): `0.01-11-32-PreAlpha` — Diagnose black terrain with unshaded material](https://github.com/waffle58/city_sim/pull/32)
+## 2026-12-23 — [PR 11 (32): `0.01-11-32-PreAlpha` — Diagnose black terrain with unshaded material](https://github.com/waffle58/city_sim/pull/32)
 
-**Diagnostic change**
-- Temporarily set the terrain's StandardMaterial3D to unshaded mode while keeping its existing albedo color and double-sided culling.
-- This bypasses lighting and normal calculations without changing terrain geometry, indices, or the road materials. If the top becomes green, investigate terrain normals/lighting; if it remains black, investigate mesh data, material assignment, or bridge output. The underside should also render the same base color when the material is unshaded.
+**What changed**
+- Added a temporary unshaded terrain material setting to distinguish lighting/normal problems from mesh/material/bridge problems.
+
+**Follow-up**
+- The user tested the merged change, but terrain remained black on top and white underneath. Godot logged a `SpatialMaterial remapped parameter not found` warning containing the diagnostic comment text. The warning indicates the comment was parsed as a material parameter, so the diagnostic setting was not reliably tested. PR 12 (33) removes that invalid comment and retains the unshaded setting for a clean retest.
 
 **Validation**
-- Diagnostic-only scene change. Godot 4.7 runtime validation has not been performed; user testing is required.
-- Revert the unshaded setting after the result is observed and use the result to guide the permanent fix.
+- User reported no visible change. The intended unshaded diagnostic result is inconclusive until the corrected scene is tested in Godot 4.7.
+
+
+## In progress — [PR 12 (33): `0.01-12-33-PreAlpha` — Correct terrain diagnostic scene serialization](https://github.com/waffle58/city_sim/pull/33)
+
+**Scope**
+- Remove the `#` diagnostic comment from the serialized Godot scene resource. Godot interpreted the comment text as a legacy material parameter, preventing a trustworthy unshaded-mode test.
+- Keep `shading_mode = 1` and all other terrain, road, mesh, and lighting settings unchanged so the user can retest the intended diagnostic.
+
+**Validation**
+- Static scene-file correction only. Godot 4.7 runtime validation has not been performed; retest in the editor and confirm the warning is gone.
