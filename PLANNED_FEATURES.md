@@ -241,3 +241,10 @@ The repository-wide PR references below describe completed historical developmen
 ### Terrain diagnostic correction
 - Godot 4 `BaseMaterial3D.SHADING_MODE_UNSHADED` is enum value `0`; value `1` is per-pixel shading. Previous diagnostic scene settings used the wrong enum value, so those tests did not actually bypass lighting.
 - Re-run the material/lighting isolation with the correct enum before making further changes to terrain normals, winding, or light setup.
+
+
+### Terrain lit-rendering isolation — PR 15 (36)
+- The corrected unshaded diagnostic confirmed that generated terrain is visible and the configured material reaches its mesh instances. Its uniform green appearance is expected and does not validate lighting or normals.
+- Next isolate ordinary terrain rendering with per-pixel shading and conventional back-face culling. Keep light/environment settings, mesh data, normals, and LOD unchanged during this test.
+- Rust-side regression tests already assert upward geometric triangle normals and positive-Y vertex normals for the exported terrain. If the lit top surface remains black after this material-only test, add a temporary world-space normal visualization and inspect the actual Godot mesh data before changing the normal-generation algorithm.
+- Do not add terrain textures as a workaround for incorrect lighting. Introduce shared, tiling terrain PBR maps only after the lit material baseline is correct; textures change surface appearance, not mesh normals or light response.
