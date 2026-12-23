@@ -215,15 +215,26 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 **Follow-up**
 - The initial shader projected the main road surfaces along world X/Z. PR 4 (25), formal identifier `0.01-4-25-PreAlpha`, corrects this to road-aligned ribbon UVs and supplies real placeholder map assets. Junction patches remain temporarily world-aligned pending proper junction mapping.
 
-## In progress — [PR 4 (25): `0.01-4-25-PreAlpha` — Road-aligned texture mapping and placeholder assets](https://github.com/waffle58/city_sim/pull/25)
+
+## 2026-12-23 — [PR 4 (25): 0.01-4-25-PreAlpha — Road-aligned texture mapping and placeholder assets](https://github.com/waffle58/city_sim/pull/25)
+
+**What changed**
+- Changed road ribbon UVs to use centerline distance and lateral distance, so asphalt and concrete textures follow road direction and retain physical scale across widths.
+- Added tangent-space normal sampling oriented from road-surface position/UV derivatives.
+- Added placeholder albedo, normal, and ORM SVG maps for asphalt and concrete, plus shared detail variation and sample marking masks.
+- Kept junction patches temporarily world-aligned and documented that segment splits still restart longitudinal texture phase.
+
+**Follow-up**
+- Godot 4.7 reported a shader parser error in the normal sampler declaration, preventing the road material from loading. PR 5 (26), formal identifier `0.01-5-26-PreAlpha`, removes the unsupported default-normal hint and cleans the GDScript warnings reported during startup.
+
+## In progress — [PR 5 (26): `0.01-5-26-PreAlpha` — Fix Godot road shader and startup warnings](https://github.com/waffle58/city_sim/pull/26)
 
 **Status:** Draft / awaiting review and merge.
 
 **Proposed changes**
-- Change road ribbon UVs to use centerline distance and lateral distance, so asphalt and concrete textures follow straight and curved road directions at a consistent physical scale.
-- Derive tangent-space normal mapping from the road surface's position/UV derivatives.
-- Add tileable placeholder albedo, normal, and ORM maps for asphalt and concrete, plus shared detail variation and sample marking masks.
-- Keep material resources shared and replaceable with sourced maps; leave junction patch mapping as a documented interim world-aligned path.
+- Remove the unsupported `hint_default_normal` sampler hint while retaining Godot's documented `hint_normal` import hint and texture filtering/repeat settings.
+- Rename camera/editor locals that shadow built-in identifiers or are declared in confusable scopes.
+- Preserve road geometry, road-aligned UVs, material parameters, and editor behavior.
 
 **Validation**
-- Not yet run in Godot 4.7. SVG import, shader compilation, curved-road orientation, normal-map response, and segment-split continuity still require editor/runtime validation.
+- Not run in Godot 4.7 in this environment. Verify shader compilation, material loading, road visibility, and a clean GDScript reload in the editor.
