@@ -1,30 +1,41 @@
 extends Node3D
 
-## Builds batched road surfaces by material. Rust remains authoritative for
-## road profiles, sampled geometry, terrain height, and lane allocation.
+## Builds one batched road mesh with shared, reusable surface materials.
+## Rust remains authoritative for road profiles, sampled geometry, terrain
+## height, and lane allocation. Godot owns the visual material catalogue.
 
 @export var bridge_path: NodePath = "../CityBridge"
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
 
+const ASPHALT_MATERIAL_PATH := "res://assets/road/materials/asphalt/default/material.tres"
+const CONCRETE_MATERIAL_PATH := "res://assets/road/materials/concrete/default/material.tres"
+
 var last_rev := -1
 var mesh_instance: MeshInstance3D
-var asphalt_material: StandardMaterial3D
-var concrete_material: StandardMaterial3D
-var marking_material: StandardMaterial3D
+var asphalt_material: Material
+var concrete_material: Material
+var marking_material: Material
 
 func _ready() -> void:
 	mesh_instance = MeshInstance3D.new()
 	add_child(mesh_instance)
 
-	asphalt_material = _make_material(Color(0.105, 0.11, 0.12), 0.94)
-	concrete_material = _make_material(Color(0.38, 0.39, 0.38), 0.88)
-	marking_material = _make_material(Color(0.88, 0.86, 0.76), 0.72)
+	asphalt_material = load(ASPHALT_MATERIAL_PATH) as Material
+	concrete_material = load(CONCRETE_MATERIAL_PATH) as Material
+	if asphalt_material == null:
+		push_error("Road renderer could not load asphalt material: " + ASPHALT_MATERIAL_PATH)
+		asphalt_material = _make_fallback_material(Color(0.105, 0.11, 0.12), 0.94)
+	if concrete_material == null:
+		push_error("Road renderer could not load concrete material: " + CONCRETE_MATERIAL_PATH)
+		concrete_material = _make_fallback_material(Color(0.38, 0.39, 0.38), 0.88)
 
-func _make_material(color: Color, roughness: float) -> StandardMaterial3D:
+	marking_material = _make_fallback_material(Color(0.88, 0.86, 0.76), 0.72)
+
+func _make_fallback_material(color: Color, material_roughness: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
-	material.roughness = roughness
+	material.roughness = material_roughness
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return material
