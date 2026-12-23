@@ -675,6 +675,15 @@ mod tests {
     }
 
     #[test]
+    fn chunk_mesh_lods_reduce_triangle_count_at_expected_steps() {
+        let terrain = Terrain::flat(16, 16, 1.0, 0);
+        let mesh = terrain.chunk_mesh(0, 0);
+        assert_eq!(mesh.indices.len() / 3, 16 * 16 * 2);
+        assert_eq!(mesh.lod2_indices.len() / 3, 8 * 8 * 2);
+        assert_eq!(mesh.lod4_indices.len() / 3, 4 * 4 * 2);
+    }
+
+    #[test]
     fn chunk_mesh_front_face_cross_products_match_upward_normals() {
         let terrain = Terrain::flat(2, 2, 1.0, 0);
         let mesh = terrain.chunk_mesh(0, 0);
