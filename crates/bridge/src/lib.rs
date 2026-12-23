@@ -605,8 +605,11 @@ impl CityBridge {
             return VarDictionary::new();
         };
         let mut out = VarDictionary::new();
+        let Some(seg) = sim.roads.get_segment(seg_id) else { return VarDictionary::new(); };
+        let t = if seg.length > 0.0 { (d / seg.length).clamp(0.01, 0.99) } else { 0.5 };
         out.set("seg_id", seg_id as i32);
         out.set("d", d);
+        out.set("t", t);
         out.set("world_x", wp[0]);
         out.set("world_y", wp[1]);
         out
@@ -677,14 +680,10 @@ impl CityBridge {
     }
 
     #[func]
-    fn drag_road_segment(&mut self, seg_id: i32, d: f32, x: f32, y: f32) -> bool {
+    fn drag_road_segment(&mut self, seg_id: i32, t0: f32, x: f32, y: f32) -> bool {
         if seg_id < 0 { return false; }
         let Some(sim) = self.sim.as_mut() else { return false; };
-        let Some(seg) = sim.roads.get_segment(seg_id as u32) else { return false; };
-        let length = seg.length;
-        if length <= 0.0 { return false; }
-        let t0 = (d / length).clamp(0.01, 0.99);
-        sim.drag_road_segment_to(seg_id as u32, t0, [x, y])
+        sim.drag_road_segment_to(seg_id as u32, t0.clamp(0.01, 0.99), [x, y])
     }
 
     #[func]
