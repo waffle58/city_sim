@@ -295,3 +295,13 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 **Validation**
 - Rust and Godot builds/tests have not yet been run in this environment. Validate ArrayMesh LOD transitions and chunk seams in Godot 4.7, inspect road materials at close and overview distances, and profile before/after.
 - Per-chunk LOD may expose boundary discontinuities when adjacent chunks select different levels; inspect seams carefully before treating LOD as production-ready.
+
+
+## In progress — [PR 10 (31): `0.01-10-31-PreAlpha` — Fix terrain LOD build errors](https://github.com/waffle58/city_sim/pull/31)
+
+**Reported build issue**
+- Move the terrain LOD row endpoint calculation into the outer row-loop scope so it remains available when advancing to the next row. The previous placement declared `next_j` inside the inner column loop, then referenced it after that scope ended.
+- Remove an unused local binding in the junction outline existence check without changing its early-return behavior.
+
+**Validation**
+- Awaiting a fresh workspace build and test run. No runtime or Godot validation is claimed.
