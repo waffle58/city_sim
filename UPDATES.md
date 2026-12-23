@@ -449,3 +449,16 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Static source review only. Godot 4.7.2 shader compilation, world-projection appearance, concrete color, and runtime profiling still require in-game validation. World-XZ projection prioritizes seamless isotropic surface mapping; inspect texture orientation on long straights and curves.
+
+
+## In progress — [PR 24 (45): `0.01-24-45-PreAlpha` — Rank road anti-tiling and rendering performance methods]
+
+**What changed**
+- Compared anti-tiling approaches and ranked stochastic texturing first for asphalt, Wang tiles as the lower-runtime-cost fallback, and macro variation as a restrained complement.
+- Deferred rotated multi-sampling and rejected texture bombing for continuous asphalt.
+- Ranked performance work around profiling first, spatial road/terrain chunking, texture import/bandwidth policy, LOD/HLOD, material reuse/instancing, and conditional occlusion/texture-array/streaming work.
+- Consolidated implementation into two planned PRs: road material anti-tiling/validation, followed by the city-scale rendering performance foundation.
+- Added explicit visual, GPU/CPU, frame-time, rebuild, and memory validation gates.
+
+**Validation**
+- Planning and research documentation only. No renderer implementation, Godot shader compilation, or runtime performance change is included.
