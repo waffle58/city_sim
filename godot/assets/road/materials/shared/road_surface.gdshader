@@ -91,12 +91,14 @@ void fragment() {
         bitangent = -bitangent;
     }
 
-    vec3 sampled_normal = texture(normal_texture, material_uv).rgb * 2.0 - 1.0;
-    sampled_normal.xy *= normal_strength;
-    vec3 world_normal = normalize(
-        tangent * sampled_normal.x
-        + bitangent * sampled_normal.y
-        + geometric_normal * max(sampled_normal.z, 0.001)
-    );
-    NORMAL = normalize(mat3(VIEW_MATRIX) * world_normal);
+    if (normal_strength > 0.001) {
+        vec3 sampled_normal = texture(normal_texture, material_uv).rgb * 2.0 - 1.0;
+        sampled_normal.xy *= normal_strength;
+        vec3 world_normal = normalize(
+            tangent * sampled_normal.x
+            + bitangent * sampled_normal.y
+            + geometric_normal * max(sampled_normal.z, 0.001)
+        );
+        NORMAL = normalize(mat3(VIEW_MATRIX) * world_normal);
+    }
 }
