@@ -53,13 +53,14 @@ This document tracks intended near-term and future work. It is a planning refere
 ## Camera and navigation
 
 ### Standard city camera
-- Perspective camera starting point: 55-degree vertical FOV, with a configurable range rather than a hard-coded one-off value.
+- Perspective camera starting point: 60-degree vertical FOV, adjustable from 45 to 70 degrees. This is a moderate perspective starting point; tune against actual city scale and screen aspect ratios rather than treating it as a universal standard.
 - Default view should be a comfortable elevated city overview (roughly 50–55 degrees downward pitch), with enough pitch range to inspect citizens and street-level activity.
 - WASD moves across the ground plane relative to camera yaw; Shift accelerates movement.
 - Q/E rotates yaw.
-- Right-mouse drag orbits and tilts the camera; vertical look is mouse-driven, with pitch limits to prevent flipping or looking below the ground.
+- Right-mouse drag orbits around a ground-plane focus point and tilts the camera; vertical look is mouse-driven, with pitch limits to prevent flipping or going below the ground.
+- Shift+right-click is reserved for editor actions (ending a road chain / splitting a segment), avoiding a conflict with camera orbit.
 - Middle-mouse drag pans the view in screen-relative ground-plane directions.
-- Mouse wheel dollies the camera in/out with sensible near/far limits and speed scaling.
+- Mouse wheel dollies the camera in/out by scaling orbit distance, with sensible near/far limits and speed scaling.
 - Camera movement, pan, orbit, and zoom should remain smooth and frame-rate independent.
 - Input bindings should eventually be configurable through a rebindable controls/settings layer.
 
