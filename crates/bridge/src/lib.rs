@@ -533,9 +533,11 @@ impl CityBridge {
                 let mut lane = 1;
                 while lane < profile.lanes {
                     let offset = -half_carriageway + lane as f32 * lane_width;
-                    let mut d = 0.0;
-                    while d < seg.length {
-                        let dash_end = (d + 3.0).min(seg.length);
+                    let start_clearance = if roads.neighbors(seg.a).len() >= 2 { 2.5 } else { 0.0 };
+                    let end_clearance = if roads.neighbors(seg.b).len() >= 2 { 2.5 } else { 0.0 };
+                    let mut d = start_clearance;
+                    while d < seg.length - end_clearance {
+                        let dash_end = (d + 3.0).min(seg.length - end_clearance);
                         append_strip(&mut marking_positions, &mut marking_normals, &mut marking_uvs,
                             &mut marking_indices, seg.id, d, dash_end,
                             offset + MARKING_HALF_WIDTH, offset - MARKING_HALF_WIDTH,
