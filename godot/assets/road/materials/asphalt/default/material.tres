@@ -1,9 +1,9 @@
 [gd_resource type="ShaderMaterial" load_steps=5 format=3]
 
 [ext_resource type="Shader" path="res://assets/road/materials/shared/road_surface.gdshader" id="1_shader"]
-[ext_resource type="Texture2D" path="res://assets/road/materials/asphalt/default/albedo.svg" id="2_albedo"]
-[ext_resource type="Texture2D" path="res://assets/road/materials/asphalt/default/normal.svg" id="3_normal"]
-[ext_resource type="Texture2D" path="res://assets/road/materials/asphalt/default/orm.svg" id="4_orm"]
+[ext_resource type="Texture2D" path="res://assets/road/materials/asphalt/default/albedo.png" id="2_albedo"]
+[ext_resource type="Texture2D" path="res://assets/road/materials/asphalt/default/normal.png" id="3_normal"]
+[ext_resource type="Texture2D" path="res://assets/road/materials/asphalt/default/orm.png" id="4_orm"]
 
 [resource]
 render_priority = 0
@@ -11,11 +11,7 @@ shader = ExtResource("1_shader")
 shader_parameter/albedo_texture = ExtResource("2_albedo")
 shader_parameter/normal_texture = ExtResource("3_normal")
 shader_parameter/orm_texture = ExtResource("4_orm")
-shader_parameter/base_color = Color(1, 1, 1, 1)
 shader_parameter/texture_world_size = Vector2(4, 4)
-shader_parameter/roughness = 0.84
 shader_parameter/normal_strength = 0.12
-shader_parameter/ao_strength = 0.8
-shader_parameter/metallic_strength = 0.0
 shader_parameter/grain_strength = 0.008
 shader_parameter/detail_strength = 0.0

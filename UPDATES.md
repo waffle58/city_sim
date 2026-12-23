@@ -402,3 +402,14 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Planning/documentation change only. No renderer implementation or runtime validation is included.
+
+## In progress — [PR 20 (41): `0.01-20-41-PreAlpha` — Use road PBR textures as authoritative material data]
+
+**What changed**
+- Point asphalt and concrete material resources at their existing PNG albedo, normal, and ORM maps instead of the obsolete SVG placeholders.
+- Stop multiplying source albedo by a scalar tint, so the texture's authored color is displayed directly (apart from the intentionally subtle procedural/detail variation).
+- Use the packed ORM channels directly for ambient occlusion (R), roughness (G), and metallic (B), rather than allowing scalar overrides to suppress or weaken the map data.
+- Retain per-material world-space texture sizing and conservative normal-map strength.
+
+**Validation**
+- Static resource/shader review only. Godot 4.7 shader compilation, texture import verification, and in-game visual testing have not been run here. After pulling, allow Godot to import the PNGs and verify that the maps appear correctly on asphalt and concrete.
