@@ -126,8 +126,8 @@ func _input(event: InputEvent) -> void:
 			elif _drag_button == MOUSE_BUTTON_MIDDLE:
 				var right := Vector3(cos(_yaw), 0.0, -sin(_yaw))
 				var forward := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
-				var scale := maxf(_distance, 10.0) * pan_sensitivity
-				_focus_point += (-right * event.relative.x + forward * event.relative.y) * scale
+				var pan_scale := maxf(_distance, 10.0) * pan_sensitivity
+				_focus_point += (-right * event.relative.x + forward * event.relative.y) * pan_scale
 				_apply_camera_transform()
 			get_viewport().set_input_as_handled()
 
