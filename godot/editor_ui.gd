@@ -196,6 +196,117 @@ func _build_road_panel() -> void:
 	_reload_road_profiles()
 	_refresh_road_panel()
 
+func _make_line_edit(placeholder_text: String) -> LineEdit:
+	var field := LineEdit.new()
+	field.placeholder_text = placeholder_text
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return field
+
+func _make_spin(minimum: float, maximum: float, step: float) -> SpinBox:
+	var field := SpinBox.new()
+	field.min_value = minimum
+	field.max_value = maximum
+	field.step = step
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return field
+
+func _add_profile_row(label_a: String, control_a: Control, label_b: String = "", control_b: Control = null) -> void:
+	var row := HBoxContainer.new()
+	context_box.add_child(row)
+	var label := Label.new()
+	label.text = label_a
+	row.add_child(label)
+	row.add_child(control_a)
+	if control_b != null:
+		var label2 := Label.new()
+		label2.text = label_b
+		row.add_child(label2)
+		row.add_child(control_b)
+
+func _reload_road_profiles(preferred_id: int = -1) -> void:
+	if bridge == null or profile_option == null:
+		return
+	profile_cache = bridge.get_road_profiles()
+	profile_option.clear()
+	var chosen_index := -1
+	for i in profile_cache.size():
+		var profile: Dictionary = profile_cache[i]
+		profile_option.add_item("%s  [%s]" % [profile.get("name", "Profile"), profile.get("category", "Custom")])
+		profile_option.set_item_metadata(i, int(profile.get("id", -1)))
+		var profile_id: int = int(profile.get("id", -1))
+		if profile_id == preferred_id or (preferred_id < 0 and road_editor != null and profile_id == road_editor.selected_profile_id):
+			chosen_index = i
+	if chosen_index < 0 and not profile_cache.is_empty():
+		chosen_index = 0
+	if chosen_index >= 0:
+		profile_option.select(chosen_index)
+		_on_profile_selected(chosen_index)
+
+func _on_profile_selected(index: int) -> void:
+	if index < 0 or index >= profile_cache.size():
+		return
+	var profile: Dictionary = profile_cache[index]
+	selected_profile_id = int(profile.get("id", -1))
+	if road_editor != null:
+		road_editor.selected_profile_id = selected_profile_id
+	profile_name_input.text = str(profile.get("name", ""))
+	profile_category_input.text = str(profile.get("category", "Small"))
+	profile_width_input.value = float(profile.get("width", 6.0))
+	profile_lanes_input.value = int(profile.get("lanes", 2))
+	profile_speed_input.value = float(profile.get("speed_limit", 8.0))
+	profile_surface_input.text = str(profile.get("surface", "asphalt"))
+	profile_sidewalk_input.value = float(profile.get("sidewalk_width", 1.5))
+	profile_shoulder_input.value = float(profile.get("shoulder_width", 0.0))
+	var direction := str(profile.get("direction", "two_way"))
+	for i in 3:
+		if str(profile_direction_option.get_item_metadata(i)) == direction:
+			profile_direction_option.select(i)
+			break
+
+func _profile_values() -> Array:
+	return [profile_name_input.text, profile_category_input.text, profile_width_input.value,
+		int(profile_lanes_input.value), str(profile_direction_option.get_item_metadata(profile_direction_option.get_selected())),
+		profile_speed_input.value, profile_surface_input.text, profile_sidewalk_input.value, profile_shoulder_input.value]
+
+func _save_profile_edits() -> void:
+	if bridge == null or selected_profile_id < 0:
+		return
+	var values := _profile_values()
+	if bridge.update_road_profile(selected_profile_id, values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], values[8]):
+		_reload_road_profiles(selected_profile_id)
+		profile_status_label.text = "Profile updated. Save the city (Ctrl+S) to persist it."
+	else:
+		profile_status_label.text = "Profile update failed."
+
+func _duplicate_profile() -> void:
+	if bridge == null:
+		return
+	var values := _profile_values()
+	values[0] = str(values[0]) + " Copy"
+	var new_id: int = bridge.create_road_profile(values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], values[8])
+	if new_id >= 0:
+		_reload_road_profiles(new_id)
+		profile_status_label.text = "Profile duplicated. Save the city (Ctrl+S) to persist it."
+
+func _delete_profile() -> void:
+	if bridge == null or selected_profile_id < 0:
+		return
+	if bridge.delete_road_profile(selected_profile_id):
+		_reload_road_profiles()
+		profile_status_label.text = "Profile deleted. Save the city (Ctrl+S) to persist it."
+	else:
+		profile_status_label.text = "Cannot delete a profile still used by road segments."
+
+func _apply_profile_to_selection() -> void:
+	if bridge == null or select_editor == null or selected_profile_id < 0:
+		return
+	var applied := 0
+	for item in select_editor.selection:
+		if item.get("kind", "") == "segment":
+			if bridge.set_road_segment_profile(int(item.get("id", -1)), selected_profile_id):
+				applied += 1
+	profile_status_label.text = "Applied to %d selected segment(s). Save the city (Ctrl+S) to persist it." % applied
+
 func _build_select_panel() -> void:
 	select_info_label = Label.new()
 	select_info_label.text = "Nothing selected"
