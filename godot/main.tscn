@@ -41,9 +41,9 @@ sky_material = SubResource("ProceduralSkyMaterial_city")
 [sub_resource type="Environment" id="Environment_city"]
 background_mode = 2
 sky = SubResource("Sky_city")
-ambient_light_source = 2
-ambient_light_energy = 0.55
-ambient_light_sky_contribution = 0.65
+ambient_light_source = 1
+ambient_light_color = Color(0.55, 0.58, 0.62, 1)
+ambient_light_energy = 0.45
 tonemap_mode = 2
 tonemap_exposure = 1.0
 ssao_enabled = true
@@ -66,8 +66,8 @@ script = ExtResource("1_0xm2m")
 environment = SubResource("Environment_city")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=551845218]
-transform = Transform3D(0.8660254, 0.35355338, -0.35355338, 0, 0.70710677, 0.70710677, 0.5, -0.6123724, 0.6123724, 0, 0, 0)
-light_energy = 1.15
+rotation_degrees = Vector3(-45, -30, 0)
+light_energy = 1.0
 shadow_enabled = true
 directional_shadow_max_distance = 250.0
 
