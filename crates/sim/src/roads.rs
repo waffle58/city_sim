@@ -992,9 +992,8 @@ impl Roads {
         }
         if boundary.len() < 3 { return None; }
         boundary.sort_by(|a, b| {
-            let aa = (a[1] - node.pos[1]).atan2(a[0] - node.pos[0]);
-            let ba = (b[1] - node.pos[1]).atan2(b[0] - node.pos[0]);
-            aa.partial_cmp(&ba).unwrap_or(std::cmp::Ordering::Equal)
+            a[0].partial_cmp(&b[0]).unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a[1].partial_cmp(&b[1]).unwrap_or(std::cmp::Ordering::Equal))
         });
         boundary.dedup_by(|a, b| {
             let dx = a[0] - b[0];
@@ -1002,7 +1001,29 @@ impl Roads {
             dx * dx + dz * dz < 1e-6
         });
         if boundary.len() < 3 { return None; }
-        Some((boundary, dominant?.1))
+
+        // A convex hull removes interior boundary samples and guarantees a
+        // simple polygon for fan triangulation, including acute/skewed arms.
+        let cross = |o: [f32; 2], a: [f32; 2], b: [f32; 2]| {
+            (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+        };
+        let mut hull: Vec<[f32; 2]> = Vec::with_capacity(boundary.len() * 2);
+        for &point in &boundary {
+            while hull.len() >= 2 && cross(hull[hull.len() - 2], hull[hull.len() - 1], point) <= 1e-6 {
+                hull.pop();
+            }
+            hull.push(point);
+        }
+        let lower_len = hull.len();
+        for &point in boundary.iter().rev().skip(1) {
+            while hull.len() > lower_len && cross(hull[hull.len() - 2], hull[hull.len() - 1], point) <= 1e-6 {
+                hull.pop();
+            }
+            hull.push(point);
+        }
+        if hull.len() > 1 { hull.pop(); }
+        if hull.len() < 3 { return None; }
+        Some((hull, dominant?.1))
     }
 
     pub fn distance_along(&self, seg_id: u32, pos: [f32; 2]) -> f32 {
