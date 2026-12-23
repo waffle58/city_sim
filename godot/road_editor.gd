@@ -343,10 +343,36 @@ func _process(_delta: float) -> void:
 func _update_intersection_preview(cursor_pos: Vector2) -> void:
 	if _intersection_preview == null:
 		return
-	if not auto_intersect_enabled or curve_kind != 0 or last_node < 0 or bridge == null:
+	if not auto_intersect_enabled or bridge == null:
 		_intersection_preview.mesh = null
 		return
-	var points: PackedVector2Array = bridge.preview_road_segment_auto(last_node, cursor_pos.x, cursor_pos.y)
+
+	var start_id := -1
+	var end_pos := cursor_pos
+	var preview_kind := 0
+	var ctrl_a := Vector2.ZERO
+	var ctrl_b := Vector2.ZERO
+	if curve_kind == 0 and last_node >= 0:
+		start_id = last_node
+	elif curve_kind == 1 and curve_state == 3 and curve_a >= 0 and curve_b >= 0:
+		start_id = curve_a
+		end_pos = _node_position(curve_b)
+		preview_kind = 1
+		ctrl_a = curve_ctrl_a
+		ctrl_b = _snap_ctrl(curve_b, cursor_pos)
+	elif curve_kind == 2 and curve_state == 2 and curve_a >= 0 and curve_b >= 0:
+		start_id = curve_a
+		end_pos = _node_position(curve_b)
+		preview_kind = 2
+		ctrl_a = cursor_pos
+	else:
+		_intersection_preview.mesh = null
+		return
+
+	var points: PackedVector2Array = bridge.preview_road_intersections(
+		start_id, end_pos.x, end_pos.y, preview_kind,
+		ctrl_a.x, ctrl_a.y, ctrl_b.x, ctrl_b.y
+	)
 	if points.is_empty():
 		_intersection_preview.mesh = null
 		return
