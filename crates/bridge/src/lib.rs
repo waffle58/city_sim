@@ -158,6 +158,23 @@ impl CityBridge {
         let Some(sim) = self.sim.as_mut() else { return -1; };
         sim.add_road_node([x, y]) as i32
     }
+    /// Preview proposed auto-intersections without changing the simulation graph.
+    /// The underlying Roads query is also used by the commit path.
+    #[func]
+    fn preview_road_segment_auto(&self, start_node: i32, end_x: f32, end_y: f32) -> PackedVector2Array {
+        if start_node < 0 { return PackedVector2Array::new(); }
+        let Some(sim) = &self.sim else { return PackedVector2Array::new(); };
+        let points = sim.roads.preview_segment_intersections(
+            start_node as u32,
+            [end_x, end_y],
+            None,
+        );
+        let converted: Vec<Vector2> = points.iter()
+            .map(|p| Vector2::new(p[0], p[1]))
+            .collect();
+        PackedVector2Array::from(converted.as_slice())
+    }
+
     #[func]
     fn add_road_segment(&mut self, a: i32, b: i32, auto_intersect: bool) -> VarDictionary {
         if a < 0 || b < 0 { return VarDictionary::new(); }
