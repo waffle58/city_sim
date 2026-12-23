@@ -109,6 +109,17 @@ The repository-wide PR references below describe completed historical developmen
 - **PR #21 — Editor UI viewport/layout fix:** establish a 1920×1080 default viewport/window and keep tall editor panels within the available screen height using scrolling. This is a prototype usability fix, not the planned UI redesign.
 - **PR 1 (22) — `0.01-1-22-PreAlpha` — Road rendering and intersection foundations:** implement the agreed cross-section, materials, markings, and initial junction-surface work described below.
 
+### Road surface materials and markings follow-up
+
+- Implement road surfaces as layered, reusable materials rather than unique painted textures per road segment. Keep the base surface (asphalt, concrete, gravel, etc.) separate from overlays and localized detail.
+- Use world-space X/Z mapping or another continuous world-scaled mapping for base surface textures so texture scale and orientation remain consistent across segment boundaries, junctions, and different road widths.
+- Build a reusable Godot shader/material path that blends base color, normal, and roughness maps with optional subtle variation and wear. Keep material definitions keyed by stable IDs and cache shared resources.
+- Keep road markings independent from the base surface. Continue using geometry for continuous lane lines and other long linear markings where it gives reliable placement; use decal-style overlays or UV-space mask textures for arrows, stop bars, crosswalks, symbols, and localized paint.
+- For painted overlays, use a separate grayscale mask/alpha layer (or packed mask atlas) to control where marking color and optional roughness/normal changes appear over the underlying road material. Blend the overlay in the road shader rather than modifying or duplicating the source asphalt texture. Ensure the mask uses a continuous, well-defined coordinate system across road pieces.
+- Avoid CPU-side painting or generating a unique combined texture for every road segment as the default approach. Reserve render-target painting for a later interactive road-wear or player-customization feature if it becomes necessary.
+- Source initial PBR materials from clearly licensed libraries, record attribution/license metadata, and keep texture resolution, mipmaps, and GPU compression within a defined asset budget.
+- Future — Proper junction formation: replace the current provisional junction surface construction with topology-aware intersection boundaries and robust polygon triangulation. Preserve concave inner corners and road-edge continuity; handle acute angles, unequal approaches, T-junctions, multi-arm junctions, and complex curb/sidewalk transitions. Add corner/miter handling without arbitrarily changing the intended road footprint. The current basic junction result is acceptable as an interim foundation, not the final intersection system.
+
 ### Advanced road editing
 
 - **Future — Simple edit refinement:** revisit quadratic click-and-drag behavior, continuous-drag stability, and endpoint handling while preserving the simple workflow.
