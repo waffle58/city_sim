@@ -25,9 +25,22 @@ pub struct RoadProfile {
     pub speed_limit: f32,
     #[serde(alias = "texture", default = "default_surface")]
     pub surface: String,
+    /// Legacy symmetric sidewalk width, used when side-specific values are absent.
     pub sidewalk_width: f32,
     #[serde(default)]
     pub shoulder_width: f32,
+    /// Optional per-side overrides allow asymmetric cross-sections without breaking older saves.
+    #[serde(default)]
+    pub left_sidewalk_width: Option<f32>,
+    #[serde(default)]
+    pub right_sidewalk_width: Option<f32>,
+    #[serde(default)]
+    pub left_shoulder_width: Option<f32>,
+    #[serde(default)]
+    pub right_shoulder_width: Option<f32>,
+    /// Reserved cross-section budget for a future median.
+    #[serde(default)]
+    pub median_width: f32,
 }
 
 fn default_profile_category() -> String { "Small".into() }
@@ -38,21 +51,55 @@ impl RoadProfile {
     pub fn validate(&self) -> Result<(), String> {
         if self.name.trim().is_empty() { return Err("road profile name cannot be empty".into()); }
         if self.category.trim().is_empty() { return Err("road profile category cannot be empty".into()); }
-        if !self.width.is_finite() || self.width <= 0.0 { return Err("road profile width must be finite and positive".into()); }
+        if !self.width.is_finite() || self.width <= 0.0 { return Err("road profile total cross-section width must be finite and positive".into()); }
         if self.lanes == 0 || self.lanes > 32 { return Err("road profile lanes must be between 1 and 32".into()); }
         if !self.speed_limit.is_finite() || self.speed_limit < 0.0 { return Err("road profile speed limit must be finite and non-negative".into()); }
-        if !self.sidewalk_width.is_finite() || self.sidewalk_width < 0.0 { return Err("road profile sidewalk width must be finite and non-negative".into()); }
-        if !self.shoulder_width.is_finite() || self.shoulder_width < 0.0 { return Err("road profile shoulder width must be finite and non-negative".into()); }
+        for (name, value) in [
+            ("sidewalk", self.sidewalk_width), ("shoulder", self.shoulder_width),
+            ("left sidewalk", self.left_sidewalk_width.unwrap_or(self.sidewalk_width)),
+            ("right sidewalk", self.right_sidewalk_width.unwrap_or(self.sidewalk_width)),
+            ("left shoulder", self.left_shoulder_width.unwrap_or(self.shoulder_width)),
+            ("right shoulder", self.right_shoulder_width.unwrap_or(self.shoulder_width)),
+            ("median", self.median_width),
+        ] {
+            if !value.is_finite() || value < 0.0 {
+                return Err(format!("road profile {} width must be finite and non-negative", name));
+            }
+        }
         if self.surface.trim().is_empty() { return Err("road profile surface cannot be empty".into()); }
+        let lane_width = self.lane_width();
+        if !self.carriageway_width().is_finite() || self.carriageway_width() <= 0.0 || lane_width < MIN_LANE_WIDTH {
+            return Err(format!("road profile leaves {:.2} m per lane; minimum lane width is {:.2} m", lane_width, MIN_LANE_WIDTH));
+        }
         Ok(())
+    }
+
+    pub fn sidewalk_width_on(&self, side: u8) -> f32 {
+        if side == 0 { self.left_sidewalk_width.unwrap_or(self.sidewalk_width) }
+        else { self.right_sidewalk_width.unwrap_or(self.sidewalk_width) }
+    }
+
+    pub fn shoulder_width_on(&self, side: u8) -> f32 {
+        if side == 0 { self.left_shoulder_width.unwrap_or(self.shoulder_width) }
+        else { self.right_shoulder_width.unwrap_or(self.shoulder_width) }
+    }
+
+    /// Width reserved for vehicle lanes after sidewalks, shoulders, and median.
+    pub fn carriageway_width(&self) -> f32 {
+        self.width - self.sidewalk_width_on(0) - self.sidewalk_width_on(1)
+            - self.shoulder_width_on(0) - self.shoulder_width_on(1) - self.median_width
+    }
+
+    pub fn lane_width(&self) -> f32 {
+        self.carriageway_width() / self.lanes.max(1) as f32
     }
 
     pub fn default_profiles() -> Vec<Self> {
         vec![
-            Self { id: 0, name: "Local Street".into(), category: "Small".into(), width: 6.0, lanes: 2, direction: RoadDirection::TwoWay, speed_limit: 8.0, surface: "asphalt".into(), sidewalk_width: 1.5, shoulder_width: 0.25 },
-            Self { id: 1, name: "Avenue".into(), category: "Medium".into(), width: 12.0, lanes: 4, direction: RoadDirection::TwoWay, speed_limit: 13.9, surface: "asphalt".into(), sidewalk_width: 2.0, shoulder_width: 0.5 },
-            Self { id: 2, name: "Boulevard".into(), category: "Large".into(), width: 18.0, lanes: 6, direction: RoadDirection::TwoWay, speed_limit: 16.7, surface: "asphalt".into(), sidewalk_width: 2.5, shoulder_width: 1.0 },
-            Self { id: 3, name: "Highway".into(), category: "Highway".into(), width: 14.0, lanes: 4, direction: RoadDirection::TwoWay, speed_limit: 27.8, surface: "asphalt".into(), sidewalk_width: 0.0, shoulder_width: 1.0 },
+            Self { id: 0, name: "Local Street".into(), category: "Small".into(), width: 9.5, lanes: 2, direction: RoadDirection::TwoWay, speed_limit: 8.0, surface: "asphalt".into(), sidewalk_width: 1.5, shoulder_width: 0.25 },
+            Self { id: 1, name: "Avenue".into(), category: "Medium".into(), width: 17.0, lanes: 4, direction: RoadDirection::TwoWay, speed_limit: 13.9, surface: "asphalt".into(), sidewalk_width: 2.0, shoulder_width: 0.5 },
+            Self { id: 2, name: "Boulevard".into(), category: "Large".into(), width: 25.0, lanes: 6, direction: RoadDirection::TwoWay, speed_limit: 16.7, surface: "asphalt".into(), sidewalk_width: 2.5, shoulder_width: 1.0 },
+            Self { id: 3, name: "Highway".into(), category: "Highway".into(), width: 16.0, lanes: 4, direction: RoadDirection::TwoWay, speed_limit: 27.8, surface: "asphalt".into(), sidewalk_width: 0.0, shoulder_width: 1.0 },
         ]
     }
 }
@@ -135,6 +182,8 @@ impl Default for Roads {
         }
     }
 }
+
+pub const MIN_LANE_WIDTH: f32 = 2.5;
 
 const CURVE_ROUGH_SAMPLES: usize = 32;
 const CURVE_SAMPLE_SPACING: f32 = 0.25;
@@ -875,8 +924,9 @@ impl Roads {
         let Some(seg) = self.get_segment(seg_id) else { return 0.0; };
         let rt = self.get_profile(seg.profile_id).expect("validated road profile");
         let n = rt.lanes.max(1);
-        let lw = rt.width / n as f32;
-        let half = rt.width * 0.5;
+        let carriageway = rt.carriageway_width();
+        let lw = carriageway / n as f32;
+        let half = carriageway * 0.5;
         let lane = lane.min(n - 1) as f32;
         -half + (lane + 0.5) * lw
     }
@@ -899,9 +949,15 @@ impl Roads {
         let rt = self.get_profile(seg.profile_id).expect("validated road profile");
         let (center, tangent) = self.centerline_at(seg_id, d);
         let left = [-tangent[1], tangent[0]];
-        let half = rt.width * 0.5;
-        let sw_off = half + rt.shoulder_width + rt.sidewalk_width * 0.5;
-        let off = if side == 0 { sw_off } else { -sw_off };
+        let side = side.min(1);
+        let carriageway_half = rt.carriageway_width() * 0.5;
+        let shoulder = rt.shoulder_width_on(side);
+        let sidewalk = rt.sidewalk_width_on(side);
+        let off = if side == 0 {
+            carriageway_half + shoulder + sidewalk * 0.5
+        } else {
+            -(carriageway_half + shoulder + sidewalk * 0.5)
+        };
         [center[0] + left[0] * off, center[1] + left[1] * off]
     }
 
@@ -920,12 +976,13 @@ impl Roads {
         let Some(seg) = self.get_segment(seg_id) else { return 0; };
         let rt = self.get_profile(seg.profile_id).expect("validated road profile");
         let n = rt.lanes.max(1);
-        let lw = rt.width / n as f32;
+        let carriageway = rt.carriageway_width();
+        let lw = carriageway / n as f32;
         let d = self.distance_along(seg_id, pos);
         let (center, tangent) = self.centerline_at(seg_id, d);
         let left = [-tangent[1], tangent[0]];
         let perp = (pos[0] - center[0]) * left[0] + (pos[1] - center[1]) * left[1];
-        let from_right = perp + rt.width * 0.5;
+        let from_right = perp + carriageway * 0.5;
         ((from_right / lw).floor() as i32).clamp(0, n as i32 - 1) as u8
     }
 
@@ -1827,6 +1884,20 @@ mod tests {
         assert!((distance - 7.0).abs() < 1e-6);
         assert!((point[0] - 7.0).abs() < 1e-6 && point[1].abs() < 1e-6);
         assert!((distance_sq - 9.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn cross_section_budget_enforces_minimum_lane_width_and_supports_asymmetry() {
+        let mut profile = RoadProfile::default_profiles().remove(0);
+        assert!((profile.width - 9.5).abs() < 1e-6);
+        assert!((profile.carriageway_width() - 6.0).abs() < 1e-6);
+        assert!((profile.lane_width() - 3.0).abs() < 1e-6);
+        profile.left_sidewalk_width = Some(0.0);
+        profile.right_sidewalk_width = Some(2.0);
+        assert!((profile.carriageway_width() - 5.5).abs() < 1e-6);
+        assert!(profile.validate().is_ok());
+        profile.width = 6.0;
+        assert!(profile.validate().unwrap_err().contains("minimum lane width"));
     }
 
     #[test]
