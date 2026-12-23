@@ -425,3 +425,12 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Static GDScript, scene, material, and shader review only. Godot 4.7 execution and shader compilation have not been run here. Use a normal rendered run (not headless) and compare the printed reports in the same scene/camera position before and after the change.
+
+## In progress — [PR 22 (43): `0.01-22-43-PreAlpha` — Correct Godot 4.7 profiler monitor names and units]
+
+**What changed**
+- Use Godot 4.x frame-suffixed rendering monitor constants for rendered objects, primitives, and draw calls.
+- Convert engine process and physics timings from seconds to milliseconds before reporting, matching the profiler's frame-time units.
+
+**Validation**
+- Checked monitor names and units against the Godot 4.x Performance class documentation. Runtime validation on Godot 4.7.2 remains pending.
