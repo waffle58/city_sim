@@ -434,3 +434,18 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Checked monitor names and units against the Godot 4.x Performance class documentation. Runtime validation on Godot 4.7.2 remains pending.
+
+
+## In progress — [PR 23 (44): 0.01-23-44-PreAlpha — Improve road texture continuity and runtime profiling]
+
+**What changed**
+- Use world-XZ texture projection for a shared coordinate space across road ribbons and junctions, eliminating per-segment UV phase resets.
+- Increase asphalt texture footprint to 8 × 8 m and concrete to 6 × 6 m while retaining source albedo and ORM data.
+- Remove redundant custom normal interpolation and fragment normal assignment; use geometric mesh normals. Normal mapping and procedural detail remain disabled.
+- Clarify that process/physics timings are aggregate engine callback costs, not additional wall-clock frame latency.
+- Add frame-budget counters for frames exceeding 16.67 ms and 33.33 ms.
+- Add road rebuild timing for bridge buffer retrieval, mesh assembly, assignment, vertex count, and triangle count.
+- Expand the scalability plan for texture memory, shared materials, GPU compression, mip/LOD tiers, atlases/arrays, and residency management.
+
+**Validation**
+- Static source review only. Godot 4.7.2 shader compilation, world-projection appearance, concrete color, and runtime profiling still require in-game validation. World-XZ projection prioritizes seamless isotropic surface mapping; inspect texture orientation on long straights and curves.
