@@ -96,10 +96,10 @@ impl RoadProfile {
 
     pub fn default_profiles() -> Vec<Self> {
         vec![
-            Self { id: 0, name: "Local Street".into(), category: "Small".into(), width: 9.5, lanes: 2, direction: RoadDirection::TwoWay, speed_limit: 8.0, surface: "asphalt".into(), sidewalk_width: 1.5, shoulder_width: 0.25 },
-            Self { id: 1, name: "Avenue".into(), category: "Medium".into(), width: 17.0, lanes: 4, direction: RoadDirection::TwoWay, speed_limit: 13.9, surface: "asphalt".into(), sidewalk_width: 2.0, shoulder_width: 0.5 },
-            Self { id: 2, name: "Boulevard".into(), category: "Large".into(), width: 25.0, lanes: 6, direction: RoadDirection::TwoWay, speed_limit: 16.7, surface: "asphalt".into(), sidewalk_width: 2.5, shoulder_width: 1.0 },
-            Self { id: 3, name: "Highway".into(), category: "Highway".into(), width: 16.0, lanes: 4, direction: RoadDirection::TwoWay, speed_limit: 27.8, surface: "asphalt".into(), sidewalk_width: 0.0, shoulder_width: 1.0 },
+            Self { id: 0, name: "Local Street".into(), category: "Small".into(), width: 9.5, lanes: 2, direction: RoadDirection::TwoWay, speed_limit: 8.0, surface: "asphalt".into(), sidewalk_width: 1.5, shoulder_width: 0.25, left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0 },
+            Self { id: 1, name: "Avenue".into(), category: "Medium".into(), width: 17.0, lanes: 4, direction: RoadDirection::TwoWay, speed_limit: 13.9, surface: "asphalt".into(), sidewalk_width: 2.0, shoulder_width: 0.5, left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0 },
+            Self { id: 2, name: "Boulevard".into(), category: "Large".into(), width: 25.0, lanes: 6, direction: RoadDirection::TwoWay, speed_limit: 16.7, surface: "asphalt".into(), sidewalk_width: 2.5, shoulder_width: 1.0, left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0 },
+            Self { id: 3, name: "Highway".into(), category: "Highway".into(), width: 16.0, lanes: 4, direction: RoadDirection::TwoWay, speed_limit: 27.8, surface: "asphalt".into(), sidewalk_width: 0.0, shoulder_width: 1.0, left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0 },
         ]
     }
 }
@@ -1716,6 +1716,7 @@ mod tests {
             id: 0, name: "Dirt one-way highway".into(), category: "Highway".into(),
             width: 3.0, lanes: 1, direction: RoadDirection::OneWayAToB,
             speed_limit: 2.2352, surface: "dirt".into(), sidewalk_width: 0.0, shoulder_width: 0.0,
+            left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0,
         };
         let custom_id = roads.add_profile(custom).unwrap();
         let segment = roads.add_segment(a, b, custom_id).unwrap();
