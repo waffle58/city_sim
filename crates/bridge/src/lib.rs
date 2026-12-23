@@ -373,7 +373,8 @@ impl CityBridge {
         };
         let profile = RoadProfile { id: id as u32, name: name.to_string(), category: category.to_string(),
             width, lanes: lanes.clamp(1, 32) as u8, direction, speed_limit, surface: surface.to_string(),
-            sidewalk_width, shoulder_width };
+            sidewalk_width, shoulder_width, left_sidewalk_width: None, right_sidewalk_width: None,
+            left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0 };
         match sim.update_road_profile(id as u32, profile) {
             Ok(()) => true,
             Err(error) => { godot_warn!("update_road_profile failed: {}", error); false }
