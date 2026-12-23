@@ -186,5 +186,4 @@ The growing road/profile controls exceeded the available screen space. This make
 
 ## Release numbering transition
 
-The entries above use the repository-wide GitHub PR numbers from the initial development phase. Starting with the first versioned game update, the project also tracks a separate release-PR counter that restarts at #1 for each version. The next planned update is **0.01-PreAlpha / release PR #1**; GitHub will continue assigning its own repository-wide PR number. See [PLANNED_FEATURES.md](PLANNED_FEATURES.md) for the versioning policy and release milestones.
-
+The entries above use the repository-wide GitHub PR numbers from the initial development phase. Starting with the first versioned game update, ordinary project discussion uses the release-PR number followed by the permanent GitHub PR number in parentheses: **PR 1 (22)**, **PR 2 (23)**, and so on. The formal identifier records the version, release-PR number, GitHub PR number, and development stage; for example, **`0.01-1-22-PreAlpha`** and **`0.01-2-23-PreAlpha`**. The release-PR counter resets to #1 for each new version/update, while GitHub's repository-wide PR numbering continues. See [PLANNED_FEATURES.md](PLANNED_FEATURES.md) for the versioning policy and release milestones.
