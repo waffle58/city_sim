@@ -205,7 +205,7 @@ This establishes the first versioned road-rendering foundation: road profiles no
 The workspace test run reported two failures in legacy road-profile normalization and a junction-outline vertex-count assumption. Their corrections are being handled in PR 2 (23), formal identifier 0.01-2-23-PreAlpha; do not treat those fixes as included in PR 1 (22).
 
 
-## In progress — PR 3 (24): `0.01-3-24-PreAlpha` — Shared road texture materials
+## In progress — [PR 3 (24): `0.01-3-24-PreAlpha` — Shared road texture materials](https://github.com/waffle58/city_sim/pull/24)
 
 **Status:** Draft / awaiting review and merge.
 
