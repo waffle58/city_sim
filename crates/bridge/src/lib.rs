@@ -330,6 +330,13 @@ impl CityBridge {
             item.set("surface", profile.surface.clone());
             item.set("sidewalk_width", profile.sidewalk_width);
             item.set("shoulder_width", profile.shoulder_width);
+            item.set("left_sidewalk_width", profile.sidewalk_width_on(0));
+            item.set("right_sidewalk_width", profile.sidewalk_width_on(1));
+            item.set("left_shoulder_width", profile.shoulder_width_on(0));
+            item.set("right_shoulder_width", profile.shoulder_width_on(1));
+            item.set("median_width", profile.median_width);
+            item.set("carriageway_width", profile.carriageway_width());
+            item.set("lane_width", profile.lane_width());
             out.push(&item);
         }
         out
@@ -346,7 +353,8 @@ impl CityBridge {
         };
         let profile = RoadProfile { id: 0, name: name.to_string(), category: category.to_string(),
             width, lanes: lanes.clamp(1, 32) as u8, direction, speed_limit, surface: surface.to_string(),
-            sidewalk_width, shoulder_width };
+            sidewalk_width, shoulder_width, left_sidewalk_width: None, right_sidewalk_width: None,
+            left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0 };
         match sim.roads.add_profile(profile) {
             Ok(id) => id as i64,
             Err(error) => { godot_warn!("create_road_profile failed: {}", error); -1 }
