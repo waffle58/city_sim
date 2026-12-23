@@ -6,7 +6,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 // Junction patches temporarily use world X/Z UVs until their topology/mapping
 // receives its own dedicated implementation.
 uniform sampler2D albedo_texture : source_color, repeat_enable, filter_linear_mipmap, hint_default_white;
-uniform sampler2D normal_texture : hint_normal, repeat_enable, filter_linear_mipmap, hint_default_normal;
+uniform sampler2D normal_texture : hint_normal, repeat_enable, filter_linear_mipmap;
 uniform sampler2D orm_texture : repeat_enable, filter_linear_mipmap, hint_default_white;
 uniform sampler2D detail_texture : repeat_enable, filter_linear_mipmap, hint_default_white;
 
