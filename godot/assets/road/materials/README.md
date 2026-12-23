@@ -1,31 +1,25 @@
 # Road material catalogue
 
-This folder contains reusable visual resources for road surfaces. It lives inside the Godot project root so resources can be imported through stable `res://assets/road/materials/...` paths.
+Shared visual resources live under this Godot project folder and are loaded through stable `res://assets/road/materials/...` paths.
 
 ## Layout
+- `shared/`: shared road shader and detail-variation placeholder.
+- `asphalt/default/`: default asphalt ShaderMaterial and placeholder PBR maps.
+- `concrete/default/`: default concrete ShaderMaterial and placeholder PBR maps.
+- `markings/masks/`: placeholder masks for future stop lines, crosswalks, and arrows.
 
-- `shared/`: shared shaders used by multiple road surface types.
-- `asphalt/default/`: default asphalt material resource and its source-map slot.
-- `concrete/default/`: default concrete material resource and its source-map slot.
-- `markings/`: future localized marking masks and atlases.
+## Map convention
+- Albedo: sRGB base color.
+- Normal: tangent-space OpenGL (+Y) normal.
+- ORM: linear packed channels — R = AO, G = roughness, B = metallic.
+- Detail variation: shared low-contrast grayscale modulation.
 
-## PBR map convention
+## Mapping
+Road ribbon UVs are road-aligned: U follows centerline distance, V follows lateral distance across the cross-section. Both are measured in world units and scaled in the shared shader. This makes the texture rotate with curved roads and prevents width-dependent stretching. Junction patches temporarily use world-aligned UVs; proper junction mapping is deferred.
 
-Each surface uses three optional maps:
-- Albedo/base color: sRGB.
-- Normal: OpenGL (+Y) convention; use normal-map import detection.
-- ORM: linear packed channels — R = ambient occlusion, G = roughness, B = metallic.
+Road segment splits currently restart U at the new segment's beginning. Network-wide phase continuity is a separate follow-up and is not claimed by this implementation.
 
-This packing avoids keeping separate AO, roughness, and metallic images. The shader samples the three maps in world-space X/Z coordinates, independent of the road mesh UVs.
+## Budget and replacement
+Start with seamless 2048×2048 sourced maps, mipmaps, and GPU compression. Use shared imported resources; never allocate unique maps per road segment. The included SVG maps are lightweight placeholders for testing resource paths and shader inputs, not final art. Replace them with properly licensed maps and record attribution.
 
-## Initial asset budget
-
-- Start with seamless 2048×2048 maps for close-up inspection.
-- Only move to 4096×4096 when in-game close-up comparisons demonstrate a meaningful quality improvement.
-- Enable mipmaps for 3D maps. They reduce distant aliasing and texture bandwidth at the cost of roughly one-third additional mip storage.
-- Use VRAM-compressed imports for 3D textures. On desktop Forward+, high-quality compression uses BC7 for SDR maps; normal maps can use RGTC/BC5-style two-channel compression. Validate the selected settings on target hardware.
-- Reuse one imported map set per material. Never allocate unique texture copies per road segment.
-
-## Future rendering work
-
-The current renderer intentionally keeps one batched mesh per surface type. Profile it before adding complexity. The next scalability step is spatially chunked road batches with dirty-region rebuilds; later geometry LOD can simplify distant meshes while sharing the same material resources. Texture mipmaps are not geometry LOD.
+Texture mipmaps are not geometry LOD. The material interface is independent of mesh density so future chunking and geometry LOD can reuse these resources.
