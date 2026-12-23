@@ -10,6 +10,7 @@ extends Node3D
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
 var last_rev := -1
+var last_chunk_count := Vector2i(-1, -1)
 var chunks: Dictionary = {} # Vector2i -> MeshInstance3D
 var chunk_revisions: Dictionary = {} # Vector2i -> int
 
@@ -17,14 +18,15 @@ func _process(_delta: float) -> void:
 	if bridge == null:
 		return
 	var rev: int = bridge.get_terrain_revision()
-	if rev == last_rev:
+	var count: Vector2i = bridge.get_terrain_chunk_count()
+	if rev == last_rev and count == last_chunk_count:
 		return
 	last_rev = rev
-	_rebuild_changed_chunks()
+	last_chunk_count = count
+	_rebuild_changed_chunks(count)
 
-func _rebuild_changed_chunks() -> void:
+func _rebuild_changed_chunks(count: Vector2i) -> void:
 	var started_usec := Time.get_ticks_usec()
-	var count: Vector2i = bridge.get_terrain_chunk_count()
 	if count.x <= 0 or count.y <= 0:
 		return
 
