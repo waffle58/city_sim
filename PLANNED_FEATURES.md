@@ -49,15 +49,15 @@ This document tracks intended near-term and future work. It is a planning refere
 - Do not implement circular arcs as rendering-only geometry; all road geometry operations must agree.
 - Preserve stable road and segment IDs through edits and save/load.
 
-
 ## Camera and navigation
 
 ### Standard city camera
-- Perspective camera starting point: 60-degree vertical FOV, adjustable from 45 to 70 degrees. This is a moderate perspective starting point; tune against actual city scale and screen aspect ratios rather than treating it as a universal standard.
-- Default view should be a comfortable elevated city overview (roughly 50–55 degrees downward pitch), with enough pitch range to inspect citizens and street-level activity.
+- Perspective camera starting point: 60-degree vertical FOV, adjustable from 45 to 70 degrees.
+- Default view should start above the map at a comfortable elevated city overview (roughly 50–55 degrees downward pitch).
 - WASD moves across the ground plane relative to camera yaw; Shift accelerates movement.
 - Q/E rotates yaw.
-- Right-mouse drag orbits around a ground-plane focus point and tilts the camera; vertical look is mouse-driven, with pitch limits to prevent flipping or going below the ground.
+- Right-mouse drag orbits and tilts the camera from a near-level downward view to a steep city overview; the camera should never be forced to start at its maximum downward pitch.
+- R/F raises and lowers the camera's orbit focus vertically without changing its pitch; Shift accelerates vertical movement.
 - Shift+right-click is reserved for editor actions (ending a road chain / splitting a segment), avoiding a conflict with camera orbit.
 - Middle-mouse drag pans the view in screen-relative ground-plane directions.
 - Mouse wheel dollies the camera in/out by scaling orbit distance, with sensible near/far limits and speed scaling.
