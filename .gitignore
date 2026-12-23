@@ -1,2 +1,5 @@
 /target
 saves/
+
+# Godot-generated import metadata; regenerate locally as needed.
+*.import

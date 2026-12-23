@@ -265,3 +265,19 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Not run in Godot 4.7 in this environment. Verify that the terrain top is evenly readable, the underside is no longer blown out, and road/terrain contrast remains usable. Check both close and overview views.
+
+## In progress — [PR 8 (29): `0.01-8-29-PreAlpha` — Terrain rendering diagnostics and generated import cleanup]
+
+**Reported behavior**
+- Terrain renders nearly black from above and very pale from below; the issue persisted after the previous ambient-light adjustment.
+- Roadbed appearance remains unresolved and is being tracked separately from terrain illumination.
+
+**Changes under test**
+- Restore back-face culling on the terrain material instead of rendering both sides with the same material.
+- Temporarily disable SSAO and directional shadows to isolate whether either is producing the severe contrast.
+- Increase neutral ambient fill while keeping the visible procedural sky.
+- Ignore generated Godot `.import` metadata so regenerated sidecars do not repeatedly appear as untracked changes.
+
+**Validation**
+- Not run in Godot 4.7 in this environment. This is a diagnostic rendering change; verify the terrain from above and below, then re-enable shadows/SSAO individually after the surface orientation and lighting are understood.
+- Existing tracked `.import` files are not automatically removed by the ignore rule.
