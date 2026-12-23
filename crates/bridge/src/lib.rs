@@ -366,7 +366,7 @@ impl CityBridge {
         let profile = RoadProfile { id: id as u32, name: name.to_string(), category: category.to_string(),
             width, lanes: lanes.clamp(1, 32) as u8, direction, speed_limit, surface: surface.to_string(),
             sidewalk_width, shoulder_width };
-        match sim.roads.update_profile(id as u32, profile) {
+        match sim.update_road_profile(id as u32, profile) {
             Ok(()) => true,
             Err(error) => { godot_warn!("update_road_profile failed: {}", error); false }
         }
@@ -386,7 +386,7 @@ impl CityBridge {
     fn set_road_segment_profile(&mut self, segment_id: i64, profile_id: i64) -> bool {
         if segment_id < 0 || profile_id < 0 { return false; }
         let Some(sim) = self.sim.as_mut() else { return false; };
-        sim.roads.set_segment_profile(segment_id as u32, profile_id as u32)
+        sim.set_road_segment_profile(segment_id as u32, profile_id as u32)
     }
 
     #[func]
