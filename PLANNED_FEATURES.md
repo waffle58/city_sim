@@ -67,7 +67,7 @@ This document tracks intended near-term and future work. It is a planning refere
 - A circle/roundabout tool built from circular geometry.
 - A consistent curve-type selector and handle visualization across curve types.
 
-## Proposed PR sequence (#16–#24)
+## Proposed PR sequence (#16–#23)
 
 This is a working sequence for the next road-system milestones. PR numbers are planning labels, not a requirement to force unrelated work into a single change; adjust the order if implementation or research shows a better dependency sequence.
 
@@ -80,10 +80,9 @@ This is a working sequence for the next road-system milestones. PR numbers are p
 
 - **PR #16 — Road editing research and interaction specification:** document Cities: Skylines road construction, Move It! selection/manipulation patterns, City Sim's current editor, and the proposed simple-drag versus complex-handle workflows. See [ROAD_EDITING_DESIGN.md](ROAD_EDITING_DESIGN.md).
 - **PR #17 — Road geometry consolidation:** unify curve evaluation, derivatives/tangents, arc-length sampling, closest-point queries, splitting, intersection primitives, and serialization behavior for the existing curve types.
-- **PR #18 — Intersection reliability:** strengthen intersection geometry and graph topology, including near-tangent crossings, multiple crossings, endpoint-adjacent intersections, overlapping roads, and nearby intersections; add regression coverage.
-- **PR #19 — Automatic intersection preview during drag:** allow road dragging to produce automatic intersections continuously when geometry changes, provided the update path is responsive and stable. Add ghosted preview geometry for proposed splits/connections; the preview and committed result must use the same intersection calculation. Profile performance and defer implementation if continuous recalculation is too expensive or visually unstable.
-- **PR #20 — Road type and profile foundations:** establish data-driven road profiles such as width, lane count/configuration, sidewalks, shoulders, and speed, with consistent serialization and geometry integration.
-- **PR #21 — Road mesh and material improvements:** improve road-surface mesh generation, intersection surfaces, materials/texturing, and transitions across road types.
+- **PR #18 — Reliable intersections and live preview:** combine intersection reliability with continuous automatic intersections during road dragging. Strengthen detection and graph topology for near-tangent crossings, multiple crossings, endpoint-adjacent intersections, overlapping roads, and nearby intersections; add regression coverage. Provide ghosted preview geometry for proposed splits/connections. Preview and commit must consume the same deterministic intersection result, and invalid or ambiguous results must not partially mutate the graph. Profile continuous recalculation and keep the preview responsive; optimize or constrain its update cadence rather than allowing unstable interaction.
+- **PR #19 — Road type and profile foundations:** establish data-driven road profiles such as width, lane count/configuration, sidewalks, shoulders, and speed, with consistent serialization and geometry integration.
+- **PR #20 — Road mesh and material improvements:** improve road-surface mesh generation, intersection surfaces, materials/texturing, and transitions across road types.
 
 ### Advanced road editing
 
@@ -96,8 +95,8 @@ This is a working sequence for the next road-system milestones. PR numbers are p
 ## Implementation order
 
 1. Consolidate existing straight, quadratic, and cubic road geometry.
-2. Improve intersection reliability and regression coverage.
-3. Add continuous auto-intersection during drag with ghost previews, gated by performance and preview/commit consistency.
+2. Build a reliable intersection calculation and graph-topology path, with regression coverage.
+3. Use that same result for continuous automatic-intersection ghost previews during road dragging; validate responsiveness and preview/commit consistency.
 4. Establish road profiles/types and road mesh/material foundations.
 5. Refine simple click-and-drag editing and endpoint behavior.
 6. Add complex select-then-edit selection and curve handles.
