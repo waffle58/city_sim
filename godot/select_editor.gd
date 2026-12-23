@@ -215,9 +215,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _handle_mouse_button(event: InputEventMouseButton) -> void:
 	if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 		if event.shift_pressed:
-			var cam := get_viewport().get_camera_3d()
-			if cam == null: return
-			var hit = cam.pick_ground(event.position)
+			var right_click_camera := get_viewport().get_camera_3d()
+			if right_click_camera == null: return
+			var hit = right_click_camera.pick_ground(event.position)
 			if hit == null: return
 			_handle_right_click(Vector2(hit.x, hit.z))
 		else:
@@ -225,10 +225,10 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	var cam := get_viewport().get_camera_3d()
-	if cam == null: return
+	var camera := get_viewport().get_camera_3d()
+	if camera == null: return
 	if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		var hit = cam.pick_ground(event.position)
+		var hit = camera.pick_ground(event.position)
 		if hit == null: return
 		var sim_pos := Vector2(hit.x, hit.z)
 		_handle_left_click(sim_pos, event.shift_pressed)
