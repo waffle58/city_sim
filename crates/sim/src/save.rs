@@ -7,7 +7,7 @@ use crate::roads::Roads;
 use crate::terrain::Terrain;
 
 
-const SAVE_VERSION: u32 = 18;
+const SAVE_VERSION: u32 = 19;
 const CITIZENS_PER_SHARD: usize = 10_000;
 
 #[derive(Serialize, Deserialize)]
@@ -282,7 +282,7 @@ impl Sim {
         let root = Path::new(dir);
         let meta: Meta = read_json(&root.join("meta.json"))?;
 
-        if meta.version != 17 && meta.version != SAVE_VERSION {
+        if meta.version != 17 && meta.version != 18 && meta.version != SAVE_VERSION {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 format!(
@@ -298,6 +298,13 @@ impl Sim {
         let household_shard: HouseholdShard = read_json(&root.join("households/data.json"))?;
         let sites_shard: SitesShard = read_json(&root.join("sites/data.json"))?;
         let mut roads: Roads = read_json(&root.join("roads/data.json"))?;
+        // Version 18 treated profile.width as carriageway-only width. Version 19
+        // defines it as the full cross-section budget, so migrate v18 exactly once.
+        if meta.version == 18 {
+            for profile in &mut roads.profiles {
+                profile.width += profile.sidewalk_width * 2.0 + profile.shoulder_width * 2.0;
+            }
+        }
         roads.normalize_profiles();
         roads.validate_ids().map_err(|e| {
             std::io::Error::new(std::io::ErrorKind::InvalidData, format!("invalid road graph: {}", e))
