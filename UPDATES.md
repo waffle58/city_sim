@@ -238,3 +238,15 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Not run in Godot 4.7 in this environment. Verify shader compilation, material loading, road visibility, and a clean GDScript reload in the editor.
+
+
+## In progress — [PR 6 (27): `0.01-6-27-PreAlpha` — Improve road materials and scene lighting](https://github.com/waffle58/city_sim/pull/27)
+
+**Proposed changes**
+- Replace high-contrast placeholder speckle patterns with broader, lower-contrast asphalt and concrete albedo variation.
+- Raise asphalt and concrete base values for developer readability and tune roughness, normal strength, and procedural detail.
+- Inspect the existing scene lighting before adding anything: the main scene had a directional light but no WorldEnvironment/sky resource. Add a procedural sky for ambient fill and a slightly stronger angled directional light with shadows.
+- Lighten the WIP terrain base color modestly without introducing a new terrain texture system.
+
+**Validation**
+- Not run in Godot 4.7 in this environment. Check scene/resource parsing, sky and shadow appearance, material import, and road/terrain balance in the editor.
