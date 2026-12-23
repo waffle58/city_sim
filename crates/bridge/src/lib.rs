@@ -393,6 +393,28 @@ impl CityBridge {
     }
 
     #[func]
+    fn raycast_terrain(
+        &self,
+        origin_x: f32, origin_y: f32, origin_z: f32,
+        dir_x: f32, dir_y: f32, dir_z: f32,
+        max_distance: f32,
+    ) -> VarDictionary {
+        let Some(sim) = &self.sim else { return VarDictionary::new(); };
+        let Some(hit) = sim.terrain.raycast_surface(
+            [origin_x, origin_y, origin_z],
+            [dir_x, dir_y, dir_z],
+            max_distance,
+        ) else {
+            return VarDictionary::new();
+        };
+        let mut out = VarDictionary::new();
+        out.set("x", hit[0]);
+        out.set("y", hit[1]);
+        out.set("z", hit[2]);
+        out
+    }
+
+    #[func]
     fn get_terrain_height(&self, x: f32, z: f32) -> f32 {
         self.sim.as_ref()
             .map(|s| s.terrain.height_at(x, z))

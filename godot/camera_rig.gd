@@ -10,6 +10,9 @@ extends Camera3D
 @export var zoom_fraction := 0.12
 @export var min_distance := 12.0
 @export var max_distance := 500.0
+@export var terrain_pick_max_distance := 10000.0
+
+@onready var city_bridge: Node = get_parent().get_node_or_null("CityBridge")
 @export_range(0.0, 20.0, 1.0) var min_pitch_deg := 5.0
 @export_range(65.0, 89.0, 1.0) var max_pitch_deg := 85.0
 
@@ -116,14 +119,18 @@ func _dolly(direction: float) -> void:
 	_distance = clampf(_distance * factor, min_distance, max_distance)
 	_apply_camera_transform()
 
-## World point under the screen position on the plane y = plane_y, or null.
-## TODO: Replace with a terrain raycast once terrain has elevation.
-func pick_ground(screen_pos: Vector2, plane_y := 0.0):
+## World point under the screen position on the rendered terrain surface,
+## or null when the ray misses the terrain.
+func pick_ground(screen_pos: Vector2):
+	if city_bridge == null:
+		return null
 	var origin := project_ray_origin(screen_pos)
 	var ray_dir := project_ray_normal(screen_pos)
-	if absf(ray_dir.y) < 0.0001:
+	var hit: Dictionary = city_bridge.raycast_terrain(
+		origin.x, origin.y, origin.z,
+		ray_dir.x, ray_dir.y, ray_dir.z,
+		terrain_pick_max_distance,
+	)
+	if hit.is_empty():
 		return null
-	var distance := (plane_y - origin.y) / ray_dir.y
-	if distance < 0.0:
-		return null
-	return origin + ray_dir * distance
+	return Vector3(hit["x"], hit["y"], hit["z"])

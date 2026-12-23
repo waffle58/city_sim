@@ -260,6 +260,161 @@ impl Terrain {
         (dx, dy)
     }
 
+    /// Cast a ray against the exact triangle surface exported by `chunk_mesh`.
+    ///
+    /// The direction is normalized internally, so `max_distance` is measured
+    /// in world units. The returned point uses [x, height, z] coordinates.
+    pub fn raycast_surface(
+        &self,
+        origin: [f32; 3],
+        direction: [f32; 3],
+        max_distance: f32,
+    ) -> Option<[f32; 3]> {
+        if self.cols < 2
+            || self.rows < 2
+            || !self.cell_size.is_finite()
+            || self.cell_size <= 0.0
+            || !max_distance.is_finite()
+            || max_distance < 0.0
+            || origin.iter().any(|v| !v.is_finite())
+            || direction.iter().any(|v| !v.is_finite())
+        {
+            return None;
+        }
+
+        let dir_len = (direction[0] * direction[0]
+            + direction[1] * direction[1]
+            + direction[2] * direction[2]).sqrt();
+        if dir_len < 1.0e-8 {
+            return None;
+        }
+        let dir = [
+            direction[0] / dir_len,
+            direction[1] / dir_len,
+            direction[2] / dir_len,
+        ];
+
+        let bounds = self.extent();
+        let mut t_enter = 0.0f32;
+        let mut t_exit = max_distance;
+        for (o, d, min, max) in [
+            (origin[0], dir[0], bounds[0], bounds[2]),
+            (origin[2], dir[2], bounds[1], bounds[3]),
+        ] {
+            if d.abs() < 1.0e-8 {
+                if o < min || o > max {
+                    return None;
+                }
+            } else {
+                let a = (min - o) / d;
+                let b = (max - o) / d;
+                t_enter = t_enter.max(a.min(b));
+                t_exit = t_exit.min(a.max(b));
+                if t_enter > t_exit {
+                    return None;
+                }
+            }
+        }
+        if t_exit < 0.0 || t_enter > max_distance {
+            return None;
+        }
+        t_enter = t_enter.max(0.0);
+
+        // Start just inside the first cell to make boundary traversal
+        // unambiguous for rays travelling in the negative grid direction.
+        let start_t = (t_enter + 1.0e-5).min(t_exit);
+        let start_x = origin[0] + dir[0] * start_t;
+        let start_z = origin[2] + dir[2] * start_t;
+        let cells_x = self.cols - 1;
+        let cells_y = self.rows - 1;
+        let grid_x = (start_x - self.origin[0]) / self.cell_size;
+        let grid_y = (start_z - self.origin[1]) / self.cell_size;
+        let mut cell_x = (grid_x.floor() as i32).clamp(0, cells_x as i32 - 1);
+        let mut cell_y = (grid_y.floor() as i32).clamp(0, cells_y as i32 - 1);
+
+        let step_x = if dir[0] > 1.0e-8 { 1 } else if dir[0] < -1.0e-8 { -1 } else { 0 };
+        let step_y = if dir[2] > 1.0e-8 { 1 } else if dir[2] < -1.0e-8 { -1 } else { 0 };
+        let delta_x = if step_x == 0 { f32::INFINITY } else { self.cell_size / dir[0].abs() };
+        let delta_y = if step_y == 0 { f32::INFINITY } else { self.cell_size / dir[2].abs() };
+        let next_x = if step_x > 0 {
+            self.origin[0] + (cell_x + 1) as f32 * self.cell_size
+        } else {
+            self.origin[0] + cell_x as f32 * self.cell_size
+        };
+        let next_z = if step_y > 0 {
+            self.origin[1] + (cell_y + 1) as f32 * self.cell_size
+        } else {
+            self.origin[1] + cell_y as f32 * self.cell_size
+        };
+        let mut max_x = if step_x == 0 { f32::INFINITY } else { (next_x - origin[0]) / dir[0] };
+        let mut max_y = if step_y == 0 { f32::INFINITY } else { (next_z - origin[2]) / dir[2] };
+        let mut cell_t = t_enter;
+
+        loop {
+            if cell_x < 0 || cell_y < 0
+                || cell_x >= cells_x as i32 || cell_y >= cells_y as i32
+                || cell_t > t_exit + 1.0e-4
+            {
+                break;
+            }
+
+            let cell_end = max_x.min(max_y).min(t_exit);
+            let x = cell_x as u32;
+            let y = cell_y as u32;
+            let vertex = |vx: u32, vy: u32| -> [f32; 3] {
+                [
+                    self.origin[0] + vx as f32 * self.cell_size,
+                    self.raw_at(vx as i32, vy as i32) as f32 * HEIGHT_UNIT,
+                    self.origin[1] + vy as f32 * self.cell_size,
+                ]
+            };
+            let a = vertex(x, y);
+            let b = vertex(x + 1, y);
+            let c = vertex(x, y + 1);
+            let d = vertex(x + 1, y + 1);
+
+            let mut nearest: Option<f32> = None;
+            for tri in [[a, c, b], [b, c, d]] {
+                if let Some(distance) = ray_triangle(origin, dir, tri[0], tri[1], tri[2]) {
+                    if distance + 1.0e-4 >= cell_t
+                        && distance <= cell_end + 1.0e-4
+                        && distance <= max_distance
+                        && nearest.map_or(true, |old| distance < old)
+                    {
+                        nearest = Some(distance);
+                    }
+                }
+            }
+            if let Some(distance) = nearest {
+                return Some([
+                    origin[0] + dir[0] * distance,
+                    origin[1] + dir[1] * distance,
+                    origin[2] + dir[2] * distance,
+                ]);
+            }
+
+            if max_x < max_y {
+                cell_x += step_x;
+                cell_t = max_x;
+                max_x += delta_x;
+            } else if max_y < max_x {
+                cell_y += step_y;
+                cell_t = max_y;
+                max_y += delta_y;
+            } else {
+                cell_x += step_x;
+                cell_y += step_y;
+                cell_t = max_x;
+                max_x += delta_x;
+                max_y += delta_y;
+            }
+            if step_x == 0 && step_y == 0 {
+                break;
+            }
+        }
+        None
+    }
+
     // ---------- Chunk mesh export (used by the bridge; unused until then) ----------
 
     fn vertex_normal(&self, gx: i32, gy: i32) -> [f32; 3] {
@@ -325,6 +480,46 @@ impl Terrain {
     }
 }
 
+
+/// Möller–Trumbore ray/triangle intersection. Returns distance along a
+/// normalized ray, rejecting back-facing triangles only when parallel (not by
+/// winding), so either side of the terrain mesh can be picked.
+fn ray_triangle(
+    origin: [f32; 3],
+    direction: [f32; 3],
+    a: [f32; 3],
+    b: [f32; 3],
+    c: [f32; 3],
+) -> Option<f32> {
+    let sub = |u: [f32; 3], v: [f32; 3]| [u[0]-v[0], u[1]-v[1], u[2]-v[2]];
+    let cross = |u: [f32; 3], v: [f32; 3]| [
+        u[1]*v[2]-u[2]*v[1],
+        u[2]*v[0]-u[0]*v[2],
+        u[0]*v[1]-u[1]*v[0],
+    ];
+    let dot = |u: [f32; 3], v: [f32; 3]| u[0]*v[0]+u[1]*v[1]+u[2]*v[2];
+    let edge1 = sub(b, a);
+    let edge2 = sub(c, a);
+    let p = cross(direction, edge2);
+    let det = dot(edge1, p);
+    if det.abs() < 1.0e-8 {
+        return None;
+    }
+    let inv_det = 1.0 / det;
+    let offset = sub(origin, a);
+    let u = dot(offset, p) * inv_det;
+    if u < -1.0e-5 || u > 1.0 + 1.0e-5 {
+        return None;
+    }
+    let q = cross(offset, edge1);
+    let v = dot(direction, q) * inv_det;
+    if v < -1.0e-5 || u + v > 1.0 + 1.0e-5 {
+        return None;
+    }
+    let distance = dot(edge2, q) * inv_det;
+    (distance >= 0.0 && distance.is_finite()).then_some(distance)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -341,6 +536,52 @@ mod tests {
         assert!(close(t.height_at(-0.5, 0.0), 5.0));
         assert!(close(t.height_at(-100.0, -100.0), 0.0));
         assert!(close(t.height_at(100.0, 100.0), 0.0));
+    }
+
+    #[test]
+    fn raycast_hits_flat_surface_from_above() {
+        let terrain = Terrain::flat(4, 4, 1.0, 0);
+        let hit = terrain.raycast_surface([0.0, 10.0, 0.0], [0.0, -1.0, 0.0], 20.0).unwrap();
+        assert!(close(hit[0], 0.0));
+        assert!(close(hit[1], 0.0));
+        assert!(close(hit[2], 0.0));
+    }
+
+    #[test]
+    fn raycast_follows_rendered_triangles_on_uneven_terrain() {
+        let mut terrain = Terrain::flat(2, 2, 1.0, 0);
+        terrain.set_raw(1, 0, 100);
+        // The point lies on the first mesh triangle's diagonal edge.
+        let hit = terrain.raycast_surface([0.0, 20.0, 0.0], [0.0, -1.0, 0.0], 30.0).unwrap();
+        assert!(close(hit[1], 0.0));
+        let sloped = terrain.raycast_surface([-0.5, 20.0, -0.5], [0.0, -1.0, 0.0], 30.0).unwrap();
+        assert!(close(sloped[1], 2.5));
+    }
+
+    #[test]
+    fn raycast_handles_angled_rays_and_returns_nearest_surface_hit() {
+        let terrain = Terrain::flat(8, 8, 1.0, 0);
+        let direction = [1.0, -1.0, 0.0];
+        let hit = terrain.raycast_surface([-3.0, 3.0, 0.0], direction, 20.0).unwrap();
+        assert!(close(hit[0], 0.0));
+        assert!(close(hit[1], 0.0));
+    }
+
+    #[test]
+    fn raycast_rejects_misses_behind_rays_and_out_of_range_hits() {
+        let terrain = Terrain::flat(4, 4, 1.0, 0);
+        assert!(terrain.raycast_surface([10.0, 5.0, 0.0], [0.0, -1.0, 0.0], 20.0).is_none());
+        assert!(terrain.raycast_surface([0.0, 5.0, 0.0], [0.0, 1.0, 0.0], 20.0).is_none());
+        assert!(terrain.raycast_surface([0.0, 5.0, 0.0], [0.0, -1.0, 0.0], 4.0).is_none());
+        assert!(terrain.raycast_surface([0.0, 5.0, 0.0], [0.0, 0.0, 0.0], 20.0).is_none());
+    }
+
+    #[test]
+    fn raycast_includes_terrain_edges() {
+        let terrain = Terrain::flat(4, 4, 1.0, 0);
+        let hit = terrain.raycast_surface([-2.0, 5.0, -2.0], [0.0, -1.0, 0.0], 10.0).unwrap();
+        assert!(close(hit[0], -2.0));
+        assert!(close(hit[2], -2.0));
     }
 
     #[test]
