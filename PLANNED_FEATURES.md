@@ -6,7 +6,7 @@ This document tracks intended near-term and future work. It is a planning refere
 
 - GitHub PR numbers are repository-wide and never reset. Starting with the first versioned update, use a second, project-facing release-PR counter that starts at #1 for each version/update.
 - In ordinary conversation, identify changes with both numbers: **PR 1 (22)**, **PR 2 (23)**, and so on. The first number is the release-PR number; the number in parentheses is the actual GitHub PR number.
-- For the formal/internal release identifier, use **`0.01-1-22-PreAlpha`**: version, release-PR number, GitHub PR number, development stage. The next change in that same update would be **`0.01-3-24-PreAlpha`**. Keep the version and stage portions consistent throughout that update.
+- For the formal/internal release identifier, use **`0.01-1-22-PreAlpha`**: version, release-PR number, GitHub PR number, development stage. The next change in that same update is **`0.01-4-25-PreAlpha`**. Keep the version and stage portions consistent throughout that update.
 - When a new version/update begins, reset the release-PR number to #1 while continuing the GitHub PR sequence. For example, a later version's first change might be **PR 1 (24)** with its own formal identifier.
 - Use **0.011** for a small patch to 0.01, and **0.02** for the next meaningful update. Treat these as version labels, not decimal quantities.
 - PreAlpha is the initial development stage. Progress toward Alpha and Beta as the game becomes more complete; **1.0** is the long-term full-release goal.
@@ -112,13 +112,13 @@ The repository-wide PR references below describe completed historical developmen
 ### Road surface materials and markings follow-up
 
 - Implement road surfaces as layered, reusable materials rather than unique painted textures per road segment. Keep the base surface (asphalt, concrete, gravel, etc.) separate from overlays and localized detail.
-- Use world-space X/Z mapping or another continuous world-scaled mapping for base surface textures so texture scale and orientation remain consistent across segment boundaries, junctions, and different road widths.
+- Use road-aligned, world-scaled ribbon UVs for the main road surfaces: longitudinal coordinates follow centerline distance and lateral coordinates follow the road cross-section. Preserve physical scale across widths and curved sections. Junctions need a dedicated multi-direction mapping solution; the current world-aligned junction patch is provisional.
 - Build a reusable Godot shader/material path that blends base color, normal, and roughness maps with optional subtle variation and wear. Keep material definitions keyed by stable IDs and cache shared resources.
 - Keep road markings independent from the base surface. Continue using geometry for continuous lane lines and other long linear markings where it gives reliable placement; use decal-style overlays or UV-space mask textures for arrows, stop bars, crosswalks, symbols, and localized paint.
 - For painted overlays, use a separate grayscale mask/alpha layer (or packed mask atlas) to control where marking color and optional roughness/normal changes appear over the underlying road material. Blend the overlay in the road shader rather than modifying or duplicating the source asphalt texture. Ensure the mask uses a continuous, well-defined coordinate system across road pieces.
 - Avoid CPU-side painting or generating a unique combined texture for every road segment as the default approach. Reserve render-target painting for a later interactive road-wear or player-customization feature if it becomes necessary.
 - Source initial PBR materials from clearly licensed libraries, record attribution/license metadata, and keep texture resolution, mipmaps, and GPU compression within a defined asset budget.
-- Current implementation foundation: shared asphalt and concrete ShaderMaterials use one world-space X/Z shader. Each surface can supply albedo, tangent-space normal, and packed ORM maps (R = AO, G = roughness, B = metallic); the shader currently has a procedural grain fallback while source maps are absent.
+- Current implementation foundation: shared asphalt and concrete ShaderMaterials use road-aligned ribbon UVs for road strips (U = centerline distance, V = lateral distance). Junction patches temporarily use world X/Z UVs until proper junction mapping is implemented. Each surface supplies albedo, tangent-space normal, and packed ORM maps (R = AO, G = roughness, B = metallic), with procedural grain/detail fallback. Placeholder SVG maps are included and can be replaced by sourced PBR maps without changing the material interface.
 - Keep source texture maps shared by material, never duplicated per road or segment. Start at 2048×2048 for close-up use; evaluate 4096×4096 only with real camera-distance tests. Generate mipmaps for all 3D maps and use GPU-compressed imports. Normal maps should use OpenGL (+Y) convention and RGTC-compatible two-channel storage where supported.
 - LOD readiness (not implementation yet): keep material IDs, world-space mapping, and map sets independent of mesh density. Future road rendering should move toward spatially chunked batches with shared materials, then use distance/error-based geometry simplification and reduced distant detail. Do not introduce LOD until a dedicated pass can validate transitions and avoid the earlier LOD regressions. Texture mipmaps are active texture filtering, not geometry LOD.
 - Future optimization pass: the current renderer rebuilds a network-wide mesh on each road revision. Profile this before optimizing; then move to dirty spatial chunks/regions so editing one road does not rebuild the entire network. Keep collision/simulation data separate from visual mesh detail.
@@ -180,3 +180,12 @@ The repository-wide PR references below describe completed historical developmen
 - Add an optional free/drone camera mode with full six-axis movement (forward/back, left/right, up/down) and free look.
 - Free camera should be distinct from the standard city-builder camera, which remains ground-plane focused and easy to navigate.
 - Provide a clear toggle between standard city camera and free camera, with predictable mode-specific controls.
+
+
+### Texture mapping correction — PR 4 (25)
+
+- The main asphalt/concrete road ribbons use road-aligned UVs: U is distance along the baked centerline and V is lateral distance across the surface, both in world units.
+- The shader samples albedo, tangent normal, ORM, and shared detail maps from those UVs. Derive the tangent frame from position/UV derivatives so normal detail rotates with the road.
+- Segment splits currently restart the longitudinal UV at the segment start. A later continuity pass should preserve texture phase across split/connected segments using stable network-distance offsets; do not claim global continuity until that is implemented and tested.
+- Junction patches temporarily retain world-aligned UVs. Proper multi-arm junction mapping is part of the future topology-aware junction forming work.
+- Placeholder SVG maps are development assets, not final art. Replace them with seamless sourced PBR maps while retaining the same filenames/resource slots or updating the material resources accordingly.
