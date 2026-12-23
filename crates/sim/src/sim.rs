@@ -689,6 +689,26 @@ impl Sim {
     }
     /// Add a road node at sim position `pos`. Returns the new node id (== index).
     /// Cheap; no sync needed since nodes alone change no terrain.
+    fn invalidate_road_routes(&mut self) {
+        for route in &mut self.civ_route {
+            *route = CivRoute::default();
+        }
+    }
+
+    pub fn update_road_profile(&mut self, id: u32, profile: crate::roads::RoadProfile) -> Result<(), String> {
+        self.roads.update_profile(id, profile)?;
+        self.invalidate_road_routes();
+        Ok(())
+    }
+
+    pub fn set_road_segment_profile(&mut self, segment_id: u32, profile_id: u32) -> bool {
+        let changed = self.roads.set_segment_profile(segment_id, profile_id);
+        if changed {
+            self.invalidate_road_routes();
+        }
+        changed
+    }
+
     pub fn add_road_node(&mut self, pos: [f32; 2]) -> u32 {
         self.roads.add_node(pos)
     }
