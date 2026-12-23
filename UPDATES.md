@@ -227,3 +227,13 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Not yet run in Godot 4.7. SVG import, shader compilation, curved-road orientation, normal-map response, and segment-split continuity still require editor/runtime validation.
+
+
+## In progress — [PR 5 (26): `0.01-5-26-PreAlpha` — Godot shader and script reload fixes](https://github.com/waffle58/city_sim/pull/26)
+
+**Reported runtime failures**
+- Godot rejected the road normal sampler declaration because it included the unsupported `hint_default_normal` sampler hint. Remove that hint while retaining `hint_normal` and the material's explicit normal-map resource.
+- Rename GDScript locals that shadow built-in properties/functions or are redeclared in confusable scopes: camera pan `scale`, road editor `snapped` and repeated `im` mesh locals, and select editor's nested `cam`.
+
+**Validation**
+- Awaiting Godot 4.7 editor/runtime validation. The shader compilation error is the direct cause identified for road material setup failing; the other reported diagnostics are script reload warnings and are cleaned up in the same patch.
