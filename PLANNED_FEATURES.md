@@ -124,6 +124,15 @@ The repository-wide PR references below describe completed historical developmen
 - Future optimization pass: the current renderer rebuilds a network-wide mesh on each road revision. Profile this before optimizing; then move to dirty spatial chunks/regions so editing one road does not rebuild the entire network. Keep collision/simulation data separate from visual mesh detail.
 - Future — Proper junction formation: replace the current provisional junction surface construction with topology-aware intersection boundaries and robust polygon triangulation. Preserve concave inner corners and road-edge continuity; handle acute angles, unequal approaches, T-junctions, multi-arm junctions, and complex curb/sidewalk transitions. Add corner/miter handling without arbitrarily changing the intended road footprint. The current basic junction result is acceptable as an interim foundation, not the final intersection system.
 
+### Road surface material and texture-scale refinement — PR 18 (39)
+
+- Replace the old scalar UV multiplier with a per-material `texture_world_size` in metres (independent U/V dimensions). The material value describes the real-world footprint represented by one seamless texture tile; it is not tied to image resolution or hard-coded globally.
+- Start with 2K source maps for close-up quality. Keep mipmaps enabled and use Godot's GPU-compressed 3D texture import path; the current SVG placeholders remain temporary and can be replaced by 2048×2048 seamless albedo, tangent normal, and ORM maps.
+- Use conservative initial physical repeats (4.0 m asphalt, 3.4 m concrete) to avoid conspicuous tight tiling. Adjust each material independently to match the dimensions of the replacement source texture, including non-square maps.
+- Remove the broad procedural UV noise that produced visible wavy bands. Keep only very restrained grain as a fallback, with source textures responsible for the actual surface character.
+- Re-enable normal-map sampling at low strength so real normal maps are active by default without making the placeholder map overly bumpy. Tune each material separately after visual testing.
+- This does not yet solve longitudinal UV phase resets at segment splits or the provisional world-aligned junction mapping. Track those separately; do not claim seam-free continuity until the bridge provides a stable network-space UV phase and junction mapping is reconciled.
+
 ### Advanced road editing
 
 - **Future — Simple edit refinement:** revisit quadratic click-and-drag behavior, continuous-drag stability, and endpoint handling while preserving the simple workflow.
