@@ -423,7 +423,7 @@ impl CityBridge {
 
         for seg in &roads.segments {
             let Some(rt) = roads.get_profile(seg.profile_id) else { continue; };
-            let half_width = rt.width * 0.5;
+            let half_width = (rt.width + rt.shoulder_width * 2.0) * 0.5;
             let length = seg.length;
             if length <= 0.0 { continue; }
 
