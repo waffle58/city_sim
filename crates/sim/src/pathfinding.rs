@@ -69,7 +69,8 @@ pub fn find_path(roads: &Roads, terrain: &Terrain, from: u32, to: u32) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Terrain;\n    use crate::roads::{RoadProfile, RoadDirection};
+    use crate::Terrain;
+    use crate::roads::{RoadProfile, RoadDirection};
 
     #[test]
     fn same_node_is_trivial() {
