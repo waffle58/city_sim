@@ -462,3 +462,20 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Planning and research documentation only. No renderer implementation, Godot shader compilation, or runtime performance change is included.
+
+
+## In progress — [PR 25 (46): 0.01-25-46-PreAlpha — Test stochastic anti-tiling on asphalt]
+
+**What changed**
+- Add an optional stochastic hex-tiling sampler to the shared road shader while retaining the existing world-XZ mapping as the baseline.
+- Enable the experiment only on asphalt; keep concrete on the original single-sample path as a visual/performance control.
+- Apply identical randomized coordinates and albedo-derived blend weights to albedo and ORM, preserving alignment between color and material response.
+- Add a material-level switch and rotation/contrast controls for direct A/B testing.
+- Update the road material guide, planned features, and UPDATES.md.
+
+**Texture replacement assessment**
+- The shader method itself works with existing texture files and requires no new noise map or offline preprocessing.
+- Existing asphalt albedo/ORM maps still need to be seamless/tileable and stochastic in appearance. Replace them only if in-game inspection shows edge seams or directional patterns that do not tolerate randomized rotation. No texture assets are replaced in this PR.
+
+**Validation**
+- Static shader/material/documentation review only. Godot 4.7.2 shader compilation and in-game visual/performance testing have not been run here. The stochastic branch performs six material texture reads per fragment versus two in the baseline; compare GPU frame time in Godot Visual Profiler under identical conditions.

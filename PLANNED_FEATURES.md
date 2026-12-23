@@ -277,7 +277,7 @@ The repository-wide PR references below describe completed historical developmen
 
 ### Texture repetition — ranked methods and decisions
 
-1. **Stochastic texturing — first implementation experiment for asphalt.** Use the existing seamless asphalt source and an offline preprocessing step to generate the data required by the shader. Compare visual repetition, sharpness, and GPU frame time against the current world-XZ single-sample material. The published Unity Labs approach uses three source-texture samples per fragment plus a lookup table; account for the cost of every material map rather than assuming the albedo result represents the full PBR cost. Prefer applying stochastic sampling to albedo first if full-map stochastic sampling is too expensive, and keep ORM behavior coherent with the visible surface.
+1. **Stochastic texturing — first implementation experiment for asphalt.** Start with Mikkelsen-style stochastic hex tiling using the existing seamless asphalt source maps; this contrast-ramp adaptation needs no offline preprocessing or auxiliary texture. It uses three samples per input map, so compare GPU cost and sharpness against the current world-XZ single-sample material. Unity Labs' histogram-preserving stochastic-texture variant is a more involved alternative that preprocesses intermediate textures and uses a lookup table; keep it as a later option if hex tiling does not provide sufficient visual quality. Keep ORM sampling spatially coherent with albedo.
 2. **Wang tiles / aperiodic texture atlas — preferred fallback.** Prepare a small compatible set of seamless tiles offline and assemble them non-periodically. This moves complexity into asset preparation and should keep runtime sampling comparatively cheap. Use this if stochastic sampling has unacceptable GPU cost, filtering artifacts, or loss of fine detail.
 3. **Macro-scale variation — complementary technique, not a standalone anti-tiling solution.** Add only subtle low-frequency color/roughness variation after the base anti-tiling method is validated. Prefer a small shared variation map or very inexpensive deterministic variation; avoid broad procedural noise that creates visible waves or increases shader cost unnecessarily.
 4. **Rotated/offset multi-sampling — defer.** It can disguise repetition but increases texture reads and can produce ghosting or softened detail. Revisit only if the first two methods fail.
@@ -311,3 +311,13 @@ The PRs should remain coherent and substantial. Do not split each technique into
 - Test frame-time percentiles and edit-triggered rebuild duration, not average FPS alone.
 - Track video/texture memory before and after import changes, including mipmap overhead.
 - Preserve the existing road-marking priority: geometry-defined marking overlays must be implemented before the next proper-intersection implementation.
+
+
+## Road surface anti-tiling — PR 25 (46) experiment
+
+- Test stochastic hex tiling on asphalt using the existing world-XZ projection and current albedo/ORM source maps. The shader uses three randomized samples per map with explicit gradients and shared blend weights for albedo/ORM.
+- Keep the feature switchable per material. Asphalt enables the experiment; concrete remains on the original single-sample path as a control.
+- No replacement texture or preprocessing asset is required by this hex-tiling implementation. Existing source maps must still be seamless/tileable and stochastic in appearance; replace them only if visual inspection reveals edge seams or directional content incompatible with randomized rotation.
+- Compare straight roads, curves, splits, junctions, close views, and overview views. Measure GPU frame time and frame-time percentiles against the same baseline.
+- If the six-read path is too expensive or blurs detail, test lower rotation/contrast settings, then evaluate albedo-only stochastic sampling or the planned Wang-tile fallback rather than layering more noise.
+- This is an experiment, not a final material approval. User visual and Godot 4.7.2 runtime validation are required.

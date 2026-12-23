@@ -10,3 +10,6 @@ shader = ExtResource("1_shader")
 shader_parameter/albedo_texture = ExtResource("2_albedo")
 shader_parameter/orm_texture = ExtResource("4_orm")
 shader_parameter/texture_world_size = Vector2(8.0, 8.0)
+shader_parameter/use_stochastic_tiling = true
+shader_parameter/stochastic_rotation = 1.0
+shader_parameter/stochastic_contrast = 0.75
