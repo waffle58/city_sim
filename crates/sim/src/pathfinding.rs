@@ -52,7 +52,8 @@ pub fn find_path(roads: &Roads, terrain: &Terrain, from: u32, to: u32) -> Option
 
         for (next_id, seg_id) in roads.neighbors(node_id) {
             let Some(next_idx) = roads.node_index(next_id) else { continue; };
-            if !roads.can_traverse(seg_id, node_id, next_id) { continue; }\n            let step = segment_cost(seg_id, roads, terrain);
+            if !roads.can_traverse(seg_id, node_id, next_id) { continue; }
+            let step = segment_cost(seg_id, roads, terrain);
             if step == u32::MAX { continue; }
             let next_cost = cost.saturating_add(step);
             if next_cost < dist[next_idx] {
