@@ -508,3 +508,17 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Static GDScript review only. Godot 4.7.2 runtime validation, log parsing, and profiler capture comparisons remain pending.
+
+## Pending PR work
+
+### PR 28 (49): `0.01-28-49-PreAlpha` — Audit and optimize editor/runtime update work
+
+**Scope under review**
+- Gate debug-path mesh generation while the overlay is hidden, and rebuild it when re-enabled.
+- Avoid rebuilding road-node marker transforms when road revisions change without changing node positions.
+- Gate Select-mode hover picking on pointer/road-revision changes, and avoid a second hover query during active dragging.
+- Continue auditing measured road mesh rebuild cost and safe, high-value general performance improvements.
+
+**Validation**
+- Static source review only so far. Godot 4.7.2 runtime testing and before/after profiler comparison are pending.
+- The profiler capture indicates road mesh bridge extraction dominates each full road rebuild; spatially scoped road geometry updates remain a separate architectural follow-up rather than being approximated by a risky debounce.
