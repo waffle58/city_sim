@@ -625,6 +625,19 @@ impl CityBridge {
         }
     }
     #[func]
+    fn get_terrain_chunk_revision(&self, cx: i32, cy: i32) -> u32 {
+        let Some(s) = &self.sim else { return 0; };
+        if cx < 0 || cy < 0
+            || (cx as u32) >= s.terrain.chunks_x()
+            || (cy as u32) >= s.terrain.chunks_y()
+        {
+            return 0;
+        }
+        let index = (cy as u32 * s.terrain.chunks_x() + cx as u32) as usize;
+        s.terrain.chunk_revision.get(index).copied().unwrap_or(0)
+    }
+
+    #[func]
     fn get_terrain_chunk(&self, cx: i32, cy: i32) -> VarDictionary {
         let Some(s) = &self.sim else {
             return VarDictionary::new();
@@ -652,6 +665,8 @@ impl CityBridge {
         out.set("normals",   &PackedVector3Array::from(normals.as_slice()));
         out.set("uvs",       &PackedVector2Array::from(uvs.as_slice()));
         out.set("indices",   &PackedInt32Array::from(m.indices.as_slice()));
+        out.set("lod2_indices", &PackedInt32Array::from(m.lod2_indices.as_slice()));
+        out.set("lod4_indices", &PackedInt32Array::from(m.lod4_indices.as_slice()));
         out
     }
 
