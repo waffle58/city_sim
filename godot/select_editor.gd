@@ -6,7 +6,7 @@ extends Node3D
 ##   together, ctrl points follow).
 ## Drag a single straight segment -> bends it, keeping the grabbed point
 ##   under the cursor.
-## Right-click a segment -> split at the closest point.
+## Shift+right-click a segment -> split at the closest point.
 ## Delete / Backspace -> delete selection (segments first, then cascade nodes).
 ## Esc -> deselect all.
 
@@ -223,7 +223,7 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		_end_drag()
-	elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+	elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and event.shift_pressed:
 		_handle_right_click(sim_pos)
 		get_viewport().set_input_as_handled()
 
