@@ -305,3 +305,14 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Awaiting a fresh workspace build and test run. No runtime or Godot validation is claimed.
+
+
+## In progress — [PR 11 (32): `0.01-11-32-PreAlpha` — Diagnose black terrain with unshaded material](https://github.com/waffle58/city_sim/pull/32)
+
+**Diagnostic change**
+- Temporarily set the terrain's StandardMaterial3D to unshaded mode while keeping its existing albedo color and double-sided culling.
+- This bypasses lighting and normal calculations without changing terrain geometry, indices, or the road materials. If the top becomes green, investigate terrain normals/lighting; if it remains black, investigate mesh data, material assignment, or bridge output. The underside should also render the same base color when the material is unshaded.
+
+**Validation**
+- Diagnostic-only scene change. Godot 4.7 runtime validation has not been performed; user testing is required.
+- Revert the unshaded setting after the result is observed and use the result to guide the permanent fix.
