@@ -1,9 +1,7 @@
 extends Node3D
 
-## Rebuilds one ArrayMesh whenever the roads revision changes.
-## Revision comes from bridge.get_roads_revision(); it is bumped by
-## every node/segment add, and forced to >=1 by load() so a loaded
-## world rebuilds on the first frame after init.
+## Builds batched road surfaces by material. Rust remains authoritative for
+## road profiles, sampled geometry, terrain height, and lane allocation.
 
 @export var bridge_path: NodePath = "../CityBridge"
 
@@ -11,15 +9,25 @@ extends Node3D
 
 var last_rev := -1
 var mesh_instance: MeshInstance3D
+var asphalt_material: StandardMaterial3D
+var concrete_material: StandardMaterial3D
+var marking_material: StandardMaterial3D
 
 func _ready() -> void:
 	mesh_instance = MeshInstance3D.new()
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.22, 0.22, 0.24)
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	mesh_instance.material_override = mat
 	add_child(mesh_instance)
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	asphalt_material = _make_material(Color(0.105, 0.11, 0.12), 0.94)
+	concrete_material = _make_material(Color(0.38, 0.39, 0.38), 0.88)
+	marking_material = _make_material(Color(0.88, 0.86, 0.76), 0.72)
+
+func _make_material(color: Color, roughness: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return material
 
 func _process(_delta: float) -> void:
 	if bridge == null:
@@ -30,28 +38,30 @@ func _process(_delta: float) -> void:
 	last_rev = rev
 	_rebuild()
 
-func _rebuild() -> void:
-	if bridge == null:
-		return
-	var data: Dictionary = bridge.get_road_segments_buffer()
-	var positions: PackedVector3Array = data.get("positions", PackedVector3Array())
-	var indices: PackedInt32Array = data.get("indices", PackedInt32Array())
+func _add_surface(mesh: ArrayMesh, data: Dictionary, prefix: String, material: Material) -> void:
+	var positions: PackedVector3Array = data.get(prefix + "_positions", PackedVector3Array())
+	var indices: PackedInt32Array = data.get(prefix + "_indices", PackedInt32Array())
 	if positions.is_empty() or indices.is_empty():
-		mesh_instance.mesh = null
-		print("roads rebuilt: empty")
 		return
 
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = positions
-	arrays[Mesh.ARRAY_NORMAL] = data.get("normals", PackedVector3Array())
-	arrays[Mesh.ARRAY_TEX_UV] = data.get("uvs", PackedVector2Array())
-	arrays[Mesh.ARRAY_INDEX]  = indices
+	arrays[Mesh.ARRAY_NORMAL] = data.get(prefix + "_normals", PackedVector3Array())
+	arrays[Mesh.ARRAY_TEX_UV] = data.get(prefix + "_uvs", PackedVector2Array())
+	arrays[Mesh.ARRAY_INDEX] = indices
 
-	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh_instance.mesh = mesh
+	mesh.surface_set_material(mesh.get_surface_count() - 1, material)
 
-	# positions.size() is now the vertex count directly (was size() / 3).
-	# int(indices.size() / 3.0) avoids the GDScript integer-division warning.
-	print("roads rebuilt: %d verts, %d tris" % [positions.size(), int(indices.size() / 3.0)])
+func _rebuild() -> void:
+	if bridge == null:
+		return
+	var data: Dictionary = bridge.get_road_segments_buffer()
+	var mesh := ArrayMesh.new()
+
+	_add_surface(mesh, data, "asphalt", asphalt_material)
+	_add_surface(mesh, data, "concrete", concrete_material)
+	_add_surface(mesh, data, "marking", marking_material)
+
+	mesh_instance.mesh = mesh if mesh.get_surface_count() > 0 else null

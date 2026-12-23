@@ -101,6 +101,7 @@ mod tests {
             id: 0, name: "One way dirt".into(), category: "Highway".into(),
             width: 3.0, lanes: 1, direction: RoadDirection::OneWayAToB,
             speed_limit: 2.2, surface: "dirt".into(), sidewalk_width: 0.0, shoulder_width: 0.0,
+            left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0,
         }).unwrap();
         r.add_segment(a, b, profile_id).unwrap();
         let t = Terrain::default_world();
