@@ -376,3 +376,15 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Static scene review only; Godot 4.7 runtime validation has not been performed. Verify that the terrain top is no longer black. If it remains black or reacts incorrectly, use a temporary world-space normal visualization and inspect the actual generated Godot mesh before changing Rust normals or light direction.
+
+
+## In progress — [PR 18 (39): `0.01-18-39-PreAlpha` — Road material physical tiling and shader cleanup]
+
+**Scope**
+- Replace opaque UV scale with per-material physical tile size in metres plus an independent artistic scale multiplier. Initial defaults are 3.5 m for asphalt and 4.0 m for concrete, supporting seamless source maps with roughly 2–4 m coverage without excessive repetition.
+- Remove broad procedural noise responsible for visible wavy colour artifacts. Keep optional detail and normal-map response disabled until real replacement maps are installed and checked at close and overview distances.
+- Document the 2K source-map target, map channel conventions, replacement workflow, physical tiling controls, and known UV continuity/junction limitations.
+- Keep existing SVG placeholders and stable resource paths so the user can replace the maps directly.
+
+**Validation**
+- Static shader/resource/document review only. Godot 4.7 shader compilation, import behavior, and in-game appearance have not been tested in this environment. The user should inspect asphalt/concrete at close and city-overview distances after merging. Network-wide segment UV phase continuity and seamless junction mapping remain explicitly unresolved.
