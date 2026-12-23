@@ -1,17 +1,11 @@
 # Asphalt PBR slot
 
-This folder is the default asphalt material source slot. The renderer currently uses the shared world-space shader with a subtle procedural fallback until texture maps are added.
+This folder contains replaceable development maps for the default asphalt material.
 
-Recommended files:
-- `albedo.png`: seamless sRGB base-color map.
-- `normal.png`: seamless OpenGL (+Y) tangent normal map, imported as a normal map.
-- `orm.png`: packed linear map; R = ambient occlusion, G = roughness, B = metallic. Asphalt should normally have metallic near zero.
+- `albedo.svg`: tileable placeholder base color.
+- `normal.svg`: tangent-space +Y placeholder normal map.
+- `orm.svg`: packed linear map; R = ambient occlusion, G = roughness, B = metallic.
 
-Assign the imported textures to the matching uniforms in `material.tres`:
-- `albedo_texture`
-- `normal_texture`
-- `orm_texture`
+The material resource references these maps directly. Replace the placeholder SVGs with sourced seamless PBR maps (preferably 2K) and update the resource paths if using different filenames. Record source URL, creator, license, download date, and modifications for third-party assets.
 
-Target 2048×2048 initially. Use 4096×4096 only if close-up testing shows a visible benefit. Keep source maps seamless and authored for the same physical tile size. Do not create per-road or per-segment copies.
-
-Record the source URL, creator, license, download date, and any modifications here before committing third-party maps. Prefer CC0 assets.
+The current maps are deliberately simple visual stand-ins, not final-quality asphalt.

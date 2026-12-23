@@ -481,11 +481,11 @@ impl CityBridge {
                 positions.push(Vector3::new(center[0] + left[0] * left_offset, h,
                     center[1] + left[1] * left_offset));
                 normals.push(Vector3::new(0.0, 1.0, 0.0));
-                uvs.push(Vector2::new(d * 0.1, 0.0));
+                uvs.push(Vector2::new(d, left_offset));
                 positions.push(Vector3::new(center[0] + left[0] * right_offset, h,
                     center[1] + left[1] * right_offset));
                 normals.push(Vector3::new(0.0, 1.0, 0.0));
-                uvs.push(Vector2::new(d * 0.1, 1.0));
+                uvs.push(Vector2::new(d, right_offset));
             }
             for i in 0..n {
                 let a = base + i as i32 * 2;
@@ -586,11 +586,11 @@ impl CityBridge {
             let height = junction_height + ROAD_OFFSET_Y;
             positions.push(Vector3::new(node.pos[0], height, node.pos[1]));
             normals.push(Vector3::new(0.0, 1.0, 0.0));
-            uvs.push(Vector2::new(node.pos[0] * 0.1, node.pos[1] * 0.1));
+            uvs.push(Vector2::new(node.pos[0], node.pos[1]));
             for point in &boundary {
                 positions.push(Vector3::new(point[0], height, point[1]));
                 normals.push(Vector3::new(0.0, 1.0, 0.0));
-                uvs.push(Vector2::new(point[0] * 0.1, point[1] * 0.1));
+                uvs.push(Vector2::new(point[0], point[1]));
             }
             for i in 0..boundary.len() {
                 let current = base + 1 + i as i32;
