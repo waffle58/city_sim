@@ -7,6 +7,7 @@ extends Node3D
 ## Drag a single straight segment -> bends it, keeping the grabbed point
 ##   under the cursor.
 ## Shift+right-click a segment -> split at the closest point.
+## Right-click -> deselect all.
 ## Delete / Backspace -> delete selection (segments first, then cascade nodes).
 ## Esc -> deselect all.
 
@@ -212,20 +213,28 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_mouse_button(event)
 
 func _handle_mouse_button(event: InputEventMouseButton) -> void:
+	if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+		if event.shift_pressed:
+			var cam := get_viewport().get_camera_3d()
+			if cam == null: return
+			var hit = cam.pick_ground(event.position)
+			if hit == null: return
+			_handle_right_click(Vector2(hit.x, hit.z))
+		else:
+			_clear_selection()
+		get_viewport().set_input_as_handled()
+		return
+
 	var cam := get_viewport().get_camera_3d()
 	if cam == null: return
-	var hit = cam.pick_ground(event.position)
-	if hit == null: return
-	var sim_pos := Vector2(hit.x, hit.z)
-
 	if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		var hit = cam.pick_ground(event.position)
+		if hit == null: return
+		var sim_pos := Vector2(hit.x, hit.z)
 		_handle_left_click(sim_pos, event.shift_pressed)
 		get_viewport().set_input_as_handled()
 	elif event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		_end_drag()
-	elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and event.shift_pressed:
-		_handle_right_click(sim_pos)
-		get_viewport().set_input_as_handled()
 
 func _handle_left_click(sim_pos: Vector2, shift: bool) -> void:
 	var pick := _pick(sim_pos)
