@@ -16,6 +16,7 @@ var mesh_instance: MeshInstance3D
 var asphalt_material: Material
 var concrete_material: Material
 var marking_material: Material
+@onready var performance_monitor: Node = get_node_or_null("../PerformanceMonitor")
 
 func _ready() -> void:
 	mesh_instance = MeshInstance3D.new()
@@ -83,10 +84,13 @@ func _rebuild() -> void:
 	for prefix in ["asphalt", "concrete", "marking"]:
 		vertex_count += (data.get(prefix + "_positions", PackedVector3Array()) as PackedVector3Array).size()
 		index_count += (data.get(prefix + "_indices", PackedInt32Array()) as PackedInt32Array).size()
-	print("road rebuild: vertices=%d / triangles=%d / bridge_fetch=%.2fms / mesh_build=%.2fms / assign=%.2fms / total=%.2fms" % [
-		vertex_count, int(index_count / 3),
-		float(fetched_usec - started_usec) / 1000.0,
-		float(built_usec - fetched_usec) / 1000.0,
-		float(assigned_usec - built_usec) / 1000.0,
-		float(assigned_usec - started_usec) / 1000.0
-	])
+	var metrics := {
+		"vertices": vertex_count,
+		"triangles": int(index_count / 3),
+		"bridge_fetch_ms": float(fetched_usec - started_usec) / 1000.0,
+		"mesh_build_ms": float(built_usec - fetched_usec) / 1000.0,
+		"mesh_assign_ms": float(assigned_usec - built_usec) / 1000.0,
+		"total_ms": float(assigned_usec - started_usec) / 1000.0
+	}
+	if performance_monitor != null and performance_monitor.has_method("record_event"):
+		performance_monitor.record_event("road_mesh_rebuild", metrics)

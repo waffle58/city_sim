@@ -464,7 +464,7 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 - Planning and research documentation only. No renderer implementation, Godot shader compilation, or runtime performance change is included.
 
 
-## In progress — [PR 25 (46): 0.01-25-46-PreAlpha — Test stochastic anti-tiling on asphalt]
+## 2026-12-23 — [PR 25 (46): 0.01-25-46-PreAlpha — Test stochastic anti-tiling on asphalt]
 
 **What changed**
 - Add an optional stochastic hex-tiling sampler to the shared road shader while retaining the existing world-XZ mapping as the baseline.
@@ -481,7 +481,7 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 - Static shader/material/documentation review only. Godot 4.7.2 shader compilation and in-game visual/performance testing have not been run here. The stochastic branch performs six material texture reads per fragment versus two in the baseline; compare GPU frame time in Godot Visual Profiler under identical conditions.
 
 
-## In progress — [PR 26 (47): `0.01-26-47-PreAlpha` — Skip unchanged road-segment drag updates](https://github.com/waffle58/city_sim/pull/47)
+## 2026-12-23 — [PR 26 (47): `0.01-26-47-PreAlpha` — Skip unchanged road-segment drag updates](https://github.com/waffle58/city_sim/pull/47)
 
 **What changed**
 - Add a 0.001-world-unit cursor-delta guard to simple road-segment dragging, matching the existing node-drag guard.
@@ -492,4 +492,19 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 - The Select editor previously called `drag_road_segment` and rebuilt the selected highlight every process frame for the entire duration of a segment drag, including while the cursor was stationary. Node dragging already avoided this repeated work.
 
 **Validation**
-- Static GDScript review only. Godot 4.7.2 runtime validation and before/after profiling remain pending. The normal hover-picking path still runs while dragging, so profile again if idle-drag frame time does not recover.
+- User tested the change in Godot: stationary simple segment dragging no longer causes the sustained ~50 FPS drop. Moving drags still incur their expected update cost; broader project performance remains under investigation.
+
+
+## In progress — [PR 27 (48): `0.01-27-48-PreAlpha` — Write profiler sessions to structured log files]
+
+**What changed**
+- Replace repeated multi-line profiler console reports with a timestamped JSON Lines session in `user://performance_logs/`.
+- Record session metadata, frame-time and callback distributions, frame-budget misses, rendering counters, memory, and scene object counts at each interval.
+- Record road mesh rebuild timings as structured events in the same session file instead of printing them to the console.
+- Keep a single console line identifying the generated log path; flush each record so the file remains useful if the game exits unexpectedly.
+
+**Why**
+- Structured per-run logs make it possible to compare baseline and optimized builds without copying console output, while avoiding generated files in the Git working tree.
+
+**Validation**
+- Static GDScript review only. Godot 4.7.2 runtime validation, log parsing, and profiler capture comparisons remain pending.
