@@ -265,7 +265,7 @@ func _on_profile_selected(index: int) -> void:
 
 func _profile_values() -> Array:
 	return [profile_name_input.text, profile_category_input.text, profile_width_input.value,
-		int(profile_lanes_input.value), str(profile_direction_option.get_item_metadata(profile_direction_option.get_selected())),
+		int(profile_lanes_input.value), str(profile_direction_option.get_item_metadata(profile_direction_option.selected)),
 		profile_speed_input.value, profile_surface_input.text, profile_sidewalk_input.value, profile_shoulder_input.value]
 
 func _save_profile_edits() -> void:
@@ -376,6 +376,8 @@ func _refresh_select_panel() -> void:
 		select_info_label.text = "Selected: " + ", ".join(parts)
 
 func _process(_delta: float) -> void:
+	if profile_option != null and profile_cache.is_empty() and bridge != null:
+		_reload_road_profiles()
 	_refresh_road_panel()
 	_refresh_select_panel()
 
