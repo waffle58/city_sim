@@ -985,7 +985,7 @@ impl Roads {
     /// Ordered carriageway boundary around a connected junction.
     /// The widest connected approach selects the patch material profile.
     pub fn junction_outline(&self, node_id: u32) -> Option<(Vec<[f32; 2]>, u32)> {
-        let node = self.get_node(node_id)?;
+        self.get_node(node_id)?;
         let arms = self.neighbors(node_id);
         if arms.len() < 2 { return None; }
         let mut boundary: Vec<[f32; 2]> = Vec::with_capacity(arms.len() * 2);
