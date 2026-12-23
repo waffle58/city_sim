@@ -259,6 +259,7 @@ impl CityBridge {
         a: i32, b: i32,
         ctrl_x: f32, ctrl_y: f32,
         auto_intersect: bool,
+        profile_id: i32,
     ) -> VarDictionary {
         if a < 0 || b < 0 || profile_id < 0 { return VarDictionary::new(); }
         let Some(sim) = self.sim.as_mut() else { return VarDictionary::new(); };
