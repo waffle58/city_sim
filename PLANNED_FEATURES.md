@@ -243,8 +243,9 @@ The repository-wide PR references below describe completed historical developmen
 - Re-run the material/lighting isolation with the correct enum before making further changes to terrain normals, winding, or light setup.
 
 
-### Terrain lit-rendering isolation — PR 16 (37)
+### Terrain lit-rendering isolation — PR 17 (38)
 - The corrected unshaded diagnostic confirmed that generated terrain is visible and the configured material reaches its mesh instances. Its uniform green appearance is expected and does not validate lighting or normals.
-- The user's test of PR 15 (36) showed that `cull_mode = 0` hides the terrain top and exposes the underside. PR 16 (37) switches to `cull_mode = 1` (front-face culling) as a narrow renderer-side correction. Keep per-pixel shading, light/environment settings, Rust mesh data, normals, and LOD unchanged while verifying the top/underside behavior.
+- The user's test of PR 15 (36) showed that `cull_mode = 0` hides the terrain top and exposes the underside. PR 16 (37) switches to `cull_mode = 1` (front-face culling); the user confirmed the top is now visible but still black.
+- Godot's `Environment.AMBIENT_SOURCE_DISABLED` is enum value 1, while `AMBIENT_SOURCE_COLOR` is 2. The scene had `ambient_light_source = 1` despite specifying an ambient color and energy, so those values were ignored. PR 17 (38) changes only the source to 2, activating the already configured color fill. Keep directional light, material, mesh data, normals, and LOD unchanged for this test.
 - Rust-side regression tests already assert upward geometric triangle normals and positive-Y vertex normals for the exported terrain. If the lit top surface remains black after this material-only test, add a temporary world-space normal visualization and inspect the actual Godot mesh data before changing the normal-generation algorithm.
 - Do not add terrain textures as a workaround for incorrect lighting. Introduce shared, tiling terrain PBR maps only after the lit material baseline is correct; textures change surface appearance, not mesh normals or light response.

@@ -41,7 +41,7 @@ sky_material = SubResource("ProceduralSkyMaterial_city")
 [sub_resource type="Environment" id="Environment_city"]
 background_mode = 2
 sky = SubResource("Sky_city")
-ambient_light_source = 1
+ambient_light_source = 2
 ambient_light_color = Color(0.55, 0.58, 0.62, 1)
 ambient_light_energy = 0.8
 tonemap_mode = 2

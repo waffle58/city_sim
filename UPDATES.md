@@ -354,12 +354,25 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 - The user confirmed that the terrain now renders as a uniform bright green on both sides. This verifies that the generated terrain is visible and the configured material reaches it. The result does not validate lit shading, normals, or the final terrain appearance.
 
 
-## In progress — [PR 16 (37): `0.01-16-37-PreAlpha` — Correct terrain face-culling orientation]
+## 2026-12-23 — [PR 16 (37): `0.01-16-37-PreAlpha` — Correct terrain face-culling orientation](https://github.com/waffle58/city_sim/pull/37)
+
+**What changed**
+- Restored per-pixel terrain shading and changed the terrain material to `cull_mode = 1` after the user observed that `cull_mode = 0` hid the top surface and exposed the underside.
+- Kept Rust mesh winding, vertex normals, LOD data, and scene lighting unchanged.
+
+**User validation**
+- The user confirmed that culling now exposes the terrain from the correct side, but the top remains black. This narrows the remaining issue to lighting/normal response, not visibility or material assignment.
+
+**Follow-up**
+- PR 17 (38) corrects the ambient-light source enum.
+
+
+## In progress — [PR 17 (38): `0.01-17-38-PreAlpha` — Enable configured color ambient lighting]
 
 **Scope**
-- Restore standard per-pixel lighting on the terrain material.
-- Switch the terrain material to `cull_mode = 1` (front-face culling) based on the user's visual test: `cull_mode = 0` culled the visible top and exposed the underside. Keep Rust mesh winding and vertex normals unchanged.
-- Leave the directional light, ambient environment, Rust mesh generation, normals, and LOD data unchanged to keep this diagnostic to two material settings.
+- Change Godot Environment `ambient_light_source` from 1 (disabled) to 2 (color).
+- Keep the existing neutral ambient color and energy, directional light, terrain material, mesh data, normals, and culling unchanged.
+- This activates the ambient color/energy already configured in the scene; it does not alter terrain geometry or introduce textures.
 
 **Validation**
-- Static scene review only; Godot 4.7 runtime validation has not been performed. Inspect the terrain from above and below. Expected: the top is visible with normal scene lighting, while the underside is culled. If the top remains black, the next step is a dedicated normal-visualization pass rather than introducing textures.
+- Static scene review only; Godot 4.7 runtime validation has not been performed. Verify that the terrain top is no longer black. If it remains black or reacts incorrectly, use a temporary world-space normal visualization and inspect the actual generated Godot mesh before changing Rust normals or light direction.
