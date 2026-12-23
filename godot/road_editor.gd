@@ -387,7 +387,7 @@ func _update_intersection_preview(cursor_pos: Vector2) -> void:
 		intersection_preview_mesh.surface_add_vertex(Vector3(point.x, h, point.y - arm))
 		intersection_preview_mesh.surface_add_vertex(Vector3(point.x, h, point.y + arm))
 	intersection_preview_mesh.surface_end()
-	_intersection_preview.mesh = im
+	_intersection_preview.mesh = intersection_preview_mesh
 
 func _update_preview_line(cursor_pos: Vector2, cursor_h: float) -> void:
 	if curve_kind == 1 and curve_state == 3 and curve_a >= 0 and curve_b >= 0:
@@ -409,7 +409,7 @@ func _update_preview_line(cursor_pos: Vector2, cursor_h: float) -> void:
 			var z := mt*mt*mt*a_pos.y + 3*mt*mt*t*curve_ctrl_a.y + 3*mt*t*t*ctrl_b_snapped.y + t*t*t*b_pos.y
 			cubic_preview_mesh.surface_add_vertex(Vector3(x, y, z))
 		cubic_preview_mesh.surface_end()
-		_preview_line.mesh = im
+		_preview_line.mesh = cubic_preview_mesh
 		return
 	if curve_kind == 2 and curve_state == 2 and curve_a >= 0 and curve_b >= 0:
 		var a_pos := _node_position(curve_a)
@@ -428,7 +428,7 @@ func _update_preview_line(cursor_pos: Vector2, cursor_h: float) -> void:
 			var z := mt*mt*a_pos.y + 2*mt*t*cursor_pos.y + t*t*b_pos.y
 			quadratic_preview_mesh.surface_add_vertex(Vector3(x, y, z))
 		quadratic_preview_mesh.surface_end()
-		_preview_line.mesh = im
+		_preview_line.mesh = quadratic_preview_mesh
 		return
 	var anchor := Vector2.ZERO
 	var has_anchor := false
@@ -453,7 +453,7 @@ func _update_preview_line(cursor_pos: Vector2, cursor_h: float) -> void:
 	line_preview_mesh.surface_add_vertex(Vector3(anchor.x, anchor_h, anchor.y))
 	line_preview_mesh.surface_add_vertex(Vector3(cursor_pos.x, cursor_h, cursor_pos.y))
 	line_preview_mesh.surface_end()
-	_preview_line.mesh = im
+	_preview_line.mesh = line_preview_mesh
 
 func _line_mat() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
