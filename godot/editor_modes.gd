@@ -2,7 +2,7 @@ extends Node
 
 ## Global editor mode manager.
 ## Owns which tool is active: Road / Select / Destruction / Terrain.
-## Broad modes use single-letter keys (R/V/B/T). Sub-tools (snap, angle, etc.)
+## Broad modes use single-letter keys (V/B/T); Road uses Alt+R because it will become a Build sub-tool. Sub-tools (snap, angle, etc.)
 ## are handled by their owning editors via Alt+letter — see road_editor.gd.
 
 enum Mode { Road, Select, Destruction, Terrain }
@@ -53,10 +53,11 @@ func _input(event: InputEvent) -> void:
 			print("ctrl+s saved: ", ok)
 		get_viewport().set_input_as_handled()
 		return
+	if event.alt_pressed and event.keycode == KEY_R:
+		set_mode(Mode.Road)
+		get_viewport().set_input_as_handled()
+		return
 	match event.keycode:
-		KEY_R:
-			set_mode(Mode.Road)
-			get_viewport().set_input_as_handled()
 		KEY_V:
 			set_mode(Mode.Select)
 			get_viewport().set_input_as_handled()
