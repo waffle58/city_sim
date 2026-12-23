@@ -249,3 +249,12 @@ The repository-wide PR references below describe completed historical developmen
 - Godot's `Environment.AMBIENT_SOURCE_DISABLED` is enum value 1, while `AMBIENT_SOURCE_COLOR` is 2. The scene had `ambient_light_source = 1` despite specifying an ambient color and energy, so those values were ignored. PR 17 (38) changes only the source to 2, activating the already configured color fill. Keep directional light, material, mesh data, normals, and LOD unchanged for this test.
 - Rust-side regression tests already assert upward geometric triangle normals and positive-Y vertex normals for the exported terrain. If the lit top surface remains black after this material-only test, add a temporary world-space normal visualization and inspect the actual Godot mesh data before changing the normal-generation algorithm.
 - Do not add terrain textures as a workaround for incorrect lighting. Introduce shared, tiling terrain PBR maps only after the lit material baseline is correct; textures change surface appearance, not mesh normals or light response.
+
+
+### Road material fidelity and physical texture scale — next rendering pass
+
+- Use seamless 2048×2048 PBR maps as the initial source target; keep source resolution independent from physical tiling.
+- Express tiling in metres per repeat, with a separate artistic multiplier per material. Start around 3.5 m for asphalt and 4.0 m for concrete, then tune against each source map's intended physical coverage. Avoid tiny repeats on long road runs.
+- Keep material resources shared and replaceable. Preserve the albedo/normal/ORM slot convention and record source/license metadata when real maps are added.
+- Keep broad procedural noise disabled; it creates visible waves unrelated to the source texture. Enable normal/detail response only after real maps are installed and close/overview aliasing is checked.
+- Follow up on segment-to-segment UV phase continuity and road-aligned-to-junction UV transitions. Current segment UVs restart at zero and junctions remain world-aligned; do not claim those seams are fixed by material tuning alone.
