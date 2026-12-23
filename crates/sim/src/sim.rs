@@ -789,7 +789,7 @@ impl Sim {
         let pos = self.civ_pos[i];
         let target = self.civ_target[i];
         let Some(start_node) = self.nearest_road_node(pos) else { return; };
-        let start_pos = self.roads.get_node(start_node)?.pos;
+        let Some(start_pos) = self.roads.get_node(start_node).map(|node| node.pos) else { return; };
         let d2s = ((start_pos[0] - pos[0]).powi(2) + (start_pos[1] - pos[1]).powi(2)).sqrt();
         if d2s > ROAD_SNAP_RADIUS { return; }
         let Some(end_node) = self.nearest_road_node(target) else { return; };
