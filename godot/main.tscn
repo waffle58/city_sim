@@ -49,6 +49,8 @@ tonemap_exposure = 1.0
 ssao_enabled = false
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7mycd"]
+# TEMPORARY DIAGNOSTIC: bypass lighting to isolate terrain mesh/material behavior.
+shading_mode = 1
 cull_mode = 2
 albedo_color = Color(0.68, 0.75, 0.63, 1)
 roughness = 1.0
