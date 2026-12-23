@@ -242,6 +242,10 @@ impl Roads {
         self.node_map.get(&id).map(|&i| &self.nodes[i])
     }
 
+    pub(crate) fn node_index(&self, id: u32) -> Option<usize> {
+        self.node_map.get(&id).copied()
+    }
+
     pub fn get_segment(&self, id: u32) -> Option<&RoadSegment> {
         self.seg_map.get(&id).map(|&i| &self.segments[i])
     }
