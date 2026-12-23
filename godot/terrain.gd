@@ -1,15 +1,17 @@
 extends Node3D
 
-## Builds one ArrayMesh per terrain chunk, rebuilds when get_terrain_revision()
-## changes. last_rev starts at -1 so the first _process after init always
-## builds once (a fresh world starts at revision 0; -1 forces the diff).
+## Per-chunk terrain renderer. Rust owns height data and chunk revisions;
+## Godot retains unchanged MeshInstances and only rebuilds dirty chunks.
 
 @export var bridge_path: NodePath = "../CityBridge"
 @export var terrain_material: Material
+@export var lod2_distance: float = 120.0
+@export var lod4_distance: float = 300.0
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
 var last_rev := -1
 var chunks: Dictionary = {} # Vector2i -> MeshInstance3D
+var chunk_revisions: Dictionary = {} # Vector2i -> int
 
 func _process(_delta: float) -> void:
 	if bridge == null:
@@ -18,26 +20,31 @@ func _process(_delta: float) -> void:
 	if rev == last_rev:
 		return
 	last_rev = rev
-	_rebuild()
+	_rebuild_changed_chunks()
 
-func _rebuild() -> void:
-	for m in chunks.values():
-		m.queue_free()
-	chunks.clear()
-
+func _rebuild_changed_chunks() -> void:
+	var started_usec := Time.get_ticks_usec()
 	var count: Vector2i = bridge.get_terrain_chunk_count()
 	if count.x <= 0 or count.y <= 0:
 		return
 
-	var total_tris := 0
-	for cy in count.y:
-		for cx in count.x:
-			var data: Dictionary = bridge.get_terrain_chunk(cx, cy)
-			if data.is_empty():
+	var rebuilt := 0
+	var triangles := 0
+	for cy in range(count.y):
+		for cx in range(count.x):
+			var key := Vector2i(cx, cy)
+			var revision: int = bridge.get_terrain_chunk_revision(cx, cy)
+			if chunk_revisions.get(key, -1) == revision:
 				continue
+
+			var data: Dictionary = bridge.get_terrain_chunk(cx, cy)
 			var positions: PackedVector3Array = data.get("positions", PackedVector3Array())
 			var indices: PackedInt32Array = data.get("indices", PackedInt32Array())
 			if positions.is_empty() or indices.is_empty():
+				if chunks.has(key):
+					chunks[key].queue_free()
+					chunks.erase(key)
+				chunk_revisions[key] = revision
 				continue
 
 			var arrays := []
@@ -45,17 +52,32 @@ func _rebuild() -> void:
 			arrays[Mesh.ARRAY_VERTEX] = positions
 			arrays[Mesh.ARRAY_NORMAL] = data.get("normals", PackedVector3Array())
 			arrays[Mesh.ARRAY_TEX_UV] = data.get("uvs", PackedVector2Array())
-			arrays[Mesh.ARRAY_INDEX]  = indices
+			arrays[Mesh.ARRAY_INDEX] = indices
+
+			var lods := {}
+			var lod2: PackedInt32Array = data.get("lod2_indices", PackedInt32Array())
+			var lod4: PackedInt32Array = data.get("lod4_indices", PackedInt32Array())
+			if not lod2.is_empty() and lod2.size() < indices.size():
+				lods[lod2_distance] = lod2
+			if not lod4.is_empty() and lod4.size() < lod2.size():
+				lods[lod4_distance] = lod4
 
 			var mesh := ArrayMesh.new()
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
 
-			var mi := MeshInstance3D.new()
-			mi.mesh = mesh
+			var instance: MeshInstance3D = chunks.get(key)
+			if instance == null:
+				instance = MeshInstance3D.new()
+				add_child(instance)
+				chunks[key] = instance
+			instance.mesh = mesh
 			if terrain_material != null:
-				mi.material_override = terrain_material
-			add_child(mi)
-			chunks[Vector2i(cx, cy)] = mi
-			total_tris += int(indices.size() / 3.0)
+				instance.material_override = terrain_material
 
-	print("terrain rebuilt: %d chunks, %d tris" % [chunks.size(), total_tris])
+			chunk_revisions[key] = revision
+			rebuilt += 1
+			triangles += int(indices.size() / 3)
+
+	var elapsed_ms := float(Time.get_ticks_usec() - started_usec) / 1000.0
+	if rebuilt > 0:
+		print("terrain dirty rebuild: %d chunks, %d base tris, %.2f ms" % [rebuilt, triangles, elapsed_ms])
