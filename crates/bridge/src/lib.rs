@@ -852,8 +852,8 @@ impl CityBridge {
         if seg_id < 0 { return VarDictionary::new(); }
         let Some(sim) = &self.sim else { return VarDictionary::new(); };
         let Some(seg) = sim.roads.get_segment(seg_id as u32) else { return VarDictionary::new(); };
-        let Some(rt) = sim.roads.get_profile(seg.profile_id) else { continue; };
-        let half_width = rt.width * 0.5 + 0.8;
+        let Some(rt) = sim.roads.get_profile(seg.profile_id) else { return VarDictionary::new(); };
+        let half_width = (rt.width + rt.shoulder_width * 2.0) * 0.5 + 0.8;
         let length = seg.length;
         if length <= 0.0 { return VarDictionary::new(); }
 
