@@ -493,10 +493,10 @@ impl Terrain {
             let mut out = Vec::new();
             let mut j = 0;
             while j < cells_y {
+                let next_j = (j + step).min(cells_y);
                 let mut i = 0;
                 while i < cells_x {
                     let next_i = (i + step).min(cells_x);
-                    let next_j = (j + step).min(cells_y);
                     let a = (j * vx + i) as i32;
                     let b = (j * vx + next_i) as i32;
                     let c = (next_j * vx + i) as i32;
