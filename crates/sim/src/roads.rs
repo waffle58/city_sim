@@ -1841,6 +1841,8 @@ mod tests {
         assert_eq!(roads.profiles[1].id, 1);
         assert_eq!(roads.segments[0].profile_id, 1);
         assert_eq!(roads.profiles[0].surface, "asphalt");
+        assert!((roads.profiles[0].width - 9.0).abs() < 1e-6);
+        assert!((roads.profiles[1].width - 16.0).abs() < 1e-6);
         assert!(roads.validate_ids().is_ok());
         roads.rebuild_adjacency();
         assert_eq!(roads.next_profile_id, 2);
