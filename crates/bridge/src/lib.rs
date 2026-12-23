@@ -424,60 +424,137 @@ impl CityBridge {
         let terrain = &sim.terrain;
         let roads = &sim.roads;
 
-        let mut positions: Vec<Vector3> = Vec::new();
-        let mut normals: Vec<Vector3> = Vec::new();
-        let mut uvs: Vec<Vector2> = Vec::new();
-        let mut indices: Vec<i32> = Vec::new();
+        let mut asphalt_positions: Vec<Vector3> = Vec::new();
+        let mut asphalt_normals: Vec<Vector3> = Vec::new();
+        let mut asphalt_uvs: Vec<Vector2> = Vec::new();
+        let mut asphalt_indices: Vec<i32> = Vec::new();
+        let mut concrete_positions: Vec<Vector3> = Vec::new();
+        let mut concrete_normals: Vec<Vector3> = Vec::new();
+        let mut concrete_uvs: Vec<Vector2> = Vec::new();
+        let mut concrete_indices: Vec<i32> = Vec::new();
+        let mut marking_positions: Vec<Vector3> = Vec::new();
+        let mut marking_normals: Vec<Vector3> = Vec::new();
+        let mut marking_uvs: Vec<Vector2> = Vec::new();
+        let mut marking_indices: Vec<i32> = Vec::new();
 
-        const STEP: f32 = 0.25;
-        const OFFSET_Y: f32 = 0.05;
+        const STEP: f32 = 0.5;
+        const ROAD_OFFSET_Y: f32 = 0.055;
+        const MARKING_OFFSET_Y: f32 = 0.085;
+        const MARKING_HALF_WIDTH: f32 = 0.06;
 
-        for seg in &roads.segments {
-            let Some(rt) = roads.get_profile(seg.profile_id) else { continue; };
-            let half_width = rt.carriageway_width() * 0.5;
-            let length = seg.length;
-            if length <= 0.0 { continue; }
-
-            let n = ((length / STEP).ceil() as i32).max(1) as usize;
-            let base_vertex = positions.len() as i32;
-
+        // Append one world-scaled ribbon strip. Offsets are measured from the
+        // centerline along its left normal; d is cumulative centerline distance.
+        let mut append_strip = |positions: &mut Vec<Vector3>,
+                                normals: &mut Vec<Vector3>,
+                                uvs: &mut Vec<Vector2>,
+                                indices: &mut Vec<i32>,
+                                seg_id: u32,
+                                start_d: f32,
+                                end_d: f32,
+                                left_offset: f32,
+                                right_offset: f32,
+                                height_offset: f32| {
+            if end_d <= start_d { return; }
+            let n = (((end_d - start_d) / STEP).ceil() as usize).max(1);
+            let base = positions.len() as i32;
             for i in 0..=n {
-                let d = length * (i as f32) / (n as f32);
-                let (center, tangent) = roads.centerline_at(seg.id, d);
+                let d = start_d + (end_d - start_d) * i as f32 / n as f32;
+                let (center, tangent) = roads.centerline_at(seg_id, d);
                 let left = [-tangent[1], tangent[0]];
-                let h = roads.height_at_distance(seg.id, d, terrain) + OFFSET_Y;
-
-                let lx = center[0] + left[0] * half_width;
-                let lz = center[1] + left[1] * half_width;
-                let rx = center[0] - left[0] * half_width;
-                let rz = center[1] - left[1] * half_width;
-
-                positions.push(Vector3::new(lx, h, lz));
+                let h = roads.height_at_distance(seg_id, d, terrain) + height_offset;
+                positions.push(Vector3::new(center[0] + left[0] * left_offset, h,
+                    center[1] + left[1] * left_offset));
                 normals.push(Vector3::new(0.0, 1.0, 0.0));
-                uvs.push(Vector2::new(d, 0.0));
-
-                positions.push(Vector3::new(rx, h, rz));
+                uvs.push(Vector2::new(d * 0.1, 0.0));
+                positions.push(Vector3::new(center[0] + left[0] * right_offset, h,
+                    center[1] + left[1] * right_offset));
                 normals.push(Vector3::new(0.0, 1.0, 0.0));
-                uvs.push(Vector2::new(d, 1.0));
+                uvs.push(Vector2::new(d * 0.1, 1.0));
             }
-
             for i in 0..n {
-                let a = base_vertex + (i as i32) * 2;
+                let a = base + i as i32 * 2;
                 let b = a + 1;
                 let c = a + 2;
-                let d_idx = a + 3;
-                indices.extend_from_slice(&[a, c, b, b, c, d_idx]);
+                let d = a + 3;
+                indices.extend_from_slice(&[a, c, b, b, c, d]);
+            }
+        };
+
+        for seg in &roads.segments {
+            let Some(profile) = roads.get_profile(seg.profile_id) else { continue; };
+            if seg.length <= 0.0 { continue; }
+            let half_carriageway = profile.carriageway_width() * 0.5;
+            let left_shoulder = profile.shoulder_width_on(0);
+            let right_shoulder = profile.shoulder_width_on(1);
+            let left_sidewalk = profile.sidewalk_width_on(0);
+            let right_sidewalk = profile.sidewalk_width_on(1);
+
+            if profile.surface == "concrete" {
+                append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
+                    &mut concrete_indices, seg.id, 0.0, seg.length, half_carriageway,
+                    -half_carriageway, ROAD_OFFSET_Y);
+            } else {
+                // Unknown/future material keys safely fall back to asphalt until
+                // their catalogue entry and renderer material are registered.
+                append_strip(&mut asphalt_positions, &mut asphalt_normals, &mut asphalt_uvs,
+                    &mut asphalt_indices, seg.id, 0.0, seg.length, half_carriageway,
+                    -half_carriageway, ROAD_OFFSET_Y);
+            }
+
+            // Shoulders and sidewalks are concrete, independently of the
+            // carriageway surface.
+            append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
+                &mut concrete_indices, seg.id, 0.0, seg.length,
+                half_carriageway + left_shoulder, half_carriageway, ROAD_OFFSET_Y + 0.002);
+            append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
+                &mut concrete_indices, seg.id, 0.0, seg.length,
+                -half_carriageway, -half_carriageway - right_shoulder, ROAD_OFFSET_Y + 0.002);
+            append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
+                &mut concrete_indices, seg.id, 0.0, seg.length,
+                half_carriageway + left_shoulder + left_sidewalk,
+                half_carriageway + left_shoulder, ROAD_OFFSET_Y + 0.004);
+            append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
+                &mut concrete_indices, seg.id, 0.0, seg.length,
+                -half_carriageway - right_shoulder,
+                -half_carriageway - right_shoulder - right_sidewalk, ROAD_OFFSET_Y + 0.004);
+
+            // Dashed lane separators are separate geometry, not baked into the
+            // road texture. Outer lane edges are intentionally left unmarked.
+            let lane_width = profile.lane_width();
+            if lane_width > 0.0 {
+                let mut lane = 1;
+                while lane < profile.lanes {
+                    let offset = -half_carriageway + lane as f32 * lane_width;
+                    let mut d = 0.0;
+                    while d < seg.length {
+                        let dash_end = (d + 3.0).min(seg.length);
+                        append_strip(&mut marking_positions, &mut marking_normals, &mut marking_uvs,
+                            &mut marking_indices, seg.id, d, dash_end,
+                            offset + MARKING_HALF_WIDTH, offset - MARKING_HALF_WIDTH,
+                            MARKING_OFFSET_Y);
+                        d += 6.0;
+                    }
+                    lane += 1;
+                }
             }
         }
 
         let mut out = VarDictionary::new();
-        out.set("positions", &PackedVector3Array::from(positions.as_slice()));
-        out.set("normals",   &PackedVector3Array::from(normals.as_slice()));
-        out.set("uvs",       &PackedVector2Array::from(uvs.as_slice()));
-        out.set("indices",   &PackedInt32Array::from(indices.as_slice()));
+        out.set("asphalt_positions", &PackedVector3Array::from(asphalt_positions.as_slice()));
+        out.set("asphalt_normals", &PackedVector3Array::from(asphalt_normals.as_slice()));
+        out.set("asphalt_uvs", &PackedVector2Array::from(asphalt_uvs.as_slice()));
+        out.set("asphalt_indices", &PackedInt32Array::from(asphalt_indices.as_slice()));
+        out.set("concrete_positions", &PackedVector3Array::from(concrete_positions.as_slice()));
+        out.set("concrete_normals", &PackedVector3Array::from(concrete_normals.as_slice()));
+        out.set("concrete_uvs", &PackedVector2Array::from(concrete_uvs.as_slice()));
+        out.set("concrete_indices", &PackedInt32Array::from(concrete_indices.as_slice()));
+        out.set("marking_positions", &PackedVector3Array::from(marking_positions.as_slice()));
+        out.set("marking_normals", &PackedVector3Array::from(marking_normals.as_slice()));
+        out.set("marking_uvs", &PackedVector2Array::from(marking_uvs.as_slice()));
+        out.set("marking_indices", &PackedInt32Array::from(marking_indices.as_slice()));
         out
     }
-    #[func]
+        #[func]
     fn get_terrain_chunk_count(&self) -> Vector2i {
         match &self.sim {
             Some(s) => Vector2i::new(
