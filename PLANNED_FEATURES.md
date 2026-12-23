@@ -214,3 +214,8 @@ The repository-wide PR references below describe completed historical developmen
 - Keep the visible sky background independent from the ambient illumination model. Use a predictable neutral ambient fill for the current prototype until a deliberate day/night and sky-driven lighting system is implemented.
 - Define the directional key light with an explicit downward-facing orientation rather than relying on an opaque serialized transform. Validate top and underside behavior with two-sided terrain rendering enabled.
 - Future day/night lighting must reduce direct and ambient illumination naturally; terrain and road albedo must not remain artificially bright in darkness. Emission should be reserved for actual light sources.
+
+### Terrain rendering and lighting diagnostics
+- Investigate the reported black top surface and pale underside using terrain winding, vertex normals, material culling, and light direction as separate variables.
+- Keep diagnostic settings reversible: establish a readable baseline first, then reintroduce directional shadows and SSAO independently.
+- Verify roadbed height/depth interaction separately; do not mask z-fighting or surface overlap by changing global terrain lighting.
