@@ -25,12 +25,23 @@ This document tracks intended near-term and future work. It is a planning refere
 - Revisit simple drag editing and endpoint behavior; the current quadratic drag is provisional and still needs a better interaction/geometry model.
 - Research Cities: Skylines and the Move It! mod before committing to a final curve-editing interaction. The findings and proposed interaction contract are recorded in [ROAD_EDITING_DESIGN.md](ROAD_EDITING_DESIGN.md); keep the simple drag and complex select-then-handle workflows distinct.
 - Develop automatic intersections toward a high-quality, Cities: Skylines 2-level system. This is a major subsystem, not a small follow-up to node snapping; it needs explicit intersection geometry, topology, rendering, and robust regression coverage.
-- Road types, procedural road construction, and road surface texturing/materials are near-term foundations. Keep their data model and rendering pipeline coordinated with road geometry and intersections.
+- Replace fixed road-type presets with save-owned, editable road profiles. A profile is a saved combination of independent properties (for example width, lane count, travel direction, speed limit, surface, sidewalks, and shoulders); road segments reference a stable profile ID rather than a vector position. Editing a profile updates every segment that uses it.
+- Keep the profile's display name and category/type label separate from its actual behavior. The category is UI organization only (for example Small, Medium, Large, Highway); it must never impose lane, speed, width, direction, or material rules. Arbitrary combinations and labels are valid.
+- Ship a small set of game-provided default profiles and copy them into a new save. Once a save exists, its profile collection is authoritative and is serialized with that save.
+- Future profile portability: when creating or continuing a save, optionally import profiles from another save; optionally export a save's profiles into game-wide persistent profile storage. These are planned features, not part of the initial profile foundation.
+- Road profiles, procedural road construction, and road surface texturing/materials are near-term foundations. Keep their data model and rendering pipeline coordinated with road geometry and intersections.
 - Keep complex select-then-edit handles distinct from simple click-and-drag. Both workflows are intended to coexist; neither should silently replace the other.
 
 ### General cleanup
 - Fix UI/input discrepancies when encountered, including stale shortcut hints and outdated interaction instructions.
 - Reconcile `roadmap.md` against the current source without deleting historical reasoning. Mark resolved work as implemented and move intentional deferrals into the appropriate planning sections.
+
+## Road profiles
+
+- Profiles are save-owned records with stable IDs; road segments reference those IDs rather than positions in a profile array.
+- Each profile combines independently editable properties. Its name and category are presentation metadata, and the category never dictates lane count, direction, speed, width, or surface.
+- Built-in profile templates are copied into new cities. Existing saves keep their own profile collection.
+- Future portability: optionally import profiles from another save when creating or continuing a city, and optionally export a city's profiles into game-wide persistent storage.
 
 ## Road editing
 
@@ -81,7 +92,7 @@ This is a working sequence for the next road-system milestones. PR numbers are p
 - **PR #16 — Road editing research and interaction specification:** document Cities: Skylines road construction, Move It! selection/manipulation patterns, City Sim's current editor, and the proposed simple-drag versus complex-handle workflows. See [ROAD_EDITING_DESIGN.md](ROAD_EDITING_DESIGN.md).
 - **PR #17 — Road geometry consolidation:** unify curve evaluation, derivatives/tangents, arc-length sampling, closest-point queries, splitting, intersection primitives, and serialization behavior for the existing curve types.
 - **PR #19 — Reliable intersections and live preview:** combine intersection reliability with continuous automatic intersections during road dragging. Strengthen detection and graph topology for near-tangent crossings, multiple crossings, endpoint-adjacent intersections, overlapping roads, and nearby intersections; add regression coverage. Provide ghosted preview geometry for proposed splits/connections. Preview and commit must consume the same deterministic intersection result, and invalid or ambiguous results must not partially mutate the graph. Profile continuous recalculation and keep the preview responsive; optimize or constrain its update cadence rather than allowing unstable interaction.
-- **PR #20 — Road type and profile foundations:** establish data-driven road profiles such as width, lane count/configuration, sidewalks, shoulders, and speed, with consistent serialization and geometry integration.
+- **PR #20 — Editable road profiles:** replace index-based road types with stable-ID, save-owned profiles; separate the decorative UI category from profile behavior; support lane count, travel direction, width, speed limit, surface, sidewalks, and shoulders; expose profile create/edit/delete and segment assignment APIs; preserve profile references through save/load and road splitting; include legacy save normalization and the endpoint-adjacent intersection test correction.
 - **PR #21 — Road mesh and material improvements:** improve road-surface mesh generation, intersection surfaces, materials/texturing, and transitions across road types.
 
 ### Advanced road editing
@@ -97,7 +108,7 @@ This is a working sequence for the next road-system milestones. PR numbers are p
 1. Consolidate existing straight, quadratic, and cubic road geometry.
 2. Build a reliable intersection calculation and graph-topology path, with regression coverage.
 3. Use that same result for continuous automatic-intersection ghost previews during road dragging; validate responsiveness and preview/commit consistency.
-4. Establish road profiles/types and road mesh/material foundations.
+4. Establish editable save-owned road profiles and their segment references; then build road mesh/material rendering on top of profile geometry.
 5. Refine simple click-and-drag editing and endpoint behavior.
 6. Add complex select-then-edit selection and curve handles.
 7. Add circular-arc geometry throughout the simulation and bridge.

@@ -2,26 +2,58 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::terrain::Terrain;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct RoadType {
-    pub name: String,
-    pub width: f32,
-    pub lanes: u8,
-    pub speed: f32,
-    pub texture: String,
-    pub sidewalk_width: f32,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RoadDirection {
+    #[default]
+    TwoWay,
+    OneWayAToB,
+    OneWayBToA,
 }
 
-impl RoadType {
-    pub fn street() -> Self {
-        RoadType {
-            name: "street".into(),
-            width: 6.0,
-            lanes: 2,
-            speed: 8.0,
-            texture: String::new(),
-            sidewalk_width: 1.5,
-        }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RoadProfile {
+    #[serde(default)]
+    pub id: u32,
+    pub name: String,
+    #[serde(default = "default_profile_category")]
+    pub category: String,
+    pub width: f32,
+    pub lanes: u8,
+    #[serde(default)]
+    pub direction: RoadDirection,
+    #[serde(alias = "speed", default = "default_speed_limit")]
+    pub speed_limit: f32,
+    #[serde(alias = "texture", default = "default_surface")]
+    pub surface: String,
+    pub sidewalk_width: f32,
+    #[serde(default)]
+    pub shoulder_width: f32,
+}
+
+fn default_profile_category() -> String { "Small".into() }
+fn default_speed_limit() -> f32 { 8.0 }
+fn default_surface() -> String { "asphalt".into() }
+
+impl RoadProfile {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.name.trim().is_empty() { return Err("road profile name cannot be empty".into()); }
+        if self.category.trim().is_empty() { return Err("road profile category cannot be empty".into()); }
+        if !self.width.is_finite() || self.width <= 0.0 { return Err("road profile width must be finite and positive".into()); }
+        if self.lanes == 0 || self.lanes > 32 { return Err("road profile lanes must be between 1 and 32".into()); }
+        if !self.speed_limit.is_finite() || self.speed_limit < 0.0 { return Err("road profile speed limit must be finite and non-negative".into()); }
+        if !self.sidewalk_width.is_finite() || self.sidewalk_width < 0.0 { return Err("road profile sidewalk width must be finite and non-negative".into()); }
+        if !self.shoulder_width.is_finite() || self.shoulder_width < 0.0 { return Err("road profile shoulder width must be finite and non-negative".into()); }
+        if self.surface.trim().is_empty() { return Err("road profile surface cannot be empty".into()); }
+        Ok(())
+    }
+
+    pub fn default_profiles() -> Vec<Self> {
+        vec![
+            Self { id: 0, name: "Local Street".into(), category: "Small".into(), width: 6.0, lanes: 2, direction: RoadDirection::TwoWay, speed_limit: 8.0, surface: "asphalt".into(), sidewalk_width: 1.5, shoulder_width: 0.25 },
+            Self { id: 1, name: "Avenue".into(), category: "Medium".into(), width: 12.0, lanes: 4, direction: RoadDirection::TwoWay, speed_limit: 13.9, surface: "asphalt".into(), sidewalk_width: 2.0, shoulder_width: 0.5 },
+            Self { id: 2, name: "Boulevard".into(), category: "Large".into(), width: 18.0, lanes: 6, direction: RoadDirection::TwoWay, speed_limit: 16.7, surface: "asphalt".into(), sidewalk_width: 2.5, shoulder_width: 1.0 },
+            Self { id: 3, name: "Highway".into(), category: "Highway".into(), width: 14.0, lanes: 4, direction: RoadDirection::TwoWay, speed_limit: 27.8, surface: "asphalt".into(), sidewalk_width: 0.0, shoulder_width: 1.0 },
+        ]
     }
 }
 
@@ -48,7 +80,8 @@ pub struct RoadSegment {
     pub id: u32,
     pub a: u32,
     pub b: u32,
-    pub road_type: u16,
+    #[serde(alias = "road_type")]
+    pub profile_id: u32,
     pub elevation: ElevationMode,
     pub curve: Option<CurveType>,
     pub length: f32,
@@ -68,7 +101,10 @@ pub struct TerrainRequest {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Roads {
-    pub types: Vec<RoadType>,
+    #[serde(alias = "types", default = "RoadProfile::default_profiles")]
+    pub profiles: Vec<RoadProfile>,
+    #[serde(default)]
+    pub next_profile_id: u32,
     pub nodes: Vec<RoadNode>,
     pub segments: Vec<RoadSegment>,
     pub next_node_id: u32,
@@ -86,7 +122,8 @@ pub struct Roads {
 impl Default for Roads {
     fn default() -> Self {
         Roads {
-            types: vec![RoadType::street()],
+            profiles: RoadProfile::default_profiles(),
+            next_profile_id: 4,
             nodes: Vec::new(),
             segments: Vec::new(),
             next_node_id: 0,
@@ -321,11 +358,77 @@ pub fn arclength_to_param(sample_dist: &[f32], d: f32) -> f32 {
 }
 
 impl Roads {
-    pub fn add_type(&mut self, rt: RoadType) -> u16 {
-        let id = self.types.len() as u16;
-        self.types.push(rt);
+    pub fn get_profile(&self, id: u32) -> Option<&RoadProfile> {
+        self.profiles.iter().find(|profile| profile.id == id)
+    }
+
+    pub fn normalize_profiles(&mut self) {
+        if self.profiles.is_empty() { self.profiles = RoadProfile::default_profiles(); }
+        let mut seen = std::collections::HashSet::new();
+        let duplicate_ids = self.profiles.iter().any(|profile| !seen.insert(profile.id));
+        if duplicate_ids {
+            // Legacy saves stored segment profile references as vector indices.
+            for (index, profile) in self.profiles.iter_mut().enumerate() { profile.id = index as u32; }
+        }
+        if let Some(max_id) = self.profiles.iter().map(|profile| profile.id).max() {
+            self.next_profile_id = self.next_profile_id.max(max_id.saturating_add(1));
+        }
+        for profile in &mut self.profiles {
+            if profile.category.trim().is_empty() { profile.category = default_profile_category(); }
+            if profile.surface.trim().is_empty() { profile.surface = default_surface(); }
+        }
+    }
+
+    pub fn add_profile(&mut self, mut profile: RoadProfile) -> Result<u32, String> {
+        profile.validate()?;
+        let id = self.next_profile_id;
+        self.next_profile_id = id.checked_add(1).ok_or_else(|| "road profile ID space exhausted".to_string())?;
+        profile.id = id;
+        self.profiles.push(profile);
         self.revision += 1;
-        id
+        Ok(id)
+    }
+
+    pub fn update_profile(&mut self, id: u32, mut profile: RoadProfile) -> Result<(), String> {
+        profile.validate()?;
+        let Some(index) = self.profiles.iter().position(|existing| existing.id == id) else {
+            return Err(format!("unknown road profile {}", id));
+        };
+        profile.id = id;
+        self.profiles[index] = profile;
+        self.revision += 1;
+        Ok(())
+    }
+
+    pub fn delete_profile(&mut self, id: u32) -> Result<(), String> {
+        if self.profiles.len() <= 1 { return Err("at least one road profile must remain".into()); }
+        if self.segments.iter().any(|segment| segment.profile_id == id) {
+            return Err(format!("road profile {} is still assigned to a segment", id));
+        }
+        let Some(index) = self.profiles.iter().position(|profile| profile.id == id) else {
+            return Err(format!("unknown road profile {}", id));
+        };
+        self.profiles.remove(index);
+        self.revision += 1;
+        Ok(())
+    }
+
+    pub fn set_segment_profile(&mut self, segment_id: u32, profile_id: u32) -> bool {
+        if self.get_profile(profile_id).is_none() { return false; }
+        let Some(seg) = self.get_segment_mut(segment_id) else { return false; };
+        seg.profile_id = profile_id;
+        self.revision += 1;
+        true
+    }
+
+    pub fn can_traverse(&self, segment_id: u32, from: u32, to: u32) -> bool {
+        let Some(segment) = self.get_segment(segment_id) else { return false; };
+        let Some(profile) = self.get_profile(segment.profile_id) else { return false; };
+        match profile.direction {
+            RoadDirection::TwoWay => true,
+            RoadDirection::OneWayAToB => from == segment.a && to == segment.b,
+            RoadDirection::OneWayBToA => from == segment.b && to == segment.a,
+        }
     }
 
     pub fn add_node(&mut self, pos: [f32; 2]) -> u32 {
@@ -355,6 +458,11 @@ impl Roads {
 
     /// Reject malformed persisted graphs before rebuilding their lookup maps.
     pub fn validate_ids(&self) -> Result<(), String> {
+        let mut profile_ids = std::collections::HashSet::with_capacity(self.profiles.len());
+        for profile in &self.profiles {
+            profile.validate()?;
+            if !profile_ids.insert(profile.id) { return Err(format!("duplicate road profile ID {}", profile.id)); }
+        }
         let mut node_ids = std::collections::HashSet::with_capacity(self.nodes.len());
         for node in &self.nodes {
             if !node_ids.insert(node.id) {
@@ -366,6 +474,9 @@ impl Roads {
         for seg in &self.segments {
             if !segment_ids.insert(seg.id) {
                 return Err(format!("duplicate road segment ID {}", seg.id));
+            }
+            if !profile_ids.contains(&seg.profile_id) {
+                return Err(format!("road segment {} references missing profile {}", seg.id, seg.profile_id));
             }
             if !node_ids.contains(&seg.a) || !node_ids.contains(&seg.b) {
                 return Err(format!(
@@ -396,6 +507,9 @@ impl Roads {
         }
         if let Some(max_id) = self.segments.iter().map(|s| s.id).max() {
             self.next_segment_id = self.next_segment_id.max(max_id.saturating_add(1));
+        }
+        if let Some(max_id) = self.profiles.iter().map(|profile| profile.id).max() {
+            self.next_profile_id = self.next_profile_id.max(max_id.saturating_add(1));
         }
 
         self.node_map.clear();
@@ -454,62 +568,62 @@ impl Roads {
 
     // ---- Add ----
 
-    pub fn add_segment(&mut self, a: u32, b: u32, road_type: u16) -> Result<u32, String> {
-        self.add_full(a, b, road_type, ElevationMode::Follow, None)
+    pub fn add_segment(&mut self, a: u32, b: u32, profile_id: u32) -> Result<u32, String> {
+        self.add_full(a, b, profile_id, ElevationMode::Follow, None)
     }
 
     pub fn add_curved_segment(
         &mut self,
-        a: u32, b: u32, road_type: u16,
+        a: u32, b: u32, profile_id: u32,
         ctrl_a: [f32; 2], ctrl_b: [f32; 2],
     ) -> Result<u32, String> {
         self.add_full(
-            a, b, road_type, ElevationMode::Follow,
+            a, b, profile_id, ElevationMode::Follow,
             Some(CurveType::CubicBezier { ctrl_a, ctrl_b }),
         )
     }
 
     pub fn add_quadratic_segment(
-        &mut self, a: u32, b: u32, road_type: u16, ctrl: [f32; 2],
+        &mut self, a: u32, b: u32, profile_id: u32, ctrl: [f32; 2],
     ) -> Result<u32, String> {
-        self.add_full(a, b, road_type, ElevationMode::Follow, Some(CurveType::QuadraticBezier { ctrl }))
+        self.add_full(a, b, profile_id, ElevationMode::Follow, Some(CurveType::QuadraticBezier { ctrl }))
     }
 
     pub fn add_segment_with_elevation(
-        &mut self, a: u32, b: u32, road_type: u16, elevation: ElevationMode,
+        &mut self, a: u32, b: u32, profile_id: u32, elevation: ElevationMode,
     ) -> Result<u32, String> {
-        self.add_full(a, b, road_type, elevation, None)
+        self.add_full(a, b, profile_id, elevation, None)
     }
 
     pub fn add_curved_segment_with_elevation(
         &mut self,
-        a: u32, b: u32, road_type: u16,
+        a: u32, b: u32, profile_id: u32,
         ctrl_a: [f32; 2], ctrl_b: [f32; 2],
         elevation: ElevationMode,
     ) -> Result<u32, String> {
         self.add_full(
-            a, b, road_type, elevation,
+            a, b, profile_id, elevation,
             Some(CurveType::CubicBezier { ctrl_a, ctrl_b }),
         )
     }
 
     pub fn add_quadratic_segment_with_elevation(
-        &mut self, a: u32, b: u32, road_type: u16, ctrl: [f32; 2], elevation: ElevationMode,
+        &mut self, a: u32, b: u32, profile_id: u32, ctrl: [f32; 2], elevation: ElevationMode,
     ) -> Result<u32, String> {
-        self.add_full(a, b, road_type, elevation, Some(CurveType::QuadraticBezier { ctrl }))
+        self.add_full(a, b, profile_id, elevation, Some(CurveType::QuadraticBezier { ctrl }))
     }
 
     fn add_full(
         &mut self,
-        a: u32, b: u32, road_type: u16,
+        a: u32, b: u32, profile_id: u32,
         elevation: ElevationMode, curve: Option<CurveType>,
     ) -> Result<u32, String> {
         if a == b { return Err("segment endpoints must differ".into()); }
         if !self.node_map.contains_key(&a) || !self.node_map.contains_key(&b) {
             return Err(format!("unknown node in segment {}-{}", a, b));
         }
-        if road_type as usize >= self.types.len() {
-            return Err(format!("unknown road type {}", road_type));
+        if self.get_profile(profile_id).is_none() {
+            return Err(format!("unknown road profile {}", profile_id));
         }
         if self.segment_between_with_geometry(a, b, &curve).is_some() {
             return Err(format!("segment {}-{} already exists", a, b));
@@ -522,7 +636,7 @@ impl Roads {
         self.next_segment_id = id.checked_add(1).expect("road segment ID space exhausted");
         let idx = self.segments.len();
         self.segments.push(RoadSegment {
-            id, a, b, road_type, elevation, curve, length,
+            id, a, b, profile_id, elevation, curve, length,
             samples, sample_dist, sample_tangents,
         });
         if let Some(&aidx) = self.node_map.get(&a) {
@@ -759,7 +873,7 @@ impl Roads {
 
     pub fn lane_center_offset(&self, seg_id: u32, lane: u8) -> f32 {
         let Some(seg) = self.get_segment(seg_id) else { return 0.0; };
-        let rt = &self.types[seg.road_type as usize];
+        let rt = self.get_profile(seg.profile_id).expect("validated road profile");
         let n = rt.lanes.max(1);
         let lw = rt.width / n as f32;
         let half = rt.width * 0.5;
@@ -769,7 +883,7 @@ impl Roads {
 
     pub fn default_lane(&self, seg_id: u32, going_a_to_b: bool) -> u8 {
         let Some(seg) = self.get_segment(seg_id) else { return 0; };
-        let n = self.types[seg.road_type as usize].lanes.max(1);
+        let n = self.get_profile(seg.profile_id).expect("validated road profile").lanes.max(1);
         if going_a_to_b { 0 } else { n - 1 }
     }
 
@@ -782,11 +896,11 @@ impl Roads {
 
     pub fn sidewalk_point(&self, seg_id: u32, side: u8, d: f32) -> [f32; 2] {
         let Some(seg) = self.get_segment(seg_id) else { return [0.0, 0.0]; };
-        let rt = &self.types[seg.road_type as usize];
+        let rt = self.get_profile(seg.profile_id).expect("validated road profile");
         let (center, tangent) = self.centerline_at(seg_id, d);
         let left = [-tangent[1], tangent[0]];
         let half = rt.width * 0.5;
-        let sw_off = half + rt.sidewalk_width * 0.5;
+        let sw_off = half + rt.shoulder_width + rt.sidewalk_width * 0.5;
         let off = if side == 0 { sw_off } else { -sw_off };
         [center[0] + left[0] * off, center[1] + left[1] * off]
     }
@@ -804,7 +918,7 @@ impl Roads {
 
     pub fn nearest_lane(&self, seg_id: u32, pos: [f32; 2], _going_a_to_b: bool) -> u8 {
         let Some(seg) = self.get_segment(seg_id) else { return 0; };
-        let rt = &self.types[seg.road_type as usize];
+        let rt = self.get_profile(seg.profile_id).expect("validated road profile");
         let n = rt.lanes.max(1);
         let lw = rt.width / n as f32;
         let d = self.distance_along(seg_id, pos);
@@ -927,7 +1041,7 @@ impl Roads {
         let t = arclength_to_param(&seg.sample_dist, d);
         let (curve_a, curve_b) = split_curve(pa, pb, &seg.curve, t);
         let old_b = seg.b;
-        let old_road_type = seg.road_type;
+        let old_profile_id = seg.profile_id;
         let old_elevation = seg.elevation;
 
         if let Some(seg_mut) = self.get_segment_mut(seg_id) {
@@ -936,15 +1050,15 @@ impl Roads {
         }
 
         let new_seg_id = match curve_b {
-            None => self.add_segment_with_elevation(split_node, old_b, old_road_type, old_elevation)?,
+            None => self.add_segment_with_elevation(split_node, old_b, old_profile_id, old_elevation)?,
             Some(CurveType::CubicBezier { ctrl_a, ctrl_b }) => {
                 self.add_curved_segment_with_elevation(
-                    split_node, old_b, old_road_type, ctrl_a, ctrl_b, old_elevation,
+                    split_node, old_b, old_profile_id, ctrl_a, ctrl_b, old_elevation,
                 )?
             }
             Some(CurveType::QuadraticBezier { ctrl }) => {
                 self.add_quadratic_segment_with_elevation(
-                    split_node, old_b, old_road_type, ctrl, old_elevation,
+                    split_node, old_b, old_profile_id, ctrl, old_elevation,
                 )?
             }
         };
@@ -1129,19 +1243,19 @@ impl Roads {
     /// fails, the original graph remains untouched.
     pub fn add_segment_auto(
         &mut self,
-        a: u32, b: u32, road_type: u16,
+        a: u32, b: u32, profile_id: u32,
         curve: Option<CurveType>,
         elevation: ElevationMode,
     ) -> Result<Vec<u32>, String> {
         let mut staged = self.clone();
-        let ids = staged.add_segment_auto_in_place(a, b, road_type, curve, elevation)?;
+        let ids = staged.add_segment_auto_in_place(a, b, profile_id, curve, elevation)?;
         *self = staged;
         Ok(ids)
     }
 
     fn add_segment_auto_in_place(
         &mut self,
-        a: u32, b: u32, road_type: u16,
+        a: u32, b: u32, profile_id: u32,
         curve: Option<CurveType>,
         elevation: ElevationMode,
     ) -> Result<Vec<u32>, String> {
@@ -1149,8 +1263,8 @@ impl Roads {
         if !self.node_map.contains_key(&a) || !self.node_map.contains_key(&b) {
             return Err(format!("unknown node in segment {}-{}", a, b));
         }
-        if road_type as usize >= self.types.len() {
-            return Err(format!("unknown road type {}", road_type));
+        if self.get_profile(profile_id).is_none() {
+            return Err(format!("unknown road profile {}", profile_id));
         }
         if self.segment_between(a, b).is_some() {
             return Err(format!("segment {}-{} already exists", a, b));
@@ -1165,7 +1279,7 @@ impl Roads {
 
         let crossings = self.find_crossings(&samples, &sample_dist);
         if crossings.is_empty() {
-            let id = self.add_full(a, b, road_type, elevation, curve)?;
+            let id = self.add_full(a, b, profile_id, elevation, curve)?;
             return Ok(vec![id]);
         }
 
@@ -1224,7 +1338,7 @@ impl Roads {
         waypoints.dedup_by(|a, b| (a.0 - b.0).abs() < 0.05);
 
         if waypoints.is_empty() {
-            let id = self.add_full(a, b, road_type, elevation, curve)?;
+            let id = self.add_full(a, b, profile_id, elevation, curve)?;
             return Ok(vec![id]);
         }
 
@@ -1241,14 +1355,14 @@ impl Roads {
             let p0 = self.node_pos(current_node);
             let (left_curve, right_curve) =
                 split_curve(p0, pb, &current_curve, local_t.clamp(0.0, 1.0));
-            let seg_id = self.add_full(current_node, *waypoint_node, road_type, elevation, left_curve)?;
+            let seg_id = self.add_full(current_node, *waypoint_node, profile_id, elevation, left_curve)?;
             seg_ids.push(seg_id);
             current_node = *waypoint_node;
             current_curve = right_curve;
             current_start_t = t_orig;
         }
 
-        let seg_id = self.add_full(current_node, b, road_type, elevation, current_curve)?;
+        let seg_id = self.add_full(current_node, b, profile_id, elevation, current_curve)?;
         seg_ids.push(seg_id);
 
         self.rebuild_adjacency();
@@ -1537,6 +1651,65 @@ mod tests {
     }
 
     #[test]
+    fn profile_ids_remain_stable_when_profiles_are_removed() {
+        let mut roads = Roads::default();
+        let a = roads.add_node([0.0, 0.0]);
+        let b = roads.add_node([20.0, 0.0]);
+        let custom = RoadProfile {
+            id: 0, name: "Dirt one-way highway".into(), category: "Highway".into(),
+            width: 3.0, lanes: 1, direction: RoadDirection::OneWayAToB,
+            speed_limit: 2.2352, surface: "dirt".into(), sidewalk_width: 0.0, shoulder_width: 0.0,
+        };
+        let custom_id = roads.add_profile(custom).unwrap();
+        let segment = roads.add_segment(a, b, custom_id).unwrap();
+        assert!(roads.delete_profile(1).is_ok());
+        assert_eq!(roads.get_segment(segment).unwrap().profile_id, custom_id);
+        assert_eq!(roads.get_profile(custom_id).unwrap().name, "Dirt one-way highway");
+        assert!(roads.delete_profile(custom_id).is_err(), "profiles in use cannot be deleted");
+        assert!(roads.validate_ids().is_ok());
+    }
+
+    #[test]
+    fn updating_profile_preserves_its_id_and_changes_shared_profile_data() {
+        let mut roads = Roads::default();
+        let a = roads.add_node([0.0, 0.0]);
+        let b = roads.add_node([20.0, 0.0]);
+        let segment = roads.add_segment(a, b, 0).unwrap();
+        let mut edited = roads.get_profile(0).unwrap().clone();
+        edited.name = "Narrow gravel lane".into();
+        edited.category = "Highway".into();
+        edited.width = 3.0;
+        edited.lanes = 1;
+        edited.surface = "gravel".into();
+        roads.update_profile(0, edited).unwrap();
+        assert_eq!(roads.get_segment(segment).unwrap().profile_id, 0);
+        assert_eq!(roads.get_profile(0).unwrap().width, 3.0);
+        assert_eq!(roads.get_profile(0).unwrap().category, "Highway");
+    }
+
+    #[test]
+    fn legacy_road_type_save_data_normalizes_to_stable_profiles() {
+        let legacy = r#"{
+            "types":[
+                {"name":"Old Street","width":6.0,"lanes":2,"speed":8.0,"texture":"","sidewalk_width":1.5},
+                {"name":"Old Avenue","width":12.0,"lanes":4,"speed":14.0,"texture":"asphalt","sidewalk_width":2.0}
+            ],
+            "nodes":[{"id":0,"pos":[0.0,0.0]},{"id":1,"pos":[10.0,0.0]}],
+            "segments":[{"id":0,"a":0,"b":1,"road_type":1,"elevation":"Follow","curve":null,"length":10.0}],
+            "next_node_id":2,"next_segment_id":1
+        }"#;
+        let mut roads: Roads = serde_json::from_str(legacy).unwrap();
+        roads.normalize_profiles();
+        assert_eq!(roads.profiles[0].id, 0);
+        assert_eq!(roads.profiles[1].id, 1);
+        assert_eq!(roads.segments[0].profile_id, 1);
+        assert_eq!(roads.profiles[0].surface, "asphalt");
+        assert!(roads.validate_ids().is_ok());
+        roads.rebuild_adjacency();
+        assert_eq!(roads.next_profile_id, 2);
+    }
+
+    #[test]
     fn endpoint_adjacent_intersection_reuses_existing_node() {
         let mut r = Roads::default();
         let a = r.add_node([0.0, 0.0]);
@@ -1546,7 +1719,7 @@ mod tests {
         let d = r.add_node([0.2, 10.0]);
         let ids = r.add_segment_auto(c, d, 0, None, ElevationMode::Follow).unwrap();
         assert_eq!(ids.len(), 2);
-        assert_eq!(r.neighbors(a).len(), 2, "new road should connect to the existing endpoint");
+        assert_eq!(r.neighbors(a).len(), 3, "existing endpoint should connect to the original road and both new road segments");
     }
 
     #[test]

@@ -689,6 +689,26 @@ impl Sim {
     }
     /// Add a road node at sim position `pos`. Returns the new node id (== index).
     /// Cheap; no sync needed since nodes alone change no terrain.
+    fn invalidate_road_routes(&mut self) {
+        for route in &mut self.civ_route {
+            *route = CivRoute::default();
+        }
+    }
+
+    pub fn update_road_profile(&mut self, id: u32, profile: crate::roads::RoadProfile) -> Result<(), String> {
+        self.roads.update_profile(id, profile)?;
+        self.invalidate_road_routes();
+        Ok(())
+    }
+
+    pub fn set_road_segment_profile(&mut self, segment_id: u32, profile_id: u32) -> bool {
+        let changed = self.roads.set_segment_profile(segment_id, profile_id);
+        if changed {
+            self.invalidate_road_routes();
+        }
+        changed
+    }
+
     pub fn add_road_node(&mut self, pos: [f32; 2]) -> u32 {
         self.roads.add_node(pos)
     }
@@ -696,23 +716,23 @@ impl Sim {
     /// Add a straight road segment between two existing nodes.
     /// Calls `sync_roads_terrain` so future Bridge/Tunnel roads re-carve terrain
     /// without the caller remembering. No-op today (Follow/Fixed emit no requests).
-    pub fn add_road_segment(&mut self, a: u32, b: u32, road_type: u16) -> Result<u32, String> {
-        let id = self.roads.add_segment(a, b, road_type)?;
+    pub fn add_road_segment(&mut self, a: u32, b: u32, profile_id: u32) -> Result<u32, String> {
+        let id = self.roads.add_segment(a, b, profile_id)?;
         self.sync_roads_terrain();
         Ok(id)
     }
-    pub fn add_road_segment_auto(&mut self, a: u32, b: u32, road_type: u16) -> Result<Vec<u32>, String> {
-        let ids = self.roads.add_segment_auto(a, b, road_type, None, crate::roads::ElevationMode::Follow)?;
+    pub fn add_road_segment_auto(&mut self, a: u32, b: u32, profile_id: u32) -> Result<Vec<u32>, String> {
+        let ids = self.roads.add_segment_auto(a, b, profile_id, None, crate::roads::ElevationMode::Follow)?;
         self.sync_roads_terrain();
         Ok(ids)
     }
 
     pub fn add_road_segment_curved_auto(
-        &mut self, a: u32, b: u32, road_type: u16,
+        &mut self, a: u32, b: u32, profile_id: u32,
         ctrl_a: [f32; 2], ctrl_b: [f32; 2],
     ) -> Result<Vec<u32>, String> {
         let ids = self.roads.add_segment_auto(
-            a, b, road_type,
+            a, b, profile_id,
             Some(crate::roads::CurveType::CubicBezier { ctrl_a, ctrl_b }),
             crate::roads::ElevationMode::Follow,
         )?;
@@ -721,10 +741,10 @@ impl Sim {
     }
 
     pub fn add_road_segment_quadratic_auto(
-        &mut self, a: u32, b: u32, road_type: u16, ctrl: [f32; 2],
+        &mut self, a: u32, b: u32, profile_id: u32, ctrl: [f32; 2],
     ) -> Result<Vec<u32>, String> {
         let ids = self.roads.add_segment_auto(
-            a, b, road_type,
+            a, b, profile_id,
             Some(crate::roads::CurveType::QuadraticBezier { ctrl }),
             crate::roads::ElevationMode::Follow,
         )?;
@@ -734,10 +754,10 @@ impl Sim {
     /// Add a cubic-Bézier curved segment. Same sync contract as `add_road_segment`.
     pub fn add_road_segment_curved(
         &mut self,
-        a: u32, b: u32, road_type: u16,
+        a: u32, b: u32, profile_id: u32,
         ctrl_a: [f32; 2], ctrl_b: [f32; 2],
     ) -> Result<u32, String> {
-        let id = self.roads.add_curved_segment(a, b, road_type, ctrl_a, ctrl_b)?;
+        let id = self.roads.add_curved_segment(a, b, profile_id, ctrl_a, ctrl_b)?;
         self.sync_roads_terrain();
         Ok(id)
     }
@@ -896,9 +916,9 @@ impl Sim {
         out
     }
     pub fn add_road_segment_quadratic(
-        &mut self, a: u32, b: u32, road_type: u16, ctrl: [f32; 2],
+        &mut self, a: u32, b: u32, profile_id: u32, ctrl: [f32; 2],
     ) -> Result<u32, String> {
-        let id = self.roads.add_quadratic_segment(a, b, road_type, ctrl)?;
+        let id = self.roads.add_quadratic_segment(a, b, profile_id, ctrl)?;
         self.sync_roads_terrain();
         Ok(id)
     }
@@ -1019,6 +1039,31 @@ pub struct PopStats {
 #[cfg(test)]
 mod road_id_tests {
     use super::*;
+
+    #[test]
+    fn changing_road_profile_invalidates_cached_routes() {
+        let mut sim = Sim::new(7);
+        sim.spawn_civ(false).unwrap();
+        sim.civ_route[0] = CivRoute {
+            positions: vec![[0.0, 0.0], [10.0, 0.0]],
+            cum_dist: vec![0.0, 10.0],
+            progress: 2.0,
+        };
+        let profile = sim.roads.get_profile(0).unwrap().clone();
+        sim.update_road_profile(0, profile).unwrap();
+        assert!(sim.civ_route[0].positions.is_empty());
+
+        let a = sim.add_road_node([0.0, 0.0]);
+        let b = sim.add_road_node([10.0, 0.0]);
+        let segment = sim.add_road_segment(a, b, 0).unwrap();
+        sim.civ_route[0] = CivRoute {
+            positions: vec![[0.0, 0.0], [10.0, 0.0]],
+            cum_dist: vec![0.0, 10.0],
+            progress: 2.0,
+        };
+        assert!(sim.set_road_segment_profile(segment, 1));
+        assert!(sim.civ_route[0].positions.is_empty());
+    }
 
     #[test]
     fn spawn_civ_at_node_resolves_persistent_id_after_compaction() {

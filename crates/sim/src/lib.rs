@@ -21,7 +21,7 @@ pub use self::sim::{
     Sim
 };
 pub use self::terrain::{Terrain, TerrainSource, EditSource, CellEdit, TerrainEditBatch, ChunkMesh};
-pub use self::roads::{RoadNode, RoadSegment, RoadType, CurveType, ElevationMode, Roads, TerrainRequest};
+pub use self::roads::{RoadNode, RoadSegment, RoadProfile, RoadDirection, CurveType, ElevationMode, Roads, TerrainRequest};
 pub use self::spatial::SpatialGrid;
 pub use self::pathfinding::{find_path, segment_cost};
 pub use self::tunables::Tunables;

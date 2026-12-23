@@ -56,15 +56,19 @@ Editing API exists (`apply_edit`, `revert_source`, `reset_to_source`,
 revert-by-source. `chunk_revision: Vec<u32>` tracks per-chunk dirty state.
 Not saved.
 
-**Roads.** Nodes + segments (straight, quadratic Bézier, and cubic Bézier), data-driven
-`RoadType` (default `street`: 6 wide, 2 lanes, sidewalk 1.5), `ElevationMode`
-(`Follow`, `Fixed`). Lane geometry helpers (`lane_point`, `default_lane`,
-`nearest_lane`, `distance_along`, `centerline_at`) and sidewalk helpers
-(`sidewalk_point`, `sidewalk_side_for_direction`) exist. `find_path` is
-Dijkstra with integer costs. `terrain_requests`/`sync_roads_terrain` seam in
-place for future carving. Rendered as ribbon mesh via `roads.gd`. Editor
-supports straight + curved placement and node snapping (City-1 style).
-Not saved with intersection metadata; segments/nodes/types do save.
+**Roads.** Nodes + segments (straight, quadratic Bézier, and cubic Bézier), save-owned
+`RoadProfile` records with stable IDs, and `ElevationMode` (`Follow`, `Fixed`).
+Profiles hold independently editable width, lane count, direction, speed limit,
+surface key, sidewalk width, shoulder width, display name, and a decorative UI
+category. The category does not constrain profile behavior. New saves start
+with game-provided profile templates; existing saves retain their own profile
+collection. Profile edits and segment assignments are saved with the city.
+Lane geometry helpers (`lane_point`, `default_lane`, `nearest_lane`,
+`distance_along`, `centerline_at`) and sidewalk helpers (`sidewalk_point`,
+`sidewalk_side_for_direction`) use profile data. `find_path` is Dijkstra
+with integer costs and respects one-way profiles. `terrain_requests`/
+`sync_roads_terrain` seam in place for future carving. Rendered as ribbon
+mesh via `roads.gd`; material selection remains follow-up work.
 
 **Citizens.** Struct-of-arrays, deterministic hash-based randomness. Path
 following implemented via `civ_route: Vec<CivRoute>` (route state transient —

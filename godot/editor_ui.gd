@@ -28,6 +28,19 @@ var snap_curve_check: CheckBox
 var snap_tangent_check: CheckBox
 var auto_intersect_check: CheckBox
 var select_info_label: Label
+var profile_option: OptionButton
+var profile_name_input: LineEdit
+var profile_category_input: LineEdit
+var profile_width_input: SpinBox
+var profile_lanes_input: SpinBox
+var profile_direction_option: OptionButton
+var profile_speed_input: SpinBox
+var profile_surface_input: LineEdit
+var profile_sidewalk_input: SpinBox
+var profile_shoulder_input: SpinBox
+var profile_status_label: Label
+var profile_cache: Array = []
+var selected_profile_id: int = -1
 
 const MODE_ROAD := 0
 const MODE_SELECT := 1
@@ -86,7 +99,7 @@ func _build_context_panel() -> void:
 	context_panel.offset_left = -520
 	context_panel.offset_right = -20
 	context_panel.offset_top = 90
-	context_panel.offset_bottom = 400
+	context_panel.offset_bottom = 650
 	add_child(context_panel)
 	context_box = VBoxContainer.new()
 	context_box.add_theme_constant_override("separation", 4)
@@ -128,6 +141,17 @@ func _clear_context_box() -> void:
 	snap_tangent_check = null
 	auto_intersect_check = null
 	select_info_label = null
+	profile_option = null
+	profile_name_input = null
+	profile_category_input = null
+	profile_width_input = null
+	profile_lanes_input = null
+	profile_direction_option = null
+	profile_speed_input = null
+	profile_surface_input = null
+	profile_sidewalk_input = null
+	profile_shoulder_input = null
+	profile_status_label = null
 
 func _build_road_panel() -> void:
 	var lbl := Label.new(); lbl.text = "Curve kind (Alt+C)"
@@ -142,7 +166,155 @@ func _build_road_panel() -> void:
 	snap_curve_check = _make_checkbox("Curve snap (Alt+F)", _on_snap_curve_toggled); context_box.add_child(snap_curve_check)
 	snap_tangent_check = _make_checkbox("Tangent snap (Alt+H)", _on_snap_tangent_toggled); context_box.add_child(snap_tangent_check)
 	auto_intersect_check = _make_checkbox("Auto-intersect (Alt+X)", _on_auto_intersect_toggled); context_box.add_child(auto_intersect_check)
+	context_box.add_child(HSeparator.new())
+	var profile_title := Label.new(); profile_title.text = "Road profile"; context_box.add_child(profile_title)
+	profile_option = OptionButton.new(); context_box.add_child(profile_option)
+	profile_option.item_selected.connect(_on_profile_selected)
+	profile_name_input = _make_line_edit("Profile name"); context_box.add_child(profile_name_input)
+	profile_category_input = _make_line_edit("Road type/category (UI only)"); context_box.add_child(profile_category_input)
+	profile_width_input = _make_spin(0.5, 100.0, 0.5)
+	profile_lanes_input = _make_spin(1, 32, 1)
+	profile_speed_input = _make_spin(0.0, 100.0, 0.5)
+	profile_sidewalk_input = _make_spin(0.0, 20.0, 0.25)
+	profile_shoulder_input = _make_spin(0.0, 20.0, 0.25)
+	profile_direction_option = OptionButton.new()
+	profile_direction_option.add_item("Two-way"); profile_direction_option.set_item_metadata(0, "two_way")
+	profile_direction_option.add_item("One-way A to B"); profile_direction_option.set_item_metadata(1, "one_way_a_to_b")
+	profile_direction_option.add_item("One-way B to A"); profile_direction_option.set_item_metadata(2, "one_way_b_to_a")
+	profile_surface_input = _make_line_edit("Surface/material key")
+	_add_profile_row("Width", profile_width_input, "Lanes", profile_lanes_input)
+	_add_profile_row("Direction", profile_direction_option)
+	_add_profile_row("Speed limit (m/s)", profile_speed_input)
+	_add_profile_row("Surface", profile_surface_input)
+	_add_profile_row("Sidewalk", profile_sidewalk_input, "Shoulder", profile_shoulder_input)
+	var profile_buttons := HBoxContainer.new(); context_box.add_child(profile_buttons)
+	var save_profile_btn := Button.new(); save_profile_btn.text = "Save profile"; save_profile_btn.pressed.connect(_save_profile_edits); profile_buttons.add_child(save_profile_btn)
+	var duplicate_profile_btn := Button.new(); duplicate_profile_btn.text = "Duplicate"; duplicate_profile_btn.pressed.connect(_duplicate_profile); profile_buttons.add_child(duplicate_profile_btn)
+	var delete_profile_btn := Button.new(); delete_profile_btn.text = "Delete"; delete_profile_btn.pressed.connect(_delete_profile); profile_buttons.add_child(delete_profile_btn)
+	profile_status_label = Label.new(); context_box.add_child(profile_status_label)
+	_reload_road_profiles()
 	_refresh_road_panel()
+
+func _make_line_edit(placeholder_text: String) -> LineEdit:
+	var field := LineEdit.new()
+	field.placeholder_text = placeholder_text
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return field
+
+func _make_spin(minimum: float, maximum: float, step: float) -> SpinBox:
+	var field := SpinBox.new()
+	field.min_value = minimum
+	field.max_value = maximum
+	field.step = step
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return field
+
+func _add_profile_row(label_a: String, control_a: Control, label_b: String = "", control_b: Control = null) -> void:
+	var row := HBoxContainer.new()
+	context_box.add_child(row)
+	var label := Label.new()
+	label.text = label_a
+	row.add_child(label)
+	row.add_child(control_a)
+	if control_b != null:
+		var label2 := Label.new()
+		label2.text = label_b
+		row.add_child(label2)
+		row.add_child(control_b)
+
+func _reload_road_profiles(preferred_id: int = -1) -> void:
+	if bridge == null or profile_option == null:
+		return
+	profile_cache = bridge.get_road_profiles()
+	profile_option.clear()
+	var chosen_index := -1
+	for i in profile_cache.size():
+		var profile: Dictionary = profile_cache[i]
+		profile_option.add_item("%s  [%s]" % [profile.get("name", "Profile"), profile.get("category", "Custom")])
+		profile_option.set_item_metadata(i, int(profile.get("id", -1)))
+		var profile_id: int = int(profile.get("id", -1))
+		if profile_id == preferred_id or (preferred_id < 0 and road_editor != null and profile_id == road_editor.selected_profile_id):
+			chosen_index = i
+	if chosen_index < 0 and not profile_cache.is_empty():
+		chosen_index = 0
+	if chosen_index >= 0:
+		profile_option.select(chosen_index)
+		if profile_name_input != null:
+			_on_profile_selected(chosen_index)
+		else:
+			_on_profile_assignment_selected(chosen_index)
+
+func _on_profile_assignment_selected(index: int) -> void:
+	if index < 0 or index >= profile_cache.size():
+		return
+	selected_profile_id = int(profile_cache[index].get("id", -1))
+	if road_editor != null:
+		road_editor.selected_profile_id = selected_profile_id
+
+func _on_profile_selected(index: int) -> void:
+	if index < 0 or index >= profile_cache.size():
+		return
+	var profile: Dictionary = profile_cache[index]
+	selected_profile_id = int(profile.get("id", -1))
+	if road_editor != null:
+		road_editor.selected_profile_id = selected_profile_id
+	profile_name_input.text = str(profile.get("name", ""))
+	profile_category_input.text = str(profile.get("category", "Small"))
+	profile_width_input.value = float(profile.get("width", 6.0))
+	profile_lanes_input.value = int(profile.get("lanes", 2))
+	profile_speed_input.value = float(profile.get("speed_limit", 8.0))
+	profile_surface_input.text = str(profile.get("surface", "asphalt"))
+	profile_sidewalk_input.value = float(profile.get("sidewalk_width", 1.5))
+	profile_shoulder_input.value = float(profile.get("shoulder_width", 0.0))
+	var direction := str(profile.get("direction", "two_way"))
+	for i in 3:
+		if str(profile_direction_option.get_item_metadata(i)) == direction:
+			profile_direction_option.select(i)
+			break
+
+func _profile_values() -> Array:
+	return [profile_name_input.text, profile_category_input.text, profile_width_input.value,
+		int(profile_lanes_input.value), str(profile_direction_option.get_item_metadata(profile_direction_option.selected)),
+		profile_speed_input.value, profile_surface_input.text, profile_sidewalk_input.value, profile_shoulder_input.value]
+
+func _save_profile_edits() -> void:
+	if bridge == null or selected_profile_id < 0:
+		return
+	var values := _profile_values()
+	if bridge.update_road_profile(selected_profile_id, values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], values[8]):
+		_reload_road_profiles(selected_profile_id)
+		profile_status_label.text = "Profile updated. Save the city (Ctrl+S) to persist it."
+	else:
+		profile_status_label.text = "Profile update failed."
+
+func _duplicate_profile() -> void:
+	if bridge == null:
+		return
+	var values := _profile_values()
+	values[0] = str(values[0]) + " Copy"
+	var new_id: int = bridge.create_road_profile(values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], values[8])
+	if new_id >= 0:
+		_reload_road_profiles(new_id)
+		profile_status_label.text = "Profile duplicated. Save the city (Ctrl+S) to persist it."
+
+func _delete_profile() -> void:
+	if bridge == null or selected_profile_id < 0:
+		return
+	if bridge.delete_road_profile(selected_profile_id):
+		_reload_road_profiles()
+		profile_status_label.text = "Profile deleted. Save the city (Ctrl+S) to persist it."
+	else:
+		profile_status_label.text = "Cannot delete a profile still used by road segments."
+
+func _apply_profile_to_selection() -> void:
+	if bridge == null or select_editor == null or selected_profile_id < 0:
+		return
+	var applied := 0
+	for item in select_editor.selection:
+		if item.get("kind", "") == "segment":
+			if bridge.set_road_segment_profile(int(item.get("id", -1)), selected_profile_id):
+				applied += 1
+	profile_status_label.text = "Applied to %d selected segment(s). Save the city (Ctrl+S) to persist it." % applied
 
 func _build_select_panel() -> void:
 	select_info_label = Label.new()
@@ -151,6 +323,14 @@ func _build_select_panel() -> void:
 	var hint := Label.new()
 	hint.text = "Click to select • Shift+click to add\nDrag a node to move • Drag a segment to bend it\nShift+right-click segment to split\nDelete: remove selection"
 	context_box.add_child(hint)
+	context_box.add_child(HSeparator.new())
+	var profile_label := Label.new(); profile_label.text = "Assign road profile"; context_box.add_child(profile_label)
+	profile_option = OptionButton.new(); context_box.add_child(profile_option)
+	profile_option.item_selected.connect(_on_profile_assignment_selected)
+	var apply_profile_btn := Button.new(); apply_profile_btn.text = "Apply to selected segments"
+	apply_profile_btn.pressed.connect(_apply_profile_to_selection); context_box.add_child(apply_profile_btn)
+	profile_status_label = Label.new(); context_box.add_child(profile_status_label)
+	_reload_road_profiles()
 	_refresh_select_panel()
 
 func _build_destruction_panel() -> void:
@@ -213,6 +393,8 @@ func _refresh_select_panel() -> void:
 		select_info_label.text = "Selected: " + ", ".join(parts)
 
 func _process(_delta: float) -> void:
+	if profile_option != null and profile_cache.is_empty() and bridge != null:
+		_reload_road_profiles()
 	_refresh_road_panel()
 	_refresh_select_panel()
 
