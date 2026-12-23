@@ -4,12 +4,14 @@ This document tracks intended near-term and future work. It is a planning refere
 
 ## Versioning and release milestones
 
-- The repository's existing GitHub PR numbers (#1–#21) are historical development PRs. The first versioned game update begins a separate project release-PR counter; GitHub's own repository-wide PR numbers remain unchanged and cannot be reset.
-- The next substantive game update is planned as **0.01-PreAlpha**, and its first release-tracked change will be **release PR #1**. Release PR numbers restart at #1 for each new version/update.
-- Use **0.011** for a small patch to 0.01, and **0.02** for the next meaningful update. Treat these as version labels, not decimal quantities. Every new version/update starts its release-PR counter at #1.
+- GitHub PR numbers are repository-wide and never reset. Starting with the first versioned update, use a second, project-facing release-PR counter that starts at #1 for each version/update.
+- In ordinary conversation, identify changes with both numbers: **PR 1 (22)**, **PR 2 (23)**, and so on. The first number is the release-PR number; the number in parentheses is the actual GitHub PR number.
+- For the formal/internal release identifier, use **`0.01-1-22-PreAlpha`**: version, release-PR number, GitHub PR number, development stage. The next change in that same update would be **`0.01-2-23-PreAlpha`**. Keep the version and stage portions consistent throughout that update.
+- When a new version/update begins, reset the release-PR number to #1 while continuing the GitHub PR sequence. For example, a later version's first change might be **PR 1 (24)** with its own formal identifier.
+- Use **0.011** for a small patch to 0.01, and **0.02** for the next meaningful update. Treat these as version labels, not decimal quantities.
 - PreAlpha is the initial development stage. Progress toward Alpha and Beta as the game becomes more complete; **1.0** is the long-term full-release goal.
 - Reserve **0.10** for the first genuine building framework. Reaching it requires the road, terrain, parcel, and zoning foundations to be developed and polished enough to support real buildings. Temporary test blocks or placeholder meshes do not count as the building framework.
-- `UPDATES.md` records merged work across both the historical development-PR era and the versioned release-PR era. Each versioned entry should show its project release version/PR number and link to the corresponding GitHub PR, whose repository-wide number may differ.
+- `UPDATES.md` records merged work across both the historical development-PR era and the versioned release-PR era. Each versioned entry should include the ordinary PR notation and the formal identifier, and link to the corresponding GitHub PR.
 
 ## Stabilization and foundations
 
@@ -91,7 +93,7 @@ This document tracks intended near-term and future work. It is a planning refere
 
 ## Historical engineering PR sequence and upcoming release work
 
-The repository-wide PR references below describe completed historical development work. The next game-facing road milestone is not GitHub PR #22 as a release identifier: it is planned as **City Sim 0.01-PreAlpha, release PR #1**. GitHub will still assign that pull request its next repository-wide number. Keep the two numbering systems distinct.
+The repository-wide PR references below describe completed historical development work. The next game-facing road milestone will be **PR 1 (22)** in ordinary conversation, with formal identifier **`0.01-1-22-PreAlpha`**. Here, 1 is the project release-PR number and 22 is the actual GitHub PR number.
 
 ### Completed stabilization and editor-input work
 
@@ -105,7 +107,7 @@ The repository-wide PR references below describe completed historical developmen
 - **PR #19 — Reliable intersections and live preview:** combine intersection reliability with continuous automatic intersections during road dragging. Strengthen detection and graph topology for near-tangent crossings, multiple crossings, endpoint-adjacent intersections, overlapping roads, and nearby intersections; add regression coverage. Provide ghosted preview geometry for proposed splits/connections. Preview and commit must consume the same deterministic intersection result, and invalid or ambiguous results must not partially mutate the graph. Profile continuous recalculation and keep the preview responsive; optimize or constrain its update cadence rather than allowing unstable interaction.
 - **PR #20 — Editable road profiles:** replace index-based road types with stable-ID, save-owned profiles; separate the decorative UI category from profile behavior; support lane count, travel direction, width, speed limit, surface, sidewalks, and shoulders; expose profile create/edit/delete and segment assignment APIs; preserve profile references through save/load and road splitting; include legacy save normalization and the endpoint-adjacent intersection test correction.
 - **PR #21 — Editor UI viewport/layout fix:** establish a 1920×1080 default viewport/window and keep tall editor panels within the available screen height using scrolling. This is a prototype usability fix, not the planned UI redesign.
-- **0.01-PreAlpha / release PR #1 — Road rendering and intersection foundations:** implement the agreed cross-section, materials, markings, and initial junction-surface work described below.
+- **PR 1 (22) — `0.01-1-22-PreAlpha` — Road rendering and intersection foundations:** implement the agreed cross-section, materials, markings, and initial junction-surface work described below.
 
 ### Advanced road editing
 
