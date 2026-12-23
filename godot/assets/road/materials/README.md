@@ -1,25 +1,29 @@
 # Road material catalogue
 
-Shared visual resources live under this Godot project folder and are loaded through stable `res://assets/road/materials/...` paths.
+Shared visual resources live under this Godot project folder and use stable `res://assets/road/materials/...` paths.
 
 ## Layout
-- `shared/`: shared road shader and detail-variation placeholder.
-- `asphalt/default/`: default asphalt ShaderMaterial and placeholder PBR maps.
-- `concrete/default/`: default concrete ShaderMaterial and placeholder PBR maps.
+- `shared/`: shared road shader and optional detail placeholder.
+- `asphalt/default/` and `concrete/default/`: shared ShaderMaterials and replaceable PBR map slots.
 - `markings/masks/`: placeholder masks for future stop lines, crosswalks, and arrows.
 
 ## Map convention
 - Albedo: sRGB base color.
 - Normal: tangent-space OpenGL (+Y) normal.
 - ORM: linear packed channels — R = AO, G = roughness, B = metallic.
-- Detail variation: shared low-contrast grayscale modulation.
+- Detail variation: optional low-contrast grayscale modulation.
 
-## Mapping
-Road ribbon UVs are road-aligned: U follows centerline distance, V follows lateral distance across the cross-section. Both are measured in world units and scaled in the shared shader. This makes the texture rotate with curved roads and prevents width-dependent stretching. Junction patches temporarily use world-aligned UVs; proper junction mapping is deferred.
+## Physical scale and tiling
+Ribbon UVs are world metres (U follows centreline distance; V follows lateral distance). Junction UVs currently use world X/Z metres. Each material exposes `physical_tile_size_m` (metres represented by one repeat) and an independent `texture_scale_multiplier` (1.0 preserves the physical size; larger values repeat more often). Defaults are 3.5 m for asphalt and 4.0 m for concrete.
 
-Road segment splits currently restart U at the new segment's beginning. Network-wide phase continuity is a separate follow-up and is not claimed by this implementation.
+Choose tile size to match the source texture's intended real-world coverage. Do not use image resolution as a tiling control: a 2048×2048 map can represent 3 m or 4 m. Prefer the source's intended scale to avoid excessive repeats on long roads.
 
 ## Budget and replacement
-Start with seamless 2048×2048 sourced maps, mipmaps, and GPU compression. Use shared imported resources; never allocate unique maps per road segment. The included SVG maps are lightweight placeholders for testing resource paths and shader inputs, not final art. Replace them with properly licensed maps and record attribution.
+Use seamless 2048×2048 maps as the initial target, with mipmaps and GPU-compressed imports. Included SVGs are lightweight development placeholders, not final art or 2K bitmaps. Replace them in-place or update the material resource paths. Keep maps shared per material, never unique per road segment. Record source URL, creator, license, download date, and modifications for sourced assets.
 
-Texture mipmaps are not geometry LOD. The material interface is independent of mesh density so future chunking and geometry LOD can reuse these resources.
+Normal mapping and optional detail modulation start disabled. Re-enable them conservatively after real maps are installed and close/overview aliasing is checked. Broad procedural colour noise is intentionally absent because it created visible waves unrelated to the material.
+
+Texture mipmaps are not geometry LOD. The material interface remains independent of mesh density.
+
+## Known mapping limitation
+Segment strips restart longitudinal UV distance at each segment start, so phase can jump at connected/split segments. Junction patches use world-aligned UVs while ribbons use road-aligned UVs. This pass does not claim network-wide phase continuity or seamless junction transitions.
