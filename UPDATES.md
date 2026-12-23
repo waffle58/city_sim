@@ -250,3 +250,18 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Not run in Godot 4.7 in this environment. Check scene/resource parsing, sky and shadow appearance, material import, and road/terrain balance in the editor.
+
+
+## In progress — [PR 7 (28): `0.01-7-28-PreAlpha` — Stabilize terrain and scene lighting](https://github.com/waffle58/city_sim/pull/28)
+
+**Diagnosis**
+- The Rust terrain mesh exports upward-facing vertex normals and upward-facing triangle winding; the reported top-dark/underside-white split is not explained by an inverted terrain mesh normal.
+- PR 6 (27) introduced sky-based ambient lighting while retaining the previous directional-light transform. This follow-up removes hemisphere-dependent ambient contribution from the terrain's basic illumination path and makes the key-light direction explicit.
+
+**Proposed changes**
+- Use a neutral, color-based ambient fill so terrain illumination does not depend on the procedural sky's upper/lower hemisphere radiance.
+- Replace the opaque directional-light transform with an explicit downward-facing rotation and slightly moderate its energy.
+- Keep the procedural sky as the visible background, retain two-sided terrain rendering for now, and leave terrain geometry/material color otherwise unchanged.
+
+**Validation**
+- Not run in Godot 4.7 in this environment. Verify that the terrain top is evenly readable, the underside is no longer blown out, and road/terrain contrast remains usable. Check both close and overview views.
