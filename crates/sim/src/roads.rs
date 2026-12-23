@@ -965,6 +965,46 @@ impl Roads {
         if going_a_to_b { 1 } else { 0 }
     }
 
+    /// Ordered carriageway boundary around a connected junction.
+    /// The widest connected approach selects the patch material profile.
+    pub fn junction_outline(&self, node_id: u32) -> Option<(Vec<[f32; 2]>, u32)> {
+        let node = self.get_node(node_id)?;
+        let arms = self.neighbors(node_id);
+        if arms.len() < 2 { return None; }
+        let mut boundary: Vec<[f32; 2]> = Vec::with_capacity(arms.len() * 2);
+        let mut dominant: Option<(f32, u32)> = None;
+        for (_, seg_id) in arms {
+            let seg = self.get_segment(seg_id)?;
+            let profile = self.get_profile(seg.profile_id)?;
+            let (center, mut tangent) = if seg.a == node_id {
+                self.centerline_at(seg.id, 0.0)
+            } else {
+                self.centerline_at(seg.id, seg.length)
+            };
+            if seg.b == node_id { tangent = [-tangent[0], -tangent[1]]; }
+            let left = [-tangent[1], tangent[0]];
+            let half = profile.carriageway_width() * 0.5;
+            boundary.push([center[0] + left[0] * half, center[1] + left[1] * half]);
+            boundary.push([center[0] - left[0] * half, center[1] - left[1] * half]);
+            if dominant.map_or(true, |(width, _)| profile.width > width) {
+                dominant = Some((profile.width, profile.id));
+            }
+        }
+        if boundary.len() < 3 { return None; }
+        boundary.sort_by(|a, b| {
+            let aa = (a[1] - node.pos[1]).atan2(a[0] - node.pos[0]);
+            let ba = (b[1] - node.pos[1]).atan2(b[0] - node.pos[0]);
+            aa.partial_cmp(&ba).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        boundary.dedup_by(|a, b| {
+            let dx = a[0] - b[0];
+            let dz = a[1] - b[1];
+            dx * dx + dz * dz < 1e-6
+        });
+        if boundary.len() < 3 { return None; }
+        Some((boundary, dominant?.1))
+    }
+
     pub fn distance_along(&self, seg_id: u32, pos: [f32; 2]) -> f32 {
         let Some(seg) = self.get_segment(seg_id) else { return 0.0; };
         closest_point_on_polyline(&seg.samples, &seg.sample_dist, pos)
@@ -1885,6 +1925,22 @@ mod tests {
         assert!((distance - 7.0).abs() < 1e-6);
         assert!((point[0] - 7.0).abs() < 1e-6 && point[1].abs() < 1e-6);
         assert!((distance_sq - 9.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn junction_outline_handles_three_skewed_unequal_approaches() {
+        let mut roads = Roads::default();
+        let junction = roads.add_node([0.0, 0.0]);
+        let west = roads.add_node([-20.0, 0.0]);
+        let north_east = roads.add_node([12.0, 18.0]);
+        let south_east = roads.add_node([16.0, -12.0]);
+        roads.add_segment(west, junction, 0).unwrap();
+        roads.add_segment(junction, north_east, 1).unwrap();
+        roads.add_segment(junction, south_east, 2).unwrap();
+        let (outline, dominant_profile) = roads.junction_outline(junction).unwrap();
+        assert!(outline.len() >= 5);
+        assert_eq!(dominant_profile, 2);
+        assert!(outline.iter().all(|p| p[0].is_finite() && p[1].is_finite()));
     }
 
     #[test]
