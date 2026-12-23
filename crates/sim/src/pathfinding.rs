@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::BinaryHeap;
 use crate::roads::Roads;
 use crate::terrain::Terrain;
 
@@ -22,12 +22,8 @@ pub fn segment_cost(seg_id: u32, roads: &Roads, terrain: &Terrain) -> u32 {
 /// position, while the heap and returned path retain stable road IDs.
 pub fn find_path(roads: &Roads, terrain: &Terrain, from: u32, to: u32) -> Option<Vec<u32>> {
     let n = roads.nodes.len();
-    let node_indices: HashMap<u32, usize> = roads.nodes.iter()
-        .enumerate()
-        .map(|(index, node)| (node.id, index))
-        .collect();
-    let from_idx = *node_indices.get(&from)?;
-    let _to_idx = *node_indices.get(&to)?;
+    let from_idx = roads.node_index(from)?;
+    roads.node_index(to)?;
     if from == to {
         return Some(vec![from]);
     }
@@ -39,14 +35,14 @@ pub fn find_path(roads: &Roads, terrain: &Terrain, from: u32, to: u32) -> Option
     open.push(Reverse((0, from)));
 
     while let Some(Reverse((cost, node_id))) = open.pop() {
-        let node_idx = *node_indices.get(&node_id)?;
+        let node_idx = roads.node_index(node_id)?;
         if cost > dist[node_idx] {
             continue;
         }
         if node_id == to {
             let mut result = vec![to];
             let mut current = to;
-            while let Some(parent) = prev[*node_indices.get(&current)?] {
+            while let Some(parent) = prev[roads.node_index(current)?] {
                 result.push(parent);
                 current = parent;
             }
@@ -55,7 +51,7 @@ pub fn find_path(roads: &Roads, terrain: &Terrain, from: u32, to: u32) -> Option
         }
 
         for (next_id, seg_id) in roads.neighbors(node_id) {
-            let Some(&next_idx) = node_indices.get(&next_id) else { continue; };
+            let Some(next_idx) = roads.node_index(next_id) else { continue; };
             let step = segment_cost(seg_id, roads, terrain);
             if step == u32::MAX { continue; }
             let next_cost = cost.saturating_add(step);
