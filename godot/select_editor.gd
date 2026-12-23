@@ -66,6 +66,11 @@ func _pick(sim_pos: Vector2) -> Dictionary:
 		return {"kind": "node", "id": node_info["id"], "pos": Vector2(node_info["x"], node_info["y"])}
 	var seg_info: Dictionary = bridge.closest_road_segment(sim_pos.x, sim_pos.y, SEG_PICK_RADIUS)
 	if not seg_info.is_empty():
+		# A missing t means the loaded GDExtension is older than this script.
+		# Do not crash or start a drag with incompatible distance/parameter units.
+		if not seg_info.has("t"):
+			push_warning("Road segment picking requires a rebuilt CityBridge GDExtension (missing normalized parameter t).")
+			return {"kind": "none"}
 		return {"kind": "segment", "id": seg_info["seg_id"], "t": seg_info["t"]}
 	return {"kind": "none"}
 
