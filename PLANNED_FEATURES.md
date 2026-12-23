@@ -219,3 +219,12 @@ The repository-wide PR references below describe completed historical developmen
 - Investigate the reported black top surface and pale underside using terrain winding, vertex normals, material culling, and light direction as separate variables.
 - Keep diagnostic settings reversible: establish a readable baseline first, then reintroduce directional shadows and SSAO independently.
 - Verify roadbed height/depth interaction separately; do not mask z-fighting or surface overlap by changing global terrain lighting.
+
+
+### Terrain and road rendering optimization — PR 9 (30)
+- Reuse the existing Rust terrain chunk revision counters from Godot; rebuild only chunks whose revision changes and retain unaffected MeshInstances.
+- Supply procedural ArrayMesh LOD index buffers for terrain. Validate distance thresholds and chunk-boundary stitching in Godot 4.7 before increasing LOD aggressiveness; adjacent chunks with independently selected LODs may require edge stitching or skirts.
+- Keep terrain double-sided until Godot's actual front-face behavior is visually confirmed against the procedural mesh. Regression tests must assert upward geometric normals and vertex normals, but the final culling mode is a renderer-side validation.
+- Keep terrain LOD geometry independent from simulation height data and raycasting.
+- Remove high-frequency placeholder shader noise and micro-normal detail that aliases at overview distances. Reintroduce sourced, mipmapped, GPU-compressed PBR maps only after visual and performance comparisons.
+- Add measured rebuild timings and rendering statistics. Do not claim an optimization is beneficial until tested on representative city scenes.
