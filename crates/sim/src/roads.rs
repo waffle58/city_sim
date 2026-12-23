@@ -514,14 +514,15 @@ impl Roads {
         self.move_nodes(&[(node_id, new_pos)]) > 0
     }
 
-    /// Drag a straight segment at parameter `t0` to position `new_pos`. The
-    /// point on the curve that was at parameter `t0` moves to `new_pos`,
-    /// converting the segment to a cubic Bezier that passes through the
-    /// cursor. Only works on straight segments — curved segments are edited
-    /// via control point drag (Step 3).
+    /// Bend a segment at parameter `t0` so the grabbed point follows `new_pos`.
+    /// Repeated calls replace the cubic handles from the fixed endpoints, making
+    /// this suitable for continuous mouse dragging without accumulating drift.
+    /// Quadratic curves remain reserved for their dedicated control-point editor.
     pub fn drag_straight_segment_to(&mut self, seg_id: u32, t0: f32, new_pos: [f32; 2]) -> bool {
         let Some(seg) = self.get_segment(seg_id) else { return false; };
-        if seg.curve.is_some() { return false; }
+        if matches!(seg.curve.as_ref(), Some(CurveType::QuadraticBezier { .. })) {
+            return false;
+        }
         let (a_id, b_id) = (seg.a, seg.b);
         let pa = self.node_pos(a_id);
         let pb = self.node_pos(b_id);
@@ -1170,6 +1171,14 @@ mod tests {
         let (mid, _) = r.centerline_at(s, len * 0.5);
         assert!((mid[0] - 10.0).abs() < 0.5);
         assert!((mid[1] - 5.0).abs() < 0.5);
+
+        // A second update during the same drag must keep working and use the
+        // original endpoints rather than compounding the previous curve.
+        assert!(r.drag_straight_segment_to(s, 0.5, [10.0, -4.0]));
+        let len = r.get_segment(s).unwrap().length;
+        let (mid, _) = r.centerline_at(s, len * 0.5);
+        assert!((mid[0] - 10.0).abs() < 0.5);
+        assert!((mid[1] + 4.0).abs() < 0.5);
     }
 
     #[test]
