@@ -228,3 +228,11 @@ The repository-wide PR references below describe completed historical developmen
 - Keep terrain LOD geometry independent from simulation height data and raycasting.
 - Remove high-frequency placeholder shader noise and micro-normal detail that aliases at overview distances. Reintroduce sourced, mipmapped, GPU-compressed PBR maps only after visual and performance comparisons.
 - Add measured rebuild timings and rendering statistics. Do not claim an optimization is beneficial until tested on representative city scenes.
+
+
+### Terrain renderer rebuild — active investigation
+- Re-establish a minimal, deterministic terrain rendering baseline before adding terrain textures, advanced lighting, or more LOD complexity.
+- Keep Rust authoritative for terrain heights and mesh data, but make the Godot bridge-to-ArrayMesh material assignment explicit and observable.
+- Validate material assignment independently from lighting, winding, normals, and LOD selection. A temporary unshaded diagnostic material must visibly affect the generated terrain before it is considered a valid test.
+- Confirm the directional light using its basis/rotation, not its world position: Godot DirectionalLight3D ignores position and emits along local -Z. Keep a clear downward-facing key light and moderate energy after the material path is verified.
+- Once the baseline works, reintroduce lit terrain, then LODs and terrain texture maps independently. Do not conflate roadbed depth/overlap with terrain illumination.

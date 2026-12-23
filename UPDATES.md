@@ -327,3 +327,14 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Static scene-file correction only. Godot 4.7 runtime validation has not been performed; retest in the editor and confirm the warning is gone.
+
+
+## In progress — [PR 13 (34): `0.01-13-34-PreAlpha` — Rebuild terrain material handoff](https://github.com/waffle58/city_sim/pull/34)
+
+**Scope**
+- Make the terrain material handoff explicit at the generated ArrayMesh surface and MeshInstance3D levels instead of relying only on the instance-wide material override.
+- Add a visible unshaded magenta fallback when the exported terrain material is missing, plus startup logging of the selected material resource/class.
+- Preserve Rust-owned terrain geometry, chunk revisions, LOD index buffers, normals, and scene lighting so the test isolates material assignment rather than changing several systems at once.
+
+**Validation**
+- Static code/scene review only; Godot 4.7 runtime validation has not been performed. After merging, check whether the terrain becomes the configured unshaded green. If the fallback warning appears, the scene export is not reaching the renderer. If the material is logged but terrain remains black/white, the next investigation should move below material assignment into mesh surface data/rendering.
