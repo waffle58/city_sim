@@ -9,6 +9,7 @@ This document tracks intended near-term and future work. It is a planning refere
 - Update all UI labels, help text, and input documentation to advertise Alt+R.
 - Replace the camera's flat y=0 ground-plane picking with a terrain-aware raycast that returns the actual terrain surface position. Use one shared picking path for road placement, selection, snapping, and future terrain/build tools.
 - Ensure picking behaves correctly at map edges, on steep terrain, and when the ray is nearly parallel to the surface; return no hit when the ray misses the terrain.
+- Preserve plain right-click as an editor action. Camera orbit should begin only after a right-button drag crosses a small movement threshold, so a stationary right-click can cancel road creation or clear selection without changing the camera.
 
 ### Persistent road ID audit
 - Fix `Sim::spawn_civ_at_node` and its callers so road node IDs are resolved through the road ID lookup rather than used as vector indices.
@@ -66,7 +67,7 @@ This document tracks intended near-term and future work. It is a planning refere
 - A circle/roundabout tool built from circular geometry.
 - A consistent curve-type selector and handle visualization across curve types.
 
-## Proposed PR sequence (#14–#22)
+## Proposed PR sequence (#15–#23)
 
 This is a working sequence for the next road-system milestones. PR numbers are planning labels, not a requirement to force unrelated work into a single change; adjust the order if implementation or research shows a better dependency sequence.
 
@@ -78,14 +79,15 @@ This is a working sequence for the next road-system milestones. PR numbers are p
 - **PR #15 — Road editing research and interaction specification:** study Cities: Skylines road editing and the Move It! mod; document selection, control-handle, endpoint, curve, and intersection behavior; agree on an interaction/geometry design before implementing complex editing.
 - **PR #16 — Road geometry consolidation:** unify curve evaluation, derivatives/tangents, arc-length sampling, closest-point queries, splitting, intersection primitives, and serialization behavior for the existing curve types.
 - **PR #17 — Intersection reliability:** strengthen intersection geometry and graph topology, including near-tangent crossings, multiple crossings, endpoint-adjacent intersections, overlapping roads, and nearby intersections; add regression coverage.
-- **PR #18 — Road type and profile foundations:** establish data-driven road profiles such as width, lane count/configuration, sidewalks, shoulders, and speed, with consistent serialization and geometry integration.
-- **PR #19 — Road mesh and material improvements:** improve road-surface mesh generation, intersection surfaces, materials/texturing, and transitions across road types.
+- **PR #18 — Automatic intersection preview during drag:** allow road dragging to produce automatic intersections continuously when geometry changes, provided the update path is responsive and stable. Add ghosted preview geometry for proposed splits/connections; the preview and committed result must use the same intersection calculation. Profile performance and defer implementation if continuous recalculation is too expensive or visually unstable.
+- **PR #19 — Road type and profile foundations:** establish data-driven road profiles such as width, lane count/configuration, sidewalks, shoulders, and speed, with consistent serialization and geometry integration.
+- **PR #20 — Road mesh and material improvements:** improve road-surface mesh generation, intersection surfaces, materials/texturing, and transitions across road types.
 
 ### Advanced road editing
 
-- **PR #20 — Simple edit refinement:** revisit quadratic click-and-drag behavior, continuous-drag stability, and endpoint handling while preserving the simple workflow.
-- **PR #21 — Complex road selection:** add click-to-select/highlight behavior without moving the road, plus persistent selection and deselection behavior.
-- **PR #22 — Complex control editing:** reveal and manipulate curve control handles for selected roads; keep this workflow separate from simple click-and-drag.
+- **PR #21 — Simple edit refinement:** revisit quadratic click-and-drag behavior, continuous-drag stability, and endpoint handling while preserving the simple workflow.
+- **PR #22 — Complex road selection:** add click-to-select/highlight behavior without moving the road, plus persistent selection and deselection behavior.
+- **PR #23 — Complex control editing:** reveal and manipulate curve control handles for selected roads; keep this workflow separate from simple click-and-drag.
 - **Future — Circular-arc geometry:** add circular arcs as a first-class curve type across simulation geometry, sampling, tangents, length, closest-point queries, intersections, splitting, serialization, and bridge APIs.
 - **Future — Arc and circular-road tools:** add arc handle editing and its optional dotted full-circle guide, then provide dedicated arc and circle/roundabout creation workflows.
 
@@ -108,7 +110,7 @@ This is a working sequence for the next road-system milestones. PR numbers are p
 - Default view should start above the map at a comfortable elevated city overview (roughly 50–55 degrees downward pitch).
 - WASD moves across the ground plane relative to camera yaw; Shift accelerates movement.
 - Q/E rotates yaw.
-- Right-mouse drag orbits and tilts the camera from a near-level downward view to a steep city overview; the camera should never be forced to start at its maximum downward pitch.
+- Right-mouse drag orbits and tilts the camera only after movement exceeds the right-drag threshold; a stationary right-click is reserved for editor actions.
 - R/F raises and lowers the camera's orbit focus vertically without changing its pitch; Shift accelerates vertical movement. These camera controls must not conflict with editor-mode shortcuts.
 - Shift+right-click is reserved for editor actions (ending a road chain / splitting a segment), avoiding a conflict with camera orbit.
 - Middle-mouse drag pans the view in screen-relative ground-plane directions.
