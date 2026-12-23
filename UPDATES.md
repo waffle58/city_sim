@@ -354,7 +354,7 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 - The user confirmed that the terrain now renders as a uniform bright green on both sides. This verifies that the generated terrain is visible and the configured material reaches it. The result does not validate lit shading, normals, or the final terrain appearance.
 
 
-## In progress — [PR 15 (36): `0.01-15-36-PreAlpha` — Restore lit terrain with front-face culling]
+## In progress — [PR 16 (37): `0.01-16-37-PreAlpha` — Correct terrain face-culling orientation]
 
 **Scope**
 - Restore standard per-pixel lighting on the terrain material.
