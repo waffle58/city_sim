@@ -246,11 +246,17 @@ fn bake_segment(
         previous = point;
     }
 
-    let sample_count = ((rough_len / CURVE_SAMPLE_SPACING).ceil() as usize)
-        .clamp(CURVE_MIN_SAMPLES, CURVE_MAX_SAMPLES);
-    let samples: Vec<[f32; 2]> = (0..=sample_count)
-        .map(|i| curve_position(pa, pb, curve, i as f32 / sample_count as f32))
-        .collect();
+    let samples: Vec<[f32; 2]> = if curve.is_none() {
+        // Preserve the existing two-point representation for straight roads.
+        vec![pa, pb]
+    } else {
+        let sample_count = ((rough_len / CURVE_SAMPLE_SPACING).ceil() as usize)
+            .clamp(CURVE_MIN_SAMPLES, CURVE_MAX_SAMPLES);
+        (0..=sample_count)
+            .map(|i| curve_position(pa, pb, curve, i as f32 / sample_count as f32))
+            .collect()
+    };
+    let sample_count = samples.len().saturating_sub(1);
 
     let mut sample_dist = Vec::with_capacity(samples.len());
     sample_dist.push(0.0);
