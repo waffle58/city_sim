@@ -135,3 +135,56 @@ The road editor needs a deliberate interaction contract before more tools and cu
 
 **Why**
 Intersection work and future curve families need consistent geometry operations. Sharing evaluation, splitting, and projection also removes duplicated paths that could otherwise disagree during editing and topology changes.
+
+## 2026-12-23 — [PR #18: Align intersection roadmap and catch up project updates](https://github.com/waffle58/city_sim/pull/18)
+
+**What changed**
+- Combined intersection reliability and continuous automatic-intersection ghost previews into one road-system milestone.
+- Reconciled the planned road-system sequence and clarified the dependency order for road profiles and rendering work.
+- Updated this changelog with the preceding road-editing research and geometry-consolidation work.
+
+**Why**
+Intersection topology and its live preview need to be designed and validated as one workflow. Keeping them in a single milestone makes preview/commit consistency an explicit requirement.
+
+## 2026-12-23 — [PR #19: Build reliable road intersections with live previews](https://github.com/waffle58/city_sim/pull/19)
+
+**What changed**
+- Improved intersection calculations with higher-precision parameters, per-segment deduplication, endpoint-node reuse, and rejection of collinear overlaps.
+- Made automatic-intersection commits atomic by staging graph changes before replacing the live graph.
+- Added a non-mutating intersection preview that shares the road geometry/crossing calculation used by commit.
+- Added ghost intersection markers while drawing straight, quadratic, and cubic roads.
+- Added regression coverage for shared junction nodes, shallow-angle crossings, overlap rejection, endpoint-adjacent intersections, preview non-mutation, and atomic failure.
+
+**Why**
+Road drawing needs predictable topology and a preview that accurately represents the graph changes that will be committed. Failed or ambiguous operations must not leave partially modified road networks.
+
+## 2026-12-23 — [PR #20: Add editable save-owned road profiles](https://github.com/waffle58/city_sim/pull/20)
+
+**What changed**
+- Replaced index-based road types with save-owned profiles using stable persistent IDs.
+- Added profile properties for display name/category, width, lane count, travel direction, speed limit, surface key, sidewalk width, and shoulder width.
+- Added profile creation, duplication, editing, deletion guards, and assignment to road segments.
+- Made profile edits affect all segments using that profile; preserved profile assignments through road splitting and automatic intersections.
+- Applied one-way direction and speed limits to pathfinding behavior, with route-cache invalidation when profile data changes.
+- Bumped the save format to version 18, retaining version 17 compatibility and normalizing legacy road-type data.
+- Corrected the endpoint-adjacent intersection test to expect degree 3 at the reused endpoint.
+- Updated the roadmap and planned profile portability/extensibility work.
+
+**Why**
+Roads need editable, persistent structural definitions rather than fixed presets or fragile array indices. Save-owned profiles make road configuration reusable and allow future rendering and editing systems to build on stable data.
+
+## 2026-12-23 — [PR #21: Fit prototype editor UI to a 1080p viewport](https://github.com/waffle58/city_sim/pull/21)
+
+**What changed**
+- Set the default Godot viewport and window size to 1920×1080.
+- Anchored the editor context panel within the available viewport and added vertical scrolling so its controls remain reachable.
+- Kept the existing prototype layout and disabled horizontal scrolling.
+- Clarified in the planned features that this is an interim usability fix, not the final UI redesign.
+
+**Why**
+The growing road/profile controls exceeded the available screen space. This makes the prototype usable at the chosen 1080p baseline without prematurely investing in the planned full editor redesign.
+
+## Release numbering transition
+
+The entries above use the repository-wide GitHub PR numbers from the initial development phase. Starting with the first versioned game update, the project also tracks a separate release-PR counter that restarts at #1 for each version. The next planned update is **0.01-PreAlpha / release PR #1**; GitHub will continue assigning its own repository-wide PR number. See [PLANNED_FEATURES.md](PLANNED_FEATURES.md) for the versioning policy and release milestones.
+
