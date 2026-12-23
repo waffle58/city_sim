@@ -96,6 +96,14 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> std::io::Result<T> {
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
 }
 
+fn migrate_legacy_road_widths(roads: &mut Roads, save_version: u32) {
+    if save_version < SAVE_VERSION {
+        for profile in &mut roads.profiles {
+            profile.width += profile.sidewalk_width * 2.0 + profile.shoulder_width * 2.0;
+        }
+    }
+}
+
 fn save_shards(
     dir: &Path,
     ids: &[u32],
@@ -298,13 +306,9 @@ impl Sim {
         let household_shard: HouseholdShard = read_json(&root.join("households/data.json"))?;
         let sites_shard: SitesShard = read_json(&root.join("sites/data.json"))?;
         let mut roads: Roads = read_json(&root.join("roads/data.json"))?;
-        // Version 18 treated profile.width as carriageway-only width. Version 19
-        // defines it as the full cross-section budget, so migrate v18 exactly once.
-        if meta.version < SAVE_VERSION {
-            for profile in &mut roads.profiles {
-                profile.width += profile.sidewalk_width * 2.0 + profile.shoulder_width * 2.0;
-            }
-        }
+        // Legacy saves stored carriageway-only width; current saves store the
+        // full cross-section budget.
+        migrate_legacy_road_widths(&mut roads, meta.version);
         roads.normalize_profiles();
         roads.validate_ids().map_err(|e| {
             std::io::Error::new(std::io::ErrorKind::InvalidData, format!("invalid road graph: {}", e))
@@ -427,5 +431,25 @@ impl Sim {
         };
         sim.sync_roads_terrain();
         Ok(sim)
+    }
+}
+#[cfg(test)]
+mod road_width_migration_tests {
+    use super::*;
+
+    #[test]
+    fn legacy_width_migration_adds_sidewalks_and_shoulders_once() {
+        let mut roads = Roads::default();
+        let profile = &mut roads.profiles[0];
+        profile.width = 6.0;
+        assert_eq!(profile.sidewalk_width, 1.5);
+        assert_eq!(profile.shoulder_width, 0.25);
+
+        migrate_legacy_road_widths(&mut roads, 18);
+        assert!((roads.profiles[0].width - 9.5).abs() < 1e-6);
+
+        let current_width = roads.profiles[0].width;
+        migrate_legacy_road_widths(&mut roads, SAVE_VERSION);
+        assert!((roads.profiles[0].width - current_width).abs() < 1e-6);
     }
 }
