@@ -1,6 +1,6 @@
 # Project Updates
 
-A chronological log of merged pull requests. Dates use the project's local date (America/Chicago).
+A chronological log of merged pull requests, with pending PR work listed separately at the end. Dates use the project's local date (America/Chicago).
 
 ## 2026-12-22 — [PR #1: Fix continuous road segment dragging](https://github.com/waffle58/city_sim/pull/1)
 
@@ -203,3 +203,17 @@ This establishes the first versioned road-rendering foundation: road profiles no
 
 **Follow-up**
 The workspace test run reported two failures in legacy road-profile normalization and a junction-outline vertex-count assumption. Their corrections are being handled in PR 2 (23), formal identifier 0.01-2-23-PreAlpha; do not treat those fixes as included in PR 1 (22).
+
+
+## In progress — PR 3 (24): `0.01-3-24-PreAlpha` — Shared road texture materials
+
+**Status:** Draft / awaiting review and merge.
+
+**Proposed changes**
+- Add a shared world-space road surface shader for asphalt and concrete, with optional albedo, normal, and packed ORM maps.
+- Add organized Godot asset slots for asphalt, concrete, shared shader resources, and future localized marking masks.
+- Keep the current batched mesh renderer and separate marking geometry while replacing flat road colors with reusable material resources.
+- Document texture resolution/compression targets and future chunked geometry LOD readiness.
+
+**Validation**
+- Not yet run in Godot 4.7. The shader, imported-resource paths, and visual result still need editor/runtime validation.
