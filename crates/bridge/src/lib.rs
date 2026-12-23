@@ -195,13 +195,13 @@ impl CityBridge {
     }
 
     #[func]
-    fn add_road_segment(&mut self, a: i32, b: i32, auto_intersect: bool) -> VarDictionary {
-        if a < 0 || b < 0 { return VarDictionary::new(); }
+    fn add_road_segment(&mut self, a: i32, b: i32, auto_intersect: bool, profile_id: i32) -> VarDictionary {
+        if a < 0 || b < 0 || profile_id < 0 { return VarDictionary::new(); }
         let Some(sim) = self.sim.as_mut() else { return VarDictionary::new(); };
         let result = if auto_intersect {
-            sim.add_road_segment_auto(a as u32, b as u32, 0)
+            sim.add_road_segment_auto(a as u32, b as u32, profile_id as u32)
         } else {
-            sim.add_road_segment(a as u32, b as u32, 0).map(|id| vec![id])
+            sim.add_road_segment(a as u32, b as u32, profile_id as u32).map(|id| vec![id])
         };
         match result {
             Ok(ids) => {
@@ -224,17 +224,18 @@ impl CityBridge {
         ctrl_a_x: f32, ctrl_a_y: f32,
         ctrl_b_x: f32, ctrl_b_y: f32,
         auto_intersect: bool,
+        profile_id: i32,
     ) -> VarDictionary {
-        if a < 0 || b < 0 { return VarDictionary::new(); }
+        if a < 0 || b < 0 || profile_id < 0 { return VarDictionary::new(); }
         let Some(sim) = self.sim.as_mut() else { return VarDictionary::new(); };
         let result = if auto_intersect {
             sim.add_road_segment_curved_auto(
-                a as u32, b as u32, 0,
+                a as u32, b as u32, profile_id as u32,
                 [ctrl_a_x, ctrl_a_y], [ctrl_b_x, ctrl_b_y],
             )
         } else {
             sim.add_road_segment_curved(
-                a as u32, b as u32, 0,
+                a as u32, b as u32, profile_id as u32,
                 [ctrl_a_x, ctrl_a_y], [ctrl_b_x, ctrl_b_y],
             ).map(|id| vec![id])
         };
@@ -259,12 +260,12 @@ impl CityBridge {
         ctrl_x: f32, ctrl_y: f32,
         auto_intersect: bool,
     ) -> VarDictionary {
-        if a < 0 || b < 0 { return VarDictionary::new(); }
+        if a < 0 || b < 0 || profile_id < 0 { return VarDictionary::new(); }
         let Some(sim) = self.sim.as_mut() else { return VarDictionary::new(); };
         let result = if auto_intersect {
-            sim.add_road_segment_quadratic_auto(a as u32, b as u32, 0, [ctrl_x, ctrl_y])
+            sim.add_road_segment_quadratic_auto(a as u32, b as u32, profile_id as u32, [ctrl_x, ctrl_y])
         } else {
-            sim.add_road_segment_quadratic(a as u32, b as u32, 0, [ctrl_x, ctrl_y]).map(|id| vec![id])
+            sim.add_road_segment_quadratic(a as u32, b as u32, profile_id as u32, [ctrl_x, ctrl_y]).map(|id| vec![id])
         };
         match result {
             Ok(ids) => {
