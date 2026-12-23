@@ -8,7 +8,8 @@ or a task tracker, not here. This file is for "we thought about this, chose
 not to do it yet, here's the context for when we come back."
 
 Last substantial update: after the citizen road-following + sidewalk + inspect
-+ debug-paths round.
++ debug-paths round. This document has since accumulated stale state; the
+corrections below take precedence until the relevant sections are reconciled.
 
 ---
 ## NODES UPDATE
@@ -23,6 +24,22 @@ Curve state 3: real Bézier preview from A to B with ctrl_a and cursor as ctrl_b
 Snap: visible via the cursor marker turning green; the snapped node is underlined implicitly by the cursor sitting on top of the blue sphere.
 
 Angle markers / degree labels: not implemented. Deferred to a later round — the current preview is enough to place roads confidently.
+## Current-state corrections (2026-12-22)
+
+The snapshot and some deferred/known-issue entries below are historical and
+must not be treated as current implementation truth. Current corrections:
+
+- Save format is version **17**, not version 16.
+- Persistent road IDs and ID-to-storage lookup handling were implemented in PR #3. The old `ids == indices` decision and the matching deferred refactor are obsolete; continue auditing for missed call sites rather than planning the original refactor again.
+- Road geometry currently includes straight, quadratic Bézier, and cubic Bézier support. Quadratic simple-drag editing exists but remains provisional and has known interaction/endpoint jank. Circular arcs are planned, not implemented.
+- Automatic intersections have initial implementation/scaffolding, but intersection behavior is still work in progress. The target is a robust, fully modeled intersection system rather than treating shared nodes as finished intersections.
+- Road types exist in the data model, but a useful editor workflow, procedural road generation, and surface texturing/materials remain unfinished.
+- Road mode is moving to **Alt+R**; update all UI/input hints to match. It is intended to become a sub-tool under a future Build toolbar.
+- The standard camera uses R/F for vertical focus movement. Avoid reusing those keys for editor modes.
+- Terrain-aware world picking is a near-term foundation. `camera_rig.gd::pick_ground()` still uses a flat plane and is not suitable as the long-term editor picking solution.
+- `spawn_civ_at_node` and its callers still need a persistent-ID audit; do not assume the PR #3 fix covered every boundary.
+- Household save cross-reference validation is deferred until household work resumes. Simulation events remain intentionally disabled.
+
 ## Project state (snapshot)
 
 **Architecture.** Rust holds three crates: `sim` (pure simulation, headless,
@@ -39,7 +56,7 @@ Editing API exists (`apply_edit`, `revert_source`, `reset_to_source`,
 revert-by-source. `chunk_revision: Vec<u32>` tracks per-chunk dirty state.
 Not saved.
 
-**Roads.** Nodes + segments (straight and cubic Bézier), data-driven
+**Roads.** Nodes + segments (straight, quadratic Bézier, and cubic Bézier), data-driven
 `RoadType` (default `street`: 6 wide, 2 lanes, sidewalk 1.5), `ElevationMode`
 (`Follow`, `Fixed`). Lane geometry helpers (`lane_point`, `default_lane`,
 `nearest_lane`, `distance_along`, `centerline_at`) and sidewalk helpers
@@ -63,7 +80,7 @@ while inspecting. Press `Esc` to deselect. `P` toggles neon debug lines
 
 **HUD.** Sprinkle civs (random or at road nodes), save button.
 
-**Save format.** Version 16. `meta.json` + `sites/` + `households/` +
+**Save format.** Version 17. `meta.json` + `sites/` + `households/` +
 `roads/` + `citizens/alive/<shard>/` + `citizens/dead/<shard>/`. Atomic swap
 via `.tmp` → `.bak`. `load` validates column lengths, household CSR, sites
 lengths. Terrain is not saved (reloads flat). Roads are saved (types, nodes,
@@ -72,7 +89,7 @@ rebuilt on load.
 
 ---
 
-## Known issues (from the original notes, unfixed)
+## Known issues (from the original notes; verify against current source)
 
 Ordered by original priority from the notes. Some may be addressed by
 later rounds; check the code before assuming.
@@ -150,12 +167,12 @@ Grouped by area. Pick whatever matches the current work.
 
 ### Road network — intersections
 
-- **Automatic segment-segment intersections (Cities Skylines 2 style).**
-  Overlapping segments should split at the crossing point and create a new
-  node. Requires: segment-segment intersection math (line + curve cases),
-  segment splitting (preserve road_type/elevation/curve control points on
-  both halves), node creation. Currently deferred for City-1 style node
-  snapping (implemented — see below).
+- **Automatic segment-segment intersections (Cities: Skylines 2 quality target).**
+  Initial automatic intersection behavior exists, but the system remains WIP.
+  The long-term target is robust line/curve intersection detection, topology
+  updates, segment splitting that preserves road properties and curve shape,
+  explicit intersection geometry, and polished rendering. Node snapping is
+  not a substitute for a complete intersection system.
 
 - **Manual node snapping (Cities Skylines 1 style)** — *implemented*.
   `road_editor.gd`: `N` key toggles; clicking within `NODE_SNAP_RADIUS` (8.0)
@@ -210,11 +227,11 @@ Grouped by area. Pick whatever matches the current work.
 
 ### Road network — types and editing
 
-- **Road type picker in editor.** `add_road_segment` / `add_road_segment_curved`
-  bridge functions accept `road_type: i32`; `road_editor.gd` gets a cycle
-  key (e.g. `T`) walking a list. Currently every placed segment uses type 0.
-  The road shard already serializes `types`, so custom types survive save/load
-  once the picker exists.
+- **Road type workflow and procedural roads.** Road types exist in the data
+  model and are serialized, but the editor still needs a useful type-selection
+  workflow and the project needs procedural road construction. Coordinate
+  road type properties with lanes, sidewalks, elevation, intersection geometry,
+  and surface materials.
 
 - **Road deletion.** Requires segment/node stable IDs. Currently `id ==
   vector index`, fine for append-only but breaks on removal. Refactor:
@@ -366,8 +383,9 @@ Grouped by area. Pick whatever matches the current work.
 - **3D orbit camera around cursor.** `camera_rig.gd` currently has pan /
   rotate / zoom but no pivot-around-cursor orbit. Standard improvement.
 
-- **Hotkey legend on screen.** Small text overlay listing keybinds (R, C, N,
-  P, Esc, Space, =, -). Trivial.
+- **Hotkey legend on screen.** Small text overlay listing current keybinds
+  (including Alt+R for Road mode and the road sub-tools). Keep it synchronized
+  with the actual input handlers.
 
 - **Selection highlight on citizen.** Currently clicked citizen is only
   indicated by the yellow route overlay. Future: outline or scale-up of the
@@ -389,7 +407,7 @@ Settle before writing the matching code.
 | Road shape | straight + cubic Bézier | curve variant `CurveType` extensible (Arc, Clothoid) |
 | Road curve control | two world-pos control points | optional next: offsets relative to endpoints |
 | Placement rules | node snapping (N key) | free vs grid vs angle, one-way vs two-way, max slope |
-| Road ids | ids == indices | switch to stable ids + lookup when deletion lands |
+| Road ids | persistent IDs with lookup maps | Audit remaining ID/index assumptions; core refactor landed in PR #3 |
 | Road carving | not implemented | `EditSource::RoadCarve(seg_id)` seam ready |
 | Pathfinding costs | length × speed + height | add slope, turn costs, one-way |
 | Citizen mode | Walker only (sidewalk) | add `Driver` when vehicles land |
