@@ -57,3 +57,39 @@ The previous camera controls lacked the orbit, tilt, and conventional middle-mou
 
 **Why**
 The previous orbit transform used the wrong direction for the camera's backward axis, which placed the camera below its focus point. Startup calculations also produced an invalid orbit setup, while the lack of vertical movement made it difficult to recover camera height or inspect the map from different elevations.
+
+
+## 2026-12-23 — [PR #8: Add cargo verify build-and-test shortcut](https://github.com/waffle58/city_sim/pull/8)
+
+**What changed**
+- Added an initial Cargo alias intended to run the workspace build and test suite.
+- The shell-style `&&` command was not valid Cargo alias syntax and was subsequently superseded by the xtask approach in PR #9.
+
+**Why**
+A single command was requested to run the project's build and tests. The initial alias did not invoke a shell, so the command composition did not work as intended.
+
+## 2026-12-23 — [PR #10: Audit and fix persistent road node ID handling](https://github.com/waffle58/city_sim/pull/10)
+
+**What changed**
+- Updated citizen spawning at road nodes to resolve persistent node IDs through the road lookup.
+- Corrected bridge-side conversion from dense vector positions to persistent node IDs.
+- Added regression tests for valid sparse IDs and unknown IDs.
+
+**Why**
+Road node IDs are stable identifiers and must not be treated as vector positions after deletion or compaction.
+
+## 2026-12-23 — [PR #11: Fix road ID compaction regression test setup](https://github.com/waffle58/city_sim/pull/11)
+
+**What changed**
+- Added a first attempt to repair the persistent-road-ID compaction regression test.
+
+**Follow-up**
+- This change was later reverted after the test setup remained invalid. PR #14 replaces the flawed setup with a graph that preserves a connected node during compaction.
+
+## 2026-12-23 — [PR #13: Fix road ID compaction regression test setup](https://github.com/waffle58/city_sim/pull/13)
+
+**What changed**
+- Retried the test correction by deleting the default connecting segment before deleting node 0.
+
+**Follow-up**
+- Segment deletion also ran orphan cleanup and removed both endpoint nodes, so the subsequent node deletion failed. PR #14 replaces this setup with a second connection that keeps the surviving node alive.
