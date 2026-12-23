@@ -217,9 +217,9 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 		if event.shift_pressed:
 			var right_click_camera := get_viewport().get_camera_3d()
 			if right_click_camera == null: return
-			var hit = right_click_camera.pick_ground(event.position)
-			if hit == null: return
-			_handle_right_click(Vector2(hit.x, hit.z))
+			var right_click_hit = right_click_camera.pick_ground(event.position)
+			if right_click_hit == null: return
+			_handle_right_click(Vector2(right_click_hit.x, right_click_hit.z))
 		else:
 			_clear_selection()
 		get_viewport().set_input_as_handled()
@@ -228,9 +228,9 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera == null: return
 	if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		var hit = camera.pick_ground(event.position)
-		if hit == null: return
-		var sim_pos := Vector2(hit.x, hit.z)
+		var left_click_hit = camera.pick_ground(event.position)
+		if left_click_hit == null: return
+		var sim_pos := Vector2(left_click_hit.x, left_click_hit.z)
 		_handle_left_click(sim_pos, event.shift_pressed)
 		get_viewport().set_input_as_handled()
 	elif event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
