@@ -358,7 +358,7 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Scope**
 - Restore standard per-pixel lighting on the terrain material.
-- Enable conventional back-face culling so the upward-facing terrain surface is rendered from above, rather than shading the underside as a second visible surface.
+- Switch the terrain material to `cull_mode = 1` (front-face culling) based on the user's visual test: `cull_mode = 0` culled the visible top and exposed the underside. Keep Rust mesh winding and vertex normals unchanged.
 - Leave the directional light, ambient environment, Rust mesh generation, normals, and LOD data unchanged to keep this diagnostic to two material settings.
 
 **Validation**
