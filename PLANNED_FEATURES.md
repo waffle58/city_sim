@@ -197,3 +197,12 @@ The repository-wide PR references below describe completed historical developmen
 - Startup validation must include shader compilation and material loading before judging road geometry visibility.
 - Clean GDScript shadowing/confusable-local warnings encountered in the same startup pass; these are code-quality fixes, not intended behavior changes.
 - After this patch, verify straight and curved roads render with both asphalt and concrete materials, then check editor startup warnings independently of shader errors.
+
+
+### Road material and lighting readability — PR 6 (27)
+
+- Replace the initial high-contrast placeholder albedo speckles with broad, subtle tonal variation and fine low-contrast grain for asphalt and concrete.
+- Tune each shared material's albedo, roughness, normal strength, and detail response independently. Avoid increasing normal strength to the point that flat road surfaces appear lumpy.
+- The main scene previously had a directional light but no WorldEnvironment or sky resource. Add a procedural sky with restrained ambient contribution and retain a slightly angled directional light for readable surface contrast and shadows.
+- Keep terrain explicitly WIP. Only make a modest base-color adjustment for scene readability; do not introduce terrain texturing or terrain shader work in this road-material pass.
+- Validate at both city overview and close camera distances. Watch for speckle aliasing, overly dark shadows, washed-out albedo, and terrain/road contrast.
