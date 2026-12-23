@@ -1736,12 +1736,12 @@ mod tests {
         let mut edited = roads.get_profile(0).unwrap().clone();
         edited.name = "Narrow gravel lane".into();
         edited.category = "Highway".into();
-        edited.width = 3.0;
+        edited.width = 6.5;
         edited.lanes = 1;
         edited.surface = "gravel".into();
         roads.update_profile(0, edited).unwrap();
         assert_eq!(roads.get_segment(segment).unwrap().profile_id, 0);
-        assert_eq!(roads.get_profile(0).unwrap().width, 3.0);
+        assert_eq!(roads.get_profile(0).unwrap().width, 6.5);
         assert_eq!(roads.get_profile(0).unwrap().category, "Highway");
     }
 
