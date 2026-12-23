@@ -240,7 +240,17 @@ func _reload_road_profiles(preferred_id: int = -1) -> void:
 		chosen_index = 0
 	if chosen_index >= 0:
 		profile_option.select(chosen_index)
-		_on_profile_selected(chosen_index)
+		if profile_name_input != null:
+			_on_profile_selected(chosen_index)
+		else:
+			_on_profile_assignment_selected(chosen_index)
+
+func _on_profile_assignment_selected(index: int) -> void:
+	if index < 0 or index >= profile_cache.size():
+		return
+	selected_profile_id = int(profile_cache[index].get("id", -1))
+	if road_editor != null:
+		road_editor.selected_profile_id = selected_profile_id
 
 func _on_profile_selected(index: int) -> void:
 	if index < 0 or index >= profile_cache.size():
@@ -314,6 +324,14 @@ func _build_select_panel() -> void:
 	var hint := Label.new()
 	hint.text = "Click to select • Shift+click to add\nDrag a node to move • Drag a segment to bend it\nShift+right-click segment to split\nDelete: remove selection"
 	context_box.add_child(hint)
+	context_box.add_child(HSeparator.new())
+	var profile_label := Label.new(); profile_label.text = "Assign road profile"; context_box.add_child(profile_label)
+	profile_option = OptionButton.new(); context_box.add_child(profile_option)
+	profile_option.item_selected.connect(_on_profile_assignment_selected)
+	var apply_profile_btn := Button.new(); apply_profile_btn.text = "Apply to selected segments"
+	apply_profile_btn.pressed.connect(_apply_profile_to_selection); context_box.add_child(apply_profile_btn)
+	profile_status_label = Label.new(); context_box.add_child(profile_status_label)
+	_reload_road_profiles()
 	_refresh_select_panel()
 
 func _build_destruction_panel() -> void:
