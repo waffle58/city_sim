@@ -149,11 +149,14 @@ fn append_curb_strip(
         let ground = roads.height_at_distance(seg_id, d, terrain) + 0.055;
         let inner = inner_offset;
         let outer = inner_offset + side_sign * width;
+        let face_normal = Vector3::new(-side_sign * left[0], 0.0, -side_sign * left[1]);
         let points = [
-            (inner, ground, Vector3::new(-side_sign * left[0], 0.0, -side_sign * left[1])),
-            (inner, ground + height, Vector3::new(-side_sign * left[0], 0.0, -side_sign * left[1])),
+            (inner, ground, face_normal),
+            (inner, ground + height, face_normal),
+            // Duplicate the top's inner edge so its normal stays vertical
+            // instead of blending with the curb's vertical face normal.
+            (inner, ground + height, Vector3::new(0.0, 1.0, 0.0)),
             (outer, ground + height, Vector3::new(0.0, 1.0, 0.0)),
-            (outer, ground, Vector3::new(0.0, 1.0, 0.0)),
         ];
         for (lateral, y, normal) in points {
             positions.push(Vector3::new(center[0] + left[0] * lateral, y, center[1] + left[1] * lateral));
@@ -168,12 +171,12 @@ fn append_curb_strip(
         // the sidewalk edge, leaving a clean road-facing curb profile.
         if side_sign > 0.0 {
             indices.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
-            indices.extend_from_slice(&[a + 1, a + 2, b + 2, a + 1, b + 2, b + 1]);
+            indices.extend_from_slice(&[a + 2, a + 3, b + 3, a + 2, b + 3, b + 2]);
         } else {
             // Reverse winding on the geometric right so the inward face and
             // top cap retain the same outward/upward normals on both sides.
             indices.extend_from_slice(&[a, b + 1, a + 1, a, b, b + 1]);
-            indices.extend_from_slice(&[a + 1, b + 2, a + 2, a + 1, b + 1, b + 2]);
+            indices.extend_from_slice(&[a + 2, b + 3, a + 3, a + 2, b + 2, b + 3]);
         }
     }
 }
