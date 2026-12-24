@@ -702,7 +702,7 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 - Source-level changes reviewed against the existing bridge `create_road_profile` and `update_road_profile` APIs. No Godot 4.7.2 runtime or Rust build was run in this environment. Runtime validation remains required for profile-name collisions, dropdown creation, dialog dismissal, dragging/clamping, and mouse-wheel routing.
 
 
-## 2026-12-23 — PR 6 (60): CanvasLayer UI coordinate API correction (open)
+## 2026-12-24 — [PR 6 (60): `0.02-6-60-PreAlpha` — CanvasLayer UI coordinate API correction](https://github.com/waffle58/city_sim/pull/60) (merged)
 
 **What changed**
 - Replaced root-script calls to `get_viewport_rect()` with `get_viewport().get_visible_rect().size`, since the script extends `CanvasLayer`, not `Control`.
@@ -710,4 +710,4 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 - Preserved the compact draggable panel and viewport clamping behavior.
 
 **Validation**
-- Source-level search confirms no remaining calls to the unavailable root methods. Godot 4.7.2 parsing and runtime dragging still require confirmation in the user's environment; no local Godot runtime was run.
+- Source inspection confirms the invalid root calls were replaced with the correct viewport and Control-owned mouse-coordinate APIs. Godot 4.7.2 parsing and runtime dragging still require confirmation in the user's environment; no local Godot runtime was run.
