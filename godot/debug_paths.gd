@@ -86,4 +86,3 @@ func _input(event: InputEvent) -> void:
 		sidewalk_mi.visible = show_paths
 		arrow_mi.visible = show_paths or (get_node_or_null(road_editor_path) != null and get_node_or_null(road_editor_path).is_active)
 		print("paths visible: ", show_paths)
-
