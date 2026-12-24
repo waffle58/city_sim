@@ -568,3 +568,16 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 - Rust thread-local samples are currently collected from the thread that drains the bridge. Work performed on other Rust threads will need its own aggregation/drain strategy if parallel simulation is introduced.
 - GPU execution is not measured by these scopes. Use Godot Visual Profiler and compare D3D12 against Vulkan before drawing engine-level conclusions.
 - Profiler overhead still needs a controlled enabled/disabled measurement before trusting very short scopes.
+
+
+## 2026-12-23 — PR 32 (53): Road marking and lane visualization pass
+
+**What changed**
+- Disable technical lane/sidewalk debug overlays by default; retain the P toggle.
+- Increase paint pigment strength while retaining subtle asphalt-albedo luminance variation; restore shared asphalt normal-map sampling for asphalt, concrete, and paint overlays.
+- Add low-density, subdued grey placeholder vehicle blocks along the existing lane center paths. These are visual placeholders only; citizens continue to route on sidewalks.
+- Add solid white carriageway edge lines and white dashed internal lane dividers on roads with more than two lanes. Preserve the yellow dashed center separator using a separate batched material surface.
+- Keep pedestrian route sampling unchanged; lane geometry remains separate from citizen sidewalk routing.
+
+**Validation**
+- Static source review only. Rust compilation/tests and Godot 4.7.2 visual checks remain required. Profile-level marking controls, lane placeholder vehicles, full normal-map restoration, and curb elevation remain in progress for this PR.

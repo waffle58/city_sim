@@ -383,3 +383,14 @@ The PRs should remain coherent and substantial. Do not split each technique into
 - Adjust concrete toward a lighter, more neutral grey using material response parameters; preserve the source maps so visual tuning remains reversible.
 - Keep a shared dormant wear-mask path for future cracks, patches, and edge damage. Damage must remain a surface cosmetic layer, not road topology or destructive source-texture edits.
 - Proper intersection work follows this marking foundation and is responsible for activating crosswalks, stop bars, lane arrows, and junction-specific markings.
+
+
+## Road markings, vehicle-lane visualization, and curb detail — PR 32 (53)
+
+- Disable technical lane/sidewalk debug overlays by default; retain the P toggle.
+- Keep citizen routing on sidewalks. Lane centerlines are a separate vehicle-lane representation and must not change the pedestrian route sampler.
+- Make marking styles profile-configurable: side lines and lane dividers default to white, center separation defaults to yellow; each supports solid, double-solid, or dashed styles, with color and width controls. Side lines also expose edge inset.
+- Multi-lane profiles generate white dashed dividers between same-direction lanes and preserve center separation.
+- Add subdued grey placeholder vehicle blocks along lane centerlines as a temporary visualization of future traffic.
+- Paint retains strong white/yellow pigment while reusing asphalt surface and normal detail; audit material toggles and restore valid normal maps and anti-tiling settings.
+- Investigate road-surface normal variation and a true curb elevation profile; expose curb dimensions/height in profiler metrics.

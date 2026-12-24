@@ -24,6 +24,8 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 // coordinate space. Optional stochastic hex tiling breaks visible repetition.
 uniform sampler2D albedo_texture : source_color, repeat_enable, filter_linear_mipmap, hint_default_white;
 uniform sampler2D orm_texture : repeat_enable, filter_linear_mipmap, hint_default_white;
+uniform sampler2D normal_texture : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform float normal_strength : hint_range(0.0, 2.0, 0.01) = 1.0;
 uniform vec2 texture_world_size = vec2(8.0, 8.0);
 
 uniform bool use_stochastic_tiling = false;
@@ -33,7 +35,7 @@ uniform vec3 albedo_tint = vec3(1.0);
 uniform float albedo_desaturation : hint_range(0.0, 1.0, 0.01) = 0.0;
 uniform bool marking_overlay = false;
 uniform vec3 marking_tint = vec3(0.78, 0.68, 0.42);
-uniform float marking_texture_influence : hint_range(0.0, 0.25, 0.01) = 0.08;
+uniform float marking_texture_influence : hint_range(0.0, 0.5, 0.01) = 0.18;
 uniform sampler2D wear_mask_texture : repeat_enable, filter_linear_mipmap, hint_default_white;
 uniform float wear_strength : hint_range(0.0, 1.0, 0.01) = 0.0;
 uniform vec3 wear_tint = vec3(0.58, 0.55, 0.50);
@@ -112,6 +114,7 @@ void fragment() {
     vec2 material_uv = world_position.xz / max(texture_world_size, vec2(0.1));
     vec4 albedo;
     vec4 orm;
+    vec3 sampled_normal = vec3(0.5, 0.5, 1.0);
     if (use_stochastic_tiling) {
         vec2 uv1, uv2, uv3;
         vec2 dx1, dy1, dx2, dy2, dx3, dy3;
@@ -132,16 +135,22 @@ void fragment() {
         vec4 o2 = textureGrad(orm_texture, uv2, dx2, dy2);
         vec4 o3 = textureGrad(orm_texture, uv3, dx3, dy3);
         orm = weights.x * o1 + weights.y * o2 + weights.z * o3;
+        vec3 n1 = textureGrad(normal_texture, uv1, dx1, dy1).rgb;
+        vec3 n2 = textureGrad(normal_texture, uv2, dx2, dy2).rgb;
+        vec3 n3 = textureGrad(normal_texture, uv3, dx3, dy3).rgb;
+        sampled_normal = weights.x * n1 + weights.y * n2 + weights.z * n3;
     } else {
         albedo = texture(albedo_texture, material_uv);
         orm = texture(orm_texture, material_uv);
+        sampled_normal = texture(normal_texture, material_uv).rgb;
     }
     vec3 base_color = albedo.rgb * albedo_tint;
     float base_luminance = dot(base_color, vec3(0.299, 0.587, 0.114));
     base_color = mix(base_color, vec3(base_luminance), albedo_desaturation);
     if (marking_overlay) {
         // Paint reuses asphalt maps and retains only a trace of their grain.
-        base_color = marking_tint * mix(vec3(0.94), albedo.rgb, marking_texture_influence);
+        float paint_grain = dot(albedo.rgb, vec3(0.299, 0.587, 0.114));
+        base_color = marking_tint * mix(0.96, clamp(paint_grain, 0.65, 1.15), marking_texture_influence);
     }
     if (wear_strength > 0.001) {
         // A shared grayscale mask can later carry cracks, patches, and edge wear.
@@ -152,4 +161,6 @@ void fragment() {
     AO = clamp(orm.r, 0.0, 1.0);
     ROUGHNESS = marking_overlay ? max(clamp(orm.g, 0.04, 1.0), 0.82) : clamp(orm.g, 0.04, 1.0);
     METALLIC = clamp(orm.b, 0.0, 1.0);
+    vec3 tangent_normal = normalize(mix(vec3(0.0, 0.0, 1.0), sampled_normal * 2.0 - 1.0, normal_strength));
+    NORMAL_MAP = tangent_normal * 0.5 + 0.5;
 }

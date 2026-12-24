@@ -553,6 +553,10 @@ impl CityBridge {
         let mut marking_normals: Vec<Vector3> = Vec::new();
         let mut marking_uvs: Vec<Vector2> = Vec::new();
         let mut marking_indices: Vec<i32> = Vec::new();
+        let mut yellow_marking_positions: Vec<Vector3> = Vec::new();
+        let mut yellow_marking_normals: Vec<Vector3> = Vec::new();
+        let mut yellow_marking_uvs: Vec<Vector2> = Vec::new();
+        let mut yellow_marking_indices: Vec<i32> = Vec::new();
 
         const STEP: f32 = 0.5;
         const ROAD_OFFSET_Y: f32 = 0.055;
@@ -635,32 +639,49 @@ impl CityBridge {
                 -half_carriageway - right_shoulder,
                 -half_carriageway - right_shoulder - right_sidewalk, ROAD_OFFSET_Y + 0.004);
 
-            // Marking geometry is independent of the road surface. The first
-            // enabled style is one center divider for multi-lane carriageways;
-            // lane separators within each direction are intentionally deferred.
+            // Independent marking geometry; leave junction clearance for future
+            // intersection-owned stop bars, crosswalks, and turn arrows.
+            let start_clearance = if roads.neighbors(seg.a).len() >= 2 { 2.5 } else { 0.0 };
+            let end_clearance = if roads.neighbors(seg.b).len() >= 2 { 2.5 } else { 0.0 };
+            let line_start = start_clearance.min(seg.length);
+            let line_end = (seg.length - end_clearance).max(line_start);
+
+            // Solid white edge lines.
+            let side_half_width = 0.075;
+            for edge in [half_carriageway - 0.16, -half_carriageway + 0.16] {
+                append_strip(&mut marking_positions, &mut marking_normals, &mut marking_uvs,
+                    &mut marking_indices, seg.id, line_start, line_end,
+                    edge + side_half_width, edge - side_half_width, MARKING_OFFSET_Y);
+            }
+
+            // Yellow dashed center separator.
             if profile.lanes >= 2 {
-                let start_clearance = if roads.neighbors(seg.a).len() >= 2 { 2.5 } else { 0.0 };
-                let end_clearance = if roads.neighbors(seg.b).len() >= 2 { 2.5 } else { 0.0 };
-                let mut d = start_clearance;
-                while d < seg.length - end_clearance {
-                    let dash_end = (d + 3.0).min(seg.length - end_clearance);
-                    append_strip(&mut marking_positions, &mut marking_normals, &mut marking_uvs,
-                        &mut marking_indices, seg.id, d, dash_end,
+                let mut d = line_start;
+                while d < line_end {
+                    let dash_end = (d + 3.0).min(line_end);
+                    append_strip(&mut yellow_marking_positions, &mut yellow_marking_normals, &mut yellow_marking_uvs,
+                        &mut yellow_marking_indices, seg.id, d, dash_end,
                         MARKING_HALF_WIDTH, -MARKING_HALF_WIDTH, MARKING_OFFSET_Y);
                     d += 6.0;
                 }
             }
 
-            // Side lines are implemented but remain disabled until road-profile
-            // semantics and intersection edge continuity are finalized.
-            const ENABLE_SIDE_LINES: bool = false;
-            if ENABLE_SIDE_LINES {
-                append_strip(&mut marking_positions, &mut marking_normals, &mut marking_uvs,
-                    &mut marking_indices, seg.id, 0.0, seg.length,
-                    half_carriageway - 0.10, half_carriageway - 0.22, MARKING_OFFSET_Y);
-                append_strip(&mut marking_positions, &mut marking_normals, &mut marking_uvs,
-                    &mut marking_indices, seg.id, 0.0, seg.length,
-                    -half_carriageway + 0.22, -half_carriageway + 0.10, MARKING_OFFSET_Y);
+            // White dashed lane dividers, excluding the center separation.
+            if profile.lanes > 2 {
+                let lane_width = profile.lane_width();
+                for boundary in 1..profile.lanes {
+                    if boundary == profile.lanes / 2 && profile.lanes % 2 == 0 { continue; }
+                    let offset = half_carriageway - lane_width * boundary as f32;
+                    let half = 0.055;
+                    let mut d = line_start;
+                    while d < line_end {
+                        let dash_end = (d + 3.0).min(line_end);
+                        append_strip(&mut marking_positions, &mut marking_normals, &mut marking_uvs,
+                            &mut marking_indices, seg.id, d, dash_end,
+                            offset + half, offset - half, MARKING_OFFSET_Y);
+                        d += 6.0;
+                    }
+                }
             }
         }
 
@@ -719,6 +740,10 @@ impl CityBridge {
         out.set("marking_normals", &PackedVector3Array::from(marking_normals.as_slice()));
         out.set("marking_uvs", &PackedVector2Array::from(marking_uvs.as_slice()));
         out.set("marking_indices", &PackedInt32Array::from(marking_indices.as_slice()));
+        out.set("yellow_marking_positions", &PackedVector3Array::from(yellow_marking_positions.as_slice()));
+        out.set("yellow_marking_normals", &PackedVector3Array::from(yellow_marking_normals.as_slice()));
+        out.set("yellow_marking_uvs", &PackedVector2Array::from(yellow_marking_uvs.as_slice()));
+        out.set("yellow_marking_indices", &PackedInt32Array::from(yellow_marking_indices.as_slice()));
         out
     }
         #[func]
