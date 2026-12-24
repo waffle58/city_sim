@@ -509,16 +509,28 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 **Validation**
 - Static GDScript review only. Godot 4.7.2 runtime validation, log parsing, and profiler capture comparisons remain pending.
 
-## Pending PR work
+## 2026-12-23 — [PR 28 (49): `0.01-28-49-PreAlpha` — Audit and optimize editor update work](https://github.com/waffle58/city_sim/pull/49)
 
-### PR 28 (49): `0.01-28-49-PreAlpha` — Audit and optimize editor/runtime update work
-
-**Scope under review**
-- Gate debug-path mesh generation while the overlay is hidden, and rebuild it when re-enabled.
+**What changed**
+- Skip debug-path geometry generation while the overlay is hidden and force one refresh when it is shown again.
 - Avoid rebuilding road-node marker transforms when road revisions change without changing node positions.
-- Gate Select-mode hover picking on pointer/road-revision changes, and avoid a second hover query during active dragging.
-- Continue auditing measured road mesh rebuild cost and safe, high-value general performance improvements.
+- Gate Select-mode hover picking on pointer and road-revision changes, and skip the separate hover-picking pass during active drags.
 
 **Validation**
-- Static source review only so far. Godot 4.7.2 runtime testing and before/after profiler comparison are pending.
-- The profiler capture indicates road mesh bridge extraction dominates each full road rebuild; spatially scoped road geometry updates remain a separate architectural follow-up rather than being approximated by a risky debounce.
+- Static source review when the PR was opened. The user's subsequent profiler tests did not show a meaningful overall performance improvement; the change remains a small editor-work reduction, not a solution to the broader frame-rate regression.
+
+
+## Pending PR work
+
+### PR 29 (50): `0.01-29-50-PreAlpha` — Automatic profiling and static performance audit
+
+**Scope**
+- Extend the existing JSONL profiler with a fixed-size rolling frame history, automatic spike/sustained-slowdown detection (40 ms single-frame spike; three frames at 20 ms or 3× the slowly learned baseline, with an 8 ms relative-trigger floor), pre/post-trigger flight-recorder captures, an F10 manual capture, and F6 named test-phase markers.
+- Keep capture output in `user://performance_logs/`; batch triggered history writes so the profiler does not synchronously serialize the entire history in one frame.
+- Gate road placement preview raycasts, snapping, intersection queries, and preview mesh construction on mouse/camera/road/terrain/tool-state changes. Reuse the preview material.
+- Reuse selected-node highlight rings and fetch/build node-position lookup data once per refresh/drag instead of repeatedly scanning the bridge buffer.
+- Refresh the route overlay only when the simulation advances, and reuse its material rather than recreating it every rendered frame.
+- Reduce the prototype FPS label refresh rate; the displayed metric does not need a per-frame UI text assignment.
+
+**Validation**
+- Static source review only. Godot 4.7.2 parser/runtime testing and profiler overhead measurements remain required. The custom profiler reports CPU-side timings and rendering counters; use Godot's Visual Profiler for actual GPU timing.

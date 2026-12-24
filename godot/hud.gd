@@ -8,6 +8,8 @@ extends CanvasLayer
 var inspect_panel: PanelContainer
 var inspect_label: Label
 var fps_label: Label
+var _fps_refresh_elapsed := 0.0
+const FPS_REFRESH_INTERVAL := 0.25
 
 func _ready() -> void:
 	var button := Button.new()
@@ -53,7 +55,11 @@ func _ready() -> void:
 	fps_label.text = "0 fps"
 	add_child(fps_label)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_fps_refresh_elapsed += delta
+	if _fps_refresh_elapsed < FPS_REFRESH_INTERVAL:
+		return
+	_fps_refresh_elapsed = 0.0
 	if fps_label:
 		fps_label.text = "%d fps" % Engine.get_frames_per_second()
 

@@ -347,3 +347,14 @@ The PRs should remain coherent and substantial. Do not split each technique into
 - Keep these as low-risk update-gating improvements. Verify behavior in Godot 4.7.2 and compare profiler captures with the same interaction sequence.
 - Next audit targets should be selected-highlight mesh recreation during drag, road bridge extraction/allocation costs, and the cost of whole-network road mesh replacement. Prioritize by profiler evidence.
 - Spatial road chunking/dirty-region rebuilds remain the larger scalability milestone. Do not replace them with per-road-segment nodes or a fixed update throttle.
+
+
+## Automatic profiling and general performance audit — PR 29 (50)
+
+- Extend the JSONL session profiler with a fixed-size rolling history, automatic capture triggers for a 40 ms isolated spike or three consecutive slow frames (20 ms absolute, or 3× the slowly learned frame-time baseline with an 8 ms floor), and several seconds of pre/post-trigger frame samples. Keep the history in preallocated numeric buffers and batch disk writes after a trigger to limit normal per-frame overhead.
+- Provide F10 for a manual flight-recorder capture and F6 to cycle named test phases: idle, camera movement, selection, stationary/moving segment drag, stationary/moving node drag, and road creation. Keep a script API for custom marker names.
+- Each captured frame should correlate frame time, aggregate process/physics callback time, draw calls, primitives, and the active test marker. Capture-time snapshots include rendering objects, memory, and scene/resource counts. Continue using Godot Visual Profiler for GPU frame time; custom frame delta is not a GPU timer.
+- Static audit findings to patch where semantics are clear: avoid repeating road placement preview raycasts/snapping/intersection queries and allocating preview materials when pointer, camera, road/terrain revisions, and tool state have not changed; reuse selected-node highlight rings and avoid repeated bridge-buffer scans; update citizen route overlays only when the simulation ticks; throttle prototype FPS-label text updates.
+- Keep editor feedback continuous while inputs change. These gates must not add debounce or artificial lag to active road editing.
+- Next investigation after user captures: compare idle and interaction frame samples, isolate camera/road-editor work from renderer costs, and correlate with Godot Visual Profiler CPU/GPU data. Do not rewrite the terrain/road renderer or reduce visual fidelity without measured evidence.
+- Godot 4.7.2 runtime validation and profiler-overhead comparison are explicit acceptance gates before treating the flight recorder as a trusted measurement tool.

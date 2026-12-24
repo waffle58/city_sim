@@ -150,36 +150,57 @@ func _make_segment_highlight(seg_id: int, color: Color) -> MeshInstance3D:
 	return mi
 
 func _refresh_selection_visual() -> void:
-	for mi in _selected_rings.values():
-		mi.queue_free()
-	_selected_rings.clear()
-	for mi in _selected_segs.values():
-		mi.queue_free()
-	_selected_segs.clear()
+	if bridge == null:
+		return
 
-	if bridge == null: return
+	# Fetch the node buffer once, not once per selected node. Keep existing ring
+	# instances alive across drag updates; only their transforms need changing.
+	var has_selected_nodes := false
+	for item in selection:
+		if item["kind"] == "node":
+			has_selected_nodes = true
+			break
+	var node_positions: Dictionary = {}
+	if has_selected_nodes:
+		var nodes_buf: PackedFloat32Array = bridge.get_road_nodes_buffer()
+		for i in int(nodes_buf.size() / 3.0):
+			var node_id := int(nodes_buf[i * 3 + 2])
+			node_positions[node_id] = Vector2(nodes_buf[i * 3], nodes_buf[i * 3 + 1])
 
 	var green := Color(0.2, 1.0, 0.3, 0.45)
 	var dark_green := Color(0.1, 0.5, 0.15)
+	var desired_ring_ids: Dictionary = {}
 	for item in selection:
 		if item["kind"] == "node":
 			var nid: int = item["id"]
-			var nodes_buf: PackedFloat32Array = bridge.get_road_nodes_buffer()
-			var pos := Vector2.ZERO
-			for i in int(nodes_buf.size() / 3.0):
-				if int(nodes_buf[i * 3 + 2]) == nid:
-					pos = Vector2(nodes_buf[i * 3 + 0], nodes_buf[i * 3 + 1])
-					break
-			var ring := _make_ring(dark_green)
+			if not node_positions.has(nid):
+				continue
+			desired_ring_ids[nid] = true
+			var pos: Vector2 = node_positions[nid]
+			var ring: MeshInstance3D = _selected_rings.get(nid)
+			if ring == null:
+				ring = _make_ring(dark_green)
+				add_child(ring)
+				_selected_rings[nid] = ring
 			ring.position = Vector3(pos.x, bridge.get_terrain_height(pos.x, pos.y) + 1.0, pos.y)
-			add_child(ring)
-			_selected_rings[nid] = ring
-		elif item["kind"] == "segment":
-			var sid: int = item["id"]
-			var mi := _make_segment_highlight(sid, green)
-			if mi != null:
-				add_child(mi)
-				_selected_segs[sid] = mi
+	for existing_id in _selected_rings.keys():
+		if not desired_ring_ids.has(existing_id):
+			(_selected_rings[existing_id] as MeshInstance3D).queue_free()
+			_selected_rings.erase(existing_id)
+
+	# Segment highlights follow changing segment geometry and are replaced only
+	# when the selection visual is explicitly refreshed.
+	for mi in _selected_segs.values():
+		mi.queue_free()
+	_selected_segs.clear()
+	for item in selection:
+		if item["kind"] != "segment":
+			continue
+		var sid: int = item["id"]
+		var mi := _make_segment_highlight(sid, green)
+		if mi != null:
+			add_child(mi)
+			_selected_segs[sid] = mi
 
 func _update_hover_visual() -> void:
 	if _hover_kind == "node":
@@ -329,15 +350,18 @@ func _apply_drag(sim_pos: Vector2) -> void:
 		var xs := PackedFloat32Array()
 		var ys := PackedFloat32Array()
 		var nodes_buf: PackedFloat32Array = bridge.get_road_nodes_buffer()
+		var node_positions: Dictionary = {}
+		for i in int(nodes_buf.size() / 3.0):
+			node_positions[int(nodes_buf[i * 3 + 2])] = Vector2(nodes_buf[i * 3], nodes_buf[i * 3 + 1])
 		for item in selection:
 			if item["kind"] != "node": continue
 			var nid: int = item["id"]
-			for i in int(nodes_buf.size() / 3.0):
-				if int(nodes_buf[i * 3 + 2]) == nid:
-					var nx := nodes_buf[i * 3 + 0] + delta.x
-					var ny := nodes_buf[i * 3 + 1] + delta.y
-					ids.append(nid); xs.append(nx); ys.append(ny)
-					break
+			if not node_positions.has(nid):
+				continue
+			var current_pos: Vector2 = node_positions[nid]
+			ids.append(nid)
+			xs.append(current_pos.x + delta.x)
+			ys.append(current_pos.y + delta.y)
 		if ids.size() > 0:
 			bridge.move_road_nodes(ids, xs, ys)
 			_refresh_selection_visual()

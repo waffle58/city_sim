@@ -8,6 +8,7 @@ extends MultiMeshInstance3D
 var _last_civ_count: int = -1
 var _inspected_civ: int = -1
 var _route_mi: MeshInstance3D
+var _route_material: StandardMaterial3D
 
 func _ready() -> void:
 	if bridge == null:
@@ -22,6 +23,13 @@ func _ready() -> void:
 
 	_route_mi = MeshInstance3D.new()
 	add_child(_route_mi)
+	_route_material = StandardMaterial3D.new()
+	_route_material.albedo_color = Color(1.0, 1.0, 0.0)
+	_route_material.emission_enabled = true
+	_route_material.emission = Color(1.0, 1.0, 0.0)
+	_route_material.emission_energy_multiplier = 8.0
+	_route_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_route_material.no_depth_test = true
 
 func _build_sites() -> void:
 	var buf: PackedFloat32Array = bridge.get_sites_buffer()
@@ -53,7 +61,7 @@ func _process(delta: float) -> void:
 	if ticked or count != _last_civ_count:
 		_last_civ_count = count
 		_sync_civs()
-	_refresh_route_overlay()
+		_refresh_route_overlay()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if bridge == null: return
@@ -88,6 +96,7 @@ func _try_pick_civ(screen_pos: Vector2) -> void:
 	if hud != null:
 		hud.show_inspect(info)
 	_inspected_civ = civ_id
+	_refresh_route_overlay()
 	print("selected civ: %09d" % civ_id)
 
 func _deselect_civ() -> void:
@@ -106,14 +115,7 @@ func _refresh_route_overlay() -> void:
 		_route_mi.mesh = null
 		return
 	var im := ImmediateMesh.new()
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 1.0, 0.0)
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 1.0, 0.0)
-	mat.emission_energy_multiplier = 8.0
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.no_depth_test = true
-	im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, mat)
+	im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, _route_material)
 	for v in verts:
 		im.surface_add_vertex(v)
 	im.surface_end()
