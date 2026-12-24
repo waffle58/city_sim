@@ -203,6 +203,8 @@ func _build_road_panel() -> void:
 	profile_width_input = _make_spin(0.5, 100.0, 0.5)
 	profile_left_lanes_input = _make_spin(0, 32, 1)
 	profile_right_lanes_input = _make_spin(0, 32, 1)
+	profile_left_lanes_input.value_changed.connect(_on_profile_lane_counts_changed)
+	profile_right_lanes_input.value_changed.connect(_on_profile_lane_counts_changed)
 	profile_speed_input = _make_spin(0.0, 100.0, 0.5)
 	profile_left_sidewalk_input = _make_spin(0.0, 20.0, 0.25)
 	profile_right_sidewalk_input = _make_spin(0.0, 20.0, 0.25)
@@ -373,6 +375,18 @@ func _profile_values() -> Array:
 		str(profile_edge_color_option.get_item_metadata(profile_edge_color_option.selected)),
 		profile_curb_height_input.value, profile_curb_width_input.value
 	]
+
+func _on_profile_lane_counts_changed(_value: float) -> void:
+	if profile_left_lanes_input == null or profile_right_lanes_input == null:
+		return
+	var left := int(profile_left_lanes_input.value)
+	var right := int(profile_right_lanes_input.value)
+	if left == 0 and right > 0:
+		_select_option_value(profile_direction_option, "one_way_a_to_b")
+	elif right == 0 and left > 0:
+		_select_option_value(profile_direction_option, "one_way_b_to_a")
+	elif left > 0 and right > 0:
+		_select_option_value(profile_direction_option, "two_way")
 
 func _on_profile_direction_changed(_index: int) -> void:
 	var direction := str(profile_direction_option.get_item_metadata(profile_direction_option.selected))
