@@ -140,9 +140,11 @@ func _build_context_panel() -> void:
 	var title_label := Label.new()
 	title_label.text = "Editor tools"
 	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	context_title_bar.add_child(title_label)
 	var drag_hint := Label.new()
 	drag_hint.text = "Drag"
+	drag_hint.mouse_filter = Control.MOUSE_FILTER_PASS
 	drag_hint.add_theme_font_size_override("font_size", 10)
 	context_title_bar.add_child(drag_hint)
 	context_title_bar.gui_input.connect(_on_context_title_gui_input)
@@ -153,6 +155,7 @@ func _build_context_panel() -> void:
 	context_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	context_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	context_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	context_scroll.mouse_force_pass_scroll_events = false
 	panel_layout.add_child(context_scroll)
 	context_box = VBoxContainer.new()
 	context_box.add_theme_constant_override("separation", 4)
