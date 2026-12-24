@@ -417,3 +417,47 @@ The PRs should remain coherent and substantial. Do not split each technique into
 
 **Next milestone — proper intersections**
 - With the per-side cross-section and marking controls established, resume the topology-aware intersection system. Intersections must own junction geometry, curb returns, crosswalks, stop bars, turn arrows, and lane continuity; segment-end marking clearances remain provisional until then.
+
+
+## Editor modes, input, and road visual backlog — post-0.02 stabilization
+
+### Immediate mode-state behavior
+- Introduce a true **Home / no-tool** state. Home is the default on startup; it is not Select mode and must not display the Select context panel.
+- Escape returns to Home when the active tool has no unfinished operation or selection. Preserve a sensible first Escape action when something is active: clear a Select selection or cancel an in-progress road chain/curve; a subsequent Escape returns Home.
+- Mode shortcuts are toggles: Alt+R closes Road to Home when already in Road; V closes Select; B closes Destruction; T should close Terrain when it eventually exists. Selecting a different mode still switches directly.
+- Editable text controls own keyboard input. While a LineEdit/TextEdit (including SpinBox text entry) has focus, editor-mode shortcuts and camera WASD must not fire.
+- Node markers are visible in Road and Select modes, hidden in Home, and visible whenever debug paths are enabled. Do not implement node radius scaling, fading, or dithering yet.
+- Road hover/creation ghosts and other tool previews must be hidden in Home. The explicit debug-path toggle overrides Home invisibility for debug overlays.
+- Keep one-way direction arrows restricted to Road mode or debug visibility; do not add them to ordinary Select mode.
+
+### Deferred node-visual quality work
+- Add a configurable node render radius (independent of picking radius). Investigate distance/cursor-aware shrinking, fading, or dithering as a visual culling technique; retain the user's preferred subtle appearance and avoid implementing this before a dedicated visual test.
+
+### Road geometry and cross-section follow-up
+- The curb's current stretched-line texture is an accepted temporary artifact. Replace it with a curved/beveled curb profile and a proper, correctly scaled curb material/texture.
+- Add a separate, untextured, near-vertical 90-degree sidewalk end-cap/anti-leak wall around exposed sidewalk ends. It must close the currently floating far-side sidewalk edge and provide a stable future building-foundation alignment edge. Keep this separate from the visible textured curb.
+- Future terrain integration: free road edges should blend with terrain (terrain rises to the road or the road is inset); road ends should eventually terminate smoothly. Coordinate this with the terrain-aware cross-section rather than adding permanent crude end walls.
+- Rework sidewalk expansion joints so they span and conform to the complete sidewalk shape, including curves, ends, and variable width. Resolve the current shoulder/sidewalk overlap and define a non-conflicting cross-section order.
+- Revisit sidewalk brightness from source albedo, import color space, material response, and lighting; do not hide a source-map issue with arbitrary tint alone.
+- One-way roads must always receive the appropriate outer sideline. Add regression/visual coverage for both A-to-B and B-to-A configurations and for 1+ lane one-way roads.
+
+### Road material selection and appearance
+- Increase lane/center/edge marking visibility. Diagnose why current white/yellow paint remains muted; compare pigment, asphalt blend weight, roughness/normal contribution, and lighting at close and overview distances. Retain asphalt surface integration rather than making paint look like a flat decal.
+- Split profile material selection into at least **road surface** and **sidewalk surface**. Each should be selected independently from the materials actually available in the asset/material library (currently asphalt and concrete); populate dropdowns dynamically from available material definitions rather than hardcoding a list.
+- Plan independent median and curb material slots when those cross-section components are introduced. Do not add empty/nonfunctional selectors prematurely.
+- Keep material IDs/resource references stable and validate missing-material fallback behavior.
+
+### Road profile editor workflow and safety
+- Put the road-profile creation/editor controls behind a collapsible section available only in Road tools. Keep the profile editor scrollable within the available viewport and avoid allowing profile editing controls to obscure/block the active road tool.
+- Add an explicit save choice when changing a profile: **update this profile/type** (affects every road segment referencing it) or **create a duplicate profile** (preserves existing assignments). Explain the scope before committing; never silently change all roads when the user expects a one-off edit.
+- Preserve profile IDs and segment references when duplicating, updating, deleting, and saving/loading. Add regression tests for each choice and for profile assignment to selected roads.
+
+### Input/UI defects
+- Ensure text boxes, including SpinBox editors and future search/name fields, suppress all global mode shortcuts and camera WASD while focused. Verify focus release restores shortcuts.
+- Keep the road-profile editor within viewport bounds using its own scroll container and collapsed-by-default section. Verify small window sizes and long profile lists.
+- Audit Road mode panel interactions so opening/editing profiles does not prevent placing roads once the profile section is collapsed.
+
+### Required catch-up validation / no silent deferrals
+- Before calling the 0.02 road/editor work complete, check every item in this section against implementation and user testing. Mark each as implemented, explicitly deferred with a reason, or still open; do not let an item disappear during PR cleanup.
+- Validate one-way edge markings, curb/end-cap geometry, sidewalk joints and shoulder layout, sidewalk material brightness, material dropdown population, profile duplicate-vs-update behavior, text-field keyboard focus, Home/mode toggle/Escape behavior, node visibility, and hover/debug ghost visibility in Godot 4.7.2.
+- Record visual issues that require a later asset/material pass as explicit deferrals with the exact dependency/reason. Proper intersections remain a separate next milestone and must consume the validated road cross-section, curb returns, materials, and marking data.

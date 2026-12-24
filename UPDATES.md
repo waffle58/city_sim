@@ -619,3 +619,17 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 **Validation**
 - Changes target the exact Godot 4.7.2 parser diagnostics reported after PR #55.
 - No Godot editor/runtime parse pass was available when preparing this fix; reopen the project and confirm all three scripts load without parse errors.
+
+
+## 2026-12-23 — PR 3 (57): Home mode and editor input behavior
+
+**What changed**
+- Add a true Home/no-tool mode as the default startup state.
+- Make Road (Alt+R), Select (V), and Destruction (B) shortcuts toggle their mode back to Home; Terrain's T shortcut follows the same toggle contract when Terrain is implemented.
+- Escape clears an active Select selection or cancels an in-progress Road placement first; when no operation is active, Escape returns to Home.
+- Prevent global editor shortcuts from firing while a LineEdit or TextEdit has keyboard focus.
+- Restore road-node markers in Select mode while keeping them hidden in Home; debug paths continue to override Home visibility.
+- Record the remaining road, sidewalk, curb, material, profile-editor, and validation backlog in `PLANNED_FEATURES.md`.
+
+**Validation**
+- Source changes target the reported mode/input behavior. Godot 4.7.2 runtime validation has not been run; test keyboard focus, mode toggles, Escape sequencing, preview visibility, and debug override before merging.
