@@ -50,7 +50,7 @@ func _process(_delta: float) -> void:
 
 func _process_profiled(_delta: float) -> void:
 	if bridge == null: return
-	var editor_active := road_editor != null and road_editor.is_active
+	var editor_active: bool = road_editor != null and road_editor.is_active
 	arrow_mi.visible = show_paths or editor_active
 	lane_mi.visible = show_paths
 	sidewalk_mi.visible = show_paths

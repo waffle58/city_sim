@@ -397,10 +397,11 @@ func _on_profile_direction_changed(_index: int) -> void:
 		profile_left_lanes_input.value = max(profile_left_lanes_input.value + profile_right_lanes_input.value, 1)
 		profile_right_lanes_input.value = 0
 	else:
-		var total := max(profile_left_lanes_input.value + profile_right_lanes_input.value, 2)
+		var total_lanes: int = maxi(int(profile_left_lanes_input.value) + int(profile_right_lanes_input.value), 2)
 		if profile_left_lanes_input.value == 0 or profile_right_lanes_input.value == 0:
-			profile_left_lanes_input.value = floor(total / 2.0)
-			profile_right_lanes_input.value = total - profile_left_lanes_input.value
+			var left_count: int = total_lanes / 2
+			profile_left_lanes_input.value = left_count
+			profile_right_lanes_input.value = total_lanes - left_count
 
 func _flip_one_way_profile() -> void:
 	var direction := str(profile_direction_option.get_item_metadata(profile_direction_option.selected))

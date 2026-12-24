@@ -608,3 +608,14 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 **Validation**
 - Static source review and added Rust regression tests for asymmetric lane allocation, one-way direction derivation, lane placement, and legacy lane-count migration.
 - A local Rust build and Godot 4.7.2 runtime/shader validation were not available in this environment. Run `cargo verify`, then inspect one-way roads in both directions, asymmetric lane counts, markings, curbs, sidewalk joints, and debug visibility in Godot.
+
+
+## 2026-12-23 — PR 2 (56): Fix Godot 4.7 GDScript type inference
+
+**What changed**
+- Explicitly type editor/debug visibility flags as `bool` in the debug-path and road-node scripts.
+- Use explicitly typed integer lane-count arithmetic when restoring two-way lane counts in the road profile editor, avoiding Variant inference from `max()`.
+
+**Validation**
+- Changes target the exact Godot 4.7.2 parser diagnostics reported after PR #55.
+- No Godot editor/runtime parse pass was available when preparing this fix; reopen the project and confirm all three scripts load without parse errors.
