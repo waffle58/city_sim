@@ -6,9 +6,9 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.02**. Merged release PRs: **PR 1 (55), PR 2 (56), PR 3 (57), PR 4 (58)**. Next is **PR 5 (59): `0.02-5-59-PreAlpha`**.
+- Current update: **0.02**. Merged release PRs: **PR 1 (55), PR 2 (56), PR 3 (57), PR 4 (58), PR 5 (59)**. Next is **PR 6 (60): `0.02-6-60-PreAlpha`**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.02-5-59-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.02-6-60-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Current release: 0.02 — road/editor stabilization
@@ -56,7 +56,7 @@ These are implementation decisions to validate against the project, not dependen
 - Move global mode shortcuts from editor_modes.gd's current _input() path to _unhandled_key_input() (or a deliberately registered shortcut path) so GUI controls can consume keys first. Keep a focus-owner guard for camera polling. Include SpinBox.get_line_edit() in focus tests because the numeric control delegates text entry to an internal LineEdit.
 - Do not add a new profile storage abstraction, database, or custom Resource type for this patch. A small draft/commit boundary plus the existing Rust APIs is enough.
 
-### PR 6 (60): cross-section geometry
+### PR 7 (61): cross-section geometry
 - Keep the road cross-section and its dimensions authoritative in Rust. Build curb, sidewalk, shoulder, cap, and joint geometry from one ordered cross-section description; avoid separate scripts each inventing lateral offsets.
 - Generate the visible curb as a swept bevel/profile along the baked centerline. Use the local tangent/side frame already used by road strips; calculate consistent normals and UV distance from the same samples. Handle tight bends with bounded miters/bevel joins rather than allowing spikes or self-intersection.
 - Keep the untextured sidewalk end-cap as a separate geometry surface with its own purpose and material choice (no texture). Do not conflate it with the visible curb or treat it as the permanent road-to-terrain transition.
@@ -64,7 +64,7 @@ These are implementation decisions to validate against the project, not dependen
 - Preserve the current architecture: Rust/bridge emits packed vertex, normal, UV, and index arrays; Godot uploads those arrays as ArrayMesh surfaces. Godot's ArrayMesh API supports indexed surfaces and separate per-surface materials; its documented winding is clockwise. Validate winding, normals, index bounds, UV scale, and surface separation. See https://docs.godotengine.org/en/4.7/classes/class_arraymesh.html and https://docs.godotengine.org/en/4.7/tutorials/3d/procedural_geometry/arraymesh.html.
 - Do not introduce a physics-based curb or per-road MeshInstance3D hierarchy for this geometry. Keep the existing batched mesh path unless profiling demonstrates a need to change it.
 
-#### PR 7 (61): material catalog and surface selection
+#### PR 8 (62): material catalog and surface selection
 - Introduce a small explicit Godot-side material catalog/registry: stable string ID, display name/category, resource path, supported surface role(s), and loaded shared Material resource. Sort display entries by stable ID/name. Road profiles store IDs; the renderer resolves IDs to shared resources.
 - Do not use directory enumeration order as identity. Godot 4.7 ResourceLoader.list_directory() explicitly returns a non-deterministic order; use it only as an optional discovery aid, then validate against a curated manifest/registry and sort. Use ResourceLoader.load() for imported project assets so exported paths resolve correctly. See https://docs.godotengine.org/en/4.7/classes/class_resourceloader.html and https://docs.godotengine.org/en/4.7/tutorials/assets_pipeline/import_process.html.
 - Split the current single road-profile surface key into independent road-surface and sidewalk-surface IDs, with a migration/default for existing saves. Keep curb and median IDs reserved until those material slots are actually implemented.
@@ -72,7 +72,7 @@ These are implementation decisions to validate against the project, not dependen
 - Diagnose the sidewalk and paint using source albedo, import color space, packed channels, normal strength, roughness, and lighting. Albedo uses the sRGB path; normal/roughness/metal/AO data are linear. Tune source/import/material causes before compensating with arbitrary tint.
 - Add a tiny material-catalog test fixture with intentionally unsorted entries, a missing ID, and duplicate IDs. Verify deterministic dropdown order and stable resolution in an exported build, not just the editor.
 
-#### PR 8 (62): intersection geometry and topology
+#### PR 9 (63): intersection geometry and topology
 - Keep topology generation separate from triangulation and rendering. First derive a deterministic junction boundary from connected road approaches, lane directions, and cross-section extents; validate that boundary before asking a tessellator to fill it.
 - Prefer producing simple, non-self-intersecting outer contours (and explicit holes only if the geometry truly requires them). Do not rely on a triangulator to repair incorrect road topology.
 - Research candidates, but do not select a crate without a small corpus prototype: earcut is a focused polygon-with-holes triangulator with reusable buffers; lyon_tessellation handles complex path fill/stroke tessellation; newer self-intersection-capable crates may be worth benchmarking but need maturity/API/license review. References: https://docs.rs/earcut/latest/earcut/, https://docs.rs/lyon_tessellation/latest/lyon_tessellation/struct.FillTessellator.html, https://docs.rs/triangulator/latest/triangulator/.
@@ -86,7 +86,7 @@ These are implementation decisions to validate against the project, not dependen
 - Keep terrain rendering derived from authoritative chunks. Road placement, selection, terrain brushes, and future parcel tools must share one terrain ray-picking contract. Road cuts/fill and terrain blending remain a later integration stage, not an ad hoc side effect of drawing a road.
 - Validate chunk seams, edge/corner edits, negative/world-bound coordinates, save/load, undo/redo, picking on slopes, and road/terrain alignment before terrain painting or advanced LOD work is added.
 ### PR 5 (59): `0.02-5-59-PreAlpha` — Editor panel usability and road-profile creation fixes
-**Status: implementation in progress in PR #59.**
+**Status: merged in PR #59.**
 
 - Fix profile duplication failures caused by name collisions by generating a unique profile name against the current Rust-owned profile list. Keep the current form values as the duplicate's source.
 - Add `+ Create New` as the final action in the Road-mode profile dropdown. It creates a new profile from the current editor values with a unique default name, then selects it for editing; it does not reassign existing road segments. Truncate long profile/category labels in the dropdown so the popup cannot grow beyond the panel.
@@ -96,7 +96,15 @@ These are implementation decisions to validate against the project, not dependen
 - Keep panel resizing and the broader UI redesign deferred to the 0.05 overhaul.
 - Validate duplicate-name collisions, create-new from a road profile draft, dialog dismissal, panel dragging at viewport edges, small-window clamping, and wheel scrolling inside/outside the panel.
 
-### PR 6 (60): `0.02-6-60-PreAlpha` — Road cross-section and sidewalk geometry corrections
+### PR 6 (60): `0.02-6-60-PreAlpha` — CanvasLayer UI coordinate API correction
+**Status: implementation in progress in PR #60.**
+
+- Fix the editor UI parse errors caused by calling `Control` methods on the root `CanvasLayer`. Read viewport dimensions through `get_viewport().get_visible_rect().size`.
+- Read the mouse's canvas-global position through the actual panel Control (`context_panel.get_global_mouse_position()`) for title-bar dragging and drag motion.
+- Keep the compact draggable panel behavior unchanged; this is an API-owner correction, not a UI redesign.
+- Validate script parsing and panel placement/dragging in Godot 4.7.2.
+
+### PR 7 (61): `0.02-7-61-PreAlpha` — Road cross-section and sidewalk geometry corrections
 **Status: planned; geometry and mesh validation required.**
 
 - Add the missing solid outer sideline to every one-way road, for both A-to-B and B-to-A travel and for one or multiple lanes.
@@ -108,7 +116,7 @@ These are implementation decisions to validate against the project, not dependen
 - Keep future terrain blending and smooth road-end termination out of this geometry-only patch unless the terrain dependency is ready; do not use permanent crude end walls as a substitute for terrain integration.
 - Add regression coverage for one-way edge lines, both sidewalk sides independently, no-sidewalk roads, shoulder combinations, curb dimensions, mesh winding/normals, and segment/junction transitions.
 
-### PR 7 (61): `0.02-7-61-PreAlpha` — Road materials, markings, and material selection
+### PR 8 (62): `0.02-8-62-PreAlpha` — Road materials, markings, and material selection
 **Status: planned; visual diagnosis required before tuning.**
 
 - Add independent road-surface and sidewalk-surface selectors to road profiles. Populate them from an authoritative material catalog of available materials (currently asphalt and concrete), not hardcoded dropdown options.
@@ -120,7 +128,7 @@ These are implementation decisions to validate against the project, not dependen
 - Audit source material licenses/attribution, texture dimensions, channel packing, mipmaps, GPU compression, and memory budgets. Keep shared material resources rather than per-road copies.
 - Preserve geometry-defined marking shapes and keep paint appearance in the shared overlay/material path. Keep wear masks dormant until a concrete wear feature is scheduled.
 
-### PR 8 (62): `0.02-8-62-PreAlpha` — Topology-aware intersections and live preview
+### PR 9 (63): `0.02-9-63-PreAlpha` — Topology-aware intersections and live preview
 **Status: planned; next major road-system milestone after PRs 5–7 are validated.**
 
 - Replace provisional junction surfaces with topology-aware intersection boundaries and robust polygon triangulation. Preserve concave inner corners and intended road footprints.
@@ -338,7 +346,7 @@ Goal: begin genuine building foundations only after the world foundation is stab
 - Each PR must list every assigned item and mark it implemented, tested, explicitly deferred with a reason, or still open. No planned item may silently disappear during cleanup.
 - Each PR updates `UPDATES.md`; each versioned PR also updates this roadmap and the `save.rs` version comment.
 - Static inspection is not a substitute for Godot 4.7.2 runtime validation, Rust compilation/tests, or user visual inspection. Report exactly what was and was not run.
-- PR 8 (62) is gated on PRs 5–7 being validated. Do not begin intersections on top of unverified cross-section, marking, curb, sidewalk, or material behavior.
+- PR 9 (63) is gated on PRs 6–8 being validated. Do not begin intersections on top of unverified cross-section, marking, curb, sidewalk, or material behavior.
 
 ---
 
