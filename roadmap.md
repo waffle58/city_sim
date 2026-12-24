@@ -49,8 +49,7 @@ Save files are hand-built shards (not `Sim`'s serde derive). Default
 `sim_events_enabled = 0` — movement only; growth/death/couple/EQ-drift are
 behind the flag.
 
-**Terrain.** Flat green world, 256×256 cells at 2.0 sim units per cell
-(512×512 extent). Rendered as 256 chunks of 16×16 cells each via `terrain.gd`.
+**Terrain.** Current baseline is a flat green world, 256×256 cells at 2.0 sim units per cell (512×512 m), rendered as 256 chunks of 16×16 cells each via `terrain.gd`. This is a prototype scale, not the intended map-size ceiling. The terrain roadmap targets 16×16 km as the first large-map scale, an eventual 80×80 km casual-mode maximum, and a developer-mode override beyond that. Large extents must use chunk residency/streaming and distance-based terrain LOD rather than allocating and rendering the entire map at the current sample density.
 Editing API exists (`apply_edit`, `revert_source`, `reset_to_source`,
 `has_edits`) with edit-source tagging (`PlayerBrush`, `RoadCarve`) for
 revert-by-source. `chunk_revision: Vec<u32>` tracks per-chunk dirty state.
@@ -293,6 +292,12 @@ Grouped by area. Pick whatever matches the current work.
   Vec<u16>, cols, rows }` variant. Load once, rebuild `heights` from it.
   No edit API change.
 
+### Terrain — large-world scale
+
+- **Large playable maps.** The current 512×512 m terrain is only a prototype baseline. The first serious target is 16×16 km; the eventual casual-mode maximum is 80×80 km, with developer mode permitted to exceed that limit. These are world extents, not fully resident high-resolution grids.
+- **Scalable terrain representation.** A uniform dense heightfield at current spacing is not viable at those extents. Use stable world/chunk coordinates, bounded active residency, chunk streaming, and distance-based LOD with high detail near the active area and coarser far-field coverage. Keep simulation/world coordinates independent of which chunks are loaded.
+- **Scale validation.** Measure generation, streaming, memory, LOD transitions, terrain edits, save/load, and camera traversal at 16 km; establish a tested path toward 80 km and separately stress-test developer-mode overrides. Do not mark a size supported based only on successful map allocation.
+
 ### Terrain — rendering
 
 - **LOD / chunk visibility culling.** All 256 chunks always drawn. For
@@ -403,7 +408,7 @@ Settle before writing the matching code.
 
 | Decision | Current placeholder | Notes |
 |---|---|---|
-| Units / scale | cell 2.0, 256 cells, 1 unit ≈ 1 m | Constants in `lib.rs` |
+| Units / scale | current prototype: 2.0 m cells, 256×256 cells (512×512 m); roadmap target: 16×16 km first, 80×80 km casual maximum, developer override beyond | Define scalable sample density, chunk residency, and LOD; do not assume a dense uniform grid |
 | Height resolution | `HEIGHT_UNIT = 0.05` (u16, max ~3276 units) | |
 | Terrain source | `TerrainSource::Flat { level: 0 }` | plan: 16-bit grayscale heightmap file |
 | Terrain in saves | not saved | static → save name/hash; sculpted → save deltas |
