@@ -88,6 +88,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			print("chain cancelled")
 			get_viewport().set_input_as_handled()
 
+func has_in_progress_action() -> bool:
+	return last_node >= 0 or curve_state != 0
+
 func _handle_key(event: InputEventKey) -> void:
 	if event.echo:
 		return

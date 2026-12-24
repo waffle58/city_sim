@@ -2,11 +2,13 @@ extends Node3D
 
 @export var bridge_path: NodePath = "../CityBridge"
 @export var road_editor_path: NodePath = "../RoadEditor"
+@export var select_editor_path: NodePath = "../SelectEditor"
 @export var debug_paths_path: NodePath = "../DebugPaths"
 @export var node_radius := 1.5
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
 @onready var road_editor: Node = get_node_or_null(road_editor_path)
+@onready var select_editor: Node = get_node_or_null(select_editor_path)
 @onready var debug_paths: Node = get_node_or_null(debug_paths_path)
 var last_rev := -1
 var node_mi: MultiMeshInstance3D
@@ -43,7 +45,7 @@ func _process(_delta: float) -> void:
 
 func _process_profiled(_delta: float) -> void:
 	if bridge == null: return
-	var editor_active: bool = road_editor != null and road_editor.is_active
+	var editor_active: bool = (road_editor != null and road_editor.is_active) or (select_editor != null and select_editor.is_active)
 	var debug_visible: bool = debug_paths != null and debug_paths.show_paths
 	node_mi.visible = editor_active or debug_visible
 	if not node_mi.visible: return

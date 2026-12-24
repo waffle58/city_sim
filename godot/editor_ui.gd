@@ -53,6 +53,7 @@ var profile_status_label: Label
 var profile_cache: Array = []
 var selected_profile_id: int = -1
 
+const MODE_HOME := -1
 const MODE_ROAD := 0
 const MODE_SELECT := 1
 const MODE_DESTRUCTION := 2
@@ -65,7 +66,7 @@ func _ready() -> void:
 		editor_modes.mode_changed.connect(_on_mode_changed)
 		_on_mode_changed(editor_modes.current_mode)
 	else:
-		_on_mode_changed(MODE_SELECT)
+		_on_mode_changed(MODE_HOME)
 
 func _build_toolbar() -> void:
 	toolbar = PanelContainer.new()
@@ -142,6 +143,7 @@ func _on_mode_changed(mode: int) -> void:
 func _rebuild_context_panel(mode: int) -> void:
 	_clear_context_box()
 	match mode:
+		MODE_HOME: pass
 		MODE_ROAD: _build_road_panel()
 		MODE_SELECT: _build_select_panel()
 		MODE_DESTRUCTION: _build_destruction_panel()
