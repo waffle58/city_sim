@@ -56,17 +56,6 @@ These are implementation decisions to validate against the project, not dependen
 - Move global mode shortcuts from editor_modes.gd's current _input() path to _unhandled_key_input() (or a deliberately registered shortcut path) so GUI controls can consume keys first. Keep a focus-owner guard for camera polling. Include SpinBox.get_line_edit() in focus tests because the numeric control delegates text entry to an internal LineEdit.
 - Do not add a new profile storage abstraction, database, or custom Resource type for this patch. A small draft/commit boundary plus the existing Rust APIs is enough.
 
-#### PR 5 (59): `0.02-5-59-PreAlpha` — Editor panel usability and road-profile creation fixes
-**Status: implementation in progress in PR #59.**
-
-- Fix profile duplication failures caused by name collisions by generating a unique profile name against the current Rust-owned profile list. Keep the current form values as the duplicate's source.
-- Add `+ Create New` as the final action in the Road-mode profile dropdown. It creates a new profile from the current editor values with a unique default name, then selects it for editing; it does not reassign existing road segments.
-- Close the Update Existing / Create Duplicate confirmation dialog immediately after either decision.
-- Reduce the fixed toolbar and context-panel footprint. Keep the toolbar anchored; make the context panel a compact bounded window with a draggable title bar and viewport-edge clamping.
-- Keep one scroll owner. Mouse-wheel scrolling should be consumed by the context ScrollContainer only while the pointer is over the compact panel, leaving the world viewport free elsewhere.
-- Keep panel resizing and the broader UI redesign deferred to the 0.05 overhaul.
-- Validate duplicate-name collisions, create-new from a road profile draft, dialog dismissal, panel dragging at viewport edges, small-window clamping, and wheel scrolling inside/outside the panel.
-
 ### PR 6 (60): cross-section geometry
 - Keep the road cross-section and its dimensions authoritative in Rust. Build curb, sidewalk, shoulder, cap, and joint geometry from one ordered cross-section description; avoid separate scripts each inventing lateral offsets.
 - Generate the visible curb as a swept bevel/profile along the baked centerline. Use the local tangent/side frame already used by road strips; calculate consistent normals and UV distance from the same samples. Handle tight bends with bounded miters/bevel joins rather than allowing spikes or self-intersection.
@@ -96,6 +85,17 @@ These are implementation decisions to validate against the project, not dependen
 - Make brush edits transactional: capture the before-state/delta, apply deterministic sample operations, increment affected chunk revisions, rebuild only dirty render/collision chunks, and push one undo record per user stroke/operation. Raise/lower, flatten, smooth, and grade should be separate operations over a shared brush sampler.
 - Keep terrain rendering derived from authoritative chunks. Road placement, selection, terrain brushes, and future parcel tools must share one terrain ray-picking contract. Road cuts/fill and terrain blending remain a later integration stage, not an ad hoc side effect of drawing a road.
 - Validate chunk seams, edge/corner edits, negative/world-bound coordinates, save/load, undo/redo, picking on slopes, and road/terrain alignment before terrain painting or advanced LOD work is added.
+### PR 5 (59): `0.02-5-59-PreAlpha` — Editor panel usability and road-profile creation fixes
+**Status: implementation in progress in PR #59.**
+
+- Fix profile duplication failures caused by name collisions by generating a unique profile name against the current Rust-owned profile list. Keep the current form values as the duplicate's source.
+- Add `+ Create New` as the final action in the Road-mode profile dropdown. It creates a new profile from the current editor values with a unique default name, then selects it for editing; it does not reassign existing road segments.
+- Close the Update Existing / Create Duplicate confirmation dialog immediately after either decision.
+- Reduce the fixed toolbar and context-panel footprint. Keep the toolbar anchored; make the context panel a compact bounded window with a draggable title bar and viewport-edge clamping.
+- Keep one scroll owner. Mouse-wheel scrolling should be consumed by the context ScrollContainer only while the pointer is over the compact panel, leaving the world viewport free elsewhere.
+- Keep panel resizing and the broader UI redesign deferred to the 0.05 overhaul.
+- Validate duplicate-name collisions, create-new from a road profile draft, dialog dismissal, panel dragging at viewport edges, small-window clamping, and wheel scrolling inside/outside the panel.
+
 ### PR 6 (60): `0.02-6-60-PreAlpha` — Road cross-section and sidewalk geometry corrections
 **Status: planned; geometry and mesh validation required.**
 
@@ -120,8 +120,8 @@ These are implementation decisions to validate against the project, not dependen
 - Audit source material licenses/attribution, texture dimensions, channel packing, mipmaps, GPU compression, and memory budgets. Keep shared material resources rather than per-road copies.
 - Preserve geometry-defined marking shapes and keep paint appearance in the shared overlay/material path. Keep wear masks dormant until a concrete wear feature is scheduled.
 
-### PR 7 (61): `0.02-7-[GitHub PR]-PreAlpha` — Topology-aware intersections and live preview
-**Status: planned; next major road-system milestone after PRs 4–6 are validated.**
+### PR 8 (62): `0.02-8-62-PreAlpha` — Topology-aware intersections and live preview
+**Status: planned; next major road-system milestone after PRs 5–7 are validated.**
 
 - Replace provisional junction surfaces with topology-aware intersection boundaries and robust polygon triangulation. Preserve concave inner corners and intended road footprints.
 - Support acute and near-tangent approaches, unequal widths/lane counts, T-junctions, multi-arm junctions, overlapping roads, multiple crossings, endpoint-adjacent intersections, and nearby intersections.
