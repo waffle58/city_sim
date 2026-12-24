@@ -4,12 +4,15 @@
 [ext_resource type="Texture2D" path="res://assets/road/materials/asphalt/default/albedo.png" id="2_albedo"]
 [ext_resource type="Texture2D" path="res://assets/road/materials/asphalt/default/orm.png" id="4_orm"]
 [ext_resource type="Texture2D" path="res://assets/road/materials/asphalt/default/normal.png" id="5_normal"]
+[ext_resource type="Texture2D" path="res://assets/road/materials/asphalt/default/normal.png" id="5_normal"]
 
 [resource]
 render_priority = 0
 shader = ExtResource("1_shader")
 shader_parameter/albedo_texture = ExtResource("2_albedo")
 shader_parameter/orm_texture = ExtResource("4_orm")
+shader_parameter/normal_texture = ExtResource("5_normal")
+shader_parameter/normal_strength = 1.0
 shader_parameter/normal_texture = ExtResource("5_normal")
 shader_parameter/normal_strength = 1.0
 shader_parameter/texture_world_size = Vector2(8.0, 8.0)
