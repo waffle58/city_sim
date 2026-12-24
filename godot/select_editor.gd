@@ -33,6 +33,8 @@ const SEGMENT_DRAG_THRESHOLD := 0.25
 var _hover_kind: String = "none"
 var _hover_id: int = -1
 var _hover_pos: Vector2 = Vector2.ZERO
+var _last_hover_mouse_pos := Vector2(INF, INF)
+var _last_hover_roads_revision := -1
 
 # Highlight overlay
 var _hover_ring: MeshInstance3D
@@ -57,6 +59,8 @@ func set_active(active: bool) -> void:
 		_hover_ring.visible = false
 		_hover_seg_mi.mesh = null
 		_dragging = false
+		_last_hover_mouse_pos = Vector2(INF, INF)
+		_last_hover_roads_revision = -1
 
 # ---- Pick / highlight ----
 
@@ -283,14 +287,31 @@ func _process(_delta: float) -> void:
 	if not is_active or bridge == null: return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null: return
-	var hit = cam.pick_ground(get_viewport().get_mouse_position())
-	if hit == null: return
+	var mouse_pos := get_viewport().get_mouse_position()
+
+	# Hover picking is only needed when the pointer or road geometry changes.
+	# Dragging has its own cursor-driven update path and does not need a second
+	# road pick every frame.
+	var roads_revision: int = bridge.get_roads_revision()
+	if not _dragging and mouse_pos == _last_hover_mouse_pos and roads_revision == _last_hover_roads_revision:
+		return
+	_last_hover_mouse_pos = mouse_pos
+	_last_hover_roads_revision = roads_revision
+
+	var hit = cam.pick_ground(mouse_pos)
+	if hit == null:
+		if not _dragging and _hover_kind != "none":
+			_hover_kind = "none"
+			_hover_id = -1
+			_update_hover_visual()
+		return
 	var sim_pos := Vector2(hit.x, hit.z)
 
 	if _dragging:
 		if _drag_kind != "segment" or _drag_start_sim.distance_to(sim_pos) >= SEGMENT_DRAG_THRESHOLD:
 			_apply_drag(sim_pos)
 		_drag_last_sim = sim_pos
+		return
 
 	# Update hover visual
 	var pick := _pick(sim_pos)

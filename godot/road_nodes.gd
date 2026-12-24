@@ -6,6 +6,7 @@ extends Node3D
 @onready var bridge: Node = get_node_or_null(bridge_path)
 var last_rev := -1
 var node_mi: MultiMeshInstance3D
+var _last_node_buffer := PackedFloat32Array()
 
 func _ready() -> void:
 	node_mi = _make_mm(SphereMesh.new(), node_radius, Color(1.0, 0.9, 0.2))
@@ -39,6 +40,12 @@ func _process(_delta: float) -> void:
 
 func _rebuild() -> void:
 	var buf: PackedFloat32Array = bridge.get_road_nodes_buffer()
+	# Segment/profile edits also advance the road revision, but do not necessarily
+	# move nodes. Avoid rebuilding the MultiMesh and re-querying terrain heights
+	# unless the node buffer itself changed.
+	if buf == _last_node_buffer:
+		return
+	_last_node_buffer = buf
 	var count := int(buf.size() / 3.0)
 	var mm := node_mi.multimesh
 	mm.instance_count = count

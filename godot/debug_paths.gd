@@ -34,7 +34,7 @@ func _make_lines_node(color: Color) -> MeshInstance3D:
 	return mi
 
 func _process(_delta: float) -> void:
-	if bridge == null: return
+	if not show_paths or bridge == null: return
 	var rev: int = bridge.get_roads_revision()
 	if rev == last_rev: return
 	last_rev = rev
@@ -59,6 +59,8 @@ func _apply_lines(mi: MeshInstance3D, verts: PackedVector3Array) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_P:
 		show_paths = not show_paths
+		if show_paths:
+			last_rev = -1
 		lane_mi.visible = show_paths
 		sidewalk_mi.visible = show_paths
 		print("paths visible: ", show_paths)

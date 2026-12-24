@@ -336,3 +336,14 @@ The PRs should remain coherent and substantial. Do not split each technique into
 - Compare straight roads, curves, splits, junctions, close views, and overview views. Measure GPU frame time and frame-time percentiles against the same baseline.
 - If the six-read path is too expensive or blurs detail, test lower rotation/contrast settings, then evaluate albedo-only stochastic sampling or the planned Wang-tile fallback rather than layering more noise.
 - This is an experiment, not a final material approval. User visual and Godot 4.7.2 runtime validation are required.
+
+## Performance audit and implementation — PR 28 (49)
+
+- The first structured profiler capture showed road mesh rebuilds are concentrated during road creation/dragging. The measured average rebuild was approximately 10.4 ms, with bridge geometry extraction accounting for approximately 9.3 ms and mesh construction/assignment accounting for the remainder. Treat this as a measured lead from the captured scene, not a universal cost.
+- Keep continuous visual feedback during road editing. Do not throttle or debounce road mesh updates until a measured approach can preserve responsive editing.
+- Gate debug-path geometry generation while the overlay is hidden. When the overlay is re-enabled, invalidate its cached road revision so it refreshes once.
+- Road-node markers depend on node positions, not every road geometry/profile revision. Compare the returned node buffer before rebuilding the marker MultiMesh or re-querying terrain heights.
+- In Select mode, avoid repeating ground raycasts and road hover queries while both the pointer and road revision remain unchanged. During active dragging, process the drag input but skip the separate hover-picking pass.
+- Keep these as low-risk update-gating improvements. Verify behavior in Godot 4.7.2 and compare profiler captures with the same interaction sequence.
+- Next audit targets should be selected-highlight mesh recreation during drag, road bridge extraction/allocation costs, and the cost of whole-network road mesh replacement. Prioritize by profiler evidence.
+- Spatial road chunking/dirty-region rebuilds remain the larger scalability milestone. Do not replace them with per-road-segment nodes or a fixed update throttle.
