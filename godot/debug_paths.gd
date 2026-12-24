@@ -43,7 +43,7 @@ func _process(_delta: float) -> void:
 	PerformanceMonitor.end_scope("Godot/debug_paths._process", profile_started)
 
 func _process_profiled(_delta: float) -> void:
-	if not show_paths or bridge == null: return
+	if bridge == null: return
 	var rev: int = bridge.get_roads_revision()
 	if rev == last_rev: return
 	last_rev = rev
@@ -73,6 +73,7 @@ func _input(event: InputEvent) -> void:
 			last_rev = -1
 		lane_mi.visible = show_paths
 		sidewalk_mi.visible = show_paths
+		lane_placeholder_mi.visible = true
 		print("paths visible: ", show_paths)
 
 
