@@ -166,8 +166,15 @@ fn append_curb_strip(
         let b = a + 4;
         // Inward curb face and top cap. The outer vertical face is buried in
         // the sidewalk edge, leaving a clean road-facing curb profile.
-        indices.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
-        indices.extend_from_slice(&[a + 1, a + 2, b + 2, a + 1, b + 2, b + 1]);
+        if side_sign > 0.0 {
+            indices.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
+            indices.extend_from_slice(&[a + 1, a + 2, b + 2, a + 1, b + 2, b + 1]);
+        } else {
+            // Reverse winding on the geometric right so the inward face and
+            // top cap retain the same outward/upward normals on both sides.
+            indices.extend_from_slice(&[a, b + 1, a + 1, a, b, b + 1]);
+            indices.extend_from_slice(&[a + 1, b + 2, a + 2, a + 1, b + 1, b + 2]);
+        }
     }
 }
 
