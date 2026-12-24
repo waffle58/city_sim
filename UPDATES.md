@@ -635,7 +635,7 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 - Source changes target the reported mode/input behavior. Godot 4.7.2 runtime validation has not been run; test keyboard focus, mode toggles, Escape sequencing, preview visibility, and debug override before merging.
 
 
-## 2026-12-24 — Planning housekeeping (direct to master; no release PR)
+## 2026-12-23 — Planning housekeeping (direct to master; no release PR)
 
 **What changed**
 - Reorganized `PLANNED_FEATURES.md` into an authoritative, versioned PR execution roadmap. Every outstanding item from the prior plan is assigned to a future PR or explicitly deferred; detailed historical notes are retained in the archive.

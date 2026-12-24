@@ -45,7 +45,7 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - The profile panel collapses/expands, scrolls at multiple viewport sizes, and cannot block road placement while collapsed.
 - Updating a profile changes every intended referencing road; duplicating changes only the new/assigned roads. Save/reload preserves IDs and assignments.
 
-### PR 5 (59): `0.02-5-59-PreAlpha` — Road cross-section and sidewalk geometry corrections
+### PR 5 (59): `0.02-5-[GitHub PR]-PreAlpha` — Road cross-section and sidewalk geometry corrections
 **Status: planned; geometry and mesh validation required.**
 
 - Add the missing solid outer sideline to every one-way road, for both A-to-B and B-to-A travel and for one or multiple lanes.
@@ -57,7 +57,7 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - Keep future terrain blending and smooth road-end termination out of this geometry-only patch unless the terrain dependency is ready; do not use permanent crude end walls as a substitute for terrain integration.
 - Add regression coverage for one-way edge lines, both sidewalk sides independently, no-sidewalk roads, shoulder combinations, curb dimensions, mesh winding/normals, and segment/junction transitions.
 
-### PR 6 (60): `0.02-6-60-PreAlpha` — Road materials, markings, and material selection
+### PR 6 (60): `0.02-6-[GitHub PR]-PreAlpha` — Road materials, markings, and material selection
 **Status: planned; visual diagnosis required before tuning.**
 
 - Add independent road-surface and sidewalk-surface selectors to road profiles. Populate them from an authoritative material catalog of available materials (currently asphalt and concrete), not hardcoded dropdown options.
@@ -69,7 +69,7 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - Audit source material licenses/attribution, texture dimensions, channel packing, mipmaps, GPU compression, and memory budgets. Keep shared material resources rather than per-road copies.
 - Preserve geometry-defined marking shapes and keep paint appearance in the shared overlay/material path. Keep wear masks dormant until a concrete wear feature is scheduled.
 
-### PR 7 (61): `0.02-7-61-PreAlpha` — Topology-aware intersections and live preview
+### PR 7 (61): `0.02-7-[GitHub PR]-PreAlpha` — Topology-aware intersections and live preview
 **Status: planned; next major road-system milestone after PRs 4–6 are validated.**
 
 - Replace provisional junction surfaces with topology-aware intersection boundaries and robust polygon triangulation. Preserve concave inner corners and intended road footprints.
