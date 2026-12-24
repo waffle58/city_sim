@@ -109,7 +109,7 @@ func _apply_lane_placeholders(verts: PackedVector3Array) -> void:
 			continue
 		direction = direction.normalized()
 		var midpoint := (a + b) * 0.5
-		midpoint.y += 0.38
+		midpoint.y += 0.12
 		transforms.append(Transform3D(Basis.looking_at(direction, Vector3.UP), midpoint))
 	multi.instance_count = transforms.size()
 	for i in transforms.size():
