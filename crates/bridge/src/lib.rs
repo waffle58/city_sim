@@ -794,21 +794,21 @@ impl CityBridge {
                     -right_walk_inner, -right_walk_outer, ROAD_OFFSET_Y + profile.curb_height);
             }
 
-            // Expansion joints are shallow geometry cuts, not painted decals.
+            // Expansion joints are narrow geometry bands, not painted decals.
             // Their material reuses the concrete albedo/normal/ORM maps.
             let mut joint_d = 2.0;
             while joint_d < seg.length {
                 if left_walk_outer > left_walk_inner {
                     append_marking_quad(roads, terrain, seg.id, joint_d, 0.012,
                         left_walk_inner, left_walk_outer,
-                        ROAD_OFFSET_Y + profile.curb_height - 0.012,
+                        ROAD_OFFSET_Y + profile.curb_height + 0.001,
                         &mut sidewalk_joint_positions, &mut sidewalk_joint_normals,
                         &mut sidewalk_joint_uvs, &mut sidewalk_joint_indices);
                 }
                 if right_walk_outer > right_walk_inner {
                     append_marking_quad(roads, terrain, seg.id, joint_d, 0.012,
                         -right_walk_outer, -right_walk_inner,
-                        ROAD_OFFSET_Y + profile.curb_height - 0.012,
+                        ROAD_OFFSET_Y + profile.curb_height + 0.001,
                         &mut sidewalk_joint_positions, &mut sidewalk_joint_normals,
                         &mut sidewalk_joint_uvs, &mut sidewalk_joint_indices);
                 }
