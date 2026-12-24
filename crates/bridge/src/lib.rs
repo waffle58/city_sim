@@ -4,6 +4,88 @@ use godot::classes::Node;
 use sim::Sim;
 use sim::{CurveType, RoadProfile, RoadDirection};
 
+
+#[allow(dead_code)]
+fn append_marking_quad(
+    roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32, distance: f32,
+    longitudinal_half_width: f32, lateral_min: f32, lateral_max: f32, height_offset: f32,
+    positions: &mut Vec<Vector3>, normals: &mut Vec<Vector3>,
+    uvs: &mut Vec<Vector2>, indices: &mut Vec<i32>,
+) {
+    if longitudinal_half_width <= 0.0 || lateral_max <= lateral_min { return; }
+    let (center, tangent) = roads.centerline_at(seg_id, distance);
+    let left = [-tangent[1], tangent[0]];
+    let height = roads.height_at_distance(seg_id, distance, terrain) + height_offset;
+    let base = positions.len() as i32;
+    for (along, lateral) in [
+        (-longitudinal_half_width, lateral_min),
+        ( longitudinal_half_width, lateral_min),
+        ( longitudinal_half_width, lateral_max),
+        (-longitudinal_half_width, lateral_max),
+    ] {
+        let x = center[0] + tangent[0] * along + left[0] * lateral;
+        let z = center[1] + tangent[1] * along + left[1] * lateral;
+        positions.push(Vector3::new(x, height, z));
+        normals.push(Vector3::new(0.0, 1.0, 0.0));
+        uvs.push(Vector2::new(x, z));
+    }
+    indices.extend_from_slice(&[base, base + 2, base + 1, base, base + 3, base + 2]);
+}
+
+#[allow(dead_code)]
+fn append_crosswalk_markings(
+    roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32,
+    center_distance: f32, half_carriageway: f32, stripe_count: usize, height_offset: f32,
+    positions: &mut Vec<Vector3>, normals: &mut Vec<Vector3>,
+    uvs: &mut Vec<Vector2>, indices: &mut Vec<i32>,
+) {
+    // Intersection code chooses center_distance and clips placement to the
+    // junction footprint. Bars span the carriageway and repeat along the road.
+    let count = stripe_count.max(1);
+    let spacing = 0.72;
+    for stripe in 0..count {
+        let offset = (stripe as f32 - (count - 1) as f32 * 0.5) * spacing;
+        append_marking_quad(
+            roads, terrain, seg_id, center_distance + offset, 0.18,
+            -half_carriageway, half_carriageway, height_offset,
+            positions, normals, uvs, indices,
+        );
+    }
+}
+
+#[allow(dead_code)]
+fn append_lane_arrow_marking(
+    roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32, distance: f32,
+    height_offset: f32, positions: &mut Vec<Vector3>, normals: &mut Vec<Vector3>,
+    uvs: &mut Vec<Vector2>, indices: &mut Vec<i32>,
+) {
+    // Forward arrow template in road-local coordinates. Future intersection
+    // metadata can select direction and choose turn-specific templates.
+    let (center, tangent) = roads.centerline_at(seg_id, distance);
+    let left = [-tangent[1], tangent[0]];
+    let height = roads.height_at_distance(seg_id, distance, terrain) + height_offset;
+    let outline = [
+        (-1.15, -0.16), (0.22, -0.16), (0.22, -0.48),
+        (1.20, 0.0), (0.22, 0.48), (0.22, 0.16), (-1.15, 0.16),
+    ];
+    let base = positions.len() as i32;
+    positions.push(Vector3::new(center[0], height, center[1]));
+    normals.push(Vector3::new(0.0, 1.0, 0.0));
+    uvs.push(Vector2::new(center[0], center[1]));
+    for (along, lateral) in outline {
+        let x = center[0] + tangent[0] * along + left[0] * lateral;
+        let z = center[1] + tangent[1] * along + left[1] * lateral;
+        positions.push(Vector3::new(x, height, z));
+        normals.push(Vector3::new(0.0, 1.0, 0.0));
+        uvs.push(Vector2::new(x, z));
+    }
+    for i in 0..outline.len() {
+        let current = base + 1 + i as i32;
+        let next = base + 1 + ((i + 1) % outline.len()) as i32;
+        indices.extend_from_slice(&[base, next, current]);
+    }
+}
+
 struct BridgeExtension;
 
 #[gdextension]
@@ -553,26 +635,32 @@ impl CityBridge {
                 -half_carriageway - right_shoulder,
                 -half_carriageway - right_shoulder - right_sidewalk, ROAD_OFFSET_Y + 0.004);
 
-            // Dashed lane separators are separate geometry, not baked into the
-            // road texture. Outer lane edges are intentionally left unmarked.
-            let lane_width = profile.lane_width();
-            if lane_width > 0.0 {
-                let mut lane = 1;
-                while lane < profile.lanes {
-                    let offset = -half_carriageway + lane as f32 * lane_width;
-                    let start_clearance = if roads.neighbors(seg.a).len() >= 2 { 2.5 } else { 0.0 };
-                    let end_clearance = if roads.neighbors(seg.b).len() >= 2 { 2.5 } else { 0.0 };
-                    let mut d = start_clearance;
-                    while d < seg.length - end_clearance {
-                        let dash_end = (d + 3.0).min(seg.length - end_clearance);
-                        append_strip(&mut marking_positions, &mut marking_normals, &mut marking_uvs,
-                            &mut marking_indices, seg.id, d, dash_end,
-                            offset + MARKING_HALF_WIDTH, offset - MARKING_HALF_WIDTH,
-                            MARKING_OFFSET_Y);
-                        d += 6.0;
-                    }
-                    lane += 1;
+            // Marking geometry is independent of the road surface. The first
+            // enabled style is one center divider for multi-lane carriageways;
+            // lane separators within each direction are intentionally deferred.
+            if profile.lanes >= 2 {
+                let start_clearance = if roads.neighbors(seg.a).len() >= 2 { 2.5 } else { 0.0 };
+                let end_clearance = if roads.neighbors(seg.b).len() >= 2 { 2.5 } else { 0.0 };
+                let mut d = start_clearance;
+                while d < seg.length - end_clearance {
+                    let dash_end = (d + 3.0).min(seg.length - end_clearance);
+                    append_strip(&mut marking_positions, &mut marking_normals, &mut marking_uvs,
+                        &mut marking_indices, seg.id, d, dash_end,
+                        MARKING_HALF_WIDTH, -MARKING_HALF_WIDTH, MARKING_OFFSET_Y);
+                    d += 6.0;
                 }
+            }
+
+            // Side lines are implemented but remain disabled until road-profile
+            // semantics and intersection edge continuity are finalized.
+            const ENABLE_SIDE_LINES: bool = false;
+            if ENABLE_SIDE_LINES {
+                append_strip(&mut marking_positions, &mut marking_normals, &mut marking_uvs,
+                    &mut marking_indices, seg.id, 0.0, seg.length,
+                    half_carriageway - 0.10, half_carriageway - 0.22, MARKING_OFFSET_Y);
+                append_strip(&mut marking_positions, &mut marking_normals, &mut marking_uvs,
+                    &mut marking_indices, seg.id, 0.0, seg.length,
+                    -half_carriageway + 0.22, -half_carriageway + 0.10, MARKING_OFFSET_Y);
             }
         }
 

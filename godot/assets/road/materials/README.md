@@ -34,3 +34,16 @@ The default asphalt material enables stochastic hex tiling (Mikkelsen's contrast
 - Stochastic mode uses six material texture reads per fragment (three albedo plus three ORM), versus two in the baseline. It may improve repetition while increasing GPU cost; compare with Godot Visual Profiler under identical camera/viewport conditions.
 - stochastic_rotation controls randomized rotation. Keep it low or zero for materials with directional grain or patterns. stochastic_contrast controls sharpness versus visible grid artifacts.
 - This experiment does not change source texture dimensions, import settings, normal maps, lighting, or road geometry.
+
+
+## Shared anti-tiling and material response
+
+The stochastic hex-tiling sampler is enabled on both asphalt and concrete. Concrete uses a slightly reduced rotation/contrast setting, but the same sampling method, so sidewalks and shoulders receive the same repetition breakup as non-asphalt carriageways. Future non-asphalt catalogue entries should opt into this shared sampler unless their source maps are directional.
+
+Concrete uses a modest neutral lift and desaturation to move the current surface away from its dark/brown cast. These are material parameters, not destructive edits to the source maps.
+
+## Marking overlays and surface wear
+
+Road paint is a separate geometry batch using the asphalt albedo/ORM maps and the shared road shader. The marking branch uses a restrained paint tint, retains a very small amount of asphalt grain, and raises roughness slightly to avoid a plastic-looking decal. The first center divider is muted yellow; later marking categories can select white or yellow tints without requiring dedicated paint texture sets.
+
+The shared shader also exposes an optional grayscale wear-mask texture and wear strength/tint controls. They are dormant by default and provide a future mask-driven path for cracks, patches, and edge wear without baking those effects into the base asphalt/concrete maps.

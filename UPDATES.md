@@ -520,6 +520,19 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 - Static source review when the PR was opened. The user's subsequent profiler tests did not show a meaningful overall performance improvement; the change remains a small editor-work reduction, not a solution to the broader frame-rate regression.
 
 
+## In progress — [PR 31 (52): `0.01-31-52-PreAlpha` — Add geometry-defined road markings and refine road materials]
+
+**Scope**
+- Replace the current per-lane separator loop with a single dashed center divider for multi-lane carriageways.
+- Keep marking geometry in its own batched overlay mesh and reuse the asphalt albedo/ORM maps through a restrained paint shader branch; use muted yellow for the first center divider.
+- Implement dormant side-line, crosswalk-stripe, and lane-arrow geometry foundations. Do not place crosswalks or arrows until the intersection system supplies explicit placement/orientation.
+- Enable the tested stochastic anti-tiling sampler on concrete as well as asphalt so sidewalks, shoulders, and non-asphalt carriageways receive the same repetition breakup.
+- Lift and desaturate concrete slightly to reduce its dark/brown cast.
+- Add a dormant shared grayscale wear-mask shader path for future cracks, patches, and edge wear.
+
+**Validation**
+- Static source review and Rust build/tests are required. Godot 4.7.2 shader compilation and visual validation of center-line placement, paint tint, sidewalk tiling, and concrete color remain user-side checks.
+
 ## Pending PR work
 
 ### PR 29 (50): `0.01-29-50-PreAlpha` — Automatic profiling and static performance audit

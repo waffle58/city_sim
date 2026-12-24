@@ -10,6 +10,7 @@ extends Node3D
 
 const ASPHALT_MATERIAL_PATH := "res://assets/road/materials/asphalt/default/material.tres"
 const CONCRETE_MATERIAL_PATH := "res://assets/road/materials/concrete/default/material.tres"
+const MARKING_MATERIAL_PATH := "res://assets/road/materials/markings/default/material.tres"
 
 var last_rev := -1
 var mesh_instance: MeshInstance3D
@@ -30,7 +31,10 @@ func _ready() -> void:
 		push_error("Road renderer could not load concrete material: " + CONCRETE_MATERIAL_PATH)
 		concrete_material = _make_fallback_material(Color(0.38, 0.39, 0.38), 0.88)
 
-	marking_material = _make_fallback_material(Color(0.88, 0.86, 0.76), 0.72)
+	marking_material = load(MARKING_MATERIAL_PATH) as Material
+	if marking_material == null:
+		push_error("Road renderer could not load marking material: " + MARKING_MATERIAL_PATH)
+		marking_material = _make_fallback_material(Color(0.78, 0.68, 0.42), 0.84)
 
 func _make_fallback_material(color: Color, material_roughness: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()

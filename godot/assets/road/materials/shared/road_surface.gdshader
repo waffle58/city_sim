@@ -29,6 +29,14 @@ uniform vec2 texture_world_size = vec2(8.0, 8.0);
 uniform bool use_stochastic_tiling = false;
 uniform float stochastic_rotation : hint_range(0.0, 1.0, 0.01) = 1.0;
 uniform float stochastic_contrast : hint_range(0.5, 0.95, 0.01) = 0.75;
+uniform vec3 albedo_tint = vec3(1.0);
+uniform float albedo_desaturation : hint_range(0.0, 1.0, 0.01) = 0.0;
+uniform bool marking_overlay = false;
+uniform vec3 marking_tint = vec3(0.78, 0.68, 0.42);
+uniform float marking_texture_influence : hint_range(0.0, 0.25, 0.01) = 0.08;
+uniform sampler2D wear_mask_texture : repeat_enable, filter_linear_mipmap, hint_default_white;
+uniform float wear_strength : hint_range(0.0, 1.0, 0.01) = 0.0;
+uniform vec3 wear_tint = vec3(0.58, 0.55, 0.50);
 
 varying vec3 world_position;
 const float SQRT3 = 1.7320508075688772;
@@ -128,8 +136,20 @@ void fragment() {
         albedo = texture(albedo_texture, material_uv);
         orm = texture(orm_texture, material_uv);
     }
-    ALBEDO = albedo.rgb;
+    vec3 base_color = albedo.rgb * albedo_tint;
+    float base_luminance = dot(base_color, vec3(0.299, 0.587, 0.114));
+    base_color = mix(base_color, vec3(base_luminance), albedo_desaturation);
+    if (marking_overlay) {
+        // Paint reuses asphalt maps and retains only a trace of their grain.
+        base_color = marking_tint * mix(vec3(0.94), albedo.rgb, marking_texture_influence);
+    }
+    if (wear_strength > 0.001) {
+        // A shared grayscale mask can later carry cracks, patches, and edge wear.
+        float wear_mask = texture(wear_mask_texture, world_position.xz / max(texture_world_size, vec2(0.1))).r;
+        base_color = mix(base_color, base_color * wear_tint, wear_mask * wear_strength);
+    }
+    ALBEDO = base_color;
     AO = clamp(orm.r, 0.0, 1.0);
-    ROUGHNESS = clamp(orm.g, 0.04, 1.0);
+    ROUGHNESS = marking_overlay ? max(clamp(orm.g, 0.04, 1.0), 0.82) : clamp(orm.g, 0.04, 1.0);
     METALLIC = clamp(orm.b, 0.0, 1.0);
 }
