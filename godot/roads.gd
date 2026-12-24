@@ -11,12 +11,14 @@ extends Node3D
 const ASPHALT_MATERIAL_PATH := "res://assets/road/materials/asphalt/default/material.tres"
 const CONCRETE_MATERIAL_PATH := "res://assets/road/materials/concrete/default/material.tres"
 const MARKING_MATERIAL_PATH := "res://assets/road/materials/markings/default/material.tres"
+const YELLOW_MARKING_MATERIAL_PATH := "res://assets/road/materials/markings/yellow/material.tres"
 
 var last_rev := -1
 var mesh_instance: MeshInstance3D
 var asphalt_material: Material
 var concrete_material: Material
 var marking_material: Material
+var yellow_marking_material: Material
 
 func _ready() -> void:
 	mesh_instance = MeshInstance3D.new()
@@ -34,7 +36,11 @@ func _ready() -> void:
 	marking_material = load(MARKING_MATERIAL_PATH) as Material
 	if marking_material == null:
 		push_error("Road renderer could not load marking material: " + MARKING_MATERIAL_PATH)
-		marking_material = _make_fallback_material(Color(0.78, 0.68, 0.42), 0.84)
+		marking_material = _make_fallback_material(Color.WHITE, 0.84)
+	yellow_marking_material = load(YELLOW_MARKING_MATERIAL_PATH) as Material
+	if yellow_marking_material == null:
+		push_error("Road renderer could not load yellow marking material: " + YELLOW_MARKING_MATERIAL_PATH)
+		yellow_marking_material = _make_fallback_material(Color(1.0, 0.82, 0.12), 0.84)
 
 func _make_fallback_material(color: Color, material_roughness: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -91,12 +97,13 @@ func _rebuild_profiled() -> void:
 	_add_surface(mesh, data, "asphalt", asphalt_material)
 	_add_surface(mesh, data, "concrete", concrete_material)
 	_add_surface(mesh, data, "marking", marking_material)
+	_add_surface(mesh, data, "yellow_marking", yellow_marking_material)
 	var built_usec := Time.get_ticks_usec()
 	mesh_instance.mesh = mesh if mesh.get_surface_count() > 0 else null
 	var assigned_usec := Time.get_ticks_usec()
 	var vertex_count := 0
 	var index_count := 0
-	for prefix in ["asphalt", "concrete", "marking"]:
+	for prefix in ["asphalt", "concrete", "marking", "yellow_marking"]:
 		vertex_count += (data.get(prefix + "_positions", PackedVector3Array()) as PackedVector3Array).size()
 		index_count += (data.get(prefix + "_indices", PackedInt32Array()) as PackedInt32Array).size()
 	var metrics := {

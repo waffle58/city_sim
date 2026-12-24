@@ -17,5 +17,5 @@ shader_parameter/use_stochastic_tiling = true
 shader_parameter/stochastic_rotation = 1.0
 shader_parameter/stochastic_contrast = 0.75
 shader_parameter/marking_overlay = true
-shader_parameter/marking_tint = Vector3(1.0, 0.82, 0.12)
+shader_parameter/marking_tint = Vector3(1.0, 1.0, 1.0)
 shader_parameter/marking_texture_influence = 0.18
