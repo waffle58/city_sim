@@ -46,7 +46,7 @@ func _mode_name(mode: int) -> String:
 		Mode.Terrain: return "terrain"
 	return "unknown"
 
-func _unhandled_key_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	# Text entry owns keyboard input. In particular, typing V/R/B/T or WASD

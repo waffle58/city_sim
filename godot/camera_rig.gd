@@ -46,9 +46,6 @@ func _process(delta: float) -> void:
 	PerformanceMonitor.end_scope("Godot/camera_rig._process", profile_started)
 
 func _process_profiled(delta: float) -> void:
-	var focus_owner := get_viewport().gui_get_focus_owner()
-	if focus_owner is LineEdit or focus_owner is TextEdit:
-		return
 	var move := Vector3.ZERO
 	if Input.is_key_pressed(KEY_W): move.z -= 1.0
 	if Input.is_key_pressed(KEY_S): move.z += 1.0

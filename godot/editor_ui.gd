@@ -210,16 +210,18 @@ func _build_road_panel() -> void:
 	snap_tangent_check = _make_checkbox("Tangent snap (Alt+H)", _on_snap_tangent_toggled); context_box.add_child(snap_tangent_check)
 	auto_intersect_check = _make_checkbox("Auto-intersect (Alt+X)", _on_auto_intersect_toggled); context_box.add_child(auto_intersect_check)
 	context_box.add_child(HSeparator.new())
-	var profile_title := Label.new(); profile_title.text = "Road profile"; profile_editor_box.add_child(profile_title)
+	var profile_title := Label.new(); profile_title.text = "Road profile"; context_box.add_child(profile_title)
+	profile_option = OptionButton.new(); context_box.add_child(profile_option)
+	profile_option.item_selected.connect(_on_profile_selected)
 	profile_editor_toggle = Button.new()
 	profile_editor_toggle.text = "Edit profile ▸"
 	profile_editor_toggle.focus_mode = Control.FOCUS_NONE
 	profile_editor_toggle.pressed.connect(_toggle_profile_editor)
-	profile_editor_box.add_child(profile_editor_toggle)
+	context_box.add_child(profile_editor_toggle)
 	profile_editor_box = VBoxContainer.new()
 	profile_editor_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	profile_editor_box.visible = false
-	profile_editor_box.add_child(profile_editor_box)
+	context_box.add_child(profile_editor_box)
 	profile_name_input = _make_line_edit("Profile name"); profile_editor_box.add_child(profile_name_input)
 	profile_category_input = _make_line_edit("Road type/category (UI only)"); profile_editor_box.add_child(profile_category_input)
 	profile_width_input = _make_spin(0.5, 100.0, 0.5)

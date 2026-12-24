@@ -14,7 +14,7 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 ## Current release: 0.02 — road/editor stabilization
 
 ### PR 4 (58): `0.02-4-58-PreAlpha` — Road profile editor workflow and safe profile editing
-**Status: implementation in progress in PR #58.**
+**Status: planned; research completed at planning level, implementation not started.**
 
 - Put road-profile creation/editing behind a collapsible section available only in Road tools. Keep the content in a bounded vertical `ScrollContainer` so it cannot push the rest of the editor beyond the viewport or block road placement when collapsed.
 - Preserve a compact always-visible profile selector and road-placement controls; expanding the profile editor must be an intentional action.
@@ -22,12 +22,12 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - Preserve profile IDs and segment references through duplicate, update, delete, save/load, and assignment. Add regression tests for both save choices, selected-road assignment, and legacy saves.
 - Ensure all text entry owns keyboard input, including the internal `LineEdit` inside each `SpinBox`. Global mode shortcuts and camera WASD must not fire while a text editor is active. Prefer GUI-first/unhandled keyboard processing for global shortcuts, with a focus-owner guard as a second line of defense.
 - Keep the panel usable at the default viewport and smaller window sizes; test long profile lists, scroll focus, collapsed state, and road creation after closing the editor.
-- Keep the current UI as a functional prototype. This PR is a focused workflow/safety fix, not the full editor redesign. The larger UI overhaul is now scheduled as an early, non-priority milestone after 0.04; it may be pulled forward if the terrain work exposes a strong reason, but it is not part of this PR.
+- Keep the current UI as a functional prototype. This PR is a focused workflow/safety fix, not the full editor redesign.
 
 **Current-source audit for PR 4**
 - `editor_ui.gd` already wraps the entire context panel in one vertical `ScrollContainer`; the profile form itself is not collapsible and currently shares that scroll area with road-placement controls. PR 4 should preserve the existing outer scroll behavior, add a dedicated collapsed profile section inside the Road context, and verify nested scrolling does not steal wheel input from the viewport/camera.
 - The profile form currently exposes a text field for the surface key. Material selection is deliberately assigned to PR 6, not PR 4.
-- A separate **Duplicate** button existed, but **Save profile** immediately called `update_road_profile()` on the selected stable ID. PR #58 replaces the ambiguous two-button workflow with one save dialog: Update Existing explicitly updates all roads sharing the stable ID; Create Duplicate creates a new profile without reassigning existing roads.
+- A separate **Duplicate** button already exists, but **Save profile** immediately calls `update_road_profile()` on the selected stable ID. The Rust API preserves that ID and intentionally changes the profile for every segment referencing it. PR 4 should make the Save action open a clear Update Existing / Create Duplicate choice, then route to the existing update/create APIs. Keep the separate duplicate button only if it does not create ambiguous duplicate workflows.
 - The Rust profile layer already has stable IDs, validation, update/create/delete methods, prevents deleting profiles still referenced by segments, and has tests for stable IDs/shared updates. PR 4 should extend those tests for the UI choice and segment assignment rather than rebuilding the profile data model.
 - `editor_modes.gd` currently handles shortcuts in `_input()`. PR 4 should move global key shortcuts to a GUI-after-input callback such as `_unhandled_key_input()` (or a deliberate shortcut callback), and retain explicit focus protection for camera movement. The existing `LineEdit` / `TextEdit` focus check does not currently make the event GUI-first because it runs in `_input()`.
 
@@ -208,36 +208,25 @@ Goal: replace the flat ground placeholder with a real, editable terrain system. 
 
 **0.04 completion gate:** a new city loads with terrain data; terrain is visible and pickable; the user can sculpt and undo edits; chunk seams remain closed; save/reload preserves terrain; roads and sidewalks meet the terrain without obvious floating/leaking edges; basic performance baselines are recorded. No later parcel/building work should depend on a terrain feature that has not passed this gate.
 
-### 0.05 — editor UI overhaul and world layout
-
-Goal: replace the functional prototype UI with a coherent, scalable city-editing interface after terrain foundations are established. This is deliberately non-priority and may be pulled forward after 0.04 if it becomes useful; PR 58 only records the roadmap adjustment.
-
-#### PR 1 (future GitHub PR): `0.05-1-[GitHub PR]-PreAlpha` — Full editor UI overhaul
-- Redesign navigation, tool organization, context panels, profile/material editors, selection properties, and viewport interaction as one consistent interface.
-- Preserve the existing Rust-owned simulation/profile data and editor APIs; this is a presentation/workflow redesign, not a new simulation or data architecture.
-- Keep direct in-world editing and precise numeric controls editing the same underlying data.
-- Define accessibility, small-window behavior, keyboard focus, and contextual help as part of the redesign.
-- Defer implementation until terrain authoring is established unless a clear usability blocker justifies moving it earlier.
-
-### 0.05 — world layout, parcels, and development rules (implementation sequence follows UI overhaul)
+### 0.05 — world layout, parcels, and development rules
 
 Goal: turn the road-and-terrain surface into a coherent city-building substrate without prematurely implementing full buildings.
 
-#### PR 2 (future GitHub PR): `0.05-2-[GitHub PR]-PreAlpha` — Roadside boundaries and parcel generation
+#### PR 1 (future GitHub PR): `0.05-1-[GitHub PR]-PreAlpha` — Roadside boundaries and parcel generation
 - Define parcel boundaries from road frontage, road intersections, terrain slope, and minimum/maximum parcel dimensions.
 - Handle corner parcels, irregular blocks, cul-de-sacs, dead ends, and parcels spanning uneven terrain.
 - Preserve stable parcel IDs and deterministic regeneration; edits to one road should invalidate only affected blocks/parcels where practical.
 - Define setbacks, frontage, access points, and buildable-area polygons independently from visual building meshes.
 - Provide debug visualization and tests for parcel topology and geometry.
 
-#### PR 3 (future GitHub PR): `0.05-3-[GitHub PR]-PreAlpha` — Zoning and land-use data
+#### PR 2 (future GitHub PR): `0.05-2-[GitHub PR]-PreAlpha` — Zoning and land-use data
 - Add zoning categories and per-parcel zoning assignments as data, not as a hard-coded building choice.
 - Define zoning rules, density/intensity limits, frontage requirements, setbacks, and basic compatibility constraints.
 - Add a zoning paint/select tool with a clear preview and undoable operations.
 - Keep zoning independent of building generation so the same parcel can later host different building assets or procedural variants.
 - Persist zoning and parcel references with stable IDs and migrations.
 
-#### PR 4 (future GitHub PR): `0.05-4-[GitHub PR]-PreAlpha` — Buildable-area and foundation preparation
+#### PR 3 (future GitHub PR): `0.05-3-[GitHub PR]-PreAlpha` — Buildable-area and foundation preparation
 - Define a terrain-aware buildable footprint and foundation datum for each parcel.
 - Reuse the road/sidewalk/curb boundary conventions so future buildings align to the back of sidewalk or the parcel setback, not to arbitrary mesh edges.
 - Detect excessive slope and identify when grading, retaining walls, or a different foundation strategy would be required.

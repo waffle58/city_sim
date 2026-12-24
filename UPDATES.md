@@ -673,16 +673,3 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 
 **Validation**
 - Planning and source-review change only. No runtime code, save schema, dependencies, or release version changed. No Rust or Godot build was run.
-
-
-## 2026-12-23 — PR 4 (58): Road profile editor workflow and safe profile editing
-
-**What changed**
-- Added a collapsed-by-default profile editor foldout within the existing bounded Road context scroll area. The profile selector and road-placement controls remain available while editing controls are hidden.
-- Replaced the ambiguous Save/Duplicate buttons with a confirmation dialog that clearly distinguishes Update Existing (affects all roads sharing the profile ID) from Create Duplicate (leaves existing assignments unchanged).
-- Kept profile data and stable IDs authoritative in the existing Rust Roads API; no new profile storage system or dependency was introduced.
-- Moved global mode shortcuts to GUI-after-input handling and added a camera movement focus guard so text entry, including SpinBox's internal LineEdit, does not trigger camera WASD/R/F/Q/E movement.
-- Scheduled a full editor UI overhaul as a non-priority milestone after terrain foundations in 0.05, with permission to pull it forward if useful. It is a roadmap-only adjustment, not part of this patch's implementation scope.
-
-**Validation**
-- Source-level changes reviewed against the existing Rust create/update/assignment APIs. No Godot 4.7.2 runtime or Rust build was run in this environment; profile save choices, dialog behavior, scrolling, and keyboard focus require runtime validation.
