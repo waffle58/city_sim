@@ -5,7 +5,7 @@ extends Node3D
 ## Toggle visibility with P.
 
 @export var bridge_path: NodePath = "../CityBridge"
-@export var show_paths := true
+@export var show_paths := false
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
 
