@@ -581,3 +581,13 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 
 **Validation**
 - Static source review only. Rust compilation/tests and Godot 4.7.2 visual checks remain required. Profile-level marking controls, lane placeholder vehicles, full normal-map restoration, and curb elevation remain in progress for this PR.
+
+
+## 2026-12-23 — PR 33 (54): Fix road-marking Rust build
+
+**What changed**
+- Explicitly type the junction start-clearance value as `f32`, resolving Rust error E0689 when calling `.min(seg.length)`.
+- Remove unnecessary parentheses from the sidewalk-width and shoulder-width `if` conditions in the road-profile update bridge.
+
+**Validation**
+- Changes directly address the compiler diagnostics reported by `cargo verify`. A fresh `cargo verify` run is still required; no local Rust build was run when preparing this patch.
