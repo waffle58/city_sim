@@ -1,4 +1,168 @@
-# Planned Features
+# Planned Features — PR execution roadmap
+
+This is the authoritative forward plan. Every outstanding feature from the previous plan is assigned below to a coherent PR. Historical design notes are retained in the archive at the end of this document; if an archived note conflicts with the assignments below, this roadmap wins.
+
+## Release numbering and update bookkeeping
+
+- Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
+- The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
+- Current update: **0.02**. Merged release PRs: **PR 1 (55), PR 2 (56), PR 3 (57)**. Next is **PR 4 (58): `0.02-4-58-PreAlpha`**.
+- Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
+- The version stamp currently represents the latest merged release update: `0.02-3-57-PreAlpha`. Update it with every subsequent release PR.
+- `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
+
+## Current release: 0.02 — road/editor stabilization
+
+### PR 4 (58): `0.02-4-58-PreAlpha` — Road profile editor workflow and safe profile editing
+**Status: planned; research completed at planning level, implementation not started.**
+
+- Put road-profile creation/editing behind a collapsible section available only in Road tools. Keep the content in a bounded vertical `ScrollContainer` so it cannot push the rest of the editor beyond the viewport or block road placement when collapsed.
+- Preserve a compact always-visible profile selector and road-placement controls; expanding the profile editor must be an intentional action.
+- When saving profile edits, ask whether to update the existing profile (all roads referencing its stable ID change) or create a duplicate (existing roads retain their current profile). Make the impact explicit before applying.
+- Preserve profile IDs and segment references through duplicate, update, delete, save/load, and assignment. Add regression tests for both save choices, selected-road assignment, and legacy saves.
+- Ensure all text entry owns keyboard input, including the internal `LineEdit` inside each `SpinBox`. Global mode shortcuts and camera WASD must not fire while a text editor is active. Prefer GUI-first/unhandled keyboard processing for global shortcuts, with a focus-owner guard as a second line of defense.
+- Keep the panel usable at the default viewport and smaller window sizes; test long profile lists, scroll focus, collapsed state, and road creation after closing the editor.
+- Keep the current UI as a functional prototype. This PR is a focused workflow/safety fix, not the full editor redesign.
+
+**Research findings for PR 4**
+- Godot 4.7 documents that `SpinBox` uses an underlying `LineEdit` and exposes it through `get_line_edit()`. Focus handling must therefore account for that inner control, not only the outer `SpinBox`. See [SpinBox documentation](https://docs.godotengine.org/en/4.7/classes/class_spinbox.html).
+- Godot's `_unhandled_key_input()` runs only after GUI controls have had the opportunity to consume a key event; the Node documentation specifically recommends it for gameplay keyboard handling. This is a better default for global editor hotkeys than intercepting every key in `_input()`. Retain an explicit focus-owner check for camera polling and edge cases. See [Node input callbacks](https://docs.godotengine.org/en/stable/classes/class_node.html).
+- A `ScrollContainer` provides automatic scrollbars when its child exceeds the viewport and accepts one child control; a `VBoxContainer` is the usual content child. Use a bounded container and test focus-follow behavior rather than nesting several competing scroll areas. See [ScrollContainer](https://docs.godotengine.org/en/4.8/classes/class_scrollcontainer.html) and [Godot containers](https://docs.godotengine.org/en/latest/tutorials/ui/gui_containers.html).
+- For material discovery, Godot 4.7's `ResourceLoader.list_directory()` can enumerate project resources, but directory ordering is not deterministic. `DirAccess` has export caveats for `res://`, while `ResourceLoader` accounts for imported resource remapping. The implementation should enumerate a deliberate material registry/catalog (stable IDs plus resource paths), sort it deterministically, and use ResourceLoader to load the registered resources. Do not make arbitrary filesystem scans the source of truth for material identity. See [ResourceLoader](https://docs.godotengine.org/en/4.7/classes/class_resourceloader.html), [DirAccess](https://docs.godotengine.org/en/4.7/classes/class_diraccess.html), and [asset import process](https://docs.godotengine.org/en/4.7/tutorials/assets_pipeline/import_process.html).
+- Research recommendation: keep profile data authoritative in Rust/save-owned records, keep the Godot UI as an editor for those records, and make the duplicate-vs-update choice explicit at the commit boundary. Do not let UI widget state become a second profile database.
+
+**PR 4 validation gate**
+- Godot 4.7.2 parses all touched scripts without warnings-as-errors.
+- Typing letters, WASD, Alt+R, V, B, and Escape in every text field does not activate editor/camera shortcuts; focus release restores them.
+- SpinBox typing, arrow buttons, mouse-wheel changes, and Enter submission all work.
+- The profile panel collapses/expands, scrolls at multiple viewport sizes, and cannot block road placement while collapsed.
+- Updating a profile changes every intended referencing road; duplicating changes only the new/assigned roads. Save/reload preserves IDs and assignments.
+
+### PR 5 (59): `0.02-5-59-PreAlpha` — Road cross-section and sidewalk geometry corrections
+**Status: planned; geometry and mesh validation required.**
+
+- Add the missing solid outer sideline to every one-way road, for both A-to-B and B-to-A travel and for one or multiple lanes.
+- Replace the temporary stretched-texture curb with a real curved/beveled curb profile. Keep curb geometry and material independent from the road and sidewalk surfaces.
+- Add a separate, untextured, near-vertical 90-degree sidewalk end-cap/anti-leak wall at exposed sidewalk ends. It must close the currently floating far-side sidewalk edge and provide a stable future building-foundation alignment boundary; it is not the visible curb.
+- Rebuild sidewalk expansion joints so they span and conform to the full sidewalk shape, including curves, variable widths, and ends.
+- Resolve the shoulder/sidewalk overlap by defining one authoritative cross-section order and computing every surface, joint, curb, and end-cap from it.
+- Preserve one optional sidewalk and shoulder per side and the current asymmetric/one-way profile semantics.
+- Keep future terrain blending and smooth road-end termination out of this geometry-only patch unless the terrain dependency is ready; do not use permanent crude end walls as a substitute for terrain integration.
+- Add regression coverage for one-way edge lines, both sidewalk sides independently, no-sidewalk roads, shoulder combinations, curb dimensions, mesh winding/normals, and segment/junction transitions.
+
+### PR 6 (60): `0.02-6-60-PreAlpha` — Road materials, markings, and material selection
+**Status: planned; visual diagnosis required before tuning.**
+
+- Add independent road-surface and sidewalk-surface selectors to road profiles. Populate them from an authoritative material catalog of available materials (currently asphalt and concrete), not hardcoded dropdown options.
+- Keep stable material IDs/resource references and define a visible, deterministic fallback for missing or obsolete material IDs.
+- Reserve separate curb and median material slots until those components have real material definitions; do not expose nonfunctional selectors.
+- Diagnose and correct the overly dark sidewalk using source albedo, sRGB/linear import settings, normal/ORM interpretation, material response, and lighting. Do not conceal a source/import issue with arbitrary tint alone.
+- Increase white/yellow marking readability while retaining integration with asphalt grain, normal, and roughness. Compare pigment, asphalt blend weight, roughness/normal contribution, and lighting at close and overview distances. Avoid a flat decal-like result.
+- Tune concrete anti-tiling independently from asphalt; preserve shared PBR maps and physically meaningful world scale.
+- Audit source material licenses/attribution, texture dimensions, channel packing, mipmaps, GPU compression, and memory budgets. Keep shared material resources rather than per-road copies.
+- Preserve geometry-defined marking shapes and keep paint appearance in the shared overlay/material path. Keep wear masks dormant until a concrete wear feature is scheduled.
+
+### PR 7 (61): `0.02-7-61-PreAlpha` — Topology-aware intersections and live preview
+**Status: planned; next major road-system milestone after PRs 4–6 are validated.**
+
+- Replace provisional junction surfaces with topology-aware intersection boundaries and robust polygon triangulation. Preserve concave inner corners and intended road footprints.
+- Support acute and near-tangent approaches, unequal widths/lane counts, T-junctions, multi-arm junctions, overlapping roads, multiple crossings, endpoint-adjacent intersections, and nearby intersections.
+- Generate continuous lane connections and correct center/edge marking clearances from each approach's profile and travel direction.
+- Make intersections own curb returns, sidewalk transitions, crosswalks, stop bars, turn arrows, and other junction-specific markings.
+- Use one deterministic intersection result for both ghost preview and commit. Invalid or ambiguous results must not partially mutate the road graph.
+- Give junctions a dedicated multi-direction material/UV mapping solution rather than relying on the current provisional world-XZ mapping.
+- Profile continuous preview recalculation and keep interaction responsive without stale previews or unstable graph mutation.
+- Add regression and visual coverage for topology, geometry, markings, sidewalks, curbs, and save/load.
+
+## Later release work — all remaining planned features assigned
+
+### 0.03 — road editing, terrain integration, and world interaction
+
+#### PR 1 (future GitHub PR): `0.03-1-[GitHub PR]-PreAlpha` — Road geometry consolidation and advanced curve editing
+- Consolidate shared curve evaluation, derivatives/tangents, arc length, closest-point queries, splitting, intersection primitives, and serialization before adding more curve families.
+- Keep simple click-and-drag editing distinct from complex select-then-manipulate handles. Simple drag uses a stable quadratic Bézier control point and must avoid endpoint warping.
+- Complex editing selects/highlights without moving the road, then reveals normally hidden handles; handle dragging edits the same authoritative road data.
+- Add cubic Bézier curves and circular arcs only after every shared geometry query, intersection operation, split, save/load path, and renderer supports them.
+- Define circular arcs from endpoints plus a radius handle; dragging changes radius and bend side, and geometry follows only the selected arc, never a full circle. Define degenerate/impossible-radius behavior and optional subtle circle/center guide.
+- Add a dedicated arc-creation tool, consistent curve-type selector/handles, and a circle/roundabout tool after arc support is complete.
+- Continue the Cities: Skylines / Move It! interaction research in `ROAD_EDITING_DESIGN.md`; retain both editing workflows rather than silently replacing one with the other.
+
+#### PR 2 (future GitHub PR): `0.03-2-[GitHub PR]-PreAlpha` — Terrain-aware picking, camera, and road/terrain transitions
+- Replace flat y=0 ground picking with one shared terrain-aware raycast for road placement, selection, snapping, and future terrain/build tools.
+- Validate map edges, steep terrain, near-parallel rays, and misses; return no hit when the terrain is not intersected.
+- Preserve stationary right-click editor actions and begin camera orbit only after a right-drag movement threshold. Keep all shortcut/help text aligned with Alt+R.
+- Integrate roads with terrain: terrain should rise to free road edges or roads should be inset; terminate road ends smoothly rather than leaving open cross-section faces.
+- Consolidate terrain renderer follow-up: validate terrain lighting/material response, procedural mesh LOD transitions, chunk-boundary stitching, and terrain/road visibility together.
+- Keep the standard city camera optimized for normal play; investigate a separate future free camera only after the standard camera behavior is stable.
+
+#### PR 3 (future GitHub PR): `0.03-3-[GitHub PR]-PreAlpha` — Road and terrain performance scalability
+- Establish repeatable baseline captures using frame-time percentiles, CPU process/physics, render counters, memory, and subsystem rebuild timings; distinguish CPU submission from GPU execution.
+- Preserve responsive continuous road-edit feedback. Do not add fixed throttles/debounces without evidence and interaction tests.
+- Replace network-wide road mesh rebuilds with measured dirty spatial chunks/regions when profiling supports it. Avoid one scene node per road segment.
+- Optimize terrain/road LOD, visibility, batching, instancing, and HLOD while preserving close-range quality.
+- Audit shared texture import/compression/mipmap settings and material/mesh residency. Track memory budgets by asset family and camera distance.
+- Keep Texture2DArray, occlusion culling, texture streaming, virtual texturing, and Bevy/wgpu renderer prototypes conditional on measured evidence. Compare Godot Forward+ D3D12 and Vulkan under controlled identical scenes before attributing a limitation to the engine.
+- Validate idle, terrain-only, roads-only, combined scene, camera movement, selection, stationary/moving segment drag, node drag, and road creation. Measure profiler overhead enabled/disabled and avoid adding inclusive parent/child totals.
+
+#### PR 4 (future GitHub PR): `0.03-4-[GitHub PR]-PreAlpha` — Persistent IDs and save integrity
+- Audit `Sim::spawn_civ_at_node` and all callers so persistent road node/segment IDs are resolved through lookup tables, never assumed to be dense vector indices.
+- Audit simulation and bridge APIs for remaining persistent-ID/storage-index assumptions.
+- Add sparse-ID and post-compaction regression tests at every corrected API boundary.
+- Add household save cross-reference validation when household work resumes: unique household IDs; every member ID is alive; each living citizen's household field agrees with household membership; both representations agree in both directions.
+- Preserve save migrations and explicit compatibility checks. Keep simulation events disabled until separately scoped; they are not part of this PR.
+
+#### PR 5 (future GitHub PR): `0.03-5-[GitHub PR]-PreAlpha` — Save-owned road profile templates and portability
+- Keep profile IDs stable and profile collections authoritative within each save.
+- Copy a small set of built-in templates into new cities; existing saves retain their own profile collection.
+- Add optional profile import from another save and export to game-wide persistent profile storage.
+- Keep profile display name/category as presentation metadata only; category must never constrain width, lanes, direction, speed, or materials.
+
+#### PR 6 (future GitHub PR): `0.03-6-[GitHub PR]-PreAlpha` — Editor architecture and UI redesign foundation
+- Keep the prototype editor functional until a larger redesign is ready; fix stale shortcut hints and outdated interaction instructions as encountered.
+- Evolve toward a hybrid of precise text controls and direct in-world manipulation, with both editing the same underlying road/profile data.
+- Plan the future Build toolbar relationship for Road mode and preserve Alt+R until the toolbar supersedes it deliberately.
+- Reconcile `roadmap.md` against source without deleting historical reasoning; move resolved work to completed history and retain explicit deferrals.
+
+#### PR 7 (future GitHub PR): `0.03-7-[GitHub PR]-PreAlpha` — Node visualization and distance-aware editor rendering
+- Add a configurable node render radius independent of the picking radius.
+- Experiment with distance/cursor-aware shrinking, fading, or dithering as a subtle visual culling technique. Do not reduce picking radius or implement the effect without a dedicated visual comparison.
+- Keep debug-path visibility overrides and mode-specific node visibility correct.
+
+### 0.04+ — asset and visual scalability
+
+#### PR 1 (future GitHub PR): `0.04-1-[GitHub PR]-PreAlpha` — Production asset library and residency budgets
+- Preserve high visual fidelity through distance/importance-based representation changes rather than global simplification.
+- Track texture dimensions, channels, mipmaps, GPU import/compression format, and estimated resident memory for each material family.
+- Use shared material instances, reusable material libraries, atlases/trim sheets, instancing, shared geometry, and impostor/cluster representations where appropriate.
+- Define resolution tiers by screen-space role; use mipmaps, hardware block compression, and correct sRGB/linear handling.
+- Add distance-based mesh/material LOD and residency management. Investigate streaming/virtual texturing only if conventional compressed mipmapped assets and LOD residency prove insufficient.
+- Track total video-memory growth as production content scales.
+
+### 0.10 — building framework gate
+- Do not start the genuine building framework until road, terrain, parcel, and zoning foundations are mature enough to support real buildings.
+- Temporary test blocks and placeholder meshes do not satisfy the 0.10 milestone. The parcel/zoning/building-framework scope must be designed as a separate milestone when the preceding foundations are ready.
+
+## Explicitly deferred / not silently folded into another PR
+
+- Simulation events remain disabled intentionally; no implementation PR is assigned until the simulation/event model is reopened.
+- Interactive render-target road wear/player customization remains a possible future feature; the current wear-mask path stays dormant.
+- Advanced renderer technologies (occlusion, texture arrays, streaming, virtual texturing) and an alternate Bevy/wgpu renderer are experiments only, conditional on profiling evidence.
+- Median material selection is deferred until a median cross-section exists. Curb material selection is included when the curb material itself is introduced.
+- Full editor redesign is separate from PR 4's focused profile panel workflow.
+
+## Completion and validation policy
+
+- Each PR must list every assigned item and mark it implemented, tested, explicitly deferred with a reason, or still open. No planned item may silently disappear during cleanup.
+- Each PR updates `UPDATES.md`; each versioned PR also updates this roadmap and the `save.rs` version comment.
+- Static inspection is not a substitute for Godot 4.7.2 runtime validation, Rust compilation/tests, or user visual inspection. Report exactly what was and was not run.
+- PR 7 (61) is gated on PRs 4–6 being validated. Do not begin intersections on top of unverified cross-section, marking, curb, sidewalk, or material behavior.
+
+---
+
+# Legacy planning notes and technical reference archive
+
+The material below is retained from the previous planning document to preserve detailed design rationale, measurements, implementation notes, and historical PR context. The active assignments and sequence above are authoritative; historical references are not a second competing roadmap.
+
 
 This document tracks intended near-term and future work. It is a planning reference, not a statement that these features are already implemented.
 
@@ -13,7 +177,13 @@ This document tracks intended near-term and future work. It is a planning refere
 - Reserve **0.10** for the first genuine building framework. Reaching it requires the road, terrain, parcel, and zoning foundations to be developed and polished enough to support real buildings. Temporary test blocks or placeholder meshes do not count as the building framework.
 - `UPDATES.md` records merged work across both the historical development-PR era and the versioned release-PR era. Each versioned entry should include the ordinary PR notation and the formal identifier, and link to the corresponding GitHub PR.
 
-## Performance and scalability — highest priority\n- Treat runtime performance and frame pacing as the top engineering priority across simulation, rendering, editor tooling, and data structures. Establish repeatable Godot runtime profiling before making speculative optimizations.\n- Track frame-time distributions (not just average FPS), CPU process/physics cost, rendering counts, memory use, and subsystem rebuild timings in representative scenes. Keep profiler output suitable for comparing baseline and later changes.\n- Preserve visual quality while reducing unnecessary per-pixel shader work, texture bandwidth, draw calls, allocations, and rebuilds. Profile before and after each optimization; do not accept a higher average FPS if frame-time tails regress.\n- Distinguish wall-clock frame time from aggregate engine callback timings. Report frame-budget overruns and instrument expensive subsystem rebuilds individually.\n\n## Rendering, asset memory, and visual scalability
+## Performance and scalability — highest priority
+- Treat runtime performance and frame pacing as the top engineering priority across simulation, rendering, editor tooling, and data structures. Establish repeatable Godot runtime profiling before making speculative optimizations.
+- Track frame-time distributions (not just average FPS), CPU process/physics cost, rendering counts, memory use, and subsystem rebuild timings in representative scenes. Keep profiler output suitable for comparing baseline and later changes.
+- Preserve visual quality while reducing unnecessary per-pixel shader work, texture bandwidth, draw calls, allocations, and rebuilds. Profile before and after each optimization; do not accept a higher average FPS if frame-time tails regress.
+- Distinguish wall-clock frame time from aggregate engine callback timings. Report frame-budget overruns and instrument expensive subsystem rebuilds individually.
+
+## Rendering, asset memory, and visual scalability
 
 - Preserve high visual fidelity; performance work must not assume buildings, vehicles, citizens, or roads need to become visually simplistic. Use representation changes by distance and importance rather than globally removing detail.
 - Treat texture memory as a budget. Record dimensions, channel format, mipmaps, GPU import/compression format, and estimated resident memory for each production material family.

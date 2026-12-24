@@ -633,3 +633,15 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 
 **Validation**
 - Source changes target the reported mode/input behavior. Godot 4.7.2 runtime validation has not been run; test keyboard focus, mode toggles, Escape sequencing, preview visibility, and debug override before merging.
+
+
+## 2026-12-24 — Planning housekeeping (direct to master; no release PR)
+
+**What changed**
+- Reorganized `PLANNED_FEATURES.md` into an authoritative, versioned PR execution roadmap. Every outstanding item from the prior plan is assigned to a future PR or explicitly deferred; detailed historical notes are retained in the archive.
+- Established PR 4 (58) as `0.02-4-58-PreAlpha`, focused on profile-editor workflow, safe profile updates/duplication, and complete keyboard-focus handling.
+- Added the current human-readable release identifier below `SAVE_VERSION` in `crates/sim/src/save.rs`. This comment is bookkeeping only and does not change the serialized save-format version.
+- Corrected the previous plan's literal escaped-newline heading formatting.
+
+**Validation**
+- Documentation and comment-only source change. No Rust or Godot runtime behavior changed; no build was run.
