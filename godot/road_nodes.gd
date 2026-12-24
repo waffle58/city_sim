@@ -43,8 +43,8 @@ func _process(_delta: float) -> void:
 
 func _process_profiled(_delta: float) -> void:
 	if bridge == null: return
-	var editor_active := road_editor != null and road_editor.is_active
-	var debug_visible := debug_paths != null and debug_paths.show_paths
+	var editor_active: bool = road_editor != null and road_editor.is_active
+	var debug_visible: bool = debug_paths != null and debug_paths.show_paths
 	node_mi.visible = editor_active or debug_visible
 	if not node_mi.visible: return
 	var rev: int = bridge.get_roads_revision()
