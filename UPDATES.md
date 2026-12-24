@@ -658,3 +658,18 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 
 **Validation**
 - Planning-only change. No runtime code, save schema, or current release version changed. No build was run.
+
+
+## 2026-12-23 — System-selection research for PR 4–7 and terrain (direct planning update; no release PR)
+
+**What changed**
+- Reviewed the current 0.02 PR assignments and added implementation-system recommendations for PR 4 profile editing, PR 5 cross-section geometry, PR 6 material selection, and PR 7 intersection topology/triangulation.
+- Confirmed the current profile model already has stable IDs and Rust create/update/delete/assignment APIs; PR 4 should add a UI draft/commit boundary rather than a second profile database.
+- Recorded that the current editor uses one outer ScrollContainer and that global mode shortcuts still run in _input(); PR 4 should make GUI-first key handling explicit and include SpinBox's internal LineEdit.
+- Recommended a single shared Rust cross-section description and batched ArrayMesh output for PR 5.
+- Recommended an explicit stable-ID material registry, separate road/sidewalk material IDs, and deterministic fallback behavior for PR 6.
+- Added a triangulator research shortlist and a correctness corpus for PR 7; no triangulation crate is selected or added.
+- Clarified the 0.04 terrain architecture: Rust-owned chunked heightfield data/persistence, Godot brush/render/picking presentation, transactional edits, dirty-chunk rebuilds, and undo/redo.
+
+**Validation**
+- Planning and source-review change only. No runtime code, save schema, dependencies, or release version changed. No Rust or Godot build was run.

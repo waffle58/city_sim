@@ -45,6 +45,46 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - The profile panel collapses/expands, scrolls at multiple viewport sizes, and cannot block road placement while collapsed.
 - Updating a profile changes every intended referencing road; duplicating changes only the new/assigned roads. Save/reload preserves IDs and assignments.
 
+**System-selection research — PRs 4–7 and the terrain milestone**
+
+These are implementation decisions to validate against the project, not dependencies already adopted. Do not add a library or redesign a subsystem merely because it appears in this research.
+
+#### PR 4 (58): profile editor and input ownership
+- Keep the current Rust RoadProfile/Roads layer authoritative. It already owns stable profile IDs and exposes create, update, delete, assignment, validation, and in-use deletion protection. Godot should edit a draft/snapshot and call one explicit commit operation; it must not become a second profile database.
+- Keep the existing outer context_scroll as the single scroll owner for the Road context panel. Add a collapsed profile-editor foldout within it. Avoid a nested ScrollContainer unless runtime testing proves the existing one cannot contain the profile form; nested wheel handling can compete with camera/viewport input. Use a Button/VBoxContainer visibility toggle rather than depending on a newer convenience control.
+- On Save, show two explicit commit paths. Update existing calls the Rust update API with the existing stable ID and intentionally affects every segment referencing it. Create duplicate calls the create API, selects the new profile ID, and leaves existing segments assigned to the original. If a particular road should receive the duplicate, assign that segment through the existing segment-profile API; do not silently rewrite all assignments.
+- Move global mode shortcuts from editor_modes.gd's current _input() path to _unhandled_key_input() (or a deliberately registered shortcut path) so GUI controls can consume keys first. Keep a focus-owner guard for camera polling. Include SpinBox.get_line_edit() in focus tests because the numeric control delegates text entry to an internal LineEdit.
+- Do not add a new profile storage abstraction, database, or custom Resource type for this patch. A small draft/commit boundary plus the existing Rust APIs is enough.
+
+#### PR 5 (59): cross-section geometry
+- Keep the road cross-section and its dimensions authoritative in Rust. Build curb, sidewalk, shoulder, cap, and joint geometry from one ordered cross-section description; avoid separate scripts each inventing lateral offsets.
+- Generate the visible curb as a swept bevel/profile along the baked centerline. Use the local tangent/side frame already used by road strips; calculate consistent normals and UV distance from the same samples. Handle tight bends with bounded miters/bevel joins rather than allowing spikes or self-intersection.
+- Keep the untextured sidewalk end-cap as a separate geometry surface with its own purpose and material choice (no texture). Do not conflate it with the visible curb or treat it as the permanent road-to-terrain transition.
+- Generate expansion joints from the actual sidewalk boundary/cross-section at each sample so they span the whole sidewalk and follow variable width/curvature. Resolve shoulder/sidewalk ordering once, then derive all mesh surfaces from that shared layout.
+- Preserve the current architecture: Rust/bridge emits packed vertex, normal, UV, and index arrays; Godot uploads those arrays as ArrayMesh surfaces. Godot's ArrayMesh API supports indexed surfaces and separate per-surface materials; its documented winding is clockwise. Validate winding, normals, index bounds, UV scale, and surface separation. See https://docs.godotengine.org/en/4.7/classes/class_arraymesh.html and https://docs.godotengine.org/en/4.7/tutorials/3d/procedural_geometry/arraymesh.html.
+- Do not introduce a physics-based curb or per-road MeshInstance3D hierarchy for this geometry. Keep the existing batched mesh path unless profiling demonstrates a need to change it.
+
+#### PR 6 (60): material catalog and surface selection
+- Introduce a small explicit Godot-side material catalog/registry: stable string ID, display name/category, resource path, supported surface role(s), and loaded shared Material resource. Sort display entries by stable ID/name. Road profiles store IDs; the renderer resolves IDs to shared resources.
+- Do not use directory enumeration order as identity. Godot 4.7 ResourceLoader.list_directory() explicitly returns a non-deterministic order; use it only as an optional discovery aid, then validate against a curated manifest/registry and sort. Use ResourceLoader.load() for imported project assets so exported paths resolve correctly. See https://docs.godotengine.org/en/4.7/classes/class_resourceloader.html and https://docs.godotengine.org/en/4.7/tutorials/assets_pipeline/import_process.html.
+- Split the current single road-profile surface key into independent road-surface and sidewalk-surface IDs, with a migration/default for existing saves. Keep curb and median IDs reserved until those material slots are actually implemented.
+- Resolve missing/unknown IDs to an explicit default and report the fallback once; never silently select an arbitrary first resource. Keep resources shared and avoid duplicating a material per segment.
+- Diagnose the sidewalk and paint using source albedo, import color space, packed channels, normal strength, roughness, and lighting. Albedo uses the sRGB path; normal/roughness/metal/AO data are linear. Tune source/import/material causes before compensating with arbitrary tint.
+- Add a tiny material-catalog test fixture with intentionally unsorted entries, a missing ID, and duplicate IDs. Verify deterministic dropdown order and stable resolution in an exported build, not just the editor.
+
+#### PR 7 (61): intersection geometry and topology
+- Keep topology generation separate from triangulation and rendering. First derive a deterministic junction boundary from connected road approaches, lane directions, and cross-section extents; validate that boundary before asking a tessellator to fill it.
+- Prefer producing simple, non-self-intersecting outer contours (and explicit holes only if the geometry truly requires them). Do not rely on a triangulator to repair incorrect road topology.
+- Research candidates, but do not select a crate without a small corpus prototype: earcut is a focused polygon-with-holes triangulator with reusable buffers; lyon_tessellation handles complex path fill/stroke tessellation; newer self-intersection-capable crates may be worth benchmarking but need maturity/API/license review. References: https://docs.rs/earcut/latest/earcut/, https://docs.rs/lyon_tessellation/latest/lyon_tessellation/struct.FillTessellator.html, https://docs.rs/triangulator/latest/triangulator/.
+- Build a geometry corpus covering acute/tangent approaches, T/cross/multi-arm junctions, unequal widths, one-way/asymmetric approaches, overlapping roads, nearby intersections, and degenerate/near-zero angles. Assert polygon validity, area coverage, no inverted/zero-area triangles, no holes filled accidentally, and deterministic output.
+- Prototype candidate triangulators against that corpus and benchmark only after correctness. Keep the selected implementation behind one internal junction-tessellation interface so it can be replaced without changing road topology.
+
+#### 0.04 terrain milestone: representation and edit pipeline
+- Keep the Rust simulation/world layer authoritative for terrain samples and persistence; Godot owns brush interaction, preview, rendering, and collision presentation. Do not store terrain truth in a generated mesh or scene nodes.
+- Use a chunked heightfield as the default representation for the initial editable terrain. The current Rust terrain already has a height-grid foundation; extend it with explicit sample spacing, world origin/extent, chunk coordinates, deterministic shared-edge ownership, revision/dirty-region tracking, and versioned save data. Only choose a voxel/volumetric representation if a concrete overhang/cave requirement appears.
+- Make brush edits transactional: capture the before-state/delta, apply deterministic sample operations, increment affected chunk revisions, rebuild only dirty render/collision chunks, and push one undo record per user stroke/operation. Raise/lower, flatten, smooth, and grade should be separate operations over a shared brush sampler.
+- Keep terrain rendering derived from authoritative chunks. Road placement, selection, terrain brushes, and future parcel tools must share one terrain ray-picking contract. Road cuts/fill and terrain blending remain a later integration stage, not an ad hoc side effect of drawing a road.
+- Validate chunk seams, edge/corner edits, negative/world-bound coordinates, save/load, undo/redo, picking on slopes, and road/terrain alignment before terrain painting or advanced LOD work is added.
 ### PR 5 (59): `0.02-5-[GitHub PR]-PreAlpha` — Road cross-section and sidewalk geometry corrections
 **Status: planned; geometry and mesh validation required.**
 
