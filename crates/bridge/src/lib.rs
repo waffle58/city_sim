@@ -553,6 +553,10 @@ impl CityBridge {
         let mut marking_normals: Vec<Vector3> = Vec::new();
         let mut marking_uvs: Vec<Vector2> = Vec::new();
         let mut marking_indices: Vec<i32> = Vec::new();
+        let mut yellow_marking_positions: Vec<Vector3> = Vec::new();
+        let mut yellow_marking_normals: Vec<Vector3> = Vec::new();
+        let mut yellow_marking_uvs: Vec<Vector2> = Vec::new();
+        let mut yellow_marking_indices: Vec<i32> = Vec::new();
 
         const STEP: f32 = 0.5;
         const ROAD_OFFSET_Y: f32 = 0.055;
@@ -655,8 +659,8 @@ impl CityBridge {
                 let mut d = line_start;
                 while d < line_end {
                     let dash_end = (d + 3.0).min(line_end);
-                    append_strip(&mut marking_positions, &mut marking_normals, &mut marking_uvs,
-                        &mut marking_indices, seg.id, d, dash_end,
+                    append_strip(&mut yellow_marking_positions, &mut yellow_marking_normals, &mut yellow_marking_uvs,
+                        &mut yellow_marking_indices, seg.id, d, dash_end,
                         MARKING_HALF_WIDTH, -MARKING_HALF_WIDTH, MARKING_OFFSET_Y);
                     d += 6.0;
                 }
@@ -736,6 +740,10 @@ impl CityBridge {
         out.set("marking_normals", &PackedVector3Array::from(marking_normals.as_slice()));
         out.set("marking_uvs", &PackedVector2Array::from(marking_uvs.as_slice()));
         out.set("marking_indices", &PackedInt32Array::from(marking_indices.as_slice()));
+        out.set("yellow_marking_positions", &PackedVector3Array::from(yellow_marking_positions.as_slice()));
+        out.set("yellow_marking_normals", &PackedVector3Array::from(yellow_marking_normals.as_slice()));
+        out.set("yellow_marking_uvs", &PackedVector2Array::from(yellow_marking_uvs.as_slice()));
+        out.set("yellow_marking_indices", &PackedInt32Array::from(yellow_marking_indices.as_slice()));
         out
     }
         #[func]
