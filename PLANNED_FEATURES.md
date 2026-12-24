@@ -22,7 +22,7 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - Preserve profile IDs and segment references through duplicate, update, delete, save/load, and assignment. Add regression tests for both save choices, selected-road assignment, and legacy saves.
 - Ensure all text entry owns keyboard input, including the internal `LineEdit` inside each `SpinBox`. Global mode shortcuts and camera WASD must not fire while a text editor is active. Prefer GUI-first/unhandled keyboard processing for global shortcuts, with a focus-owner guard as a second line of defense.
 - Keep the panel usable at the default viewport and smaller window sizes; test long profile lists, scroll focus, collapsed state, and road creation after closing the editor.
-- Keep the current UI as a functional prototype. This PR is a focused workflow/safety fix, not the full editor redesign. The UI work is now split: foundational editor architecture (UI A) is moved forward into 0.03, while the visual redesign (UI B) remains in 0.05. Neither part changes this PR's focused workflow/safety scope.
+- Keep the current UI as a functional prototype. This PR is a focused workflow/safety fix, not the editor architecture or visual redesign. The UI work is now split: foundational editor architecture (UI A) is moved forward into 0.03, while the visual redesign (UI B) remains in 0.05. Neither part changes this PR's focused workflow/safety scope.
 
 **Current-source audit for PR 4**
 - `editor_ui.gd` already wraps the entire context panel in one vertical `ScrollContainer`; the profile form itself is not collapsible and currently shares that scroll area with road-placement controls. PR 4 should preserve the existing outer scroll behavior, add a dedicated collapsed profile section inside the Road context, and verify nested scrolling does not steal wheel input from the viewport/camera.
@@ -316,7 +316,7 @@ Goal: improve content fidelity and scale using measured resource budgets rather 
 
 ### 0.08 — city interaction and production workflow
 
-Goal: consolidate the tools and world systems into a coherent city-editing experience before the 0.1 building milestone.
+Goal: consolidate the tools and world systems into a coherent city-editing experience before the 0.10 Alpha building milestone.
 
 #### PR 1 (future GitHub PR): `0.08-1-[GitHub PR]-PreAlpha` — Unified build/edit workflow
 - Bring Road, Terrain, Parcel, and Zoning tools into a consistent mode/tool framework with Home as the true no-tool state.
@@ -364,7 +364,7 @@ Goal: deliver the first Alpha release. The core city-building loop must work end
 - Validate both close-up and city-scale readability, including markings, terrain transitions, building placement, and road frontage.
 - Set practical performance and memory budgets for representative Alpha cities; preserve quality through shared resources, instancing, and measured LOD rather than indiscriminate visual simplification.
 
-#### PR 3 (future GitHub PR): `0.10-3-[GitHub PR]-PreAlpha` — Alpha integration, stability, and release gate
+#### PR 3 (future GitHub PR): `0.10-3-[GitHub PR]-Alpha` — Alpha integration, stability, and release gate
 - Validate the complete core loop: create/load city, author roads, sculpt terrain, generate/edit parcels, assign zoning, place/edit buildings, and save/reload without losing references or state.
 - Resolve high-impact defects in world validation, save migrations, undo/redo, tool lifecycle, picking, geometry, and presentation.
 - Confirm representative citizens/vehicles and other implemented simulation elements integrate with the physical city without requiring unfinished advanced simulation systems.
