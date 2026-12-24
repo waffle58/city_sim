@@ -14,6 +14,9 @@ var toolbar: PanelContainer
 var context_panel: PanelContainer
 var context_box: VBoxContainer
 var context_scroll: ScrollContainer
+var profile_editor_box: VBoxContainer
+var profile_editor_toggle: Button
+var profile_save_dialog: ConfirmationDialog
 
 var btn_road: Button
 var btn_select: Button
@@ -62,6 +65,14 @@ const MODE_TERRAIN := 3
 func _ready() -> void:
 	_build_toolbar()
 	_build_context_panel()
+	profile_save_dialog = ConfirmationDialog.new()
+	profile_save_dialog.title = "Save road profile"
+	profile_save_dialog.dialog_text = "Updating the existing profile changes every road that uses it. Creating a duplicate leaves existing roads unchanged."
+	profile_save_dialog.ok_button_text = "Create Duplicate"
+	profile_save_dialog.add_button("Update Existing", false, "update_existing")
+	profile_save_dialog.confirmed.connect(_commit_profile_duplicate)
+	profile_save_dialog.custom_action.connect(_on_profile_save_custom_action)
+	add_child(profile_save_dialog)
 	if editor_modes and editor_modes.has_signal("mode_changed"):
 		editor_modes.mode_changed.connect(_on_mode_changed)
 		_on_mode_changed(editor_modes.current_mode)
@@ -182,6 +193,8 @@ func _clear_context_box() -> void:
 	profile_curb_height_input = null
 	profile_curb_width_input = null
 	profile_status_label = null
+	profile_editor_box = null
+	profile_editor_toggle = null
 
 func _build_road_panel() -> void:
 	var lbl := Label.new(); lbl.text = "Curve kind (Alt+C)"
@@ -200,8 +213,17 @@ func _build_road_panel() -> void:
 	var profile_title := Label.new(); profile_title.text = "Road profile"; context_box.add_child(profile_title)
 	profile_option = OptionButton.new(); context_box.add_child(profile_option)
 	profile_option.item_selected.connect(_on_profile_selected)
-	profile_name_input = _make_line_edit("Profile name"); context_box.add_child(profile_name_input)
-	profile_category_input = _make_line_edit("Road type/category (UI only)"); context_box.add_child(profile_category_input)
+	profile_editor_toggle = Button.new()
+	profile_editor_toggle.text = "Edit profile ▸"
+	profile_editor_toggle.focus_mode = Control.FOCUS_NONE
+	profile_editor_toggle.pressed.connect(_toggle_profile_editor)
+	context_box.add_child(profile_editor_toggle)
+	profile_editor_box = VBoxContainer.new()
+	profile_editor_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	profile_editor_box.visible = false
+	context_box.add_child(profile_editor_box)
+	profile_name_input = _make_line_edit("Profile name"); profile_editor_box.add_child(profile_name_input)
+	profile_category_input = _make_line_edit("Road type/category (UI only)"); profile_editor_box.add_child(profile_category_input)
 	profile_width_input = _make_spin(0.5, 100.0, 0.5)
 	profile_left_lanes_input = _make_spin(0, 32, 1)
 	profile_right_lanes_input = _make_spin(0, 32, 1)
@@ -227,24 +249,23 @@ func _build_road_panel() -> void:
 	profile_edge_color_option = _make_option(["White", "Yellow"], ["white", "yellow"])
 	_add_profile_row("Width (m)", profile_width_input)
 	_add_profile_row("Left (B to A)", profile_left_lanes_input, "Right (A to B)", profile_right_lanes_input)
-	var traffic_hint := Label.new(); traffic_hint.text = "US right-hand traffic: A→B uses the right side. Set one side to 0 for one-way roads."; traffic_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; context_box.add_child(traffic_hint)
+	var traffic_hint := Label.new(); traffic_hint.text = "US right-hand traffic: A→B uses the right side. Set one side to 0 for one-way roads."; traffic_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; profile_editor_box.add_child(traffic_hint)
 	_add_profile_row("Direction", profile_direction_option)
-	var flip_btn := Button.new(); flip_btn.text = "Flip one-way direction"; flip_btn.pressed.connect(_flip_one_way_profile); context_box.add_child(flip_btn)
+	var flip_btn := Button.new(); flip_btn.text = "Flip one-way direction"; flip_btn.pressed.connect(_flip_one_way_profile); profile_editor_box.add_child(flip_btn)
 	_add_profile_row("Speed limit (m/s)", profile_speed_input)
 	_add_profile_row("Surface", profile_surface_input)
 	_add_profile_row("Sidewalk left / right", profile_left_sidewalk_input, "Right", profile_right_sidewalk_input)
 	_add_profile_row("Shoulder left / right", profile_left_shoulder_input, "Right", profile_right_shoulder_input)
 	_add_profile_row("Curb height / width", profile_curb_height_input, "Width", profile_curb_width_input)
-	context_box.add_child(HSeparator.new())
-	var marking_title := Label.new(); marking_title.text = "Road markings"; context_box.add_child(marking_title)
+	profile_editor_box.add_child(HSeparator.new())
+	var marking_title := Label.new(); marking_title.text = "Road markings"; profile_editor_box.add_child(marking_title)
 	_add_profile_row("Center style / color", profile_center_style_option, "Color", profile_center_color_option)
 	_add_profile_row("Lane style / color", profile_lane_style_option, "Color", profile_lane_color_option)
 	_add_profile_row("Edge color", profile_edge_color_option)
-	var profile_buttons := HBoxContainer.new(); context_box.add_child(profile_buttons)
-	var save_profile_btn := Button.new(); save_profile_btn.text = "Save profile"; save_profile_btn.pressed.connect(_save_profile_edits); profile_buttons.add_child(save_profile_btn)
-	var duplicate_profile_btn := Button.new(); duplicate_profile_btn.text = "Duplicate"; duplicate_profile_btn.pressed.connect(_duplicate_profile); profile_buttons.add_child(duplicate_profile_btn)
+	var profile_buttons := HBoxContainer.new(); profile_editor_box.add_child(profile_buttons)
+	var save_profile_btn := Button.new(); save_profile_btn.text = "Save profile…"; save_profile_btn.pressed.connect(_open_profile_save_dialog); profile_buttons.add_child(save_profile_btn)
 	var delete_profile_btn := Button.new(); delete_profile_btn.text = "Delete"; delete_profile_btn.pressed.connect(_delete_profile); profile_buttons.add_child(delete_profile_btn)
-	profile_status_label = Label.new(); context_box.add_child(profile_status_label)
+	profile_status_label = Label.new(); profile_editor_box.add_child(profile_status_label)
 	_reload_road_profiles()
 	_refresh_road_panel()
 
@@ -277,7 +298,7 @@ func _make_spin(minimum: float, maximum: float, step: float) -> SpinBox:
 
 func _add_profile_row(label_a: String, control_a: Control, label_b: String = "", control_b: Control = null) -> void:
 	var row := HBoxContainer.new()
-	context_box.add_child(row)
+	profile_editor_box.add_child(row)
 	var label := Label.new()
 	label.text = label_a
 	row.add_child(label)
@@ -426,34 +447,52 @@ func _flip_one_way_profile() -> void:
 	profile_left_shoulder_input.value = profile_right_shoulder_input.value
 	profile_right_shoulder_input.value = shoulder
 
-func _save_profile_edits() -> void:
+func _toggle_profile_editor() -> void:
+	if profile_editor_box == null or profile_editor_toggle == null:
+		return
+	profile_editor_box.visible = not profile_editor_box.visible
+	profile_editor_toggle.text = "Edit profile ▾" if profile_editor_box.visible else "Edit profile ▸"
+
+func _open_profile_save_dialog() -> void:
+	if bridge == null or selected_profile_id < 0 or profile_save_dialog == null:
+		return
+	profile_save_dialog.popup_centered()
+
+func _on_profile_save_custom_action(action: StringName) -> void:
+	if action == &"update_existing":
+		_commit_profile_update()
+
+func _profile_commit_arguments(values: Array) -> Array:
+	return [
+		values[0], values[1], values[2], values[3], values[4], values[5],
+		values[6], values[7], Vector2(values[8], values[9]), Vector2(values[10], values[11]),
+		PackedStringArray([values[12], values[13], values[14], values[15], values[16]]),
+		Vector2(values[17], values[18])
+	]
+
+func _commit_profile_update() -> void:
 	if bridge == null or selected_profile_id < 0:
 		return
 	var values := _profile_values()
-	var sidewalks := Vector2(values[8], values[9])
-	var shoulders := Vector2(values[10], values[11])
-	var markings := PackedStringArray([values[12], values[13], values[14], values[15], values[16]])
-	var curb := Vector2(values[17], values[18])
-	if bridge.update_road_profile(selected_profile_id, values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], sidewalks, shoulders, markings, curb):
+	var args := _profile_commit_arguments(values)
+	if bridge.update_road_profile(selected_profile_id, args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11]):
 		_reload_road_profiles(selected_profile_id)
-		profile_status_label.text = "Profile updated. Save the city (Ctrl+S) to persist it."
+		profile_status_label.text = "Existing profile updated; all roads using it are affected. Save the city (Ctrl+S) to persist it."
 	else:
 		profile_status_label.text = "Profile update failed."
 
-func _duplicate_profile() -> void:
+func _commit_profile_duplicate() -> void:
 	if bridge == null:
 		return
 	var values := _profile_values()
 	values[0] = str(values[0]) + " Copy"
-	var sidewalks := Vector2(values[8], values[9])
-	var shoulders := Vector2(values[10], values[11])
-	var markings := PackedStringArray([values[12], values[13], values[14], values[15], values[16]])
-	var curb := Vector2(values[17], values[18])
-	var new_id: int = bridge.create_road_profile(values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], sidewalks, shoulders, markings, curb)
+	var args := _profile_commit_arguments(values)
+	var new_id: int = bridge.create_road_profile(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11])
 	if new_id >= 0:
 		_reload_road_profiles(new_id)
-		profile_status_label.text = "Profile duplicated. Save the city (Ctrl+S) to persist it."
-
+		profile_status_label.text = "Duplicate created. Existing roads are unchanged; assign the new profile where needed. Save the city (Ctrl+S) to persist it."
+	else:
+		profile_status_label.text = "Profile duplication failed."
 func _delete_profile() -> void:
 	if bridge == null or selected_profile_id < 0:
 		return
