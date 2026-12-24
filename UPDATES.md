@@ -645,3 +645,16 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 
 **Validation**
 - Documentation and comment-only source change. No Rust or Godot runtime behavior changed; no build was run.
+
+
+## 2026-12-23 — Expanded milestone and terrain roadmap (direct to master; no release PR)
+
+**What changed**
+- Added a dedicated 0.04 terrain milestone covering terrain data/persistence, chunked rendering and picking, an actual terrain sculpting tool with undo/redo, terrain materials/painting, road integration, and scalability.
+- Expanded the roadmap from 0.03 through 0.09 so the project progresses through substantial multi-PR updates instead of jumping directly to 0.1.
+- Assigned parcels/zoning/foundation preparation to 0.05, simulation integrity to 0.06, asset and visual quality to 0.07, unified city editing to 0.08, and a pre-building stabilization gate to 0.09. Kept 0.10 as the genuine building framework milestone.
+- Reassigned road editing, persistent IDs, profile portability, and editor polish to a coherent 0.03 sequence.
+- Preserved the prior detailed technical archive and explicit deferral list.
+
+**Validation**
+- Planning-only change. No runtime code, save schema, or current release version changed. No build was run.

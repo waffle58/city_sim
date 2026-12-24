@@ -81,11 +81,15 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - Profile continuous preview recalculation and keep interaction responsive without stale previews or unstable graph mutation.
 - Add regression and visual coverage for topology, geometry, markings, sidewalks, curbs, and save/load.
 
-## Later release work — all remaining planned features assigned
+## Later release work — expanded milestone roadmap
 
-### 0.03 — road editing, terrain integration, and world interaction
+The project should progress through substantial, coherent updates rather than a sequence of tiny version bumps or a direct jump from 0.03 to 0.1. Each update groups several PRs that establish a usable foundation and validate it before the next major dependency is started. The GitHub PR number placeholders are intentionally unresolved until branches/PRs are created.
 
-#### PR 1 (future GitHub PR): `0.03-1-[GitHub PR]-PreAlpha` — Road geometry consolidation and advanced curve editing
+### 0.03 — road authoring and editor foundations
+
+Goal: finish the road-authoring foundation and make editor workflows dependable before introducing a full terrain authoring workflow.
+
+#### PR 1 (future GitHub PR): `0.03-1-[GitHub PR]-PreAlpha` — Road geometry and advanced curve editing
 - Consolidate shared curve evaluation, derivatives/tangents, arc length, closest-point queries, splitting, intersection primitives, and serialization before adding more curve families.
 - Keep simple click-and-drag editing distinct from complex select-then-manipulate handles. Simple drag uses a stable quadratic Bézier control point and must avoid endpoint warping.
 - Complex editing selects/highlights without moving the road, then reveals normally hidden handles; handle dragging edits the same authoritative road data.
@@ -94,60 +98,170 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - Add a dedicated arc-creation tool, consistent curve-type selector/handles, and a circle/roundabout tool after arc support is complete.
 - Continue the Cities: Skylines / Move It! interaction research in `ROAD_EDITING_DESIGN.md`; retain both editing workflows rather than silently replacing one with the other.
 
-#### PR 2 (future GitHub PR): `0.03-2-[GitHub PR]-PreAlpha` — Terrain-aware picking, camera, and road/terrain transitions
-- Replace flat y=0 ground picking with one shared terrain-aware raycast for road placement, selection, snapping, and future terrain/build tools.
-- Validate map edges, steep terrain, near-parallel rays, and misses; return no hit when the terrain is not intersected.
-- Preserve stationary right-click editor actions and begin camera orbit only after a right-drag movement threshold. Keep all shortcut/help text aligned with Alt+R.
-- Integrate roads with terrain: terrain should rise to free road edges or roads should be inset; terminate road ends smoothly rather than leaving open cross-section faces.
-- Consolidate terrain renderer follow-up: validate terrain lighting/material response, procedural mesh LOD transitions, chunk-boundary stitching, and terrain/road visibility together.
-- Keep the standard city camera optimized for normal play; investigate a separate future free camera only after the standard camera behavior is stable.
-
-#### PR 3 (future GitHub PR): `0.03-3-[GitHub PR]-PreAlpha` — Road and terrain performance scalability
-- Establish repeatable baseline captures using frame-time percentiles, CPU process/physics, render counters, memory, and subsystem rebuild timings; distinguish CPU submission from GPU execution.
-- Preserve responsive continuous road-edit feedback. Do not add fixed throttles/debounces without evidence and interaction tests.
-- Replace network-wide road mesh rebuilds with measured dirty spatial chunks/regions when profiling supports it. Avoid one scene node per road segment.
-- Optimize terrain/road LOD, visibility, batching, instancing, and HLOD while preserving close-range quality.
-- Audit shared texture import/compression/mipmap settings and material/mesh residency. Track memory budgets by asset family and camera distance.
-- Keep Texture2DArray, occlusion culling, texture streaming, virtual texturing, and Bevy/wgpu renderer prototypes conditional on measured evidence. Compare Godot Forward+ D3D12 and Vulkan under controlled identical scenes before attributing a limitation to the engine.
-- Validate idle, terrain-only, roads-only, combined scene, camera movement, selection, stationary/moving segment drag, node drag, and road creation. Measure profiler overhead enabled/disabled and avoid adding inclusive parent/child totals.
-
-#### PR 4 (future GitHub PR): `0.03-4-[GitHub PR]-PreAlpha` — Persistent IDs and save integrity
+#### PR 2 (future GitHub PR): `0.03-2-[GitHub PR]-PreAlpha` — Persistent IDs and save integrity
 - Audit `Sim::spawn_civ_at_node` and all callers so persistent road node/segment IDs are resolved through lookup tables, never assumed to be dense vector indices.
 - Audit simulation and bridge APIs for remaining persistent-ID/storage-index assumptions.
 - Add sparse-ID and post-compaction regression tests at every corrected API boundary.
 - Add household save cross-reference validation when household work resumes: unique household IDs; every member ID is alive; each living citizen's household field agrees with household membership; both representations agree in both directions.
 - Preserve save migrations and explicit compatibility checks. Keep simulation events disabled until separately scoped; they are not part of this PR.
 
-#### PR 5 (future GitHub PR): `0.03-5-[GitHub PR]-PreAlpha` — Save-owned road profile templates and portability
+#### PR 3 (future GitHub PR): `0.03-3-[GitHub PR]-PreAlpha` — Road profile templates and portability
 - Keep profile IDs stable and profile collections authoritative within each save.
 - Copy a small set of built-in templates into new cities; existing saves retain their own profile collection.
 - Add optional profile import from another save and export to game-wide persistent profile storage.
 - Keep profile display name/category as presentation metadata only; category must never constrain width, lanes, direction, speed, or materials.
 
-#### PR 6 (future GitHub PR): `0.03-6-[GitHub PR]-PreAlpha` — Editor architecture and UI redesign foundation
+#### PR 4 (future GitHub PR): `0.03-4-[GitHub PR]-PreAlpha` — Editor architecture and interaction polish
 - Keep the prototype editor functional until a larger redesign is ready; fix stale shortcut hints and outdated interaction instructions as encountered.
 - Evolve toward a hybrid of precise text controls and direct in-world manipulation, with both editing the same underlying road/profile data.
 - Plan the future Build toolbar relationship for Road mode and preserve Alt+R until the toolbar supersedes it deliberately.
 - Reconcile `roadmap.md` against source without deleting historical reasoning; move resolved work to completed history and retain explicit deferrals.
-
-#### PR 7 (future GitHub PR): `0.03-7-[GitHub PR]-PreAlpha` — Node visualization and distance-aware editor rendering
-- Add a configurable node render radius independent of the picking radius.
-- Experiment with distance/cursor-aware shrinking, fading, or dithering as a subtle visual culling technique. Do not reduce picking radius or implement the effect without a dedicated visual comparison.
+- Add a configurable node render radius independent of picking radius. Experiment with distance/cursor-aware shrinking, fading, or dithering as a subtle visual culling technique. Do not reduce picking radius or implement the effect without a dedicated visual comparison.
 - Keep debug-path visibility overrides and mode-specific node visibility correct.
 
-### 0.04+ — asset and visual scalability
+### 0.04 — terrain foundation and terrain authoring
 
-#### PR 1 (future GitHub PR): `0.04-1-[GitHub PR]-PreAlpha` — Production asset library and residency budgets
+Goal: replace the flat ground placeholder with a real, editable terrain system. This update must deliver both the underlying terrain and a usable in-world terrain tool; a renderer-only terrain pass does not complete the milestone.
+
+#### PR 1 (future GitHub PR): `0.04-1-[GitHub PR]-PreAlpha` — Terrain data model, chunking, and persistence
+- Research and select a terrain representation suitable for sculpting, roads, save/load, and large maps. Compare chunked heightfields against alternatives; prefer a heightfield unless a demonstrated requirement needs more.
+- Define world scale, height range, sample spacing, chunk dimensions, boundary ownership, coordinate transforms, and deterministic sample access before implementing brushes.
+- Add terrain storage with stable chunk coordinates, deterministic chunk-edge sampling, safe map-boundary behavior, and versioned serialization/migration.
+- Keep terrain data authoritative in the simulation/world data layer; rendering meshes and editor previews are derived data.
+- Add tests for sample lookup, chunk edges/corners, negative coordinates if supported, map bounds, serialization round-trips, and old-save migration.
+- Define empty/new-city terrain initialization so existing flat-map behavior remains a valid starting state.
+
+#### PR 2 (future GitHub PR): `0.04-2-[GitHub PR]-PreAlpha` — Terrain renderer and chunk mesh foundation
+- Replace the single flat plane with terrain generated from the authoritative terrain data.
+- Generate chunk meshes with consistent normals, UV/world mapping, material assignment, and watertight shared boundaries.
+- Add terrain-aware ray picking shared by road placement, selection, snapping, and terrain editing. Validate map edges, steep terrain, near-parallel rays, and misses; return no hit when terrain is not intersected.
+- Establish a simple distance-based terrain LOD strategy and crack-free transitions between neighboring chunks; begin with a small, validated number of levels.
+- Keep collision/picking representation consistent with the visible terrain and update it safely after edits.
+- Validate lighting, normals, material response, chunk seams, and camera movement before adding advanced terrain materials.
+
+#### PR 3 (future GitHub PR): `0.04-3-[GitHub PR]-PreAlpha` — Terrain sculpting tool and editor workflow
+- Add a dedicated Terrain mode/tool, integrated with the existing Home/no-tool mode and mode-toggle/Escape behavior.
+- Provide an in-world brush preview with clear radius and strength indication; preview must not modify terrain.
+- Implement controlled raise/lower, flatten-to-target, smooth, and level/grade operations with adjustable brush radius, strength, falloff, and target height where relevant.
+- Use stable brush sampling and frame-rate-independent input so results do not depend on frame rate or mouse event frequency.
+- Support undo/redo or an equivalent transactional edit history before exposing destructive sculpting as a normal workflow.
+- Update only affected terrain chunks and their dependent collision/picking data; preserve chunk boundaries and neighboring samples.
+- Keep brush operations deterministic and testable. Define how edits behave at map edges and across multiple chunks.
+- Add UI safeguards for active brush state, numeric input focus, cancel/commit, and accidental mode switching.
+
+#### PR 4 (future GitHub PR): `0.04-4-[GitHub PR]-PreAlpha` — Terrain materials and surface painting foundation
+- Establish terrain material selection and a small material catalog with stable IDs and resource references.
+- Support a controlled initial set of terrain surface types and a blend/paint representation that works across chunk boundaries.
+- Ensure albedo, normal, roughness, and any packed maps use correct sRGB/linear import and consistent world scale.
+- Add a terrain paint brush only after sculpting and persistence are stable; include radius, strength, falloff, and undo/redo.
+- Avoid committing to a large texture-splat system until memory, shader complexity, and asset requirements have been measured.
+- Keep terrain surface selection distinct from road and sidewalk profile material selection.
+
+#### PR 5 (future GitHub PR): `0.04-5-[GitHub PR]-PreAlpha` — Road/terrain integration and terrain scalability
+- Make road cross-sections interact correctly with terrain: terrain should rise to free road edges or roads should be inset; road ends should terminate smoothly rather than leaving open faces.
+- Define how bridges, tunnels, retaining walls, cut/fill, and steep slopes are represented, but implement only the simplest validated road-ground transition in this PR.
+- Ensure sidewalk end caps and road curb returns meet terrain without leaks or floating edges.
+- Profile terrain-only, road-only, and combined scenes. Establish repeatable frame-time percentiles, CPU process/physics, render counters, memory, and subsystem rebuild timings.
+- Replace broad terrain rebuilds with measured dirty chunks/regions. Optimize visibility, batching, instancing, and terrain LOD while preserving close-range quality.
+- Keep Texture2DArray, occlusion culling, streaming, virtual texturing, and alternate renderer prototypes conditional on measured evidence.
+- Validate idle, sculpting, painting, camera movement, road creation/editing, and terrain/road intersections. Measure profiler overhead enabled/disabled and avoid inclusive parent/child totals.
+
+**0.04 completion gate:** a new city loads with terrain data; terrain is visible and pickable; the user can sculpt and undo edits; chunk seams remain closed; save/reload preserves terrain; roads and sidewalks meet the terrain without obvious floating/leaking edges; basic performance baselines are recorded. No later parcel/building work should depend on a terrain feature that has not passed this gate.
+
+### 0.05 — world layout, parcels, and development rules
+
+Goal: turn the road-and-terrain surface into a coherent city-building substrate without prematurely implementing full buildings.
+
+#### PR 1 (future GitHub PR): `0.05-1-[GitHub PR]-PreAlpha` — Roadside boundaries and parcel generation
+- Define parcel boundaries from road frontage, road intersections, terrain slope, and minimum/maximum parcel dimensions.
+- Handle corner parcels, irregular blocks, cul-de-sacs, dead ends, and parcels spanning uneven terrain.
+- Preserve stable parcel IDs and deterministic regeneration; edits to one road should invalidate only affected blocks/parcels where practical.
+- Define setbacks, frontage, access points, and buildable-area polygons independently from visual building meshes.
+- Provide debug visualization and tests for parcel topology and geometry.
+
+#### PR 2 (future GitHub PR): `0.05-2-[GitHub PR]-PreAlpha` — Zoning and land-use data
+- Add zoning categories and per-parcel zoning assignments as data, not as a hard-coded building choice.
+- Define zoning rules, density/intensity limits, frontage requirements, setbacks, and basic compatibility constraints.
+- Add a zoning paint/select tool with a clear preview and undoable operations.
+- Keep zoning independent of building generation so the same parcel can later host different building assets or procedural variants.
+- Persist zoning and parcel references with stable IDs and migrations.
+
+#### PR 3 (future GitHub PR): `0.05-3-[GitHub PR]-PreAlpha` — Buildable-area and foundation preparation
+- Define a terrain-aware buildable footprint and foundation datum for each parcel.
+- Reuse the road/sidewalk/curb boundary conventions so future buildings align to the back of sidewalk or the parcel setback, not to arbitrary mesh edges.
+- Detect excessive slope and identify when grading, retaining walls, or a different foundation strategy would be required.
+- Add placeholder footprint visualization only; do not treat temporary test blocks as the building framework.
+- Validate parcels on flat, sloped, irregular, and corner lots.
+
+### 0.06 — simulation integrity and city systems
+
+Goal: prepare the simulation layer to use the increasingly complete physical city without allowing simulation work to destabilize editing and saves.
+
+#### PR 1 (future GitHub PR): `0.06-1-[GitHub PR]-PreAlpha` — Citizen/household integrity and world references
+- Revisit household consistency once the relevant simulation systems are ready: unique household IDs; all household member IDs reference living citizens; every living citizen's household field agrees with membership; both representations agree in both directions.
+- Validate citizen/household references when roads, nodes, parcels, or other world entities are removed or regenerated.
+- Keep persistent IDs separate from vector/storage indices throughout simulation, bridge, and save APIs.
+- Add deterministic save/load and mutation regression tests.
+
+#### PR 2 (future GitHub PR): `0.06-2-[GitHub PR]-PreAlpha` — Simulation feature re-entry gate
+- Reassess the disabled simulation-events system only after the event model, ownership, save format, and lifecycle are explicitly designed.
+- Do not silently reactivate old event code; audit it, write a design note, and add tests before implementation.
+- Integrate simulation systems with roads, terrain, parcels, and zoning through stable references rather than renderer nodes.
+- Keep this PR scoped to foundational simulation correctness; new large simulation features need their own planned PRs.
+
+### 0.07 — asset library, visual quality, and scale
+
+Goal: improve content fidelity and scale using measured resource budgets rather than global visual simplification.
+
+#### PR 1 (future GitHub PR): `0.07-1-[GitHub PR]-PreAlpha` — Production asset library and residency budgets
 - Preserve high visual fidelity through distance/importance-based representation changes rather than global simplification.
 - Track texture dimensions, channels, mipmaps, GPU import/compression format, and estimated resident memory for each material family.
 - Use shared material instances, reusable material libraries, atlases/trim sheets, instancing, shared geometry, and impostor/cluster representations where appropriate.
 - Define resolution tiers by screen-space role; use mipmaps, hardware block compression, and correct sRGB/linear handling.
 - Add distance-based mesh/material LOD and residency management. Investigate streaming/virtual texturing only if conventional compressed mipmapped assets and LOD residency prove insufficient.
 - Track total video-memory growth as production content scales.
+- Compare Godot Forward+ D3D12 and Vulkan under controlled identical scenes before attributing a limitation to the engine; alternate Bevy/wgpu renderer prototypes remain research-only unless evidence justifies them.
 
-### 0.10 — building framework gate
-- Do not start the genuine building framework until road, terrain, parcel, and zoning foundations are mature enough to support real buildings.
-- Temporary test blocks and placeholder meshes do not satisfy the 0.10 milestone. The parcel/zoning/building-framework scope must be designed as a separate milestone when the preceding foundations are ready.
+#### PR 2 (future GitHub PR): `0.07-2-[GitHub PR]-PreAlpha` — Visual consistency and world polish
+- Establish consistent lighting, color-management, material response, road/sidewalk/curb/terrain palette, and distance readability.
+- Audit material maps for import color space, channel packing, normal strength, roughness, world scale, and mip behavior.
+- Improve terrain and road transition visuals, surface wear readiness, and asset presentation without introducing expensive per-object material duplication.
+- Keep interactive render-target road wear/player customization dormant unless a separately scoped feature demonstrates a clear need.
+
+### 0.08 — city interaction and production workflow
+
+Goal: consolidate the tools and world systems into a coherent city-editing experience before the 0.1 building milestone.
+
+#### PR 1 (future GitHub PR): `0.08-1-[GitHub PR]-PreAlpha` — Unified build/edit workflow
+- Bring Road, Terrain, Parcel, and Zoning tools into a consistent mode/tool framework with Home as the true no-tool state.
+- Standardize selection, snapping, preview, cancel/commit, undo/redo, keyboard focus, and debug visibility behavior across tools.
+- Ensure all tools share the same terrain-aware picking and stable world-coordinate conventions.
+- Keep editor panels responsive at small viewport sizes and ensure text input never triggers global shortcuts.
+
+#### PR 2 (future GitHub PR): `0.08-2-[GitHub PR]-PreAlpha` — World validation and save migration hardening
+- Add whole-city validation for roads, intersections, terrain chunks, parcels, zoning, and stable cross-references.
+- Provide clear handling for invalid or missing references and versioned migrations for every persisted world subsystem.
+- Add representative large-city save/load tests and deterministic regeneration checks.
+- Document backup/recovery expectations for development saves.
+
+### 0.09 — pre-building stabilization
+
+Goal: a deliberate quality and compatibility gate before the first genuine building framework.
+
+#### PR 1 (future GitHub PR): `0.09-1-[GitHub PR]-PreAlpha` — World foundation release candidate
+- Run a full audit of road geometry, intersections, one-way and asymmetric roads, curbs, sidewalks, markings, terrain sculpting/painting, parcels, zoning, and terrain-aware picking.
+- Close high-impact geometry, save/load, input, and rendering defects; explicitly defer only issues with documented reasons and owners.
+- Establish baseline performance and memory budgets for representative city sizes.
+- Verify clean startup, editing, undo/redo, save/reload, and recovery from malformed or older saves.
+- Freeze foundational data contracts for roads, terrain, parcels, zoning, and stable IDs before building work begins.
+
+### 0.10 — building framework milestone
+
+Goal: begin genuine building foundations only after the world foundation is stable.
+
+- Design and implement the real parcel-aware building framework, including asset/procedural building representation, foundation placement on terrain, zoning compatibility, stable building IDs, save/load, and road/sidewalk frontage relationships.
+- Temporary test blocks and placeholder meshes do not satisfy this milestone.
+- Split building framework implementation into detailed PR assignments when the 0.09 gate is complete and the parcel/terrain contracts are validated.
 
 ## Explicitly deferred / not silently folded into another PR
 
