@@ -516,3 +516,11 @@ For a deep dive, read `crates/sim/src/sim.rs` (core), `save.rs` (persistence),
 
 
 (yes ik this is ai to be replaced)
+
+## Road markings and material follow-up (2026-12-23)
+
+The current road renderer now has a separate batched marking overlay. The first visible marking is a dashed carriageway center divider; it follows baked segment geometry and is kept independent of the asphalt texture. Side lines are a disabled option, while crosswalk and lane-arrow polygon generators are present but intentionally unplaced until the intersection model can supply explicit positions and directions.
+
+Asphalt and concrete share the stochastic anti-tiling shader. Concrete is tuned separately toward a lighter, less brown neutral grey. The marking overlay reuses asphalt albedo/ORM maps with a muted paint tint. A dormant grayscale shader mask is reserved for future cracks, patches, and edge wear.
+
+Next road-rendering feature gate: proper intersection geometry/topology, then activate intersection-owned crosswalks, stop bars, and turn arrows. Do not add crosswalks or arrows by guessing at segment endpoints.

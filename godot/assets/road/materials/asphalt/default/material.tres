@@ -13,3 +13,5 @@ shader_parameter/texture_world_size = Vector2(8.0, 8.0)
 shader_parameter/use_stochastic_tiling = true
 shader_parameter/stochastic_rotation = 1.0
 shader_parameter/stochastic_contrast = 0.75
+shader_parameter/albedo_tint = Vector3(1.0, 1.0, 1.0)
+shader_parameter/albedo_desaturation = 0.0
