@@ -576,7 +576,7 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 - Disable technical lane/sidewalk debug overlays by default; retain the P toggle.
 - Increase paint pigment strength while retaining subtle asphalt-albedo luminance variation; restore shared asphalt normal-map sampling for asphalt, concrete, and paint overlays.
 - Add low-density, subdued grey placeholder vehicle blocks along the existing lane center paths. These are visual placeholders only; citizens continue to route on sidewalks.
-- Add solid white carriageway edge lines and white dashed internal lane dividers on roads with more than two lanes. Preserve the yellow dashed center separator.
+- Add solid white carriageway edge lines and white dashed internal lane dividers on roads with more than two lanes. Preserve the yellow dashed center separator using a separate batched material surface.
 - Keep pedestrian route sampling unchanged; lane geometry remains separate from citizen sidewalk routing.
 
 **Validation**
