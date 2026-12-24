@@ -194,9 +194,24 @@ Goal: finish the road-authoring foundation and establish a reusable editor archi
 
 Goal: replace the flat ground placeholder with a real, editable terrain system. This update must deliver both the underlying terrain and a usable in-world terrain tool; a renderer-only terrain pass does not complete the milestone.
 
+#### Large-world map scale target
+
+Terrain work must establish a path to substantially larger playable maps, not merely replace the current small test terrain.
+
+- **First large-map target: 16 × 16 km** (16,000 × 16,000 m).
+- **Casual-mode eventual maximum: 80 × 80 km** (80,000 × 80,000 m). This is the long-term upper bound for ordinary map creation, not a requirement that every terrain sample be resident or rendered simultaneously.
+- **Developer mode:** allow map dimensions beyond the casual limit through an explicit configurable override. Do not impose the casual cap on internal testing, procedural generation, or stress tests.
+- These are world extents, not a promise of uniform high-resolution storage across the entire map. A naïve dense heightfield at the current sample spacing would scale prohibitively (the 80 km square contains 25,600 times the area of the current 512 m square). The terrain design must therefore account for chunk streaming/residency, distance-based resolution/LOD, bounded active working sets, and memory budgets from the outset.
+- Keep world coordinates and stable chunk coordinates independent of loaded/rendered chunks. Map expansion, camera travel, editing, save/load, and deterministic sampling must not depend on a chunk being currently resident.
+- Define and validate the trade-off between near-field detail and far-field coverage. Prefer high detail near the player and progressively coarser representations at distance; avoid committing to one fixed global sample spacing if it makes the target sizes impractical.
+- The 16 km target should be exercised as a real integration/performance target during 0.04. The 80 km casual ceiling and developer-mode extension remain scalability gates that may be completed incrementally after the initial terrain milestone; do not claim them supported until generation/loading, navigation, rendering, editing, and save behavior have been tested at scale.
+
+
 #### PR 1 (future GitHub PR): `0.04-1-[GitHub PR]-PreAlpha` — Terrain data model, chunking, and persistence
 - Research and select a terrain representation suitable for sculpting, roads, save/load, and large maps. Compare chunked heightfields against alternatives; prefer a heightfield unless a demonstrated requirement needs more.
 - Define world scale, height range, sample spacing, chunk dimensions, boundary ownership, coordinate transforms, and deterministic sample access before implementing brushes.
+- Define map extents and map-size policy alongside the terrain coordinate model: support the 16 × 16 km first large-map target, reserve the 80 × 80 km casual-mode ceiling, and provide a developer-mode override beyond it. Do not equate map extent with fully resident terrain data.
+- Select chunk dimensions, sample density, and storage/residency strategy with the 16 km target in mind and a credible path to 80 km; document memory estimates at near-, mid-, and far-field resolutions.
 - Add terrain storage with stable chunk coordinates, deterministic chunk-edge sampling, safe map-boundary behavior, and versioned serialization/migration.
 - Keep terrain data authoritative in the simulation/world data layer; rendering meshes and editor previews are derived data.
 - Add tests for sample lookup, chunk edges/corners, negative coordinates if supported, map bounds, serialization round-trips, and old-save migration.
@@ -207,6 +222,7 @@ Goal: replace the flat ground placeholder with a real, editable terrain system. 
 - Generate chunk meshes with consistent normals, UV/world mapping, material assignment, and watertight shared boundaries.
 - Add terrain-aware ray picking shared by road placement, selection, snapping, and terrain editing. Validate map edges, steep terrain, near-parallel rays, and misses; return no hit when terrain is not intersected.
 - Establish a simple distance-based terrain LOD strategy and crack-free transitions between neighboring chunks; begin with a small, validated number of levels.
+- Make terrain LOD/residency useful for large maps: keep high-resolution chunks around the active area, progressively coarsen distant terrain, and load/unload chunk data without changing stable world coordinates or producing visible/collision seams. Validate camera travel across chunk and map boundaries.
 - Keep collision/picking representation consistent with the visible terrain and update it safely after edits.
 - Validate lighting, normals, material response, chunk seams, and camera movement before adding advanced terrain materials.
 
@@ -233,6 +249,7 @@ Goal: replace the flat ground placeholder with a real, editable terrain system. 
 - Define how bridges, tunnels, retaining walls, cut/fill, and steep slopes are represented, but implement only the simplest validated road-ground transition in this PR.
 - Ensure sidewalk end caps and road curb returns meet terrain without leaks or floating edges.
 - Profile terrain-only, road-only, and combined scenes. Establish repeatable frame-time percentiles, CPU process/physics, render counters, memory, and subsystem rebuild timings.
+- Benchmark the 16 × 16 km target and establish a measured scalability path toward the 80 × 80 km casual-mode ceiling; test developer-mode dimensions beyond that ceiling separately. Record generation time, active/resident chunk counts, memory, streaming latency, LOD transitions, and edit/save costs—not just FPS in a small loaded scene.
 - Replace broad terrain rebuilds with measured dirty chunks/regions. Optimize visibility, batching, instancing, and terrain LOD while preserving close-range quality.
 - Keep Texture2DArray, occlusion culling, streaming, virtual texturing, and alternate renderer prototypes conditional on measured evidence.
 - Validate idle, sculpting, painting, camera movement, road creation/editing, and terrain/road intersections. Measure profiler overhead enabled/disabled and avoid inclusive parent/child totals.
