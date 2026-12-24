@@ -154,6 +154,7 @@ func set_test_marker(marker_name: String) -> void:
 	if normalized.is_empty() or normalized == _active_marker:
 		return
 	_active_marker = normalized
+	print("Profiler test marker: " + _active_marker)
 	record_event("test_marker_changed", {"marker": _active_marker})
 
 func _input(event: InputEvent) -> void:
@@ -252,9 +253,6 @@ func _store_history_sample(frame_ms: float, process_ms: float, physics_ms: float
 	_history_write_index = (_history_write_index + 1) % HISTORY_CAPACITY
 	_history_count = mini(_history_count + 1, HISTORY_CAPACITY)
 
-func _history_index_for_latest() -> int:
-	return posmod(_history_write_index - 1, HISTORY_CAPACITY)
-
 func _start_capture(reason: String, trigger_frame_ms: float = -1.0) -> void:
 	if _capture_active or _log_file == null:
 		return
@@ -271,6 +269,8 @@ func _start_capture(reason: String, trigger_frame_ms: float = -1.0) -> void:
 	_post_capture_cursor = _history_write_index
 	_post_capture_remaining = 0
 	_slow_frame_streak = 0
+	if reason == "manual_hotkey":
+		print("Manual performance capture started")
 	_write_record({
 		"record_type": "capture_start",
 		"timestamp": Time.get_datetime_string_from_system(true),
