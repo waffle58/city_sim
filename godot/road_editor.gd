@@ -26,6 +26,12 @@ var curve_ctrl_a := Vector2.ZERO
 var _cursor_marker: MeshInstance3D
 var _preview_line: MeshInstance3D
 var _intersection_preview: MeshInstance3D
+var _preview_material: StandardMaterial3D
+var _last_preview_mouse_pos := Vector2(INF, INF)
+var _last_preview_camera_transform := Transform3D.IDENTITY
+var _last_preview_roads_revision := -1
+var _last_preview_terrain_revision := -1
+var _last_preview_state := ""
 
 func _ready() -> void:
 	_cursor_marker = _make_sphere(Color(1.0, 1.0, 0.0), 1.2)
@@ -35,6 +41,7 @@ func _ready() -> void:
 	add_child(_preview_line)
 	_intersection_preview = MeshInstance3D.new()
 	add_child(_intersection_preview)
+	_preview_material = _line_mat()
 
 func set_active(active: bool) -> void:
 	if active == is_active: return
@@ -44,6 +51,9 @@ func set_active(active: bool) -> void:
 		if _cursor_marker: _cursor_marker.visible = false
 		if _preview_line: _preview_line.mesh = null
 		if _intersection_preview: _intersection_preview.mesh = null
+		_last_preview_mouse_pos = Vector2(INF, INF)
+		_last_preview_roads_revision = -1
+		_last_preview_terrain_revision = -1
 
 func _make_sphere(color: Color, radius: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -307,17 +317,40 @@ func _node_position(node_id: int) -> Vector2:
 
 func _process(_delta: float) -> void:
 	if not is_active or bridge == null:
-		if _cursor_marker != null: _cursor_marker.visible = false
-		if _preview_line != null: _preview_line.mesh = null
-		if _intersection_preview != null: _intersection_preview.mesh = null
 		return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		_cursor_marker.visible = false
 		return
-	var hit = cam.pick_ground(get_viewport().get_mouse_position())
+
+	# Preview geometry, terrain picks, and snapping only depend on these inputs.
+	# Do not repeat bridge calls and mesh construction while the scene is static.
+	var mouse_pos := get_viewport().get_mouse_position()
+	var camera_transform := cam.global_transform
+	var roads_revision: int = bridge.get_roads_revision()
+	var terrain_revision: int = bridge.get_terrain_revision()
+	var state := "%d:%d:%d:%d:%d:%d:%d:%d:%s" % [
+		curve_kind, curve_state, last_node, int(auto_intersect_enabled),
+		int(snap_nodes_enabled), int(angle_snap_enabled), int(curve_snap_enabled),
+		int(tangent_snap_enabled), str(angle_snap_step_deg)
+	]
+	if mouse_pos == _last_preview_mouse_pos \
+		and camera_transform == _last_preview_camera_transform \
+		and roads_revision == _last_preview_roads_revision \
+		and terrain_revision == _last_preview_terrain_revision \
+		and state == _last_preview_state:
+		return
+	_last_preview_mouse_pos = mouse_pos
+	_last_preview_camera_transform = camera_transform
+	_last_preview_roads_revision = roads_revision
+	_last_preview_terrain_revision = terrain_revision
+	_last_preview_state = state
+
+	var hit = cam.pick_ground(mouse_pos)
 	if hit == null:
 		_cursor_marker.visible = false
+		_preview_line.mesh = null
+		_intersection_preview.mesh = null
 		return
 	var pos := Vector2(hit.x, hit.z)
 	var resolved := _resolve_snap_pos(pos)
@@ -456,6 +489,8 @@ func _update_preview_line(cursor_pos: Vector2, cursor_h: float) -> void:
 	_preview_line.mesh = line_preview_mesh
 
 func _line_mat() -> StandardMaterial3D:
+	if _preview_material != null:
+		return _preview_material
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(1.0, 1.0, 0.0)
 	mat.emission_enabled = true
@@ -463,4 +498,5 @@ func _line_mat() -> StandardMaterial3D:
 	mat.emission_energy_multiplier = 5.0
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.no_depth_test = true
-	return mat
+	_preview_material = mat
+	return _preview_material
