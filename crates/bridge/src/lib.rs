@@ -86,6 +86,101 @@ fn append_lane_arrow_marking(
     }
 }
 
+
+fn append_marking_pattern(
+    roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32,
+    start: f32, end: f32, offset: f32, half_width: f32, style: &str,
+    positions: &mut Vec<Vector3>, normals: &mut Vec<Vector3>,
+    uvs: &mut Vec<Vector2>, indices: &mut Vec<i32>,
+) {
+    if style == "none" || end <= start { return; }
+    let mut append = |d0: f32, d1: f32, lateral: f32| {
+        if d1 <= d0 { return; }
+        let steps = (((d1 - d0) / 0.5).ceil() as usize).max(1);
+        let base = positions.len() as i32;
+        for i in 0..=steps {
+            let d = d0 + (d1 - d0) * i as f32 / steps as f32;
+            let (center, tangent) = roads.centerline_at(seg_id, d);
+            let left = [-tangent[1], tangent[0]];
+            let height = roads.height_at_distance(seg_id, d, terrain) + 0.085;
+            for side in [lateral + half_width, lateral - half_width] {
+                positions.push(Vector3::new(center[0] + left[0] * side, height, center[1] + left[1] * side));
+                normals.push(Vector3::new(0.0, 1.0, 0.0));
+                uvs.push(Vector2::new(center[0] + left[0] * side, center[1] + left[1] * side));
+            }
+        }
+        for i in 0..steps {
+            let a = base + i as i32 * 2;
+            indices.extend_from_slice(&[a, a + 2, a + 1, a + 1, a + 2, a + 3]);
+        }
+    };
+    match style {
+        "solid" => append(start, end, offset),
+        "double" => {
+            append(start, end, offset - 0.11);
+            append(start, end, offset + 0.11);
+        }
+        "dashed" => {
+            let mut d = start;
+            while d < end {
+                let dash_end = (d + 3.0).min(end);
+                append(d, dash_end, offset);
+                d += 6.0;
+            }
+        }
+        _ => {}
+    }
+}
+
+fn append_curb_strip(
+    roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32,
+    start: f32, end: f32, inner_offset: f32, side_sign: f32,
+    width: f32, height: f32,
+    positions: &mut Vec<Vector3>, normals: &mut Vec<Vector3>,
+    uvs: &mut Vec<Vector2>, indices: &mut Vec<i32>,
+) {
+    if end <= start || width <= 0.0 || height <= 0.0 { return; }
+    let steps = (((end - start) / 0.5).ceil() as usize).max(1);
+    let base = positions.len() as i32;
+    for i in 0..=steps {
+        let d = start + (end - start) * i as f32 / steps as f32;
+        let (center, tangent) = roads.centerline_at(seg_id, d);
+        let left = [-tangent[1], tangent[0]];
+        let ground = roads.height_at_distance(seg_id, d, terrain) + 0.055;
+        let inner = inner_offset;
+        let outer = inner_offset + side_sign * width;
+        let face_normal = Vector3::new(-side_sign * left[0], 0.0, -side_sign * left[1]);
+        let points = [
+            (inner, ground, face_normal),
+            (inner, ground + height, face_normal),
+            // Duplicate the top's inner edge so its normal stays vertical
+            // instead of blending with the curb's vertical face normal.
+            (inner, ground + height, Vector3::new(0.0, 1.0, 0.0)),
+            (outer, ground + height, Vector3::new(0.0, 1.0, 0.0)),
+        ];
+        for (lateral, y, normal) in points {
+            positions.push(Vector3::new(center[0] + left[0] * lateral, y, center[1] + left[1] * lateral));
+            normals.push(normal);
+            uvs.push(Vector2::new(d, lateral));
+        }
+    }
+    for i in 0..steps {
+        let a = base + i as i32 * 4;
+        let b = a + 4;
+        // Inward curb face and top cap. The outer vertical face is buried in
+        // the sidewalk edge, leaving a clean road-facing curb profile.
+        if side_sign > 0.0 {
+            indices.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
+            indices.extend_from_slice(&[a + 2, a + 3, b + 3, a + 2, b + 3, b + 2]);
+        } else {
+            // Reverse winding on the geometric right so the inward face and
+            // top cap retain the same outward/upward normals on both sides.
+            indices.extend_from_slice(&[a, b + 1, a + 1, a, b, b + 1]);
+            indices.extend_from_slice(&[a + 2, b + 3, a + 3, a + 2, b + 2, b + 3]);
+        }
+    }
+}
+
 struct BridgeExtension;
 
 #[gdextension]
@@ -420,8 +515,10 @@ impl CityBridge {
             item.set("name", profile.name.clone());
             item.set("category", profile.category.clone());
             item.set("width", profile.width);
-            item.set("lanes", profile.lanes as i32);
-            item.set("direction", match profile.direction {
+            item.set("lanes", (profile.lane_count_on(0) + profile.lane_count_on(1)) as i32);
+            item.set("left_lanes", profile.lane_count_on(0) as i32);
+            item.set("right_lanes", profile.lane_count_on(1) as i32);
+            item.set("direction", match profile.effective_direction() {
                 RoadDirection::TwoWay => "two_way",
                 RoadDirection::OneWayAToB => "one_way_a_to_b",
                 RoadDirection::OneWayBToA => "one_way_b_to_a",
@@ -437,24 +534,50 @@ impl CityBridge {
             item.set("median_width", profile.median_width);
             item.set("carriageway_width", profile.carriageway_width());
             item.set("lane_width", profile.lane_width());
+            item.set("center_marking_style", profile.center_marking_style.clone());
+            item.set("center_marking_color", profile.center_marking_color.clone());
+            item.set("lane_marking_style", profile.lane_marking_style.clone());
+            item.set("lane_marking_color", profile.lane_marking_color.clone());
+            item.set("edge_marking_color", profile.edge_marking_color.clone());
+            item.set("curb_height", profile.curb_height);
+            item.set("curb_width", profile.curb_width);
             out.push(&item);
         }
         out
     }
 
     #[func]
-    fn create_road_profile(&mut self, name: GString, category: GString, width: f32, lanes: i32,
-        direction: GString, speed_limit: f32, surface: GString, sidewalk_width: f32, shoulder_width: f32) -> i64 {
+    fn create_road_profile(
+        &mut self, name: GString, category: GString, width: f32,
+        left_lanes: i32, right_lanes: i32, direction: GString,
+        speed_limit: f32, surface: GString, sidewalks: Vector2,
+        shoulders: Vector2, markings: PackedStringArray, curb: Vector2,
+    ) -> i64 {
         let Some(sim) = self.sim.as_mut() else { return -1; };
         let direction = match direction.to_string().as_str() {
             "one_way_a_to_b" => RoadDirection::OneWayAToB,
             "one_way_b_to_a" => RoadDirection::OneWayBToA,
             _ => RoadDirection::TwoWay,
         };
-        let profile = RoadProfile { id: 0, name: name.to_string(), category: category.to_string(),
-            width, lanes: lanes.clamp(1, 32) as u8, direction, speed_limit, surface: surface.to_string(),
-            sidewalk_width, shoulder_width, left_sidewalk_width: None, right_sidewalk_width: None,
-            left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0 };
+        let left = left_lanes.clamp(0, 32) as u8;
+        let right = right_lanes.clamp(0, 32) as u8;
+        let profile = RoadProfile {
+            id: 0, name: name.to_string(), category: category.to_string(), width,
+            lanes: (left as u16 + right as u16).min(32) as u8,
+            left_lanes: Some(left), right_lanes: Some(right), direction,
+            speed_limit, surface: surface.to_string(),
+            sidewalk_width: (sidewalks.x + sidewalks.y) * 0.5,
+            shoulder_width: (shoulders.x + shoulders.y) * 0.5,
+            left_sidewalk_width: Some(sidewalks.x), right_sidewalk_width: Some(sidewalks.y),
+            left_shoulder_width: Some(shoulders.x), right_shoulder_width: Some(shoulders.y),
+            median_width: 0.0,
+            center_marking_style: markings[0].to_string(),
+            center_marking_color: markings[1].to_string(),
+            lane_marking_style: markings[2].to_string(),
+            lane_marking_color: markings[3].to_string(),
+            edge_marking_color: markings[4].to_string(),
+            curb_height: curb.x, curb_width: curb.y,
+        };
         match sim.roads.add_profile(profile) {
             Ok(id) => id as i64,
             Err(error) => { godot_warn!("create_road_profile failed: {}", error); -1 }
@@ -462,8 +585,12 @@ impl CityBridge {
     }
 
     #[func]
-    fn update_road_profile(&mut self, id: i64, name: GString, category: GString, width: f32, lanes: i32,
-        direction: GString, speed_limit: f32, surface: GString, sidewalk_width: f32, shoulder_width: f32) -> bool {
+    fn update_road_profile(
+        &mut self, id: i64, name: GString, category: GString, width: f32,
+        left_lanes: i32, right_lanes: i32, direction: GString,
+        speed_limit: f32, surface: GString, sidewalks: Vector2,
+        shoulders: Vector2, markings: PackedStringArray, curb: Vector2,
+    ) -> bool {
         if id < 0 { return false; }
         let Some(sim) = self.sim.as_mut() else { return false; };
         let direction = match direction.to_string().as_str() {
@@ -472,25 +599,30 @@ impl CityBridge {
             _ => RoadDirection::TwoWay,
         };
         let Some(mut profile) = sim.roads.get_profile(id as u32).cloned() else { return false; };
+        let left = left_lanes.clamp(0, 32) as u8;
+        let right = right_lanes.clamp(0, 32) as u8;
         profile.name = name.to_string();
         profile.category = category.to_string();
         profile.width = width;
-        profile.lanes = lanes.clamp(1, 32) as u8;
+        profile.lanes = (left as u16 + right as u16).min(32) as u8;
+        profile.left_lanes = Some(left);
+        profile.right_lanes = Some(right);
         profile.direction = direction;
         profile.speed_limit = speed_limit;
         profile.surface = surface.to_string();
-        if profile.sidewalk_width != sidewalk_width {
-            profile.left_sidewalk_width = None;
-            profile.right_sidewalk_width = None;
-        }
-        if profile.shoulder_width != shoulder_width {
-            profile.left_shoulder_width = None;
-            profile.right_shoulder_width = None;
-        }
-        profile.sidewalk_width = sidewalk_width;
-        profile.shoulder_width = shoulder_width;
-        // Preserve asymmetric values unless the corresponding prototype UI
-        // control was deliberately changed.
+        profile.sidewalk_width = (sidewalks.x + sidewalks.y) * 0.5;
+        profile.shoulder_width = (shoulders.x + shoulders.y) * 0.5;
+        profile.left_sidewalk_width = Some(sidewalks.x);
+        profile.right_sidewalk_width = Some(sidewalks.y);
+        profile.left_shoulder_width = Some(shoulders.x);
+        profile.right_shoulder_width = Some(shoulders.y);
+        profile.center_marking_style = markings[0].to_string();
+        profile.center_marking_color = markings[1].to_string();
+        profile.lane_marking_style = markings[2].to_string();
+        profile.lane_marking_color = markings[3].to_string();
+        profile.edge_marking_color = markings[4].to_string();
+        profile.curb_height = curb.x;
+        profile.curb_width = curb.y;
         match sim.update_road_profile(id as u32, profile) {
             Ok(()) => true,
             Err(error) => { godot_warn!("update_road_profile failed: {}", error); false }
@@ -557,11 +689,13 @@ impl CityBridge {
         let mut yellow_marking_normals: Vec<Vector3> = Vec::new();
         let mut yellow_marking_uvs: Vec<Vector2> = Vec::new();
         let mut yellow_marking_indices: Vec<i32> = Vec::new();
+        let mut sidewalk_joint_positions: Vec<Vector3> = Vec::new();
+        let mut sidewalk_joint_normals: Vec<Vector3> = Vec::new();
+        let mut sidewalk_joint_uvs: Vec<Vector2> = Vec::new();
+        let mut sidewalk_joint_indices: Vec<i32> = Vec::new();
 
         const STEP: f32 = 0.5;
         const ROAD_OFFSET_Y: f32 = 0.055;
-        const MARKING_OFFSET_Y: f32 = 0.085;
-        const MARKING_HALF_WIDTH: f32 = 0.06;
 
         // Append one world-scaled ribbon strip. Offsets are measured from the
         // centerline along its left normal; d is cumulative centerline distance.
@@ -604,83 +738,126 @@ impl CityBridge {
         for seg in &roads.segments {
             let Some(profile) = roads.get_profile(seg.profile_id) else { continue; };
             if seg.length <= 0.0 { continue; }
-            let half_carriageway = profile.carriageway_width() * 0.5;
+            let left_lanes = profile.lane_count_on(0);
+            let right_lanes = profile.lane_count_on(1);
+            let left_carriageway = profile.left_carriageway_width();
+            let right_carriageway = profile.right_carriageway_width();
             let left_shoulder = profile.shoulder_width_on(0);
             let right_shoulder = profile.shoulder_width_on(1);
             let left_sidewalk = profile.sidewalk_width_on(0);
             let right_sidewalk = profile.sidewalk_width_on(1);
+            let left_curb_width = if left_sidewalk > 0.0 { profile.curb_width.min(left_sidewalk) } else { 0.0 };
+            let right_curb_width = if right_sidewalk > 0.0 { profile.curb_width.min(right_sidewalk) } else { 0.0 };
 
             if profile.surface == "concrete" {
                 append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
-                    &mut concrete_indices, seg.id, 0.0, seg.length, half_carriageway,
-                    -half_carriageway, ROAD_OFFSET_Y);
+                    &mut concrete_indices, seg.id, 0.0, seg.length, left_carriageway,
+                    -right_carriageway, ROAD_OFFSET_Y);
             } else {
-                // Unknown/future material keys safely fall back to asphalt until
-                // their catalogue entry and renderer material are registered.
                 append_strip(&mut asphalt_positions, &mut asphalt_normals, &mut asphalt_uvs,
-                    &mut asphalt_indices, seg.id, 0.0, seg.length, half_carriageway,
-                    -half_carriageway, ROAD_OFFSET_Y);
+                    &mut asphalt_indices, seg.id, 0.0, seg.length, left_carriageway,
+                    -right_carriageway, ROAD_OFFSET_Y);
             }
 
-            // Shoulders and sidewalks are concrete, independently of the
-            // carriageway surface.
+            // Shoulders remain flat for now; the sidewalk curb is a separate
+            // extruded strip so it can later be replaced by a full road cross-section.
             append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
                 &mut concrete_indices, seg.id, 0.0, seg.length,
-                half_carriageway + left_shoulder, half_carriageway, ROAD_OFFSET_Y + 0.002);
+                left_carriageway + left_shoulder, left_carriageway, ROAD_OFFSET_Y + 0.002);
             append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
                 &mut concrete_indices, seg.id, 0.0, seg.length,
-                -half_carriageway, -half_carriageway - right_shoulder, ROAD_OFFSET_Y + 0.002);
-            append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
-                &mut concrete_indices, seg.id, 0.0, seg.length,
-                half_carriageway + left_shoulder + left_sidewalk,
-                half_carriageway + left_shoulder, ROAD_OFFSET_Y + 0.004);
-            append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
-                &mut concrete_indices, seg.id, 0.0, seg.length,
-                -half_carriageway - right_shoulder,
-                -half_carriageway - right_shoulder - right_sidewalk, ROAD_OFFSET_Y + 0.004);
+                -right_carriageway, -right_carriageway - right_shoulder, ROAD_OFFSET_Y + 0.002);
 
-            // Independent marking geometry; leave junction clearance for future
-            // intersection-owned stop bars, crosswalks, and turn arrows.
+            if left_curb_width > 0.0 && profile.curb_height > 0.0 {
+                append_curb_strip(roads, terrain, seg.id, 0.0, seg.length,
+                    left_carriageway + left_shoulder, 1.0, left_curb_width, profile.curb_height,
+                    &mut concrete_positions, &mut concrete_normals, &mut concrete_uvs, &mut concrete_indices);
+            }
+            if right_curb_width > 0.0 && profile.curb_height > 0.0 {
+                append_curb_strip(roads, terrain, seg.id, 0.0, seg.length,
+                    -right_carriageway - right_shoulder, -1.0, right_curb_width, profile.curb_height,
+                    &mut concrete_positions, &mut concrete_normals, &mut concrete_uvs, &mut concrete_indices);
+            }
+
+            let left_walk_inner = left_carriageway + left_shoulder + left_curb_width;
+            let left_walk_outer = left_carriageway + left_shoulder + left_sidewalk;
+            if left_walk_outer > left_walk_inner {
+                append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
+                    &mut concrete_indices, seg.id, 0.0, seg.length,
+                    left_walk_outer, left_walk_inner, ROAD_OFFSET_Y + profile.curb_height);
+            }
+            let right_walk_inner = right_carriageway + right_shoulder + right_curb_width;
+            let right_walk_outer = right_carriageway + right_shoulder + right_sidewalk;
+            if right_walk_outer > right_walk_inner {
+                append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
+                    &mut concrete_indices, seg.id, 0.0, seg.length,
+                    -right_walk_inner, -right_walk_outer, ROAD_OFFSET_Y + profile.curb_height);
+            }
+
+            // Expansion joints are narrow geometry bands, not painted decals.
+            // Their material reuses the concrete albedo/normal/ORM maps.
+            let mut joint_d = 2.0;
+            while joint_d < seg.length {
+                if left_walk_outer > left_walk_inner {
+                    append_marking_quad(roads, terrain, seg.id, joint_d, 0.012,
+                        left_walk_inner, left_walk_outer,
+                        ROAD_OFFSET_Y + profile.curb_height + 0.001,
+                        &mut sidewalk_joint_positions, &mut sidewalk_joint_normals,
+                        &mut sidewalk_joint_uvs, &mut sidewalk_joint_indices);
+                }
+                if right_walk_outer > right_walk_inner {
+                    append_marking_quad(roads, terrain, seg.id, joint_d, 0.012,
+                        -right_walk_outer, -right_walk_inner,
+                        ROAD_OFFSET_Y + profile.curb_height + 0.001,
+                        &mut sidewalk_joint_positions, &mut sidewalk_joint_normals,
+                        &mut sidewalk_joint_uvs, &mut sidewalk_joint_indices);
+                }
+                joint_d += 2.0;
+            }
+
+            // Keep the marking geometry independent from asphalt. A profile
+            // chooses style and color for each marking family.
             let start_clearance: f32 = if roads.neighbors(seg.a).len() >= 2 { 2.5 } else { 0.0 };
             let end_clearance = if roads.neighbors(seg.b).len() >= 2 { 2.5 } else { 0.0 };
             let line_start = start_clearance.min(seg.length);
             let line_end = (seg.length - end_clearance).max(line_start);
-
-            // Solid white edge lines.
-            let side_half_width = 0.075;
-            for edge in [half_carriageway - 0.16, -half_carriageway + 0.16] {
-                append_strip(&mut marking_positions, &mut marking_normals, &mut marking_uvs,
-                    &mut marking_indices, seg.id, line_start, line_end,
-                    edge + side_half_width, edge - side_half_width, MARKING_OFFSET_Y);
-            }
-
-            // Yellow dashed center separator.
-            if profile.lanes >= 2 {
-                let mut d = line_start;
-                while d < line_end {
-                    let dash_end = (d + 3.0).min(line_end);
-                    append_strip(&mut yellow_marking_positions, &mut yellow_marking_normals, &mut yellow_marking_uvs,
-                        &mut yellow_marking_indices, seg.id, d, dash_end,
-                        MARKING_HALF_WIDTH, -MARKING_HALF_WIDTH, MARKING_OFFSET_Y);
-                    d += 6.0;
-                }
-            }
-
-            // White dashed lane dividers, excluding the center separation.
-            if profile.lanes > 2 {
-                let lane_width = profile.lane_width();
-                for boundary in 1..profile.lanes {
-                    if boundary == profile.lanes / 2 && profile.lanes % 2 == 0 { continue; }
-                    let offset = half_carriageway - lane_width * boundary as f32;
-                    let half = 0.055;
-                    let mut d = line_start;
-                    while d < line_end {
-                        let dash_end = (d + 3.0).min(line_end);
-                        append_strip(&mut marking_positions, &mut marking_normals, &mut marking_uvs,
-                            &mut marking_indices, seg.id, d, dash_end,
-                            offset + half, offset - half, MARKING_OFFSET_Y);
-                        d += 6.0;
+            macro_rules! add_marking {
+                ($style:expr, $color:expr, $offset:expr, $half:expr) => {{
+                    if $color == "yellow" {
+                        append_marking_pattern(roads, terrain, seg.id, line_start, line_end, $offset, $half, $style,
+                            &mut yellow_marking_positions, &mut yellow_marking_normals,
+                            &mut yellow_marking_uvs, &mut yellow_marking_indices);
+                    } else {
+                        append_marking_pattern(roads, terrain, seg.id, line_start, line_end, $offset, $half, $style,
+                            &mut marking_positions, &mut marking_normals,
+                            &mut marking_uvs, &mut marking_indices);
                     }
+                }};
+            }
+
+            // Solid edge lines are retained independently of the center/lane pattern.
+            if left_carriageway > 0.1 {
+                add_marking!("solid", profile.edge_marking_color.as_str(), left_carriageway - 0.16, 0.075);
+            }
+            if right_carriageway > 0.1 {
+                add_marking!("solid", profile.edge_marking_color.as_str(), -(right_carriageway - 0.16), 0.075);
+            }
+
+            // A center separator only exists when both directional carriageways exist.
+            if left_lanes > 0 && right_lanes > 0 {
+                add_marking!(profile.center_marking_style.as_str(), profile.center_marking_color.as_str(), 0.0, 0.06);
+            }
+
+            // Lane dividers are generated separately on each side. One-lane
+            // one-way roads naturally have no center or internal divider.
+            for (side, count) in [(0u8, left_lanes), (1u8, right_lanes)] {
+                for boundary in 1..count {
+                    let offset = if side == 0 {
+                        boundary as f32 * profile.lane_width()
+                    } else {
+                        -(boundary as f32) * profile.lane_width()
+                    };
+                    add_marking!(profile.lane_marking_style.as_str(), profile.lane_marking_color.as_str(), offset, 0.055);
                 }
             }
         }
@@ -744,6 +921,10 @@ impl CityBridge {
         out.set("yellow_marking_normals", &PackedVector3Array::from(yellow_marking_normals.as_slice()));
         out.set("yellow_marking_uvs", &PackedVector2Array::from(yellow_marking_uvs.as_slice()));
         out.set("yellow_marking_indices", &PackedInt32Array::from(yellow_marking_indices.as_slice()));
+        out.set("sidewalk_joint_positions", &PackedVector3Array::from(sidewalk_joint_positions.as_slice()));
+        out.set("sidewalk_joint_normals", &PackedVector3Array::from(sidewalk_joint_normals.as_slice()));
+        out.set("sidewalk_joint_uvs", &PackedVector2Array::from(sidewalk_joint_uvs.as_slice()));
+        out.set("sidewalk_joint_indices", &PackedInt32Array::from(sidewalk_joint_indices.as_slice()));
         out
     }
         #[func]
@@ -879,44 +1060,87 @@ impl CityBridge {
         let Some(sim) = &self.sim else { return VarDictionary::new(); };
         let terrain = &sim.terrain;
         let roads = &sim.roads;
-
         let mut lane_lines: Vec<Vector3> = Vec::new();
         let mut sidewalk_lines: Vec<Vector3> = Vec::new();
+        let mut one_way_arrows: Vec<Vector3> = Vec::new();
         const STEP: f32 = 4.0;
         const H_OFF: f32 = 0.15;
 
         for seg in &roads.segments {
-            let Some(rt) = roads.get_profile(seg.profile_id) else { continue; };
+            let Some(profile) = roads.get_profile(seg.profile_id) else { continue; };
             let length = seg.length;
             if length <= 0.0 { continue; }
-            let n = ((length / STEP).ceil() as i32).max(1) as usize;
-
-            for lane in 0..rt.lanes {
-                let mut prev: Option<Vector3> = None;
-                for i in 0..=n {
-                    let d = length * (i as f32) / (n as f32);
-                    let p2 = roads.lane_point(seg.id, lane, d);
-                    let h = roads.height_at_distance(seg.id, d, terrain) + H_OFF;
-                    let p3 = Vector3::new(p2[0], h, p2[1]);
-                    if let Some(pp) = prev { lane_lines.push(pp); lane_lines.push(p3); }
-                    prev = Some(p3);
+            let n = ((length / STEP).ceil() as usize).max(1);
+            for side in 0..2u8 {
+                let lane_count = profile.lane_count_on(side);
+                for lane in 0..lane_count {
+                    let mut prev: Option<Vector3> = None;
+                    for i in 0..=n {
+                        let d = length * i as f32 / n as f32;
+                        let p = roads.lane_point_on_side(seg.id, side, lane, d);
+                        let h = roads.height_at_distance(seg.id, d, terrain) + H_OFF;
+                        let point = Vector3::new(p[0], h, p[1]);
+                        if let Some(previous) = prev { lane_lines.push(previous); lane_lines.push(point); }
+                        prev = Some(point);
+                    }
+                }
+                if profile.sidewalk_width_on(side) > 0.01 {
+                    let mut prev: Option<Vector3> = None;
+                    for i in 0..=n {
+                        let d = length * i as f32 / n as f32;
+                        let p = roads.sidewalk_point(seg.id, side, d);
+                        let h = roads.height_at_distance(seg.id, d, terrain) + H_OFF;
+                        let point = Vector3::new(p[0], h, p[1]);
+                        if let Some(previous) = prev { sidewalk_lines.push(previous); sidewalk_lines.push(point); }
+                        prev = Some(point);
+                    }
                 }
             }
-            for side in 0..2u8 {
-                let mut prev: Option<Vector3> = None;
-                for i in 0..=n {
-                    let d = length * (i as f32) / (n as f32);
-                    let p2 = roads.sidewalk_point(seg.id, side, d);
-                    let h = roads.height_at_distance(seg.id, d, terrain) + H_OFF;
-                    let p3 = Vector3::new(p2[0], h, p2[1]);
-                    if let Some(pp) = prev { sidewalk_lines.push(pp); sidewalk_lines.push(p3); }
-                    prev = Some(p3);
+
+            // Only one-way roads receive direction arrows. The segment's A->B
+            // creation orientation defines the left/right basis permanently.
+            let arrow_side = match profile.effective_direction() {
+                RoadDirection::OneWayAToB => Some((1u8, 1.0f32)),
+                RoadDirection::OneWayBToA => Some((0u8, -1.0f32)),
+                RoadDirection::TwoWay => None,
+            };
+            if let Some((side, direction_sign)) = arrow_side {
+                let lane_count = profile.lane_count_on(side);
+                if lane_count > 0 {
+                    let lateral = if side == 0 {
+                        profile.left_carriageway_width() * 0.5
+                    } else {
+                        -profile.right_carriageway_width() * 0.5
+                    };
+                    let mut d = 10.0;
+                    while d < length - 4.0 {
+                        let (center, tangent) = roads.centerline_at(seg.id, d);
+                        let dir = [tangent[0] * direction_sign, tangent[1] * direction_sign];
+                        let road_left = [-tangent[1], tangent[0]];
+                        let side_vec = [-dir[1], dir[0]];
+                        let origin = [center[0] + road_left[0] * lateral, center[1] + road_left[1] * lateral];
+                        let h = roads.height_at_distance(seg.id, d, terrain) + 0.28;
+                        let tip = [origin[0] + dir[0] * 1.1, origin[1] + dir[1] * 1.1];
+                        let stem = [origin[0] - dir[0] * 0.65, origin[1] - dir[1] * 0.65];
+                        let wing_base = [origin[0] + dir[0] * 0.45, origin[1] + dir[1] * 0.45];
+                        let wing = 0.42;
+                        let left = [wing_base[0] + side_vec[0] * wing, wing_base[1] + side_vec[1] * wing];
+                        let right = [wing_base[0] - side_vec[0] * wing, wing_base[1] - side_vec[1] * wing];
+                        one_way_arrows.push(Vector3::new(stem[0], h, stem[1]));
+                        one_way_arrows.push(Vector3::new(tip[0], h, tip[1]));
+                        one_way_arrows.push(Vector3::new(tip[0], h, tip[1]));
+                        one_way_arrows.push(Vector3::new(left[0], h, left[1]));
+                        one_way_arrows.push(Vector3::new(tip[0], h, tip[1]));
+                        one_way_arrows.push(Vector3::new(right[0], h, right[1]));
+                        d += 22.0;
+                    }
                 }
             }
         }
         let mut out = VarDictionary::new();
         out.set("lane_lines", &PackedVector3Array::from(lane_lines.as_slice()));
         out.set("sidewalk_lines", &PackedVector3Array::from(sidewalk_lines.as_slice()));
+        out.set("one_way_arrows", &PackedVector3Array::from(one_way_arrows.as_slice()));
         out
     }
 

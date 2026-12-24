@@ -33,12 +33,22 @@ var profile_option: OptionButton
 var profile_name_input: LineEdit
 var profile_category_input: LineEdit
 var profile_width_input: SpinBox
-var profile_lanes_input: SpinBox
+var profile_left_lanes_input: SpinBox
+var profile_right_lanes_input: SpinBox
 var profile_direction_option: OptionButton
 var profile_speed_input: SpinBox
 var profile_surface_input: LineEdit
-var profile_sidewalk_input: SpinBox
-var profile_shoulder_input: SpinBox
+var profile_left_sidewalk_input: SpinBox
+var profile_right_sidewalk_input: SpinBox
+var profile_left_shoulder_input: SpinBox
+var profile_right_shoulder_input: SpinBox
+var profile_center_style_option: OptionButton
+var profile_center_color_option: OptionButton
+var profile_lane_style_option: OptionButton
+var profile_lane_color_option: OptionButton
+var profile_edge_color_option: OptionButton
+var profile_curb_height_input: SpinBox
+var profile_curb_width_input: SpinBox
 var profile_status_label: Label
 var profile_cache: Array = []
 var selected_profile_id: int = -1
@@ -153,12 +163,22 @@ func _clear_context_box() -> void:
 	profile_name_input = null
 	profile_category_input = null
 	profile_width_input = null
-	profile_lanes_input = null
+	profile_left_lanes_input = null
+	profile_right_lanes_input = null
 	profile_direction_option = null
 	profile_speed_input = null
 	profile_surface_input = null
-	profile_sidewalk_input = null
-	profile_shoulder_input = null
+	profile_left_sidewalk_input = null
+	profile_right_sidewalk_input = null
+	profile_left_shoulder_input = null
+	profile_right_shoulder_input = null
+	profile_center_style_option = null
+	profile_center_color_option = null
+	profile_lane_style_option = null
+	profile_lane_color_option = null
+	profile_edge_color_option = null
+	profile_curb_height_input = null
+	profile_curb_width_input = null
 	profile_status_label = null
 
 func _build_road_panel() -> void:
@@ -181,20 +201,43 @@ func _build_road_panel() -> void:
 	profile_name_input = _make_line_edit("Profile name"); context_box.add_child(profile_name_input)
 	profile_category_input = _make_line_edit("Road type/category (UI only)"); context_box.add_child(profile_category_input)
 	profile_width_input = _make_spin(0.5, 100.0, 0.5)
-	profile_lanes_input = _make_spin(1, 32, 1)
+	profile_left_lanes_input = _make_spin(0, 32, 1)
+	profile_right_lanes_input = _make_spin(0, 32, 1)
+	profile_left_lanes_input.value_changed.connect(_on_profile_lane_counts_changed)
+	profile_right_lanes_input.value_changed.connect(_on_profile_lane_counts_changed)
 	profile_speed_input = _make_spin(0.0, 100.0, 0.5)
-	profile_sidewalk_input = _make_spin(0.0, 20.0, 0.25)
-	profile_shoulder_input = _make_spin(0.0, 20.0, 0.25)
+	profile_left_sidewalk_input = _make_spin(0.0, 20.0, 0.25)
+	profile_right_sidewalk_input = _make_spin(0.0, 20.0, 0.25)
+	profile_left_shoulder_input = _make_spin(0.0, 20.0, 0.25)
+	profile_right_shoulder_input = _make_spin(0.0, 20.0, 0.25)
+	profile_curb_height_input = _make_spin(0.0, 0.5, 0.01)
+	profile_curb_width_input = _make_spin(0.0, 0.5, 0.01)
 	profile_direction_option = OptionButton.new()
 	profile_direction_option.add_item("Two-way"); profile_direction_option.set_item_metadata(0, "two_way")
 	profile_direction_option.add_item("One-way A to B"); profile_direction_option.set_item_metadata(1, "one_way_a_to_b")
 	profile_direction_option.add_item("One-way B to A"); profile_direction_option.set_item_metadata(2, "one_way_b_to_a")
+	profile_direction_option.item_selected.connect(_on_profile_direction_changed)
 	profile_surface_input = _make_line_edit("Surface/material key")
-	_add_profile_row("Width", profile_width_input, "Lanes", profile_lanes_input)
+	profile_center_style_option = _make_option(["None", "Dashed", "Solid", "Solid double"], ["none", "dashed", "solid", "double"])
+	profile_center_color_option = _make_option(["White", "Yellow"], ["white", "yellow"])
+	profile_lane_style_option = _make_option(["None", "Dashed", "Solid", "Solid double"], ["none", "dashed", "solid", "double"])
+	profile_lane_color_option = _make_option(["White", "Yellow"], ["white", "yellow"])
+	profile_edge_color_option = _make_option(["White", "Yellow"], ["white", "yellow"])
+	_add_profile_row("Width (m)", profile_width_input)
+	_add_profile_row("Left (B to A)", profile_left_lanes_input, "Right (A to B)", profile_right_lanes_input)
+	var traffic_hint := Label.new(); traffic_hint.text = "US right-hand traffic: A→B uses the right side. Set one side to 0 for one-way roads."; traffic_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; context_box.add_child(traffic_hint)
 	_add_profile_row("Direction", profile_direction_option)
+	var flip_btn := Button.new(); flip_btn.text = "Flip one-way direction"; flip_btn.pressed.connect(_flip_one_way_profile); context_box.add_child(flip_btn)
 	_add_profile_row("Speed limit (m/s)", profile_speed_input)
 	_add_profile_row("Surface", profile_surface_input)
-	_add_profile_row("Sidewalk", profile_sidewalk_input, "Shoulder", profile_shoulder_input)
+	_add_profile_row("Sidewalk left / right", profile_left_sidewalk_input, "Right", profile_right_sidewalk_input)
+	_add_profile_row("Shoulder left / right", profile_left_shoulder_input, "Right", profile_right_shoulder_input)
+	_add_profile_row("Curb height / width", profile_curb_height_input, "Width", profile_curb_width_input)
+	context_box.add_child(HSeparator.new())
+	var marking_title := Label.new(); marking_title.text = "Road markings"; context_box.add_child(marking_title)
+	_add_profile_row("Center style / color", profile_center_style_option, "Color", profile_center_color_option)
+	_add_profile_row("Lane style / color", profile_lane_style_option, "Color", profile_lane_color_option)
+	_add_profile_row("Edge color", profile_edge_color_option)
 	var profile_buttons := HBoxContainer.new(); context_box.add_child(profile_buttons)
 	var save_profile_btn := Button.new(); save_profile_btn.text = "Save profile"; save_profile_btn.pressed.connect(_save_profile_edits); profile_buttons.add_child(save_profile_btn)
 	var duplicate_profile_btn := Button.new(); duplicate_profile_btn.text = "Duplicate"; duplicate_profile_btn.pressed.connect(_duplicate_profile); profile_buttons.add_child(duplicate_profile_btn)
@@ -208,6 +251,19 @@ func _make_line_edit(placeholder_text: String) -> LineEdit:
 	field.placeholder_text = placeholder_text
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return field
+
+func _make_option(labels: Array, values: Array) -> OptionButton:
+	var option := OptionButton.new()
+	for i in labels.size():
+		option.add_item(str(labels[i]))
+		option.set_item_metadata(i, str(values[i]))
+	return option
+
+func _select_option_value(option: OptionButton, value: String) -> void:
+	for i in option.item_count:
+		if str(option.get_item_metadata(i)) == value:
+			option.select(i)
+			return
 
 func _make_spin(minimum: float, maximum: float, step: float) -> SpinBox:
 	var field := SpinBox.new()
@@ -269,11 +325,21 @@ func _on_profile_selected(index: int) -> void:
 	profile_name_input.text = str(profile.get("name", ""))
 	profile_category_input.text = str(profile.get("category", "Small"))
 	profile_width_input.value = float(profile.get("width", 6.0))
-	profile_lanes_input.value = int(profile.get("lanes", 2))
+	profile_left_lanes_input.value = int(profile.get("left_lanes", 1))
+	profile_right_lanes_input.value = int(profile.get("right_lanes", 1))
 	profile_speed_input.value = float(profile.get("speed_limit", 8.0))
 	profile_surface_input.text = str(profile.get("surface", "asphalt"))
-	profile_sidewalk_input.value = float(profile.get("sidewalk_width", 1.5))
-	profile_shoulder_input.value = float(profile.get("shoulder_width", 0.0))
+	profile_left_sidewalk_input.value = float(profile.get("left_sidewalk_width", 1.5))
+	profile_right_sidewalk_input.value = float(profile.get("right_sidewalk_width", 1.5))
+	profile_left_shoulder_input.value = float(profile.get("left_shoulder_width", 0.25))
+	profile_right_shoulder_input.value = float(profile.get("right_shoulder_width", 0.25))
+	profile_curb_height_input.value = float(profile.get("curb_height", 0.15))
+	profile_curb_width_input.value = float(profile.get("curb_width", 0.15))
+	_select_option_value(profile_center_style_option, str(profile.get("center_marking_style", "dashed")))
+	_select_option_value(profile_center_color_option, str(profile.get("center_marking_color", "yellow")))
+	_select_option_value(profile_lane_style_option, str(profile.get("lane_marking_style", "dashed")))
+	_select_option_value(profile_lane_color_option, str(profile.get("lane_marking_color", "white")))
+	_select_option_value(profile_edge_color_option, str(profile.get("edge_marking_color", "white")))
 	var direction := str(profile.get("direction", "two_way"))
 	for i in 3:
 		if str(profile_direction_option.get_item_metadata(i)) == direction:
@@ -281,15 +347,91 @@ func _on_profile_selected(index: int) -> void:
 			break
 
 func _profile_values() -> Array:
-	return [profile_name_input.text, profile_category_input.text, profile_width_input.value,
-		int(profile_lanes_input.value), str(profile_direction_option.get_item_metadata(profile_direction_option.selected)),
-		profile_speed_input.value, profile_surface_input.text, profile_sidewalk_input.value, profile_shoulder_input.value]
+	var direction := str(profile_direction_option.get_item_metadata(profile_direction_option.selected))
+	var left_lanes := int(profile_left_lanes_input.value)
+	var right_lanes := int(profile_right_lanes_input.value)
+	if direction == "one_way_a_to_b":
+		right_lanes = max(right_lanes + left_lanes, 1)
+		left_lanes = 0
+	elif direction == "one_way_b_to_a":
+		left_lanes = max(left_lanes + right_lanes, 1)
+		right_lanes = 0
+	if left_lanes + right_lanes > 32:
+		if direction == "one_way_a_to_b":
+			right_lanes = 32
+		elif direction == "one_way_b_to_a":
+			left_lanes = 32
+		else:
+			right_lanes = 32 - left_lanes
+	return [
+		profile_name_input.text, profile_category_input.text, profile_width_input.value,
+		left_lanes, right_lanes, direction, profile_speed_input.value, profile_surface_input.text,
+		profile_left_sidewalk_input.value, profile_right_sidewalk_input.value,
+		profile_left_shoulder_input.value, profile_right_shoulder_input.value,
+		str(profile_center_style_option.get_item_metadata(profile_center_style_option.selected)),
+		str(profile_center_color_option.get_item_metadata(profile_center_color_option.selected)),
+		str(profile_lane_style_option.get_item_metadata(profile_lane_style_option.selected)),
+		str(profile_lane_color_option.get_item_metadata(profile_lane_color_option.selected)),
+		str(profile_edge_color_option.get_item_metadata(profile_edge_color_option.selected)),
+		profile_curb_height_input.value, profile_curb_width_input.value
+	]
+
+func _on_profile_lane_counts_changed(_value: float) -> void:
+	if profile_left_lanes_input == null or profile_right_lanes_input == null:
+		return
+	var left := int(profile_left_lanes_input.value)
+	var right := int(profile_right_lanes_input.value)
+	if left == 0 and right > 0:
+		_select_option_value(profile_direction_option, "one_way_a_to_b")
+	elif right == 0 and left > 0:
+		_select_option_value(profile_direction_option, "one_way_b_to_a")
+	elif left > 0 and right > 0:
+		_select_option_value(profile_direction_option, "two_way")
+
+func _on_profile_direction_changed(_index: int) -> void:
+	var direction := str(profile_direction_option.get_item_metadata(profile_direction_option.selected))
+	if direction == "one_way_a_to_b":
+		profile_right_lanes_input.value = max(profile_left_lanes_input.value + profile_right_lanes_input.value, 1)
+		profile_left_lanes_input.value = 0
+	elif direction == "one_way_b_to_a":
+		profile_left_lanes_input.value = max(profile_left_lanes_input.value + profile_right_lanes_input.value, 1)
+		profile_right_lanes_input.value = 0
+	else:
+		var total := max(profile_left_lanes_input.value + profile_right_lanes_input.value, 2)
+		if profile_left_lanes_input.value == 0 or profile_right_lanes_input.value == 0:
+			profile_left_lanes_input.value = floor(total / 2.0)
+			profile_right_lanes_input.value = total - profile_left_lanes_input.value
+
+func _flip_one_way_profile() -> void:
+	var direction := str(profile_direction_option.get_item_metadata(profile_direction_option.selected))
+	if direction == "one_way_a_to_b":
+		_select_option_value(profile_direction_option, "one_way_b_to_a")
+		var lanes := profile_right_lanes_input.value
+		profile_right_lanes_input.value = 0
+		profile_left_lanes_input.value = lanes
+	elif direction == "one_way_b_to_a":
+		_select_option_value(profile_direction_option, "one_way_a_to_b")
+		var lanes := profile_left_lanes_input.value
+		profile_left_lanes_input.value = 0
+		profile_right_lanes_input.value = lanes
+	else:
+		return
+	var sidewalk := profile_left_sidewalk_input.value
+	profile_left_sidewalk_input.value = profile_right_sidewalk_input.value
+	profile_right_sidewalk_input.value = sidewalk
+	var shoulder := profile_left_shoulder_input.value
+	profile_left_shoulder_input.value = profile_right_shoulder_input.value
+	profile_right_shoulder_input.value = shoulder
 
 func _save_profile_edits() -> void:
 	if bridge == null or selected_profile_id < 0:
 		return
 	var values := _profile_values()
-	if bridge.update_road_profile(selected_profile_id, values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], values[8]):
+	var sidewalks := Vector2(values[8], values[9])
+	var shoulders := Vector2(values[10], values[11])
+	var markings := PackedStringArray([values[12], values[13], values[14], values[15], values[16]])
+	var curb := Vector2(values[17], values[18])
+	if bridge.update_road_profile(selected_profile_id, values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], sidewalks, shoulders, markings, curb):
 		_reload_road_profiles(selected_profile_id)
 		profile_status_label.text = "Profile updated. Save the city (Ctrl+S) to persist it."
 	else:
@@ -300,7 +442,11 @@ func _duplicate_profile() -> void:
 		return
 	var values := _profile_values()
 	values[0] = str(values[0]) + " Copy"
-	var new_id: int = bridge.create_road_profile(values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], values[8])
+	var sidewalks := Vector2(values[8], values[9])
+	var shoulders := Vector2(values[10], values[11])
+	var markings := PackedStringArray([values[12], values[13], values[14], values[15], values[16]])
+	var curb := Vector2(values[17], values[18])
+	var new_id: int = bridge.create_road_profile(values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], sidewalks, shoulders, markings, curb)
 	if new_id >= 0:
 		_reload_road_profiles(new_id)
 		profile_status_label.text = "Profile duplicated. Save the city (Ctrl+S) to persist it."

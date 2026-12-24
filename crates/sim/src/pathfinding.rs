@@ -100,9 +100,12 @@ mod tests {
         let b = r.add_node([10.0, 0.0]);
         let profile_id = r.add_profile(RoadProfile {
             id: 0, name: "One way dirt".into(), category: "Highway".into(),
-            width: 3.0, lanes: 1, direction: RoadDirection::OneWayAToB,
+            width: 3.0, lanes: 1, left_lanes: Some(0), right_lanes: Some(1), direction: RoadDirection::TwoWay,
             speed_limit: 2.2, surface: "dirt".into(), sidewalk_width: 0.0, shoulder_width: 0.0,
             left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0,
+            center_marking_style: "none".into(), center_marking_color: "yellow".into(),
+            lane_marking_style: "dashed".into(), lane_marking_color: "white".into(),
+            edge_marking_color: "white".into(), curb_height: 0.15, curb_width: 0.15,
         }).unwrap();
         r.add_segment(a, b, profile_id).unwrap();
         let t = Terrain::default_world();

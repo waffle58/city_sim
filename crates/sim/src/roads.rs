@@ -18,7 +18,13 @@ pub struct RoadProfile {
     #[serde(default = "default_profile_category")]
     pub category: String,
     pub width: f32,
+    /// Legacy total lane count. New profiles use per-direction counts below.
     pub lanes: u8,
+    /// Lanes on the geometric left/right when looking from segment A to B.
+    #[serde(default)]
+    pub left_lanes: Option<u8>,
+    #[serde(default)]
+    pub right_lanes: Option<u8>,
     #[serde(default)]
     pub direction: RoadDirection,
     #[serde(alias = "speed", default = "default_speed_limit")]
@@ -41,18 +47,46 @@ pub struct RoadProfile {
     /// Reserved cross-section budget for a future median.
     #[serde(default)]
     pub median_width: f32,
+    #[serde(default = "default_center_marking_style")]
+    pub center_marking_style: String,
+    #[serde(default = "default_center_marking_color")]
+    pub center_marking_color: String,
+    #[serde(default = "default_lane_marking_style")]
+    pub lane_marking_style: String,
+    #[serde(default = "default_lane_marking_color")]
+    pub lane_marking_color: String,
+    #[serde(default = "default_edge_marking_color")]
+    pub edge_marking_color: String,
+    #[serde(default = "default_curb_height")]
+    pub curb_height: f32,
+    #[serde(default = "default_curb_width")]
+    pub curb_width: f32,
 }
 
 fn default_profile_category() -> String { "Small".into() }
 fn default_speed_limit() -> f32 { 8.0 }
 fn default_surface() -> String { "asphalt".into() }
+fn default_center_marking_style() -> String { "dashed".into() }
+fn default_center_marking_color() -> String { "yellow".into() }
+fn default_lane_marking_style() -> String { "dashed".into() }
+fn default_lane_marking_color() -> String { "white".into() }
+fn default_edge_marking_color() -> String { "white".into() }
+fn default_curb_height() -> f32 { 0.15 }
+fn default_curb_width() -> f32 { 0.15 }
 
 impl RoadProfile {
     pub fn validate(&self) -> Result<(), String> {
         if self.name.trim().is_empty() { return Err("road profile name cannot be empty".into()); }
         if self.category.trim().is_empty() { return Err("road profile category cannot be empty".into()); }
         if !self.width.is_finite() || self.width <= 0.0 { return Err("road profile total cross-section width must be finite and positive".into()); }
-        if self.lanes == 0 || self.lanes > 32 { return Err("road profile lanes must be between 1 and 32".into()); }
+        let total_lanes = self.lane_count_on(0) as u16 + self.lane_count_on(1) as u16;
+        if total_lanes == 0 || total_lanes > 32 { return Err("road profile must have between 1 and 32 total lanes".into()); }
+        if self.direction == RoadDirection::OneWayAToB && (self.lane_count_on(0) != 0 || self.lane_count_on(1) == 0) {
+            return Err("A-to-B one-way profiles require lanes only on the right side".into());
+        }
+        if self.direction == RoadDirection::OneWayBToA && (self.lane_count_on(1) != 0 || self.lane_count_on(0) == 0) {
+            return Err("B-to-A one-way profiles require lanes only on the left side".into());
+        }
         if !self.speed_limit.is_finite() || self.speed_limit < 0.0 { return Err("road profile speed limit must be finite and non-negative".into()); }
         for (name, value) in [
             ("sidewalk", self.sidewalk_width), ("shoulder", self.shoulder_width),
@@ -60,19 +94,52 @@ impl RoadProfile {
             ("right sidewalk", self.right_sidewalk_width.unwrap_or(self.sidewalk_width)),
             ("left shoulder", self.left_shoulder_width.unwrap_or(self.shoulder_width)),
             ("right shoulder", self.right_shoulder_width.unwrap_or(self.shoulder_width)),
-            ("median", self.median_width),
+            ("median", self.median_width), ("curb height", self.curb_height), ("curb width", self.curb_width),
         ] {
             if !value.is_finite() || value < 0.0 {
                 return Err(format!("road profile {} width must be finite and non-negative", name));
             }
         }
         if self.surface.trim().is_empty() { return Err("road profile surface cannot be empty".into()); }
+        for (name, style) in [("center", &self.center_marking_style), ("lane", &self.lane_marking_style)] {
+            if !["none", "dashed", "solid", "double"].contains(&style.as_str()) {
+                return Err(format!("{} marking style must be none, dashed, solid, or double", name));
+            }
+        }
+        for (name, color) in [("center", &self.center_marking_color), ("lane", &self.lane_marking_color), ("edge", &self.edge_marking_color)] {
+            if !["white", "yellow"].contains(&color.as_str()) {
+                return Err(format!("{} marking color must be white or yellow", name));
+            }
+        }
         let lane_width = self.lane_width();
         if !self.carriageway_width().is_finite() || self.carriageway_width() <= 0.0 || lane_width < MIN_LANE_WIDTH {
             return Err(format!("road profile leaves {:.2} m per lane; minimum lane width is {:.2} m", lane_width, MIN_LANE_WIDTH));
         }
         Ok(())
     }
+
+    /// Return the configured lane count on a physical side. Missing values are
+    /// interpreted from the legacy total lane count and direction.
+    pub fn lane_count_on(&self, side: u8) -> u8 {
+        let explicit = if side == 0 { self.left_lanes } else { self.right_lanes };
+        explicit.unwrap_or_else(|| match self.direction {
+            RoadDirection::TwoWay => if side == 0 { self.lanes / 2 } else { self.lanes - self.lanes / 2 },
+            RoadDirection::OneWayAToB => if side == 1 { self.lanes } else { 0 },
+            RoadDirection::OneWayBToA => if side == 0 { self.lanes } else { 0 },
+        })
+    }
+
+    pub fn effective_direction(&self) -> RoadDirection {
+        if self.direction != RoadDirection::TwoWay { return self.direction; }
+        match (self.lane_count_on(0), self.lane_count_on(1)) {
+            (0, right) if right > 0 => RoadDirection::OneWayAToB,
+            (left, 0) if left > 0 => RoadDirection::OneWayBToA,
+            _ => RoadDirection::TwoWay,
+        }
+    }
+
+    pub fn left_carriageway_width(&self) -> f32 { self.lane_width() * self.lane_count_on(0) as f32 }
+    pub fn right_carriageway_width(&self) -> f32 { self.lane_width() * self.lane_count_on(1) as f32 }
 
     pub fn sidewalk_width_on(&self, side: u8) -> f32 {
         if side == 0 { self.left_sidewalk_width.unwrap_or(self.sidewalk_width) }
@@ -91,15 +158,16 @@ impl RoadProfile {
     }
 
     pub fn lane_width(&self) -> f32 {
-        self.carriageway_width() / self.lanes.max(1) as f32
+        let total = (self.lane_count_on(0) as u16 + self.lane_count_on(1) as u16).max(1);
+        self.carriageway_width() / total as f32
     }
 
     pub fn default_profiles() -> Vec<Self> {
         vec![
-            Self { id: 0, name: "Local Street".into(), category: "Small".into(), width: 9.5, lanes: 2, direction: RoadDirection::TwoWay, speed_limit: 8.0, surface: "asphalt".into(), sidewalk_width: 1.5, shoulder_width: 0.25, left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0 },
-            Self { id: 1, name: "Avenue".into(), category: "Medium".into(), width: 17.0, lanes: 4, direction: RoadDirection::TwoWay, speed_limit: 13.9, surface: "asphalt".into(), sidewalk_width: 2.0, shoulder_width: 0.5, left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0 },
-            Self { id: 2, name: "Boulevard".into(), category: "Large".into(), width: 25.0, lanes: 6, direction: RoadDirection::TwoWay, speed_limit: 16.7, surface: "asphalt".into(), sidewalk_width: 2.5, shoulder_width: 1.0, left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0 },
-            Self { id: 3, name: "Highway".into(), category: "Highway".into(), width: 16.0, lanes: 4, direction: RoadDirection::TwoWay, speed_limit: 27.8, surface: "asphalt".into(), sidewalk_width: 0.0, shoulder_width: 1.0, left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0 },
+            Self { id: 0, name: "Local Street".into(), category: "Small".into(), width: 9.5, lanes: 2, left_lanes: None, right_lanes: None, direction: RoadDirection::TwoWay, speed_limit: 8.0, surface: "asphalt".into(), sidewalk_width: 1.5, shoulder_width: 0.25, left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0, center_marking_style: "dashed".into(), center_marking_color: "yellow".into(), lane_marking_style: "dashed".into(), lane_marking_color: "white".into(), edge_marking_color: "white".into(), curb_height: 0.15, curb_width: 0.15 },
+            Self { id: 1, name: "Avenue".into(), category: "Medium".into(), width: 17.0, lanes: 4, left_lanes: None, right_lanes: None, direction: RoadDirection::TwoWay, speed_limit: 13.9, surface: "asphalt".into(), sidewalk_width: 2.0, shoulder_width: 0.5, left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0, center_marking_style: "dashed".into(), center_marking_color: "yellow".into(), lane_marking_style: "dashed".into(), lane_marking_color: "white".into(), edge_marking_color: "white".into(), curb_height: 0.15, curb_width: 0.15 },
+            Self { id: 2, name: "Boulevard".into(), category: "Large".into(), width: 25.0, lanes: 6, left_lanes: None, right_lanes: None, direction: RoadDirection::TwoWay, speed_limit: 16.7, surface: "asphalt".into(), sidewalk_width: 2.5, shoulder_width: 1.0, left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0, center_marking_style: "double".into(), center_marking_color: "yellow".into(), lane_marking_style: "dashed".into(), lane_marking_color: "white".into(), edge_marking_color: "white".into(), curb_height: 0.15, curb_width: 0.15 },
+            Self { id: 3, name: "Highway".into(), category: "Highway".into(), width: 16.0, lanes: 4, left_lanes: None, right_lanes: None, direction: RoadDirection::TwoWay, speed_limit: 27.8, surface: "asphalt".into(), sidewalk_width: 0.0, shoulder_width: 1.0, left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0, center_marking_style: "double".into(), center_marking_color: "yellow".into(), lane_marking_style: "dashed".into(), lane_marking_color: "white".into(), edge_marking_color: "white".into(), curb_height: 0.15, curb_width: 0.15 },
         ]
     }
 }
@@ -490,7 +558,7 @@ impl Roads {
     pub fn can_traverse(&self, segment_id: u32, from: u32, to: u32) -> bool {
         let Some(segment) = self.get_segment(segment_id) else { return false; };
         let Some(profile) = self.get_profile(segment.profile_id) else { return false; };
-        match profile.direction {
+        match profile.effective_direction() {
             RoadDirection::TwoWay => true,
             RoadDirection::OneWayAToB => from == segment.a && to == segment.b,
             RoadDirection::OneWayBToA => from == segment.b && to == segment.a,
@@ -943,25 +1011,38 @@ impl Roads {
     pub fn lane_center_offset(&self, seg_id: u32, lane: u8) -> f32 {
         let Some(seg) = self.get_segment(seg_id) else { return 0.0; };
         let rt = self.get_profile(seg.profile_id).expect("validated road profile");
-        let n = rt.lanes.max(1);
-        let carriageway = rt.carriageway_width();
-        let lw = carriageway / n as f32;
-        let half = carriageway * 0.5;
-        let lane = lane.min(n - 1) as f32;
-        -half + (lane + 0.5) * lw
+        let total = rt.lane_count_on(0) as u16 + rt.lane_count_on(1) as u16;
+        let lane = (lane as u16).min(total.saturating_sub(1)) as f32;
+        let lw = rt.lane_width();
+        if lane < rt.lane_count_on(0) as f32 {
+            (lane + 0.5) * lw
+        } else {
+            -(lane - rt.lane_count_on(0) as f32 + 0.5) * lw
+        }
     }
 
     pub fn default_lane(&self, seg_id: u32, going_a_to_b: bool) -> u8 {
         let Some(seg) = self.get_segment(seg_id) else { return 0; };
-        let n = self.get_profile(seg.profile_id).expect("validated road profile").lanes.max(1);
-        if going_a_to_b { 0 } else { n - 1 }
+        let profile = self.get_profile(seg.profile_id).expect("validated road profile");
+        if going_a_to_b { profile.lane_count_on(0) } else { 0 }
+    }
+
+    pub fn lane_point_on_side(&self, seg_id: u32, side: u8, lane: u8, d: f32) -> [f32; 2] {
+        let (center, tangent) = self.centerline_at(seg_id, d);
+        let left = [-tangent[1], tangent[0]];
+        let Some(seg) = self.get_segment(seg_id) else { return center; };
+        let profile = self.get_profile(seg.profile_id).expect("validated road profile");
+        let lane = lane.min(profile.lane_count_on(side).saturating_sub(1)) as f32;
+        let offset = (lane + 0.5) * profile.lane_width() * if side == 0 { 1.0 } else { -1.0 };
+        [center[0] + left[0] * offset, center[1] + left[1] * offset]
     }
 
     pub fn lane_point(&self, seg_id: u32, lane: u8, d: f32) -> [f32; 2] {
-        let (center, tangent) = self.centerline_at(seg_id, d);
-        let left = [-tangent[1], tangent[0]];
-        let off = self.lane_center_offset(seg_id, lane);
-        [center[0] + left[0] * off, center[1] + left[1] * off]
+        let Some(seg) = self.get_segment(seg_id) else { return [0.0, 0.0]; };
+        let profile = self.get_profile(seg.profile_id).expect("validated road profile");
+        let left_count = profile.lane_count_on(0);
+        if lane < left_count { self.lane_point_on_side(seg_id, 0, lane, d) }
+        else { self.lane_point_on_side(seg_id, 1, lane.saturating_sub(left_count), d) }
     }
 
     pub fn sidewalk_point(&self, seg_id: u32, side: u8, d: f32) -> [f32; 2] {
@@ -970,19 +1051,37 @@ impl Roads {
         let (center, tangent) = self.centerline_at(seg_id, d);
         let left = [-tangent[1], tangent[0]];
         let side = side.min(1);
-        let carriageway_half = rt.carriageway_width() * 0.5;
+        let carriageway_edge = if side == 0 { rt.left_carriageway_width() } else { -rt.right_carriageway_width() };
         let shoulder = rt.shoulder_width_on(side);
         let sidewalk = rt.sidewalk_width_on(side);
         let off = if side == 0 {
-            carriageway_half + shoulder + sidewalk * 0.5
+            carriageway_edge + shoulder + sidewalk * 0.5
         } else {
-            -(carriageway_half + shoulder + sidewalk * 0.5)
+            carriageway_edge - shoulder - sidewalk * 0.5
         };
         [center[0] + left[0] * off, center[1] + left[1] * off]
     }
 
     pub fn sidewalk_side_for_direction(&self, going_a_to_b: bool) -> u8 {
         if going_a_to_b { 1 } else { 0 }
+    }
+
+    /// Prefer the US right-hand-traffic sidewalk for the travel direction,
+    /// but use the opposite side when the preferred sidewalk is absent.
+    /// If neither side has a sidewalk, retain the directional side as a
+    /// fallback so existing route sampling remains defined.
+    pub fn sidewalk_side_for_segment(&self, seg_id: u32, going_a_to_b: bool) -> u8 {
+        let Some(seg) = self.get_segment(seg_id) else {
+            return self.sidewalk_side_for_direction(going_a_to_b);
+        };
+        let Some(profile) = self.get_profile(seg.profile_id) else {
+            return self.sidewalk_side_for_direction(going_a_to_b);
+        };
+        let preferred = self.sidewalk_side_for_direction(going_a_to_b);
+        if profile.sidewalk_width_on(preferred) > 0.01 { return preferred; }
+        let other = 1 - preferred;
+        if profile.sidewalk_width_on(other) > 0.01 { return other; }
+        preferred
     }
 
     /// Ordered carriageway boundary around a connected junction.
@@ -1003,9 +1102,15 @@ impl Roads {
             };
             if seg.b == node_id { tangent = [-tangent[0], -tangent[1]]; }
             let left = [-tangent[1], tangent[0]];
-            let half = profile.carriageway_width() * 0.5;
-            boundary.push([center[0] + left[0] * half, center[1] + left[1] * half]);
-            boundary.push([center[0] - left[0] * half, center[1] - left[1] * half]);
+            // At endpoint B the outward-facing tangent is reversed, so the
+            // profile's A-to-B left/right extents must swap with it.
+            let (left_edge, right_edge) = if seg.a == node_id {
+                (profile.left_carriageway_width(), profile.right_carriageway_width())
+            } else {
+                (profile.right_carriageway_width(), profile.left_carriageway_width())
+            };
+            boundary.push([center[0] + left[0] * left_edge, center[1] + left[1] * left_edge]);
+            boundary.push([center[0] - left[0] * right_edge, center[1] - left[1] * right_edge]);
             if dominant.map_or(true, |(width, _)| profile.width > width) {
                 dominant = Some((profile.width, profile.id));
             }
@@ -1055,16 +1160,22 @@ impl Roads {
 
     pub fn nearest_lane(&self, seg_id: u32, pos: [f32; 2], _going_a_to_b: bool) -> u8 {
         let Some(seg) = self.get_segment(seg_id) else { return 0; };
-        let rt = self.get_profile(seg.profile_id).expect("validated road profile");
-        let n = rt.lanes.max(1);
-        let carriageway = rt.carriageway_width();
-        let lw = carriageway / n as f32;
+        let profile = self.get_profile(seg.profile_id).expect("validated road profile");
+        let lane_width = profile.lane_width().max(0.001);
         let d = self.distance_along(seg_id, pos);
         let (center, tangent) = self.centerline_at(seg_id, d);
         let left = [-tangent[1], tangent[0]];
-        let perp = (pos[0] - center[0]) * left[0] + (pos[1] - center[1]) * left[1];
-        let from_right = perp + carriageway * 0.5;
-        ((from_right / lw).floor() as i32).clamp(0, n as i32 - 1) as u8
+        let lateral = (pos[0] - center[0]) * left[0] + (pos[1] - center[1]) * left[1];
+        if lateral >= 0.0 {
+            let count = profile.lane_count_on(0);
+            if count == 0 { return 0; }
+            (lateral / lane_width).floor().clamp(0.0, (count - 1) as f32) as u8
+        } else {
+            let count = profile.lane_count_on(1);
+            if count == 0 { return 0; }
+            profile.lane_count_on(0)
+                + ((-lateral / lane_width).floor().clamp(0.0, (count - 1) as f32) as u8)
+        }
     }
 
     pub fn closest_segment(&self, pos: [f32; 2], max_radius: f32) -> Option<(u32, f32, [f32; 2])> {
@@ -1795,9 +1906,11 @@ mod tests {
         let b = roads.add_node([20.0, 0.0]);
         let custom = RoadProfile {
             id: 0, name: "Dirt one-way highway".into(), category: "Highway".into(),
-            width: 3.0, lanes: 1, direction: RoadDirection::OneWayAToB,
+            width: 3.0, lanes: 1, left_lanes: Some(0), right_lanes: Some(1), direction: RoadDirection::OneWayAToB,
             speed_limit: 2.2352, surface: "dirt".into(), sidewalk_width: 0.0, shoulder_width: 0.0,
             left_sidewalk_width: None, right_sidewalk_width: None, left_shoulder_width: None, right_shoulder_width: None, median_width: 0.0,
+            center_marking_style: "none".into(), center_marking_color: "yellow".into(),
+            lane_marking_style: "dashed".into(), lane_marking_color: "white".into(), edge_marking_color: "white".into(), curb_height: 0.15, curb_width: 0.15,
         };
         let custom_id = roads.add_profile(custom).unwrap();
         let segment = roads.add_segment(a, b, custom_id).unwrap();
@@ -1998,6 +2111,63 @@ mod tests {
         assert!(profile.validate().is_ok());
         profile.width = 6.0;
         assert!(profile.validate().unwrap_err().contains("minimum lane width"));
+    }
+
+    #[test]
+    fn asymmetric_lane_sides_support_one_way_and_creation_direction() {
+        let mut profile = RoadProfile::default_profiles().remove(0);
+        profile.width = 12.5;
+        profile.left_sidewalk_width = Some(1.5);
+        profile.right_sidewalk_width = Some(1.5);
+        profile.left_shoulder_width = Some(0.25);
+        profile.right_shoulder_width = Some(0.25);
+        profile.left_lanes = Some(0);
+        profile.right_lanes = Some(3);
+        profile.lanes = 3;
+        profile.direction = RoadDirection::TwoWay;
+        assert_eq!(profile.effective_direction(), RoadDirection::OneWayAToB);
+        assert_eq!(profile.lane_count_on(0), 0);
+        assert_eq!(profile.lane_count_on(1), 3);
+        assert!((profile.lane_width() - 3.0).abs() < 1e-6);
+        assert!(profile.validate().is_ok());
+
+        let mut roads = Roads::default();
+        let a = roads.add_node([0.0, 0.0]);
+        let b = roads.add_node([20.0, 0.0]);
+        let profile_id = roads.add_profile(profile).unwrap();
+        let segment = roads.add_segment(a, b, profile_id).unwrap();
+        let first_right_lane = roads.lane_point_on_side(segment, 1, 0, 10.0);
+        assert!((first_right_lane[1] + 1.5).abs() < 1e-5);
+        assert_eq!(roads.default_lane(segment, true), 0);
+        assert_eq!(roads.sidewalk_side_for_segment(segment, true), 1);
+
+        let mut one_sided_walk = roads.get_profile(profile_id).unwrap().clone();
+        one_sided_walk.left_sidewalk_width = Some(0.0);
+        one_sided_walk.right_sidewalk_width = Some(3.0);
+        roads.update_profile(profile_id, one_sided_walk).unwrap();
+        assert_eq!(roads.sidewalk_side_for_segment(segment, false), 1);
+
+        let mut flipped = roads.get_profile(profile_id).unwrap().clone();
+        flipped.left_lanes = Some(3);
+        flipped.right_lanes = Some(0);
+        flipped.direction = RoadDirection::OneWayBToA;
+        roads.update_profile(profile_id, flipped).unwrap();
+        let first_left_lane = roads.lane_point_on_side(segment, 0, 0, 10.0);
+        assert!((first_left_lane[1] - 1.5).abs() < 1e-5);
+        assert_eq!(roads.get_profile(profile_id).unwrap().effective_direction(), RoadDirection::OneWayBToA);
+    }
+
+    #[test]
+    fn legacy_lane_counts_split_evenly_by_side() {
+        let mut profile = RoadProfile::default_profiles().remove(0);
+        profile.lanes = 4;
+        profile.left_lanes = None;
+        profile.right_lanes = None;
+        assert_eq!(profile.lane_count_on(0), 2);
+        assert_eq!(profile.lane_count_on(1), 2);
+        profile.lanes = 3;
+        assert_eq!(profile.lane_count_on(0), 1);
+        assert_eq!(profile.lane_count_on(1), 2);
     }
 
     #[test]

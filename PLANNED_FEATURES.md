@@ -394,3 +394,26 @@ The PRs should remain coherent and substantial. Do not split each technique into
 - Add subdued grey placeholder vehicle blocks along lane centerlines as a temporary visualization of future traffic.
 - Paint retains strong white/yellow pigment while reusing asphalt surface and normal detail; audit material toggles and restore valid normal maps and anti-tiling settings.
 - Investigate road-surface normal variation and a true curb elevation profile; expose curb dimensions/height in profiler metrics.
+
+
+## Version 0.02 — road cross-section and one-way foundation
+
+**PR 1 (55): `0.02-1-55-PreAlpha`**
+
+- Replace one total lane count with independent left/right lane counts, preserving legacy save compatibility. Segment A-to-B remains the permanent orientation reference: looking toward B, left and right retain their standard meanings.
+- Use US right-hand traffic. A-to-B vehicles occupy the right side; B-to-A vehicles occupy the left. Either side may have zero lanes, enabling one-way roads with one or multiple lanes. A flip action swaps the active direction and left/right roadside configuration.
+- Build lane geometry and debug paths independently per side. Derive one-way arrows from the stored segment orientation and show them only while Road mode or debug paths are visible.
+- Allow one sidewalk and shoulder per side, independently optional. Pedestrian route sampling uses the preferred traffic-side sidewalk and falls back to the opposite side if that is the only sidewalk present.
+- Make center markings and same-direction lane dividers profile-configurable: none, dashed, solid, or solid double; white or yellow. Keep edge lines solid with an independently selectable white/yellow color.
+- Add profile controls for curb width/height and generate actual raised curb geometry. Keep the cross-section modular so future road surfaces can extend beyond the current ribbon layout.
+- Add shallow transverse sidewalk expansion joints as geometry, reusing the shared concrete albedo, normal, and ORM maps. Keep them subtle rather than introducing a new authored texture.
+- Remove temporary ghost-car blocks and hide yellow road-node markers outside Road mode and debug-path mode.
+- Refine paint integration with asphalt texture grain/roughness and lighten the concrete response toward the attached light poured-concrete reference.
+
+**Validation gates**
+- Run `cargo verify` and the Rust road-profile regression tests.
+- In Godot 4.7.2, verify legacy save loading, 1/2/3-lane one-way profiles, both travel directions, asymmetric two-way roads, one-sided/no sidewalks, curb dimensions, sidewalk joints, each marking style/color, and editor/debug-only arrows and nodes.
+- Compare close and overview visuals for asphalt paint integration and concrete sidewalk color. Check mesh winding, curb normals, and the transition where sidewalks/curbs meet junction patches.
+
+**Next milestone — proper intersections**
+- With the per-side cross-section and marking controls established, resume the topology-aware intersection system. Intersections must own junction geometry, curb returns, crosswalks, stop bars, turn arrows, and lane continuity; segment-end marking clearances remain provisional until then.

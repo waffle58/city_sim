@@ -150,7 +150,7 @@ void fragment() {
     if (marking_overlay) {
         // Paint reuses asphalt maps and retains only a trace of their grain.
         float paint_grain = dot(albedo.rgb, vec3(0.299, 0.587, 0.114));
-        base_color = marking_tint * mix(0.96, clamp(paint_grain, 0.65, 1.15), marking_texture_influence);
+        base_color = marking_tint * mix(0.90, clamp(paint_grain, 0.55, 1.25), marking_texture_influence);
     }
     if (wear_strength > 0.001) {
         // A shared grayscale mask can later carry cracks, patches, and edge wear.
@@ -159,7 +159,7 @@ void fragment() {
     }
     ALBEDO = base_color;
     AO = clamp(orm.r, 0.0, 1.0);
-    ROUGHNESS = marking_overlay ? max(clamp(orm.g, 0.04, 1.0), 0.82) : clamp(orm.g, 0.04, 1.0);
+    ROUGHNESS = marking_overlay ? max(clamp(orm.g, 0.04, 1.0), 0.88) : clamp(orm.g, 0.04, 1.0);
     METALLIC = clamp(orm.b, 0.0, 1.0);
     vec3 tangent_normal = normalize(mix(vec3(0.0, 0.0, 1.0), sampled_normal * 2.0 - 1.0, normal_strength));
     NORMAL_MAP = tangent_normal * 0.5 + 0.5;

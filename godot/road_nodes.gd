@@ -1,9 +1,13 @@
 extends Node3D
 
 @export var bridge_path: NodePath = "../CityBridge"
+@export var road_editor_path: NodePath = "../RoadEditor"
+@export var debug_paths_path: NodePath = "../DebugPaths"
 @export var node_radius := 1.5
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
+@onready var road_editor: Node = get_node_or_null(road_editor_path)
+@onready var debug_paths: Node = get_node_or_null(debug_paths_path)
 var last_rev := -1
 var node_mi: MultiMeshInstance3D
 var _last_node_buffer := PackedFloat32Array()
@@ -11,6 +15,7 @@ var _last_node_buffer := PackedFloat32Array()
 func _ready() -> void:
 	node_mi = _make_mm(SphereMesh.new(), node_radius, Color(1.0, 0.9, 0.2))
 	add_child(node_mi)
+	node_mi.visible = false
 
 func _make_mm(sphere: SphereMesh, radius: float, color: Color) -> MultiMeshInstance3D:
 	var mi := MultiMeshInstance3D.new()
@@ -38,6 +43,10 @@ func _process(_delta: float) -> void:
 
 func _process_profiled(_delta: float) -> void:
 	if bridge == null: return
+	var editor_active := road_editor != null and road_editor.is_active
+	var debug_visible := debug_paths != null and debug_paths.show_paths
+	node_mi.visible = editor_active or debug_visible
+	if not node_mi.visible: return
 	var rev: int = bridge.get_roads_revision()
 	if rev == last_rev: return
 	last_rev = rev
