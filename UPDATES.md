@@ -619,3 +619,42 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 **Validation**
 - Changes target the exact Godot 4.7.2 parser diagnostics reported after PR #55.
 - No Godot editor/runtime parse pass was available when preparing this fix; reopen the project and confirm all three scripts load without parse errors.
+
+
+## 2026-12-23 — PR 3 (57): Home mode and editor input behavior
+
+**What changed**
+- Add a true Home/no-tool mode as the default startup state.
+- Make Road (Alt+R), Select (V), and Destruction (B) shortcuts toggle their mode back to Home; Terrain's T shortcut follows the same toggle contract when Terrain is implemented.
+- Escape clears an active Select selection or cancels an in-progress Road placement first; when no operation is active, Escape returns to Home.
+- Prevent global editor shortcuts from firing while a LineEdit or TextEdit has keyboard focus.
+- Restore road-node markers in Select mode while keeping them hidden in Home; debug paths continue to override Home visibility.
+- Record the remaining road, sidewalk, curb, material, profile-editor, and validation backlog in `PLANNED_FEATURES.md`.
+
+**Validation**
+- Source changes target the reported mode/input behavior. Godot 4.7.2 runtime validation has not been run; test keyboard focus, mode toggles, Escape sequencing, preview visibility, and debug override before merging.
+
+
+## 2026-12-23 — Planning housekeeping (direct to master; no release PR)
+
+**What changed**
+- Reorganized `PLANNED_FEATURES.md` into an authoritative, versioned PR execution roadmap. Every outstanding item from the prior plan is assigned to a future PR or explicitly deferred; detailed historical notes are retained in the archive.
+- Established PR 4 (58) as `0.02-4-58-PreAlpha`, focused on profile-editor workflow, safe profile updates/duplication, and complete keyboard-focus handling.
+- Added the current human-readable release identifier below `SAVE_VERSION` in `crates/sim/src/save.rs`. This comment is bookkeeping only and does not change the serialized save-format version.
+- Corrected the previous plan's literal escaped-newline heading formatting.
+
+**Validation**
+- Documentation and comment-only source change. No Rust or Godot runtime behavior changed; no build was run.
+
+
+## 2026-12-23 — Expanded milestone and terrain roadmap (direct to master; no release PR)
+
+**What changed**
+- Added a dedicated 0.04 terrain milestone covering terrain data/persistence, chunked rendering and picking, an actual terrain sculpting tool with undo/redo, terrain materials/painting, road integration, and scalability.
+- Expanded the roadmap from 0.03 through 0.09 so the project progresses through substantial multi-PR updates instead of jumping directly to 0.1.
+- Assigned parcels/zoning/foundation preparation to 0.05, simulation integrity to 0.06, asset and visual quality to 0.07, unified city editing to 0.08, and a pre-building stabilization gate to 0.09. Kept 0.10 as the genuine building framework milestone.
+- Reassigned road editing, persistent IDs, profile portability, and editor polish to a coherent 0.03 sequence.
+- Preserved the prior detailed technical archive and explicit deferral list.
+
+**Validation**
+- Planning-only change. No runtime code, save schema, or current release version changed. No build was run.
