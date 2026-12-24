@@ -591,3 +591,20 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 
 **Validation**
 - Changes directly address the compiler diagnostics reported by `cargo verify`. A fresh `cargo verify` run is still required; no local Rust build was run when preparing this patch.
+
+
+## In progress — [PR 1 (55): `0.02-1-55-PreAlpha` — Asymmetric one-way roads, configurable markings, and curb geometry](https://github.com/waffle58/city_sim/pull/55)
+
+**What changed**
+- Replace the single total-lane layout with left/right lane counts relative to each segment's persistent A-to-B creation direction. Legacy saves retain their old total lane count and are split into directional sides when no explicit counts exist.
+- Make zero lanes on one side a valid one-way layout. A-to-B traffic uses the right side and B-to-A uses the left, following US right-hand traffic. Add a profile flip action that swaps the active direction and side-specific roadside features.
+- Rebuild road cross-sections, lane center paths, sidewalk paths, and junction outlines from asymmetric left/right extents. Sidewalk routing prefers the right-hand side for travel direction and falls back to the opposite side when only that sidewalk exists.
+- Expose center-line and lane-divider styles (none, dashed, solid, solid double) and white/yellow colors, plus edge-line color, per-side sidewalk/shoulder widths, and curb dimensions in the road profile editor.
+- Add raised 3D curb geometry and shallow geometric sidewalk expansion joints using the shared concrete PBR maps.
+- Add translucent direction arrows for one-way roads while Road mode or debug paths are visible. Hide road-node markers outside those modes.
+- Remove the temporary grey ghost-car blocks.
+- Increase asphalt texture influence and roughness variation in paint overlays. Lift and neutralize concrete to better match light poured-concrete sidewalks.
+
+**Validation**
+- Static source review and added Rust regression tests for asymmetric lane allocation, one-way direction derivation, lane placement, and legacy lane-count migration.
+- A local Rust build and Godot 4.7.2 runtime/shader validation were not available in this environment. Run `cargo verify`, then inspect one-way roads in both directions, asymmetric lane counts, markings, curbs, sidewalk joints, and debug visibility in Godot.

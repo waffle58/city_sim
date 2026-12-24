@@ -861,7 +861,7 @@ impl Sim {
             let Some(seg_id) = self.route_segment(a, b) else { continue; };
             let Some(seg) = self.roads.get_segment(seg_id) else { continue; };
             let from_a = seg.a == a;
-            let side = self.roads.sidewalk_side_for_direction(from_a);
+            let side = self.roads.sidewalk_side_for_segment(seg_id, from_a);
 
             let n = ((seg.length / SAMPLE_STEP).ceil() as i32).max(1) as usize;
             let seg_samples: Vec<[f32; 2]> = (0..=n).map(|j| {
