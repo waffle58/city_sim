@@ -12,7 +12,6 @@
 [ext_resource type="Script" uid="uid://8mxo0lqtc3pc" path="res://editor_ui.gd" id="10_4c57u"]
 [ext_resource type="Script" uid="uid://b4i460lb8p36m" path="res://select_editor.gd" id="11_efxa6"]
 [ext_resource type="Script" uid="uid://b0x03rtas6q1t" path="res://destruction_editor.gd" id="12_dg77c"]
-[ext_resource type="Script" path="res://performance_monitor.gd" id="13_perf"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_xvvda"]
 
@@ -110,6 +109,3 @@ script = ExtResource("11_efxa6")
 
 [node name="DestructionEditor" type="Node3D" parent="." unique_id=1408456745]
 script = ExtResource("12_dg77c")
-
-[node name="PerformanceMonitor" type="Node" parent="."]
-script = ExtResource("13_perf")

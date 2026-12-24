@@ -316,6 +316,11 @@ func _node_position(node_id: int) -> Vector2:
 	return Vector2.ZERO
 
 func _process(_delta: float) -> void:
+	var profile_started := PerformanceMonitor.begin_scope("Godot/road_editor._process")
+	_process_profiled(_delta)
+	PerformanceMonitor.end_scope("Godot/road_editor._process", profile_started)
+
+func _process_profiled(_delta: float) -> void:
 	if not is_active or bridge == null:
 		return
 	var cam := get_viewport().get_camera_3d()

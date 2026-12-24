@@ -635,6 +635,7 @@ impl Roads {
     // ---- Add ----
 
     pub fn add_segment(&mut self, a: u32, b: u32, profile_id: u32) -> Result<u32, String> {
+        crate::profile_scope!("Rust/roads.add_segment");
         self.add_full(a, b, profile_id, ElevationMode::Follow, None)
     }
 
@@ -754,6 +755,7 @@ impl Roads {
     /// Delete a single segment. Orphan endpoints (degree 0 after removal) are
     /// automatically cleaned up. Returns true if the segment existed.
     pub fn delete_segment(&mut self, seg_id: u32) -> bool {
+        crate::profile_scope!("Rust/roads.delete_segment");
         let Some(&idx) = self.seg_map.get(&seg_id) else { return false; };
         let seg = self.segments.remove(idx);
         self.rebuild_seg_map();
@@ -792,6 +794,7 @@ impl Roads {
     /// translate with it (cubic: ctrl_a for a-endpoint, ctrl_b for b-endpoint;
     /// quadratic: full translation when one endpoint moves, average when both).
     pub fn move_nodes(&mut self, moves: &[(u32, [f32; 2])]) -> u32 {
+        crate::profile_scope!("Rust/roads.move_nodes");
         let mut deltas: HashMap<u32, [f32; 2]> = HashMap::new();
         let mut moved_count = 0u32;
         for &(id, new_pos) in moves {

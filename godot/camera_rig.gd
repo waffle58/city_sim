@@ -41,6 +41,11 @@ func _ready() -> void:
 	_apply_camera_transform()
 
 func _process(delta: float) -> void:
+	var profile_started := PerformanceMonitor.begin_scope("Godot/camera_rig._process")
+	_process_profiled(delta)
+	PerformanceMonitor.end_scope("Godot/camera_rig._process", profile_started)
+
+func _process_profiled(delta: float) -> void:
 	var move := Vector3.ZERO
 	if Input.is_key_pressed(KEY_W): move.z -= 1.0
 	if Input.is_key_pressed(KEY_S): move.z += 1.0

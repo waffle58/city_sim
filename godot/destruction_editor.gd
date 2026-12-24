@@ -121,6 +121,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _process(_delta: float) -> void:
+	var profile_started := PerformanceMonitor.begin_scope("Godot/destruction_editor._process")
+	_process_profiled(_delta)
+	PerformanceMonitor.end_scope("Godot/destruction_editor._process", profile_started)
+
+func _process_profiled(_delta: float) -> void:
 	if not is_active or bridge == null: return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null: return

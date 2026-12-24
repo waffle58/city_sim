@@ -1,4 +1,5 @@
 //crates/sim/src
+pub mod profiling;
 mod random;
 mod save;
 mod sim;
@@ -10,6 +11,7 @@ mod spatial;
 mod pathfinding;
 
 pub use self::random::stable_random;
+pub use self::profiling::{drain_profile_samples, ProfileSample, ProfileScope};
 pub use self::sim::{
     Civ,
     DeadCiv, 

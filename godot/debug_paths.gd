@@ -34,6 +34,11 @@ func _make_lines_node(color: Color) -> MeshInstance3D:
 	return mi
 
 func _process(_delta: float) -> void:
+	var profile_started := PerformanceMonitor.begin_scope("Godot/debug_paths._process")
+	_process_profiled(_delta)
+	PerformanceMonitor.end_scope("Godot/debug_paths._process", profile_started)
+
+func _process_profiled(_delta: float) -> void:
 	if not show_paths or bridge == null: return
 	var rev: int = bridge.get_roads_revision()
 	if rev == last_rev: return

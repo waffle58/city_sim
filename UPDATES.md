@@ -534,3 +534,24 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 
 **Validation**
 - Static source review only. Godot 4.7.2 parser/runtime testing and profiler overhead measurements remain required. The custom profiler reports CPU-side timings and rendering counters; use Godot's Visual Profiler for actual GPU timing.
+
+
+## 2026-12-23 — PR 30 (51): 0.01-30-51-PreAlpha — Shared subsystem profiler and engine research
+
+**What changed**
+- Replaced automatic spike-triggered flight recording, F10 captures, F6 markers, and circular history with a shared interval profiler that aggregates explicit GDScript and Rust scope measurements.
+- Moved the profiler to an autoload so individual scripts can report their own callback/rebuild timings without depending on a scene-owned profiler node.
+- Added Rust thread-local scope aggregation and a bridge drain API. Instrumented simulation ticks, road mutations, terrain chunk mesh generation, and selected bridge data-export calls.
+- Added per-script timings for the camera, road renderer, terrain renderer, road editor, and selection editor, plus detailed road/terrain rebuild and drag scopes.
+- Retained frame-time percentiles, Godot process/physics/render counters, JSONL interval logging, and road rebuild events.
+- Added PERFORMANCE_RESEARCH.md covering Megacity/Bevy, a Rust city renderer, Pocket City 2, Godot profiling/rendering backends, and the engine-choice decision framework.
+
+**Why**
+The automatic flight recorder did not attribute time to the scripts and Rust modules doing the work. The shared collector now receives explicit local measurements from each subsystem, making the profiler reusable without putting every measurement in one GDScript or Rust file.
+
+**Validation / limitations**
+- Static source changes only. Godot 4.7.2 parsing/runtime behavior and Rust compilation/tests have not yet been run in this environment.
+- Rust and GDScript scope timings are inclusive. Parent process scopes include nested rebuild/drag scopes; do not add their totals together.
+- Rust thread-local samples are currently collected from the thread that drains the bridge. Work performed on other Rust threads will need its own aggregation/drain strategy if parallel simulation is introduced.
+- GPU execution is not measured by these scopes. Use Godot Visual Profiler and compare D3D12 against Vulkan before drawing engine-level conclusions.
+- Profiler overhead still needs a controlled enabled/disabled measurement before trusting very short scopes.

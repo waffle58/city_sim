@@ -21,6 +21,7 @@ pub fn segment_cost(seg_id: u32, roads: &Roads, terrain: &Terrain) -> u32 {
 /// Route over persistent RoadNode IDs. Search state is stored by dense vector
 /// position, while the heap and returned path retain stable road IDs.
 pub fn find_path(roads: &Roads, terrain: &Terrain, from: u32, to: u32) -> Option<Vec<u32>> {
+    crate::profile_scope!("Rust/pathfinding.find_path");
     let n = roads.nodes.len();
     let from_idx = roads.node_index(from)?;
     roads.node_index(to)?;

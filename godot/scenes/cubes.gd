@@ -55,6 +55,11 @@ func _sync_civs() -> void:
 	multimesh.buffer = buf
 
 func _process(delta: float) -> void:
+	var profile_started := PerformanceMonitor.begin_scope("Godot/scenes_cubes._process")
+	_process_profiled(delta)
+	PerformanceMonitor.end_scope("Godot/scenes_cubes._process", profile_started)
+
+func _process_profiled(delta: float) -> void:
 	if bridge == null: return
 	var ticked: bool = bridge.tick(delta)
 	var count: int = bridge.get_civ_count()

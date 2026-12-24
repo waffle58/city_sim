@@ -463,6 +463,7 @@ impl Terrain {
     }
 
     pub fn chunk_mesh(&self, cx: u32, cy: u32) -> ChunkMesh {
+        crate::profile_scope!("Rust/terrain.chunk_mesh");
         let base_x = cx * TERRAIN_CHUNK_CELLS;
         let base_y = cy * TERRAIN_CHUNK_CELLS;
         let cells_x = TERRAIN_CHUNK_CELLS.min((self.cols - 1).saturating_sub(base_x));

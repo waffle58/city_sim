@@ -363,6 +363,7 @@ impl Sim {
     }
 
     pub fn tick(&mut self) -> (u32, u32) {
+        crate::profile_scope!("Rust/sim.tick");
         self.tick_count += 1;
         let mut died = 0u32;
         let dt = (1.0 / crate::TICKS_PER_SECOND) as f32;
