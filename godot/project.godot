@@ -25,6 +25,10 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/vsync/vsync_mode=0
 
+[autoload]
+
+PerformanceMonitor="*res://performance_monitor.gd"
+
 [physics]
 
 3d/physics_engine="Jolt Physics"

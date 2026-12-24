@@ -56,6 +56,11 @@ func _ready() -> void:
 	add_child(fps_label)
 
 func _process(delta: float) -> void:
+	var profile_started := PerformanceMonitor.begin_scope("Godot/hud._process")
+	_process_profiled(delta)
+	PerformanceMonitor.end_scope("Godot/hud._process", profile_started)
+
+func _process_profiled(delta: float) -> void:
 	_fps_refresh_elapsed += delta
 	if _fps_refresh_elapsed < FPS_REFRESH_INTERVAL:
 		return

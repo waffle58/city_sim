@@ -37,6 +37,21 @@ impl INode for CityBridge {
 #[godot_api]
 impl CityBridge {
     #[func]
+    fn drain_profile_samples(&self) -> Array<VarDictionary> {
+        let mut out = Array::<VarDictionary>::new();
+        for sample in sim::drain_profile_samples() {
+            let mut item = VarDictionary::new();
+            item.set("name", sample.name);
+            item.set("calls", sample.calls as i64);
+            item.set("total_ms", sample.total_ns as f64 / 1_000_000.0);
+            item.set("average_ms", sample.total_ns as f64 / sample.calls.max(1) as f64 / 1_000_000.0);
+            item.set("max_ms", sample.max_ns as f64 / 1_000_000.0);
+            out.push(&item);
+        }
+        out
+    }
+
+    #[func]
     fn init_world(&mut self, save_path: GString) {
         let path = save_path.to_string();
         match Sim::load(&path) {
@@ -51,6 +66,7 @@ impl CityBridge {
 
     #[func]
     fn tick(&mut self, delta: f64) -> bool {
+        let _profile_scope = sim::ProfileScope::new("RustBridge/tick");
         if self.paused {
             return false;
         }
@@ -104,6 +120,7 @@ impl CityBridge {
 
     #[func]
     fn get_render_buffer(&self) -> PackedFloat32Array {
+        let _profile_scope = sim::ProfileScope::new("RustBridge/get_render_buffer");
         let Some(s) = &self.sim else {
             return PackedFloat32Array::new();
         };
@@ -123,6 +140,7 @@ impl CityBridge {
 
     #[func]
     fn get_sites_buffer(&self) -> PackedFloat32Array {
+        let _profile_scope = sim::ProfileScope::new("RustBridge/get_sites_buffer");
         let Some(s) = &self.sim else {
             return PackedFloat32Array::new();
         };
@@ -436,6 +454,7 @@ impl CityBridge {
     }
     #[func]
     fn get_road_segments_buffer(&self) -> VarDictionary {
+        let _profile_scope = sim::ProfileScope::new("RustBridge/get_road_segments_buffer");
         let Some(sim) = &self.sim else { return VarDictionary::new(); };
         let terrain = &sim.terrain;
         let roads = &sim.roads;

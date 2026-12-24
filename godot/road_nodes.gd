@@ -32,6 +32,11 @@ func _make_mm(sphere: SphereMesh, radius: float, color: Color) -> MultiMeshInsta
 	return mi
 
 func _process(_delta: float) -> void:
+	var profile_started := PerformanceMonitor.begin_scope("Godot/road_nodes._process")
+	_process_profiled(_delta)
+	PerformanceMonitor.end_scope("Godot/road_nodes._process", profile_started)
+
+func _process_profiled(_delta: float) -> void:
 	if bridge == null: return
 	var rev: int = bridge.get_roads_revision()
 	if rev == last_rev: return

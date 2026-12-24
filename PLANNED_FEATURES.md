@@ -349,12 +349,25 @@ The PRs should remain coherent and substantial. Do not split each technique into
 - Spatial road chunking/dirty-region rebuilds remain the larger scalability milestone. Do not replace them with per-road-segment nodes or a fixed update throttle.
 
 
-## Automatic profiling and general performance audit — PR 29 (50)
+## Shared subsystem profiler and engine research — PR 30 (51)
 
-- Extend the JSONL session profiler with a fixed-size rolling history, automatic capture triggers for a 40 ms isolated spike or three consecutive slow frames (20 ms absolute, or 3× the slowly learned frame-time baseline with an 8 ms floor), and several seconds of pre/post-trigger frame samples. Keep the history in preallocated numeric buffers and batch disk writes after a trigger to limit normal per-frame overhead.
-- Provide F10 for a manual flight-recorder capture and F6 to cycle named test phases: idle, camera movement, selection, stationary/moving segment drag, stationary/moving node drag, and road creation. Keep a script API for custom marker names.
-- Each captured frame should correlate frame time, aggregate process/physics callback time, draw calls, primitives, and the active test marker. Capture-time snapshots include rendering objects, memory, and scene/resource counts. Continue using Godot Visual Profiler for GPU frame time; custom frame delta is not a GPU timer.
-- Static audit findings to patch where semantics are clear: avoid repeating road placement preview raycasts/snapping/intersection queries and allocating preview materials when pointer, camera, road/terrain revisions, and tool state have not changed; reuse selected-node highlight rings and avoid repeated bridge-buffer scans; update citizen route overlays only when the simulation ticks; throttle prototype FPS-label text updates.
-- Keep editor feedback continuous while inputs change. These gates must not add debounce or artificial lag to active road editing.
-- Next investigation after user captures: compare idle and interaction frame samples, isolate camera/road-editor work from renderer costs, and correlate with Godot Visual Profiler CPU/GPU data. Do not rewrite the terrain/road renderer or reduce visual fidelity without measured evidence.
-- Godot 4.7.2 runtime validation and profiler-overhead comparison are explicit acceptance gates before treating the flight recorder as a trusted measurement tool.
+**Scope**
+- Replace automatic spike-triggered flight recording, rolling history, F10 captures, and F6 markers with a shared interval profiler. Keep timing callsites local to each GDScript and Rust subsystem.
+- Instrument per-script callbacks and selected expensive operations. Measure key Godot-to-Rust call wall times separately from Rust internal scopes.
+- Aggregate Rust timings per thread and drain them through the GDExtension bridge. Keep scope names attributable to their owning module/function.
+- Report call count, total time, average time, and maximum time per scope alongside frame-time percentiles and Godot process/physics/render counters.
+- Continue writing JSONL interval logs under user://performance_logs and printing compact summaries to the console.
+- Use Godot Visual Profiler for GPU timing; runtime CPU scopes are not GPU timestamps.
+- See PERFORMANCE_RESEARCH.md for city-builder rendering precedents, Godot profiler/renderer research, and engine-choice tradeoffs.
+
+**Current direction**
+- Keep Godot + Rust GDExtension as the working architecture while diagnosing the rendering regression.
+- Compare Godot Forward+ on D3D12 and Vulkan with the same scene, camera, viewport, and workload before considering an engine change.
+- Consider a small Bevy/wgpu rendering prototype only if controlled measurements isolate a repeatable Godot engine limitation.
+- Choose the next optimization from measurements: road/terrain chunking, dirty-region rebuilds, LOD/HLOD, render-object count, upload volume, or shader/fragment cost.
+
+**Validation gates**
+- Verify GDScript parsing, Rust build/tests, bridge sample draining, and stable console/JSONL output.
+- Measure profiler overhead with instrumentation enabled and disabled.
+- Compare idle, terrain-only, roads-only, terrain+roads, camera movement, selection, stationary/moving segment drag, stationary/moving node drag, and road creation.
+- Do not add inclusive parent/child scope totals together. Do not treat CPU draw-submission time as GPU execution time.

@@ -401,6 +401,11 @@ func _refresh_select_panel() -> void:
 		select_info_label.text = "Selected: " + ", ".join(parts)
 
 func _process(_delta: float) -> void:
+	var profile_started := PerformanceMonitor.begin_scope("Godot/editor_ui._process")
+	_process_profiled(_delta)
+	PerformanceMonitor.end_scope("Godot/editor_ui._process", profile_started)
+
+func _process_profiled(_delta: float) -> void:
 	if profile_option != null and profile_cache.is_empty() and bridge != null:
 		_reload_road_profiles()
 	_refresh_road_panel()

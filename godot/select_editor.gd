@@ -162,7 +162,9 @@ func _refresh_selection_visual() -> void:
 			break
 	var node_positions: Dictionary = {}
 	if has_selected_nodes:
+		var node_buffer_bridge_started := PerformanceMonitor.begin_scope("GodotToRust/get_road_nodes_buffer")
 		var nodes_buf: PackedFloat32Array = bridge.get_road_nodes_buffer()
+		PerformanceMonitor.end_scope("GodotToRust/get_road_nodes_buffer", node_buffer_bridge_started)
 		for i in int(nodes_buf.size() / 3.0):
 			var node_id := int(nodes_buf[i * 3 + 2])
 			node_positions[node_id] = Vector2(nodes_buf[i * 3], nodes_buf[i * 3 + 1])
@@ -305,6 +307,11 @@ func _handle_right_click(sim_pos: Vector2) -> void:
 	_clear_selection()
 
 func _process(_delta: float) -> void:
+	var profile_started := PerformanceMonitor.begin_scope("Godot/select_editor._process")
+	_process_profiled(_delta)
+	PerformanceMonitor.end_scope("Godot/select_editor._process", profile_started)
+
+func _process_profiled(_delta: float) -> void:
 	if not is_active or bridge == null: return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null: return
@@ -343,6 +350,11 @@ func _process(_delta: float) -> void:
 		_update_hover_visual()
 
 func _apply_drag(sim_pos: Vector2) -> void:
+	var profile_started := PerformanceMonitor.begin_scope("Godot/select_editor._apply_drag")
+	_apply_drag_profiled(sim_pos)
+	PerformanceMonitor.end_scope("Godot/select_editor._apply_drag", profile_started)
+
+func _apply_drag_profiled(sim_pos: Vector2) -> void:
 	if _drag_kind == "node":
 		var delta := sim_pos - _drag_last_sim
 		if delta.length() < 0.001: return
@@ -363,12 +375,16 @@ func _apply_drag(sim_pos: Vector2) -> void:
 			xs.append(current_pos.x + delta.x)
 			ys.append(current_pos.y + delta.y)
 		if ids.size() > 0:
+			var move_bridge_started := PerformanceMonitor.begin_scope("GodotToRust/move_road_nodes")
 			bridge.move_road_nodes(ids, xs, ys)
+			PerformanceMonitor.end_scope("GodotToRust/move_road_nodes", move_bridge_started)
 			_refresh_selection_visual()
 	elif _drag_kind == "segment":
 		var delta := sim_pos - _drag_last_sim
 		if delta.length() < 0.001: return
+		var drag_bridge_started := PerformanceMonitor.begin_scope("GodotToRust/drag_road_segment")
 		bridge.drag_road_segment(_drag_seg_id, _drag_seg_t, sim_pos.x, sim_pos.y)
+		PerformanceMonitor.end_scope("GodotToRust/drag_road_segment", drag_bridge_started)
 		_refresh_selection_visual()
 
 func _delete_selection() -> void:

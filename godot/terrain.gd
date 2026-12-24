@@ -31,6 +31,11 @@ func _ready() -> void:
 		])
 
 func _process(_delta: float) -> void:
+	var profile_started := PerformanceMonitor.begin_scope("Godot/terrain._process")
+	_process_profiled(_delta)
+	PerformanceMonitor.end_scope("Godot/terrain._process", profile_started)
+
+func _process_profiled(_delta: float) -> void:
 	if bridge == null:
 		return
 	var rev: int = bridge.get_terrain_revision()
@@ -42,6 +47,11 @@ func _process(_delta: float) -> void:
 	_rebuild_changed_chunks(count)
 
 func _rebuild_changed_chunks(count: Vector2i) -> void:
+	var profile_started := PerformanceMonitor.begin_scope("Godot/terrain._rebuild_changed_chunks")
+	_rebuild_changed_chunks_profiled(count)
+	PerformanceMonitor.end_scope("Godot/terrain._rebuild_changed_chunks", profile_started)
+
+func _rebuild_changed_chunks_profiled(count: Vector2i) -> void:
 	var started_usec := Time.get_ticks_usec()
 	if count.x <= 0 or count.y <= 0:
 		return
@@ -55,7 +65,9 @@ func _rebuild_changed_chunks(count: Vector2i) -> void:
 			if chunk_revisions.get(key, -1) == revision:
 				continue
 
+			var bridge_started := PerformanceMonitor.begin_scope("GodotToRust/get_terrain_chunk")
 			var data: Dictionary = bridge.get_terrain_chunk(cx, cy)
+			PerformanceMonitor.end_scope("GodotToRust/get_terrain_chunk", bridge_started)
 			var positions: PackedVector3Array = data.get("positions", PackedVector3Array())
 			var indices: PackedInt32Array = data.get("indices", PackedInt32Array())
 			if positions.is_empty() or indices.is_empty():
