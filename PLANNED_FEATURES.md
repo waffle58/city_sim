@@ -338,7 +338,7 @@ Goal: begin genuine building foundations only after the world foundation is stab
 - Each PR must list every assigned item and mark it implemented, tested, explicitly deferred with a reason, or still open. No planned item may silently disappear during cleanup.
 - Each PR updates `UPDATES.md`; each versioned PR also updates this roadmap and the `save.rs` version comment.
 - Static inspection is not a substitute for Godot 4.7.2 runtime validation, Rust compilation/tests, or user visual inspection. Report exactly what was and was not run.
-- PR 7 (61) is gated on PRs 4–6 being validated. Do not begin intersections on top of unverified cross-section, marking, curb, sidewalk, or material behavior.
+- PR 8 (62) is gated on PRs 5–7 being validated. Do not begin intersections on top of unverified cross-section, marking, curb, sidewalk, or material behavior.
 
 ---
 
