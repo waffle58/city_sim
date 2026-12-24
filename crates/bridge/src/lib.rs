@@ -479,11 +479,11 @@ impl CityBridge {
         profile.direction = direction;
         profile.speed_limit = speed_limit;
         profile.surface = surface.to_string();
-        if (profile.sidewalk_width != sidewalk_width) {
+        if profile.sidewalk_width != sidewalk_width {
             profile.left_sidewalk_width = None;
             profile.right_sidewalk_width = None;
         }
-        if (profile.shoulder_width != shoulder_width) {
+        if profile.shoulder_width != shoulder_width {
             profile.left_shoulder_width = None;
             profile.right_shoulder_width = None;
         }
@@ -641,7 +641,7 @@ impl CityBridge {
 
             // Independent marking geometry; leave junction clearance for future
             // intersection-owned stop bars, crosswalks, and turn arrows.
-            let start_clearance = if roads.neighbors(seg.a).len() >= 2 { 2.5 } else { 0.0 };
+            let start_clearance: f32 = if roads.neighbors(seg.a).len() >= 2 { 2.5 } else { 0.0 };
             let end_clearance = if roads.neighbors(seg.b).len() >= 2 { 2.5 } else { 0.0 };
             let line_start = start_clearance.min(seg.length);
             let line_end = (seg.length - end_clearance).max(line_start);
