@@ -692,7 +692,7 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 
 **What changed**
 - Added unique-name generation for duplicated road profiles so an existing name collision does not cause the Rust profile creation API to reject an otherwise valid duplicate.
-- Added a `+ Create New` action to the Road profile dropdown. It creates a new profile from the current editor draft and selects it without changing existing road assignments.
+- Added a `+ Create New` action to the Road profile dropdown. It creates a new profile from the current editor draft and selects it without changing existing road assignments. Long profile/category names are shortened in the dropdown to keep the popup compact.
 - Made both profile-save decisions explicitly hide the confirmation dialog.
 - Reduced the toolbar footprint and converted the context panel into a smaller, draggable window with viewport-edge clamping and small-window sizing.
 - Kept the existing single ScrollContainer so mouse-wheel scrolling is handled within the compact panel, leaving the world viewport available elsewhere.

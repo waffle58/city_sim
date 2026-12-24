@@ -89,7 +89,7 @@ These are implementation decisions to validate against the project, not dependen
 **Status: implementation in progress in PR #59.**
 
 - Fix profile duplication failures caused by name collisions by generating a unique profile name against the current Rust-owned profile list. Keep the current form values as the duplicate's source.
-- Add `+ Create New` as the final action in the Road-mode profile dropdown. It creates a new profile from the current editor values with a unique default name, then selects it for editing; it does not reassign existing road segments.
+- Add `+ Create New` as the final action in the Road-mode profile dropdown. It creates a new profile from the current editor values with a unique default name, then selects it for editing; it does not reassign existing road segments. Truncate long profile/category labels in the dropdown so the popup cannot grow beyond the panel.
 - Close the Update Existing / Create Duplicate confirmation dialog immediately after either decision.
 - Reduce the fixed toolbar and context-panel footprint. Keep the toolbar anchored; make the context panel a compact bounded window with a draggable title bar and viewport-edge clamping.
 - Keep one scroll owner. Mouse-wheel scrolling should be consumed by the context ScrollContainer only while the pointer is over the compact panel, leaving the world viewport free elsewhere.

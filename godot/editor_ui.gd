@@ -367,7 +367,13 @@ func _reload_road_profiles(preferred_id: int = -1) -> void:
 	var chosen_index := -1
 	for i in profile_cache.size():
 		var profile: Dictionary = profile_cache[i]
-		profile_option.add_item("%s  [%s]" % [profile.get("name", "Profile"), profile.get("category", "Custom")])
+		var display_name := str(profile.get("name", "Profile"))
+		var display_category := str(profile.get("category", "Custom"))
+		if display_name.length() > 24:
+			display_name = display_name.substr(0, 21) + "..."
+		if display_category.length() > 12:
+			display_category = display_category.substr(0, 9) + "..."
+		profile_option.add_item("%s  [%s]" % [display_name, display_category])
 		profile_option.set_item_metadata(i, int(profile.get("id", -1)))
 		var profile_id: int = int(profile.get("id", -1))
 		if profile_id == preferred_id or (preferred_id < 0 and road_editor != null and profile_id == road_editor.selected_profile_id):
