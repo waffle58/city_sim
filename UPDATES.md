@@ -688,7 +688,7 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 - Source-level changes reviewed against the existing Rust create/update/assignment APIs. No Godot 4.7.2 runtime or Rust build was run in this environment; profile save choices, dialog behavior, scrolling, and keyboard focus require runtime validation.
 
 
-## 2026-12-23 — PR 5 (59): Editor panel usability and road-profile creation fixes (open)
+## 2026-12-23 — PR 5 (59): Editor panel usability and road-profile creation fixes (merged)
 
 **What changed**
 - Added unique-name generation for duplicated road profiles so an existing name collision does not cause the Rust profile creation API to reject an otherwise valid duplicate.
@@ -700,3 +700,14 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 
 **Validation**
 - Source-level changes reviewed against the existing bridge `create_road_profile` and `update_road_profile` APIs. No Godot 4.7.2 runtime or Rust build was run in this environment. Runtime validation remains required for profile-name collisions, dropdown creation, dialog dismissal, dragging/clamping, and mouse-wheel routing.
+
+
+## 2026-12-23 — PR 6 (60): CanvasLayer UI coordinate API correction (open)
+
+**What changed**
+- Replaced root-script calls to `get_viewport_rect()` with `get_viewport().get_visible_rect().size`, since the script extends `CanvasLayer`, not `Control`.
+- Replaced root-script calls to `get_global_mouse_position()` with `context_panel.get_global_mouse_position()`, using the panel Control as the coordinate owner.
+- Preserved the compact draggable panel and viewport clamping behavior.
+
+**Validation**
+- Source-level search confirms no remaining calls to the unavailable root methods. Godot 4.7.2 parsing and runtime dragging still require confirmation in the user's environment; no local Godot runtime was run.

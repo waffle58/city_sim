@@ -125,7 +125,7 @@ func _build_context_panel() -> void:
 	context_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	context_panel.size = Vector2(380, 540)
 	context_panel.custom_minimum_size = Vector2(220, 180)
-	var viewport_size := get_viewport_rect().size
+	var viewport_size := get_viewport().get_visible_rect().size
 	context_panel.position = Vector2(maxf(12.0, viewport_size.x - 400.0), 72.0)
 	add_child(context_panel)
 
@@ -168,11 +168,11 @@ func _on_context_title_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		context_dragging = event.pressed
 		if context_dragging:
-			context_drag_offset = get_global_mouse_position() - context_panel.global_position
+			context_drag_offset = context_panel.get_global_mouse_position() - context_panel.global_position
 		context_title_bar.accept_event()
 
 func _on_viewport_resized() -> void:
-	var viewport_size := get_viewport_rect().size
+	var viewport_size := get_viewport().get_visible_rect().size
 	if toolbar != null:
 		toolbar.offset_left = -minf(380.0, maxf(240.0, viewport_size.x - 24.0))
 	_clamp_context_panel()
@@ -180,7 +180,7 @@ func _on_viewport_resized() -> void:
 func _clamp_context_panel() -> void:
 	if context_panel == null:
 		return
-	var viewport_size := get_viewport_rect().size
+	var viewport_size := get_viewport().get_visible_rect().size
 	context_panel.size.x = minf(380.0, maxf(220.0, viewport_size.x - 24.0))
 	context_panel.size.y = minf(540.0, maxf(180.0, viewport_size.y - 90.0))
 	var max_x := maxf(0.0, viewport_size.x - context_panel.size.x)
@@ -702,7 +702,7 @@ func _process_profiled(_delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if context_dragging:
 		if event is InputEventMouseMotion:
-			context_panel.position = get_global_mouse_position() - context_drag_offset
+			context_panel.position = context_panel.get_global_mouse_position() - context_drag_offset
 			_clamp_context_panel()
 			get_viewport().set_input_as_handled()
 		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
