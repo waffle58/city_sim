@@ -686,3 +686,17 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 
 **Validation**
 - Source-level changes reviewed against the existing Rust create/update/assignment APIs. No Godot 4.7.2 runtime or Rust build was run in this environment; profile save choices, dialog behavior, scrolling, and keyboard focus require runtime validation.
+
+
+## 2026-12-23 — PR 5 (59): Editor panel usability and road-profile creation fixes (open)
+
+**What changed**
+- Added unique-name generation for duplicated road profiles so an existing name collision does not cause the Rust profile creation API to reject an otherwise valid duplicate.
+- Added a `+ Create New` action to the Road profile dropdown. It creates a new profile from the current editor draft and selects it without changing existing road assignments. Long profile/category names are shortened in the dropdown to keep the popup compact.
+- Made both profile-save decisions explicitly hide the confirmation dialog.
+- Reduced the toolbar footprint and converted the context panel into a smaller, draggable window with viewport-edge clamping and small-window sizing.
+- Kept the existing single ScrollContainer so mouse-wheel scrolling is handled within the compact panel, leaving the world viewport available elsewhere.
+- Deferred resizing and the full editor redesign to 0.05.
+
+**Validation**
+- Source-level changes reviewed against the existing bridge `create_road_profile` and `update_road_profile` APIs. No Godot 4.7.2 runtime or Rust build was run in this environment. Runtime validation remains required for profile-name collisions, dropdown creation, dialog dismissal, dragging/clamping, and mouse-wheel routing.

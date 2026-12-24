@@ -14,6 +14,9 @@ var toolbar: PanelContainer
 var context_panel: PanelContainer
 var context_box: VBoxContainer
 var context_scroll: ScrollContainer
+var context_title_bar: HBoxContainer
+var context_dragging: bool = false
+var context_drag_offset: Vector2 = Vector2.ZERO
 var profile_editor_box: VBoxContainer
 var profile_editor_toggle: Button
 var profile_save_dialog: ConfirmationDialog
@@ -70,7 +73,7 @@ func _ready() -> void:
 	profile_save_dialog.dialog_text = "Updating the existing profile changes every road that uses it. Creating a duplicate leaves existing roads unchanged."
 	profile_save_dialog.ok_button_text = "Create Duplicate"
 	profile_save_dialog.add_button("Update Existing", false, "update_existing")
-	profile_save_dialog.confirmed.connect(_commit_profile_duplicate)
+	profile_save_dialog.confirmed.connect(_on_profile_save_duplicate_confirmed)
 	profile_save_dialog.custom_action.connect(_on_profile_save_custom_action)
 	add_child(profile_save_dialog)
 	if editor_modes and editor_modes.has_signal("mode_changed"):
@@ -85,23 +88,27 @@ func _build_toolbar() -> void:
 	toolbar.anchor_right = 1.0
 	toolbar.anchor_top = 0.0
 	toolbar.anchor_bottom = 0.0
-	toolbar.offset_left = -520
+	toolbar.offset_left = -380
 	toolbar.offset_right = -20
-	toolbar.offset_top = 40
-	toolbar.offset_bottom = 80
+	toolbar.offset_top = 20
+	toolbar.offset_bottom = 56
 	add_child(toolbar)
 
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 8)
+	hbox.add_theme_constant_override("separation", 4)
 	toolbar.add_child(hbox)
 
-	btn_road = _make_mode_button("Road (Alt+R)", MODE_ROAD)
+	btn_road = _make_mode_button("Road", MODE_ROAD)
+	btn_road.tooltip_text = "Road mode (Alt+R)"
 	hbox.add_child(btn_road)
-	btn_select = _make_mode_button("Select (V)", MODE_SELECT)
+	btn_select = _make_mode_button("Select", MODE_SELECT)
+	btn_select.tooltip_text = "Select mode (V)"
 	hbox.add_child(btn_select)
-	btn_destruction = _make_mode_button("Destruction (B)", MODE_DESTRUCTION)
+	btn_destruction = _make_mode_button("Delete", MODE_DESTRUCTION)
+	btn_destruction.tooltip_text = "Destruction mode (B)"
 	hbox.add_child(btn_destruction)
-	btn_terrain = _make_mode_button("Terrain (T)", MODE_TERRAIN)
+	btn_terrain = _make_mode_button("Terrain", MODE_TERRAIN)
+	btn_terrain.tooltip_text = "Terrain mode (T)"
 	btn_terrain.disabled = true
 	hbox.add_child(btn_terrain)
 
@@ -115,25 +122,71 @@ func _make_mode_button(label: String, mode: int) -> Button:
 
 func _build_context_panel() -> void:
 	context_panel = PanelContainer.new()
-	context_panel.anchor_left = 1.0
-	context_panel.anchor_right = 1.0
-	context_panel.anchor_top = 0.0
-	context_panel.anchor_bottom = 1.0
-	context_panel.offset_left = -520
-	context_panel.offset_right = -20
-	context_panel.offset_top = 90
-	context_panel.offset_bottom = -24
+	context_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	context_panel.size = Vector2(380, 540)
+	context_panel.custom_minimum_size = Vector2(220, 180)
+	var viewport_size := get_viewport_rect().size
+	context_panel.position = Vector2(maxf(12.0, viewport_size.x - 400.0), 72.0)
 	add_child(context_panel)
+
+	var panel_layout := VBoxContainer.new()
+	panel_layout.add_theme_constant_override("separation", 4)
+	context_panel.add_child(panel_layout)
+
+	context_title_bar = HBoxContainer.new()
+	context_title_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	context_title_bar.add_theme_constant_override("separation", 6)
+	panel_layout.add_child(context_title_bar)
+	var title_label := Label.new()
+	title_label.text = "Editor tools"
+	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	context_title_bar.add_child(title_label)
+	var drag_hint := Label.new()
+	drag_hint.text = "Drag"
+	drag_hint.mouse_filter = Control.MOUSE_FILTER_PASS
+	drag_hint.add_theme_font_size_override("font_size", 10)
+	context_title_bar.add_child(drag_hint)
+	context_title_bar.gui_input.connect(_on_context_title_gui_input)
+
 	context_scroll = ScrollContainer.new()
 	context_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	context_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	context_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	context_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	context_panel.add_child(context_scroll)
+	context_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	context_scroll.mouse_force_pass_scroll_events = false
+	panel_layout.add_child(context_scroll)
 	context_box = VBoxContainer.new()
 	context_box.add_theme_constant_override("separation", 4)
 	context_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	context_scroll.add_child(context_box)
+	get_viewport().size_changed.connect(_on_viewport_resized)
+	call_deferred("_clamp_context_panel")
+
+func _on_context_title_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		context_dragging = event.pressed
+		if context_dragging:
+			context_drag_offset = get_global_mouse_position() - context_panel.global_position
+		context_title_bar.accept_event()
+
+func _on_viewport_resized() -> void:
+	var viewport_size := get_viewport_rect().size
+	if toolbar != null:
+		toolbar.offset_left = -minf(380.0, maxf(240.0, viewport_size.x - 24.0))
+	_clamp_context_panel()
+
+func _clamp_context_panel() -> void:
+	if context_panel == null:
+		return
+	var viewport_size := get_viewport_rect().size
+	context_panel.size.x = minf(380.0, maxf(220.0, viewport_size.x - 24.0))
+	context_panel.size.y = minf(540.0, maxf(180.0, viewport_size.y - 90.0))
+	var max_x := maxf(0.0, viewport_size.x - context_panel.size.x)
+	var max_y := maxf(0.0, viewport_size.y - context_panel.size.y)
+	context_panel.position.x = clampf(context_panel.position.x, 0.0, max_x)
+	context_panel.position.y = clampf(context_panel.position.y, 0.0, max_y)
 
 func _request_mode(mode: int) -> void:
 	if editor_modes: editor_modes.set_mode(mode)
@@ -317,11 +370,20 @@ func _reload_road_profiles(preferred_id: int = -1) -> void:
 	var chosen_index := -1
 	for i in profile_cache.size():
 		var profile: Dictionary = profile_cache[i]
-		profile_option.add_item("%s  [%s]" % [profile.get("name", "Profile"), profile.get("category", "Custom")])
+		var display_name := str(profile.get("name", "Profile"))
+		var display_category := str(profile.get("category", "Custom"))
+		if display_name.length() > 24:
+			display_name = display_name.substr(0, 21) + "..."
+		if display_category.length() > 12:
+			display_category = display_category.substr(0, 9) + "..."
+		profile_option.add_item("%s  [%s]" % [display_name, display_category])
 		profile_option.set_item_metadata(i, int(profile.get("id", -1)))
 		var profile_id: int = int(profile.get("id", -1))
 		if profile_id == preferred_id or (preferred_id < 0 and road_editor != null and profile_id == road_editor.selected_profile_id):
 			chosen_index = i
+	if profile_name_input != null:
+		profile_option.add_item("+ Create New")
+		profile_option.set_item_metadata(profile_option.item_count - 1, "__create_new__")
 	if chosen_index < 0 and not profile_cache.is_empty():
 		chosen_index = 0
 	if chosen_index >= 0:
@@ -331,6 +393,34 @@ func _reload_road_profiles(preferred_id: int = -1) -> void:
 		else:
 			_on_profile_assignment_selected(chosen_index)
 
+func _unique_profile_name(requested_name: String) -> String:
+	var base_name := requested_name.strip_edges()
+	if base_name.is_empty():
+		base_name = "New Profile"
+	var existing_names: Dictionary = {}
+	if bridge != null:
+		for profile in bridge.get_road_profiles():
+			existing_names[str(profile.get("name", "")).to_lower()] = true
+	var candidate := base_name
+	var suffix := 2
+	while existing_names.has(candidate.to_lower()):
+		candidate = "%s %d" % [base_name, suffix]
+		suffix += 1
+	return candidate
+
+func _create_new_profile_from_selection() -> void:
+	if bridge == null or profile_name_input == null:
+		return
+	var values := _profile_values()
+	values[0] = _unique_profile_name("New Profile")
+	var args := _profile_commit_arguments(values)
+	var new_id: int = bridge.create_road_profile(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11])
+	if new_id >= 0:
+		_reload_road_profiles(new_id)
+		profile_status_label.text = "New profile created. Rename and edit it, then save the city (Ctrl+S) to persist it."
+	else:
+		profile_status_label.text = "New profile creation failed."
+
 func _on_profile_assignment_selected(index: int) -> void:
 	if index < 0 or index >= profile_cache.size():
 		return
@@ -339,7 +429,12 @@ func _on_profile_assignment_selected(index: int) -> void:
 		road_editor.selected_profile_id = selected_profile_id
 
 func _on_profile_selected(index: int) -> void:
-	if index < 0 or index >= profile_cache.size():
+	if index < 0:
+		return
+	if index < profile_option.item_count and str(profile_option.get_item_metadata(index)) == "__create_new__":
+		_create_new_profile_from_selection()
+		return
+	if index >= profile_cache.size():
 		return
 	var profile: Dictionary = profile_cache[index]
 	selected_profile_id = int(profile.get("id", -1))
@@ -458,7 +553,12 @@ func _open_profile_save_dialog() -> void:
 		return
 	profile_save_dialog.popup_centered()
 
+func _on_profile_save_duplicate_confirmed() -> void:
+	profile_save_dialog.hide()
+	_commit_profile_duplicate()
+
 func _on_profile_save_custom_action(action: StringName) -> void:
+	profile_save_dialog.hide()
 	if action == &"update_existing":
 		_commit_profile_update()
 
@@ -482,10 +582,10 @@ func _commit_profile_update() -> void:
 		profile_status_label.text = "Profile update failed."
 
 func _commit_profile_duplicate() -> void:
-	if bridge == null:
+	if bridge == null or profile_name_input == null:
 		return
 	var values := _profile_values()
-	values[0] = str(values[0]) + " Copy"
+	values[0] = _unique_profile_name(str(values[0]) + " Copy")
 	var args := _profile_commit_arguments(values)
 	var new_id: int = bridge.create_road_profile(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11])
 	if new_id >= 0:
@@ -600,6 +700,14 @@ func _process_profiled(_delta: float) -> void:
 	_refresh_select_panel()
 
 func _input(event: InputEvent) -> void:
+	if context_dragging:
+		if event is InputEventMouseMotion:
+			context_panel.position = get_global_mouse_position() - context_drag_offset
+			_clamp_context_panel()
+			get_viewport().set_input_as_handled()
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			context_dragging = false
+			get_viewport().set_input_as_handled()
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
 		visible = not visible
 		get_viewport().set_input_as_handled()
