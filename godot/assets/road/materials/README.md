@@ -47,3 +47,7 @@ Concrete uses a stronger neutral lift and reduced desaturation to move sidewalks
 Road paint is a separate geometry batch using the asphalt albedo/ORM maps and the shared road shader. The marking branch uses white/yellow paint tint, retains visible but restrained asphalt grain and normal response, and raises roughness to avoid a perfectly smooth decal. The first center divider is muted yellow; later marking categories can select white or yellow tints without requiring dedicated paint texture sets.
 
 The shared shader also exposes an optional grayscale wear-mask texture and wear strength/tint controls. They are dormant by default and provide a future mask-driven path for cracks, patches, and edge wear without baking those effects into the base asphalt/concrete maps.
+
+## Dedicated sidewalk material
+
+The sidewalk top has its own material resource, reusing the concrete source maps but with a shorter 2 m world-space tile, reduced normal strength, lower stochastic contrast, and a brighter neutral albedo tint. This avoids stretching a small fraction of a large world-space tile across narrow sidewalks and lets the sidewalk remain lighter than shoulders without changing curb/shoulder response. Vertical end caps intentionally use a solid neutral material because the shared road shader's world-XZ projection is unsuitable for vertical faces.
