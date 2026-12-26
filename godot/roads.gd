@@ -41,7 +41,7 @@ func _ready() -> void:
 		push_error("Road renderer could not load concrete material: " + CONCRETE_MATERIAL_PATH)
 		concrete_material = _make_fallback_material(Color(0.38, 0.39, 0.38), 0.88)
 
-	sidewalk_cap_material = sidewalk_material
+	sidewalk_cap_material = _make_fallback_material(Color(0.62, 0.61, 0.57), 0.92)
 	sidewalk_joint_material = sidewalk_material.duplicate() as Material
 	if sidewalk_joint_material is ShaderMaterial:
 		(sidewalk_joint_material as ShaderMaterial).set_shader_parameter("albedo_tint", Vector3(0.78, 0.77, 0.73))
