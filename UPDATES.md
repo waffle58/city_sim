@@ -734,3 +734,9 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 
 **Validation**
 - Added Rust unit tests for signed cross-section ordering, asymmetric widths, one-way profiles, and zero-width sidewalks. `cargo verify`, Godot project refresh, and manual Godot geometry checks are pending user-side validation. This PR does not modify the save schema; the human-readable release stamp is advanced to `0.02-7-61-PreAlpha`.
+
+## 2026-12-26 — PR 7 visual rework: curb ramp and dedicated sidewalk material
+
+The first PR 7 geometry pass did not create a sufficiently visible curb transition: its bevel was capped at 4.5 cm and occupied only one quarter of the configured curb width, leaving most of the rise effectively vertical. Replaced that profile with a continuous ramp across the full curb width (the default 15 cm width and 15 cm rise form a 45-degree slope).
+
+Sidewalk top meshes are now emitted into their own surface batch and use a dedicated concrete material rather than sharing the shoulder/curb material. This lets the sidewalk use a smaller world-space texture tile and a lighter neutral albedo response without changing shoulder/curb appearance. Sidewalk expansion joints and end caps now reuse that sidewalk material. The terrain-to-curb transition remains separate and is still deferred to the terrain milestone.
