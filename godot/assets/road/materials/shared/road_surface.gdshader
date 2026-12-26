@@ -26,6 +26,8 @@ uniform sampler2D albedo_texture : source_color, repeat_enable, filter_linear_mi
 uniform sampler2D orm_texture : repeat_enable, filter_linear_mipmap, hint_default_white;
 uniform sampler2D normal_texture : hint_normal, repeat_enable, filter_linear_mipmap;
 uniform float normal_strength : hint_range(0.0, 2.0, 0.01) = 1.0;
+uniform bool use_normal_map = true;
+uniform bool use_ao_map = true;
 uniform vec2 texture_world_size = vec2(8.0, 8.0);
 
 uniform bool use_stochastic_tiling = false;
@@ -135,14 +137,18 @@ void fragment() {
         vec4 o2 = textureGrad(orm_texture, uv2, dx2, dy2);
         vec4 o3 = textureGrad(orm_texture, uv3, dx3, dy3);
         orm = weights.x * o1 + weights.y * o2 + weights.z * o3;
-        vec3 n1 = textureGrad(normal_texture, uv1, dx1, dy1).rgb;
-        vec3 n2 = textureGrad(normal_texture, uv2, dx2, dy2).rgb;
-        vec3 n3 = textureGrad(normal_texture, uv3, dx3, dy3).rgb;
-        sampled_normal = weights.x * n1 + weights.y * n2 + weights.z * n3;
+        if (use_normal_map) {
+            vec3 n1 = textureGrad(normal_texture, uv1, dx1, dy1).rgb;
+            vec3 n2 = textureGrad(normal_texture, uv2, dx2, dy2).rgb;
+            vec3 n3 = textureGrad(normal_texture, uv3, dx3, dy3).rgb;
+            sampled_normal = weights.x * n1 + weights.y * n2 + weights.z * n3;
+        }
     } else {
         albedo = texture(albedo_texture, material_uv);
         orm = texture(orm_texture, material_uv);
-        sampled_normal = texture(normal_texture, material_uv).rgb;
+        if (use_normal_map) {
+            sampled_normal = texture(normal_texture, material_uv).rgb;
+        }
     }
     vec3 base_color = albedo.rgb * albedo_tint;
     float base_luminance = dot(base_color, vec3(0.299, 0.587, 0.114));
@@ -158,9 +164,11 @@ void fragment() {
         base_color = mix(base_color, base_color * wear_tint, wear_mask * wear_strength);
     }
     ALBEDO = base_color;
-    AO = clamp(orm.r, 0.0, 1.0);
+    AO = use_ao_map ? clamp(orm.r, 0.0, 1.0) : 1.0;
     ROUGHNESS = marking_overlay ? max(clamp(orm.g, 0.04, 1.0), 0.88) : clamp(orm.g, 0.04, 1.0);
     METALLIC = clamp(orm.b, 0.0, 1.0);
-    vec3 tangent_normal = normalize(mix(vec3(0.0, 0.0, 1.0), sampled_normal * 2.0 - 1.0, normal_strength));
-    NORMAL_MAP = tangent_normal * 0.5 + 0.5;
+    if (use_normal_map) {
+        vec3 tangent_normal = normalize(mix(vec3(0.0, 0.0, 1.0), sampled_normal * 2.0 - 1.0, normal_strength));
+        NORMAL_MAP = tangent_normal * 0.5 + 0.5;
+    }
 }

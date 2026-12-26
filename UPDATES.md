@@ -754,3 +754,18 @@ The first PR 7 implementation was merged, but the initial Godot visual review sh
 
 **Validation**
 `cargo verify`, Godot project refresh/GDExtension rebuild, and manual Godot inspection are pending. This follow-up does not change the save schema; the human-readable release stamp advances to `0.02-7-62-PreAlpha`.
+
+## 2026-12-26 — [PR 63: `0.02-8-63-PreAlpha` — Sidewalk material lighting isolation](https://github.com/waffle58/city_sim/pull/63) (in progress)
+
+**Investigation**
+- The sidewalk top uses the shared ShaderMaterial, while the bright vertical end caps use a plain StandardMaterial3D; they therefore do not share the same lighting or texture path.
+- Road mesh batches provide vertex positions, normals, UVs, and indices, but no tangent array. The shader samples a tangent-space normal map using world-XZ-projected texture coordinates, while mesh UVs are road-distance/lateral coordinates. Those bases do not match, so the sidewalk normal-map response is not trustworthy.
+- The sidewalk shader also applies the ORM red channel as ambient occlusion. The current placeholder packed map has not yet been independently validated, so AO may be darkening the top even if its albedo is bright.
+
+**Changes**
+- Added independent `use_normal_map` and `use_ao_map` shader controls.
+- Disabled both channels for the sidewalk material while retaining its albedo, stochastic tiling, and roughness response. This isolates the source albedo from the two suspect lighting inputs.
+- Documented the current limitation and added the later circular curb profile to the roadmap. The current working ramp remains in place until the material and geometry are validated independently.
+
+**Validation**
+`cargo verify`, Godot project refresh/GDExtension rebuild, and manual comparison of sidewalk top versus end-cap brightness are pending. This is a renderer/material-only change; no save schema changes.

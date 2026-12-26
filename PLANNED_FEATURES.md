@@ -6,9 +6,9 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.02**. Merged release PRs: **PR 1 (55), PR 2 (56), PR 3 (57), PR 4 (58), PR 5 (59), PR 6 (60)**. Next is **PR 7 (61): `0.02-7-61-PreAlpha`**.
+- Current update: **0.02**. Merged release PRs: **PR 1 (55), PR 2 (56), PR 3 (57), PR 4 (58), PR 5 (59), PR 6 (60), PR 7 (61), PR 7 visual follow-up (62)**. Next is **PR 8 (63): `0.02-8-63-PreAlpha`**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.02-6-60-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.02-7-62-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Current release: 0.02 — road/editor stabilization
@@ -897,7 +897,8 @@ The PRs should remain coherent and substantial. Do not split each technique into
 - Add a separate, untextured, near-vertical 90-degree sidewalk end-cap/anti-leak wall around exposed sidewalk ends. It must close the currently floating far-side sidewalk edge and provide a stable future building-foundation alignment edge. Keep this separate from the visible textured curb.
 - Future terrain integration: free road edges should blend with terrain (terrain rises to the road or the road is inset); road ends should eventually terminate smoothly. Coordinate this with the terrain-aware cross-section rather than adding permanent crude end walls.
 - Rework sidewalk expansion joints so they span and conform to the complete sidewalk shape, including curves, ends, and variable width. Resolve the current shoulder/sidewalk overlap and define a non-conflicting cross-section order.
-- Revisit sidewalk brightness from source albedo, import color space, material response, and lighting; do not hide a source-map issue with arbitrary tint alone.
+- Revisit sidewalk brightness from source albedo, import color space, material response, and lighting; do not hide a source-map issue with arbitrary tint alone. PR 63 isolates the likely normal-map basis mismatch and ORM AO contribution; inspect the albedo map independently in Godot before further tint changes.
+- Replace the current straight curb ramp with a configurable circular/quarter-round curb profile in a later geometry pass. Define the arc in cross-section space and sweep it along the road frame; keep curb radius, height, and width explicit rather than approximating the curve with a texture or a single flat chamfer.
 - One-way roads must always receive the appropriate outer sideline. Add regression/visual coverage for both A-to-B and B-to-A configurations and for 1+ lane one-way roads.
 
 ### Road material selection and appearance

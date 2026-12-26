@@ -51,3 +51,7 @@ The shared shader also exposes an optional grayscale wear-mask texture and wear 
 ## Dedicated sidewalk material
 
 The sidewalk top has its own material resource, reusing the concrete source maps but with a shorter 2 m world-space tile, reduced normal strength, lower stochastic contrast, and a brighter neutral albedo tint. This avoids stretching a small fraction of a large world-space tile across narrow sidewalks and lets the sidewalk remain lighter than shoulders without changing curb/shoulder response. Vertical end caps intentionally use a solid neutral material because the shared road shader's world-XZ projection is unsuitable for vertical faces.
+
+## Sidewalk lighting isolation (PR 63)
+
+The generated road mesh provides positions, normals, UVs, and indices, but does not provide tangent vectors. The shared shader samples a tangent-space normal map while projecting texture coordinates from world XZ, which is not the same basis as the mesh's road-distance/lateral UVs. Until a correct world-projected normal basis or matching tangent data is implemented, the sidewalk material disables normal mapping. It also disables the ORM ambient-occlusion channel while the placeholder packed map is audited. Roughness remains sourced from the ORM green channel. These independent switches are exposed by the shared shader so future materials can opt in only when their map conventions and mesh basis are validated.
