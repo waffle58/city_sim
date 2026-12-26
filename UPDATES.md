@@ -711,3 +711,15 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 
 **Validation**
 - Source inspection confirms the invalid root calls were replaced with the correct viewport and Control-owned mouse-coordinate APIs. Godot 4.7.2 parsing and runtime dragging still require confirmation in the user's environment; no local Godot runtime was run.
+
+
+## 2026-12-25 — Road/terrain edge integration planning (direct roadmap update; no release PR)
+
+**What changed**
+- Expanded PR 7's road cross-section design to distinguish road vertical datum, curb geometry, and the future terrain-to-curb transition.
+- Set the intended at-grade default: road close to local ground level, with a subtle terrain rise toward the curb that does not produce a visible gameplay-distance berm or exposed road underside.
+- Reserved independently configurable edge treatments (for example dirt, gravel, sand, soil/grass, or patched asphalt) and separated future road height-above-ground controls from road elevation/grade.
+- Deferred authoritative terrain shaping to the 0.04 road/terrain integration work; PR 7 may establish reference geometry/contracts but must not substitute a mesh skirt for terrain deformation.
+
+**Validation**
+- Planning-only update based on the current Rust-owned road profile/cross-section and terrain edit-source architecture. No runtime code, save schema, dependencies, or release version changed.
