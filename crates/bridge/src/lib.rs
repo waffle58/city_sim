@@ -787,8 +787,6 @@ impl CityBridge {
             let right_section = profile.cross_section_on(1);
             let left_carriageway = left_section.carriageway_edge;
             let right_carriageway = -right_section.carriageway_edge;
-            let left_shoulder = profile.shoulder_width_on(0);
-            let right_shoulder = profile.shoulder_width_on(1);
             let left_sidewalk = profile.sidewalk_width_on(0);
             let right_sidewalk = profile.sidewalk_width_on(1);
             let left_curb_width = (left_section.curb_outer - left_section.curb_inner).abs();
@@ -836,7 +834,7 @@ impl CityBridge {
             if (right_walk_outer - right_walk_inner).abs() > 0.001 {
                 append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
                     &mut concrete_indices, seg.id, 0.0, seg.length,
-                    -right_walk_inner, -right_walk_outer, ROAD_OFFSET_Y + profile.curb_height);
+                    right_walk_inner, right_walk_outer, ROAD_OFFSET_Y + profile.curb_height);
             }
 
             if left_sidewalk > 0.001 {
@@ -865,7 +863,7 @@ impl CityBridge {
                 }
                 if right_walk_outer > right_walk_inner {
                     append_marking_quad(roads, terrain, seg.id, joint_d, 0.012,
-                        -right_walk_outer, -right_walk_inner,
+                        right_walk_outer, right_walk_inner,
                         ROAD_OFFSET_Y + profile.curb_height + 0.001,
                         &mut sidewalk_joint_positions, &mut sidewalk_joint_normals,
                         &mut sidewalk_joint_uvs, &mut sidewalk_joint_indices);
