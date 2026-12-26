@@ -10,7 +10,6 @@ extends Node3D
 
 const ASPHALT_MATERIAL_PATH := "res://assets/road/materials/asphalt/default/material.tres"
 const CONCRETE_MATERIAL_PATH := "res://assets/road/materials/concrete/default/material.tres"
-const SIDEWALK_MATERIAL_PATH := "res://assets/road/materials/sidewalk/default/material.tres"
 const MARKING_MATERIAL_PATH := "res://assets/road/materials/markings/default/material.tres"
 const YELLOW_MARKING_MATERIAL_PATH := "res://assets/road/materials/markings/yellow/material.tres"
 
@@ -18,7 +17,6 @@ var last_rev := -1
 var mesh_instance: MeshInstance3D
 var asphalt_material: Material
 var concrete_material: Material
-var sidewalk_material: Material
 var marking_material: Material
 var yellow_marking_material: Material
 var sidewalk_joint_material: Material
@@ -30,10 +28,6 @@ func _ready() -> void:
 
 	asphalt_material = load(ASPHALT_MATERIAL_PATH) as Material
 	concrete_material = load(CONCRETE_MATERIAL_PATH) as Material
-	sidewalk_material = load(SIDEWALK_MATERIAL_PATH) as Material
-	if sidewalk_material == null:
-		push_error("Road renderer could not load sidewalk material: " + SIDEWALK_MATERIAL_PATH)
-		sidewalk_material = _make_fallback_material(Color(0.68, 0.66, 0.61), 0.92)
 	if asphalt_material == null:
 		push_error("Road renderer could not load asphalt material: " + ASPHALT_MATERIAL_PATH)
 		asphalt_material = _make_fallback_material(Color(0.105, 0.11, 0.12), 0.94)
@@ -42,11 +36,11 @@ func _ready() -> void:
 		concrete_material = _make_fallback_material(Color(0.38, 0.39, 0.38), 0.88)
 
 	sidewalk_cap_material = _make_fallback_material(Color(0.62, 0.61, 0.57), 0.92)
-	sidewalk_joint_material = sidewalk_material.duplicate() as Material
+	sidewalk_joint_material = concrete_material.duplicate() as Material
 	if sidewalk_joint_material is ShaderMaterial:
-		(sidewalk_joint_material as ShaderMaterial).set_shader_parameter("albedo_tint", Vector3(0.78, 0.77, 0.73))
+		(sidewalk_joint_material as ShaderMaterial).set_shader_parameter("albedo_tint", Vector3(0.92, 0.91, 0.88))
 	elif sidewalk_joint_material is StandardMaterial3D:
-		(sidewalk_joint_material as StandardMaterial3D).albedo_color = Color(0.78, 0.77, 0.73)
+		(sidewalk_joint_material as StandardMaterial3D).albedo_color = Color(0.92, 0.91, 0.88)
 
 	marking_material = load(MARKING_MATERIAL_PATH) as Material
 	if marking_material == null:
@@ -111,7 +105,7 @@ func _rebuild_profiled() -> void:
 	var mesh := ArrayMesh.new()
 	_add_surface(mesh, data, "asphalt", asphalt_material)
 	_add_surface(mesh, data, "concrete", concrete_material)
-	_add_surface(mesh, data, "sidewalk", sidewalk_material)
+	_add_surface(mesh, data, "sidewalk", concrete_material)
 	_add_surface(mesh, data, "sidewalk_joint", sidewalk_joint_material)
 	_add_surface(mesh, data, "sidewalk_cap", sidewalk_cap_material)
 	_add_surface(mesh, data, "marking", marking_material)
