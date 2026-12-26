@@ -63,6 +63,21 @@ pub struct RoadProfile {
     pub curb_width: f32,
 }
 
+/// Signed lateral boundaries for one side of a road, measured from the baked
+/// centerline along its left normal. Side 0 is geometric left; side 1 is right.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RoadSideCrossSection {
+    pub side: u8,
+    pub sign: f32,
+    pub carriageway_edge: f32,
+    pub shoulder_inner: f32,
+    pub shoulder_outer: f32,
+    pub curb_inner: f32,
+    pub curb_outer: f32,
+    pub sidewalk_inner: f32,
+    pub sidewalk_outer: f32,
+}
+
 fn default_profile_category() -> String { "Small".into() }
 fn default_speed_limit() -> f32 { 8.0 }
 fn default_surface() -> String { "asphalt".into() }
@@ -149,6 +164,26 @@ impl RoadProfile {
     pub fn shoulder_width_on(&self, side: u8) -> f32 {
         if side == 0 { self.left_shoulder_width.unwrap_or(self.shoulder_width) }
         else { self.right_shoulder_width.unwrap_or(self.shoulder_width) }
+    }
+
+    /// Return one ordered side of the full road cross-section.
+    pub fn cross_section_on(&self, side: u8) -> RoadSideCrossSection {
+        let side = side.min(1);
+        let sign = if side == 0 { 1.0 } else { -1.0 };
+        let carriageway_edge = if side == 0 {
+            self.left_carriageway_width()
+        } else {
+            -self.right_carriageway_width()
+        };
+        let shoulder_inner = carriageway_edge;
+        let shoulder_outer = shoulder_inner + sign * self.shoulder_width_on(side);
+        let curb_inner = shoulder_outer;
+        let curb_outer = curb_inner + sign * self.curb_width.min(self.sidewalk_width_on(side));
+        RoadSideCrossSection {
+            side, sign, carriageway_edge, shoulder_inner, shoulder_outer,
+            curb_inner, curb_outer, sidewalk_inner: curb_outer,
+            sidewalk_outer: shoulder_outer + sign * self.sidewalk_width_on(side),
+        }
     }
 
     /// Width reserved for vehicle lanes after sidewalks, shoulders, and median.
@@ -2155,6 +2190,46 @@ mod tests {
         let first_left_lane = roads.lane_point_on_side(segment, 0, 0, 10.0);
         assert!((first_left_lane[1] - 1.5).abs() < 1e-5);
         assert_eq!(roads.get_profile(profile_id).unwrap().effective_direction(), RoadDirection::OneWayBToA);
+    }
+
+    #[test]
+    fn ordered_cross_section_offsets_match_asymmetric_sides() {
+        let mut profile = RoadProfile::default_profiles().remove(0);
+        profile.width = 13.0;
+        profile.left_sidewalk_width = Some(2.0);
+        profile.right_sidewalk_width = Some(1.0);
+        profile.left_shoulder_width = Some(0.5);
+        profile.right_shoulder_width = Some(0.25);
+        profile.left_lanes = Some(2);
+        profile.right_lanes = Some(2);
+        profile.lanes = 4;
+        let left = profile.cross_section_on(0);
+        let right = profile.cross_section_on(1);
+        assert!(left.shoulder_outer > left.shoulder_inner);
+        assert!(left.curb_outer > left.curb_inner);
+        assert!(left.sidewalk_outer > left.sidewalk_inner);
+        assert!(right.shoulder_outer < right.shoulder_inner);
+        assert!(right.curb_outer < right.curb_inner);
+        assert!(right.sidewalk_outer < right.sidewalk_inner);
+        assert!((left.sidewalk_outer - left.shoulder_outer - 2.0).abs() < 1e-5);
+        assert!((right.shoulder_outer - right.sidewalk_outer - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn ordered_cross_section_handles_one_way_without_sidewalks() {
+        let mut profile = RoadProfile::default_profiles().remove(0);
+        profile.left_lanes = Some(0);
+        profile.right_lanes = Some(2);
+        profile.lanes = 2;
+        profile.direction = RoadDirection::OneWayAToB;
+        profile.left_sidewalk_width = Some(0.0);
+        profile.right_sidewalk_width = Some(0.0);
+        let left = profile.cross_section_on(0);
+        let right = profile.cross_section_on(1);
+        assert_eq!(left.sidewalk_inner, left.sidewalk_outer);
+        assert_eq!(right.sidewalk_inner, right.sidewalk_outer);
+        assert_eq!(left.carriageway_edge, 0.0);
+        assert!(right.carriageway_edge < 0.0);
     }
 
     #[test]

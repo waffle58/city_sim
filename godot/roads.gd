@@ -20,6 +20,7 @@ var concrete_material: Material
 var marking_material: Material
 var yellow_marking_material: Material
 var sidewalk_joint_material: Material
+var sidewalk_cap_material: Material
 
 func _ready() -> void:
 	mesh_instance = MeshInstance3D.new()
@@ -34,6 +35,7 @@ func _ready() -> void:
 		push_error("Road renderer could not load concrete material: " + CONCRETE_MATERIAL_PATH)
 		concrete_material = _make_fallback_material(Color(0.38, 0.39, 0.38), 0.88)
 
+	sidewalk_cap_material = _make_fallback_material(Color(0.34, 0.35, 0.34), 0.92)
 	sidewalk_joint_material = concrete_material.duplicate() as Material
 	if sidewalk_joint_material is ShaderMaterial:
 		(sidewalk_joint_material as ShaderMaterial).set_shader_parameter("albedo_tint", Vector3(0.82, 0.81, 0.77))
@@ -104,6 +106,7 @@ func _rebuild_profiled() -> void:
 	_add_surface(mesh, data, "asphalt", asphalt_material)
 	_add_surface(mesh, data, "concrete", concrete_material)
 	_add_surface(mesh, data, "sidewalk_joint", sidewalk_joint_material)
+	_add_surface(mesh, data, "sidewalk_cap", sidewalk_cap_material)
 	_add_surface(mesh, data, "marking", marking_material)
 	_add_surface(mesh, data, "yellow_marking", yellow_marking_material)
 	var built_usec := Time.get_ticks_usec()
@@ -111,7 +114,7 @@ func _rebuild_profiled() -> void:
 	var assigned_usec := Time.get_ticks_usec()
 	var vertex_count := 0
 	var index_count := 0
-	for prefix in ["asphalt", "concrete", "sidewalk_joint", "marking", "yellow_marking"]:
+	for prefix in ["asphalt", "concrete", "sidewalk_joint", "sidewalk_cap", "marking", "yellow_marking"]:
 		vertex_count += (data.get(prefix + "_positions", PackedVector3Array()) as PackedVector3Array).size()
 		index_count += (data.get(prefix + "_indices", PackedInt32Array()) as PackedInt32Array).size()
 	var metrics := {

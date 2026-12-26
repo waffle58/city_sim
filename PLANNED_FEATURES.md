@@ -62,6 +62,7 @@ These are implementation decisions to validate against the project, not dependen
 - Keep the untextured sidewalk end-cap as a separate geometry surface with its own purpose and material choice (no texture). Do not conflate it with the visible curb or treat it as the permanent road-to-terrain transition.
 - Generate expansion joints from the actual sidewalk boundary/cross-section at each sample so they span the whole sidewalk and follow variable width/curvature. Resolve shoulder/sidewalk ordering once, then derive all mesh surfaces from that shared layout.
 - Preserve the current architecture: Rust/bridge emits packed vertex, normal, UV, and index arrays; Godot uploads those arrays as ArrayMesh surfaces. Godot's ArrayMesh API supports indexed surfaces and separate per-surface materials; its documented winding is clockwise. Validate winding, normals, index bounds, UV scale, and surface separation. See https://docs.godotengine.org/en/4.7/classes/class_arraymesh.html and https://docs.godotengine.org/en/4.7/tutorials/3d/procedural_geometry/arraymesh.html.
+- Add focused Rust tests for signed cross-section ordering, zero-width sidewalks, asymmetric shoulders/sidewalks, and one-way profiles. Keep emitted surfaces finite and all indices in bounds.
 - Do not introduce a physics-based curb or per-road MeshInstance3D hierarchy for this geometry. Keep the existing batched mesh path unless profiling demonstrates a need to change it.
 
 #### PR 8 (62): material catalog and surface selection
