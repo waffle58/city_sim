@@ -740,3 +740,17 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 The first PR 7 geometry pass did not create a sufficiently visible curb transition: its bevel was capped at 4.5 cm and occupied only one quarter of the configured curb width, leaving most of the rise effectively vertical. Replaced that profile with a continuous ramp across the full curb width (the default 15 cm width and 15 cm rise form a 45-degree slope).
 
 Sidewalk top meshes are now emitted into their own surface batch and use a dedicated concrete material rather than sharing the shoulder/curb material. This lets the sidewalk use a smaller world-space texture tile and a lighter neutral albedo response without changing shoulder/curb appearance. Sidewalk expansion joints use a darker duplicate of that material; vertical end caps use a solid neutral concrete material so world-XZ projection cannot stretch the texture across their vertical faces. The terrain-to-curb transition remains separate and is still deferred to the terrain milestone.
+
+## 2026-12-26 — [PR 62: `0.02-7-62-PreAlpha` — Sidewalk and curb visual correction](https://github.com/waffle58/city_sim/pull/62) (in progress)
+
+**Why this follow-up exists**
+The first PR 7 implementation was merged, but the initial Godot visual review showed that the curb bevel was too narrow to read as a real transition and that the sidewalk shared an overly dark, oversized world-space concrete material.
+
+**What changed**
+- Replaced the tiny chamfer with a continuous curb ramp across the full configured curb width. The default 0.15 m width and 0.15 m rise now create a 45-degree transition.
+- Split sidewalk top geometry into its own batched surface and added a dedicated lighter concrete material with a 2 m world-space tile and reduced normal strength.
+- Kept joints on a slightly darker sidewalk-material duplicate and vertical end caps on a solid neutral material to avoid world-XZ texture stretching on vertical faces.
+- Documented the revised geometry/material acceptance criteria in `PLANNED_FEATURES.md`.
+
+**Validation**
+`cargo verify`, Godot project refresh/GDExtension rebuild, and manual Godot inspection are pending. This follow-up does not change the save schema; the human-readable release stamp advances to `0.02-7-62-PreAlpha`.
