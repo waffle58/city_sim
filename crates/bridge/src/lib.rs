@@ -861,7 +861,7 @@ impl CityBridge {
                         &mut sidewalk_joint_positions, &mut sidewalk_joint_normals,
                         &mut sidewalk_joint_uvs, &mut sidewalk_joint_indices);
                 }
-                if right_walk_outer > right_walk_inner {
+                if (right_walk_outer - right_walk_inner).abs() > 0.001 {
                     append_marking_quad(roads, terrain, seg.id, joint_d, 0.012,
                         right_walk_outer, right_walk_inner,
                         ROAD_OFFSET_Y + profile.curb_height + 0.001,
