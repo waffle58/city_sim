@@ -891,7 +891,9 @@ The PRs should remain coherent and substantial. Do not split each technique into
 - Add a configurable node render radius (independent of picking radius). Investigate distance/cursor-aware shrinking, fading, or dithering as a visual culling technique; retain the user's preferred subtle appearance and avoid implementing this before a dedicated visual test.
 
 ### Road geometry and cross-section follow-up
-- The curb's current stretched-line texture is an accepted temporary artifact. Replace it with a curved/beveled curb profile and a proper, correctly scaled curb material/texture.
+- PR 62 replaces the narrow 4.5 cm chamfer with a continuous ramp spanning the full configured curb width; default dimensions target a 45-degree road-to-sidewalk transition. Verify the visible slope in Godot rather than assuming the generated mesh is correct.
+- Sidewalk tops use a dedicated lighter material with a tighter world-space texture scale. Verify brightness against the road in neutral daylight and confirm the concrete grain reads as a surface texture rather than a stretched stripe. The material remains independently tunable from shoulders and curb fascia.
+- Keep vertical sidewalk end caps untextured/solid to avoid degenerate world-XZ texture projection; these are separate from the visible sloped curb transition.
 - Add a separate, untextured, near-vertical 90-degree sidewalk end-cap/anti-leak wall around exposed sidewalk ends. It must close the currently floating far-side sidewalk edge and provide a stable future building-foundation alignment edge. Keep this separate from the visible textured curb.
 - Future terrain integration: free road edges should blend with terrain (terrain rises to the road or the road is inset); road ends should eventually terminate smoothly. Coordinate this with the terrain-aware cross-section rather than adding permanent crude end walls.
 - Rework sidewalk expansion joints so they span and conform to the complete sidewalk shape, including curves, ends, and variable width. Resolve the current shoulder/sidewalk overlap and define a non-conflicting cross-section order.
