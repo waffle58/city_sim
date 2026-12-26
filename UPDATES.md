@@ -765,7 +765,9 @@ The first PR 7 implementation was merged, but the initial Godot visual review sh
 **Changes**
 - Added independent `use_normal_map` and `use_ao_map` shader controls.
 - Disabled both channels for the sidewalk material while retaining its albedo, stochastic tiling, and roughness response. This isolates the source albedo from the two suspect lighting inputs.
-- Documented the current limitation and added the later circular curb profile to the roadmap. The current working ramp remains in place until the material and geometry are validated independently.
+- Follow-up visual decision: sidewalk tops now use the exact same concrete ShaderMaterial resource as the curb/shoulder concrete, rather than a separately tuned sidewalk material. Both therefore share the same albedo, ORM, normal texture references, world tile size, tint, and shader settings; swapping the concrete maps updates both together.
+- Expansion joints use a lightly tinted duplicate of the concrete material; vertical end caps remain a solid neutral material to avoid unsuitable world-XZ projection on vertical faces.
+- Documented the shared material contract and retained the circular curb profile as later geometry work.
 
 **Validation**
 `cargo verify`, Godot project refresh/GDExtension rebuild, and manual comparison of sidewalk top versus end-cap brightness are pending. This is a renderer/material-only change; no save schema changes.
