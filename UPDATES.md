@@ -723,3 +723,14 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 
 **Validation**
 - Planning-only update based on the current Rust-owned road profile/cross-section and terrain edit-source architecture. No runtime code, save schema, dependencies, or release version changed.
+
+## 2026-12-26 — [PR 7 (61): `0.02-7-61-PreAlpha` — Road cross-section and sidewalk geometry corrections](https://github.com/waffle58/city_sim/pull/61) (in progress)
+
+**What changed**
+- Added a Rust-owned ordered per-side road cross-section description so carriageway, shoulder, curb, and sidewalk boundaries share one set of signed lateral offsets.
+- Reworked curb generation into a swept bevel profile and applied bounded miter frames to road strips, markings, curbs, and sidewalk end caps to reduce spikes at tight bends.
+- Added separate sidewalk end-cap geometry and a dedicated untextured cap material while retaining the batched ArrayMesh path.
+- Routed sidewalk expansion joints through the same cross-section boundaries so they span the actual sidewalk width on asymmetric profiles.
+
+**Validation**
+- Rust unit coverage is being added for cross-section ordering and asymmetric/one-way layouts. `cargo verify`, Godot project refresh, and manual Godot geometry checks are pending user-side validation. This PR does not modify the save schema; the human-readable release stamp is advanced to `0.02-7-61-PreAlpha`.
