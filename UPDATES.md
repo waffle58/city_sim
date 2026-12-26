@@ -733,4 +733,4 @@ The automatic flight recorder did not attribute time to the scripts and Rust mod
 - Routed sidewalk expansion joints through the same cross-section boundaries so they span the actual sidewalk width on asymmetric profiles.
 
 **Validation**
-- Rust unit coverage is being added for cross-section ordering and asymmetric/one-way layouts. `cargo verify`, Godot project refresh, and manual Godot geometry checks are pending user-side validation. This PR does not modify the save schema; the human-readable release stamp is advanced to `0.02-7-61-PreAlpha`.
+- Added Rust unit tests for signed cross-section ordering, asymmetric widths, one-way profiles, and zero-width sidewalks. `cargo verify`, Godot project refresh, and manual Godot geometry checks are pending user-side validation. This PR does not modify the save schema; the human-readable release stamp is advanced to `0.02-7-61-PreAlpha`.
