@@ -214,7 +214,7 @@ fn append_sidewalk_end_cap(
         normals.push(normal);
         uvs.push(Vector2::new(lateral, y));
     }
-    if (is_end && section.side == 0) || (!is_end && section.side == 1) {
+    if (is_end && section.side == 1) || (!is_end && section.side == 0) {
         indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
     } else {
         indices.extend_from_slice(&[base, base + 2, base + 1, base, base + 3, base + 2]);
