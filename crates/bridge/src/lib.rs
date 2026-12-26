@@ -5,7 +5,23 @@ use sim::Sim;
 use sim::{CurveType, RoadProfile, RoadDirection};
 
 
-#[allow(dead_code)]
+fn road_cross_section_frame(
+    roads: &sim::Roads, seg_id: u32, distance: f32,
+) -> ([f32; 2], [f32; 2], [f32; 2], f32) {
+    let (center, tangent) = roads.centerline_at(seg_id, distance);
+    let (_, prev_tangent) = roads.centerline_at(seg_id, (distance - 0.2).max(0.0));
+    let (_, next_tangent) = roads.centerline_at(seg_id, distance + 0.2);
+    let prev_left = [-prev_tangent[1], prev_tangent[0]];
+    let next_left = [-next_tangent[1], next_tangent[0]];
+    let mx = prev_left[0] + next_left[0];
+    let my = prev_left[1] + next_left[1];
+    let ml = (mx * mx + my * my).sqrt();
+    let left = if ml > 1e-5 { [mx / ml, my / ml] } else { [-tangent[1], tangent[0]] };
+    let dot = (left[0] * -tangent[1] + left[1] * tangent[0]).abs();
+    let scale = if dot > 0.35 { (1.0 / dot).min(2.0) } else { 1.0 };
+    (center, tangent, left, scale)
+}
+
 fn append_marking_quad(
     roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32, distance: f32,
     longitudinal_half_width: f32, lateral_min: f32, lateral_max: f32, height_offset: f32,
@@ -13,8 +29,7 @@ fn append_marking_quad(
     uvs: &mut Vec<Vector2>, indices: &mut Vec<i32>,
 ) {
     if longitudinal_half_width <= 0.0 || lateral_max <= lateral_min { return; }
-    let (center, tangent) = roads.centerline_at(seg_id, distance);
-    let left = [-tangent[1], tangent[0]];
+    let (center, tangent, left, miter_scale) = road_cross_section_frame(roads, seg_id, distance);
     let height = roads.height_at_distance(seg_id, distance, terrain) + height_offset;
     let base = positions.len() as i32;
     for (along, lateral) in [
@@ -23,8 +38,8 @@ fn append_marking_quad(
         ( longitudinal_half_width, lateral_max),
         (-longitudinal_half_width, lateral_max),
     ] {
-        let x = center[0] + tangent[0] * along + left[0] * lateral;
-        let z = center[1] + tangent[1] * along + left[1] * lateral;
+        let x = center[0] + tangent[0] * along + left[0] * lateral * miter_scale;
+        let z = center[1] + tangent[1] * along + left[1] * lateral * miter_scale;
         positions.push(Vector3::new(x, height, z));
         normals.push(Vector3::new(0.0, 1.0, 0.0));
         uvs.push(Vector2::new(x, z));
@@ -134,50 +149,75 @@ fn append_marking_pattern(
 
 fn append_curb_strip(
     roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32,
-    start: f32, end: f32, inner_offset: f32, side_sign: f32,
-    width: f32, height: f32,
+    start: f32, end: f32, inner_offset: f32, outer_offset: f32,
+    side_sign: f32, height: f32,
     positions: &mut Vec<Vector3>, normals: &mut Vec<Vector3>,
     uvs: &mut Vec<Vector2>, indices: &mut Vec<i32>,
 ) {
-    if end <= start || width <= 0.0 || height <= 0.0 { return; }
+    let width = (outer_offset - inner_offset).abs();
+    if end <= start || width <= 0.001 || height <= 0.001 { return; }
     let steps = (((end - start) / 0.5).ceil() as usize).max(1);
     let base = positions.len() as i32;
+    let bevel = (width * 0.25).min(0.045).max(0.01);
+    let normal_len = (height * height + bevel * bevel).sqrt().max(1e-5);
     for i in 0..=steps {
         let d = start + (end - start) * i as f32 / steps as f32;
-        let (center, tangent) = roads.centerline_at(seg_id, d);
-        let left = [-tangent[1], tangent[0]];
+        let (center, _tangent, left, miter_scale) = road_cross_section_frame(roads, seg_id, d);
         let ground = roads.height_at_distance(seg_id, d, terrain) + 0.055;
-        let inner = inner_offset;
-        let outer = inner_offset + side_sign * width;
-        let face_normal = Vector3::new(-side_sign * left[0], 0.0, -side_sign * left[1]);
-        let points = [
-            (inner, ground, face_normal),
-            (inner, ground + height, face_normal),
-            // Duplicate the top's inner edge so its normal stays vertical
-            // instead of blending with the curb's vertical face normal.
-            (inner, ground + height, Vector3::new(0.0, 1.0, 0.0)),
-            (outer, ground + height, Vector3::new(0.0, 1.0, 0.0)),
-        ];
-        for (lateral, y, normal) in points {
-            positions.push(Vector3::new(center[0] + left[0] * lateral, y, center[1] + left[1] * lateral));
+        let bevel_normal = Vector3::new(
+            -side_sign * left[0] * height / normal_len,
+            bevel / normal_len,
+            -side_sign * left[1] * height / normal_len,
+        );
+        for (lateral, y, normal) in [
+            (inner_offset, ground, bevel_normal),
+            (inner_offset + side_sign * bevel, ground + height, bevel_normal),
+            (outer_offset, ground + height, Vector3::new(0.0, 1.0, 0.0)),
+        ] {
+            positions.push(Vector3::new(center[0] + left[0] * lateral * miter_scale,
+                y, center[1] + left[1] * lateral * miter_scale));
             normals.push(normal);
             uvs.push(Vector2::new(d, lateral));
         }
     }
     for i in 0..steps {
-        let a = base + i as i32 * 4;
-        let b = a + 4;
-        // Inward curb face and top cap. The outer vertical face is buried in
-        // the sidewalk edge, leaving a clean road-facing curb profile.
+        let a = base + i as i32 * 3;
+        let b = a + 3;
         if side_sign > 0.0 {
             indices.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
-            indices.extend_from_slice(&[a + 2, a + 3, b + 3, a + 2, b + 3, b + 2]);
+            indices.extend_from_slice(&[a + 1, a + 2, b + 2, a + 1, b + 2, b + 1]);
         } else {
-            // Reverse winding on the geometric right so the inward face and
-            // top cap retain the same outward/upward normals on both sides.
             indices.extend_from_slice(&[a, b + 1, a + 1, a, b, b + 1]);
-            indices.extend_from_slice(&[a + 2, b + 3, a + 3, a + 2, b + 2, b + 3]);
+            indices.extend_from_slice(&[a + 1, b + 2, a + 2, a + 1, b + 1, b + 2]);
         }
+    }
+}
+
+fn append_sidewalk_end_cap(
+    roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32, distance: f32,
+    section: sim::RoadSideCrossSection, curb_height: f32, is_end: bool,
+    positions: &mut Vec<Vector3>, normals: &mut Vec<Vector3>,
+    uvs: &mut Vec<Vector2>, indices: &mut Vec<i32>,
+) {
+    if curb_height <= 0.001 || (section.sidewalk_outer - section.curb_inner).abs() <= 0.001 { return; }
+    let (center, tangent, left, miter_scale) = road_cross_section_frame(roads, seg_id, distance);
+    let ground = roads.height_at_distance(seg_id, distance, terrain) + 0.055;
+    let normal_sign = if is_end { 1.0 } else { -1.0 };
+    let normal = Vector3::new(tangent[0] * normal_sign, 0.0, tangent[1] * normal_sign);
+    let base = positions.len() as i32;
+    for (lateral, y) in [
+        (section.curb_inner, ground), (section.sidewalk_outer, ground),
+        (section.sidewalk_outer, ground + curb_height), (section.curb_inner, ground + curb_height),
+    ] {
+        positions.push(Vector3::new(center[0] + left[0] * lateral * miter_scale,
+            y, center[1] + left[1] * lateral * miter_scale));
+        normals.push(normal);
+        uvs.push(Vector2::new(lateral, y));
+    }
+    if (is_end && section.side == 0) || (!is_end && section.side == 1) {
+        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    } else {
+        indices.extend_from_slice(&[base, base + 2, base + 1, base, base + 3, base + 2]);
     }
 }
 
@@ -693,6 +733,10 @@ impl CityBridge {
         let mut sidewalk_joint_normals: Vec<Vector3> = Vec::new();
         let mut sidewalk_joint_uvs: Vec<Vector2> = Vec::new();
         let mut sidewalk_joint_indices: Vec<i32> = Vec::new();
+        let mut sidewalk_cap_positions: Vec<Vector3> = Vec::new();
+        let mut sidewalk_cap_normals: Vec<Vector3> = Vec::new();
+        let mut sidewalk_cap_uvs: Vec<Vector2> = Vec::new();
+        let mut sidewalk_cap_indices: Vec<i32> = Vec::new();
 
         const STEP: f32 = 0.5;
         const ROAD_OFFSET_Y: f32 = 0.055;
@@ -714,15 +758,14 @@ impl CityBridge {
             let base = positions.len() as i32;
             for i in 0..=n {
                 let d = start_d + (end_d - start_d) * i as f32 / n as f32;
-                let (center, tangent) = roads.centerline_at(seg_id, d);
-                let left = [-tangent[1], tangent[0]];
+                let (center, _tangent, left, miter_scale) = road_cross_section_frame(roads, seg_id, d);
                 let h = roads.height_at_distance(seg_id, d, terrain) + height_offset;
-                positions.push(Vector3::new(center[0] + left[0] * left_offset, h,
-                    center[1] + left[1] * left_offset));
+                positions.push(Vector3::new(center[0] + left[0] * left_offset * miter_scale, h,
+                    center[1] + left[1] * left_offset * miter_scale));
                 normals.push(Vector3::new(0.0, 1.0, 0.0));
                 uvs.push(Vector2::new(d, left_offset));
-                positions.push(Vector3::new(center[0] + left[0] * right_offset, h,
-                    center[1] + left[1] * right_offset));
+                positions.push(Vector3::new(center[0] + left[0] * right_offset * miter_scale, h,
+                    center[1] + left[1] * right_offset * miter_scale));
                 normals.push(Vector3::new(0.0, 1.0, 0.0));
                 uvs.push(Vector2::new(d, right_offset));
             }
@@ -740,14 +783,16 @@ impl CityBridge {
             if seg.length <= 0.0 { continue; }
             let left_lanes = profile.lane_count_on(0);
             let right_lanes = profile.lane_count_on(1);
-            let left_carriageway = profile.left_carriageway_width();
-            let right_carriageway = profile.right_carriageway_width();
+            let left_section = profile.cross_section_on(0);
+            let right_section = profile.cross_section_on(1);
+            let left_carriageway = left_section.carriageway_edge;
+            let right_carriageway = -right_section.carriageway_edge;
             let left_shoulder = profile.shoulder_width_on(0);
             let right_shoulder = profile.shoulder_width_on(1);
             let left_sidewalk = profile.sidewalk_width_on(0);
             let right_sidewalk = profile.sidewalk_width_on(1);
-            let left_curb_width = if left_sidewalk > 0.0 { profile.curb_width.min(left_sidewalk) } else { 0.0 };
-            let right_curb_width = if right_sidewalk > 0.0 { profile.curb_width.min(right_sidewalk) } else { 0.0 };
+            let left_curb_width = (left_section.curb_outer - left_section.curb_inner).abs();
+            let right_curb_width = (right_section.curb_outer - right_section.curb_inner).abs();
 
             if profile.surface == "concrete" {
                 append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
@@ -763,35 +808,48 @@ impl CityBridge {
             // extruded strip so it can later be replaced by a full road cross-section.
             append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
                 &mut concrete_indices, seg.id, 0.0, seg.length,
-                left_carriageway + left_shoulder, left_carriageway, ROAD_OFFSET_Y + 0.002);
+                left_section.shoulder_outer, left_section.shoulder_inner, ROAD_OFFSET_Y + 0.002);
             append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
                 &mut concrete_indices, seg.id, 0.0, seg.length,
-                -right_carriageway, -right_carriageway - right_shoulder, ROAD_OFFSET_Y + 0.002);
+                right_section.shoulder_inner, right_section.shoulder_outer, ROAD_OFFSET_Y + 0.002);
 
             if left_curb_width > 0.0 && profile.curb_height > 0.0 {
                 append_curb_strip(roads, terrain, seg.id, 0.0, seg.length,
-                    left_carriageway + left_shoulder, 1.0, left_curb_width, profile.curb_height,
+                    left_section.curb_inner, left_section.curb_outer, 1.0, profile.curb_height,
                     &mut concrete_positions, &mut concrete_normals, &mut concrete_uvs, &mut concrete_indices);
             }
             if right_curb_width > 0.0 && profile.curb_height > 0.0 {
                 append_curb_strip(roads, terrain, seg.id, 0.0, seg.length,
-                    -right_carriageway - right_shoulder, -1.0, right_curb_width, profile.curb_height,
+                    right_section.curb_inner, right_section.curb_outer, -1.0, profile.curb_height,
                     &mut concrete_positions, &mut concrete_normals, &mut concrete_uvs, &mut concrete_indices);
             }
 
-            let left_walk_inner = left_carriageway + left_shoulder + left_curb_width;
-            let left_walk_outer = left_carriageway + left_shoulder + left_sidewalk;
-            if left_walk_outer > left_walk_inner {
+            let left_walk_inner = left_section.sidewalk_inner;
+            let left_walk_outer = left_section.sidewalk_outer;
+            if (left_walk_outer - left_walk_inner).abs() > 0.001 {
                 append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
                     &mut concrete_indices, seg.id, 0.0, seg.length,
                     left_walk_outer, left_walk_inner, ROAD_OFFSET_Y + profile.curb_height);
             }
-            let right_walk_inner = right_carriageway + right_shoulder + right_curb_width;
-            let right_walk_outer = right_carriageway + right_shoulder + right_sidewalk;
-            if right_walk_outer > right_walk_inner {
+            let right_walk_inner = right_section.sidewalk_inner;
+            let right_walk_outer = right_section.sidewalk_outer;
+            if (right_walk_outer - right_walk_inner).abs() > 0.001 {
                 append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
                     &mut concrete_indices, seg.id, 0.0, seg.length,
                     -right_walk_inner, -right_walk_outer, ROAD_OFFSET_Y + profile.curb_height);
+            }
+
+            if left_sidewalk > 0.001 {
+                append_sidewalk_end_cap(roads, terrain, seg.id, 0.0, left_section, profile.curb_height, false,
+                    &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
+                append_sidewalk_end_cap(roads, terrain, seg.id, seg.length, left_section, profile.curb_height, true,
+                    &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
+            }
+            if right_sidewalk > 0.001 {
+                append_sidewalk_end_cap(roads, terrain, seg.id, 0.0, right_section, profile.curb_height, false,
+                    &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
+                append_sidewalk_end_cap(roads, terrain, seg.id, seg.length, right_section, profile.curb_height, true,
+                    &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
             }
 
             // Expansion joints are narrow geometry bands, not painted decals.
@@ -925,6 +983,10 @@ impl CityBridge {
         out.set("sidewalk_joint_normals", &PackedVector3Array::from(sidewalk_joint_normals.as_slice()));
         out.set("sidewalk_joint_uvs", &PackedVector2Array::from(sidewalk_joint_uvs.as_slice()));
         out.set("sidewalk_joint_indices", &PackedInt32Array::from(sidewalk_joint_indices.as_slice()));
+        out.set("sidewalk_cap_positions", &PackedVector3Array::from(sidewalk_cap_positions.as_slice()));
+        out.set("sidewalk_cap_normals", &PackedVector3Array::from(sidewalk_cap_normals.as_slice()));
+        out.set("sidewalk_cap_uvs", &PackedVector2Array::from(sidewalk_cap_uvs.as_slice()));
+        out.set("sidewalk_cap_indices", &PackedInt32Array::from(sidewalk_cap_indices.as_slice()));
         out
     }
         #[func]
