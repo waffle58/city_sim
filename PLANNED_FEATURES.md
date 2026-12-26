@@ -63,6 +63,8 @@ These are implementation decisions to validate against the project, not dependen
 - Generate expansion joints from the actual sidewalk boundary/cross-section at each sample so they span the whole sidewalk and follow variable width/curvature. Resolve shoulder/sidewalk ordering once, then derive all mesh surfaces from that shared layout.
 - Preserve the current architecture: Rust/bridge emits packed vertex, normal, UV, and index arrays; Godot uploads those arrays as ArrayMesh surfaces. Godot's ArrayMesh API supports indexed surfaces and separate per-surface materials; its documented winding is clockwise. Validate winding, normals, index bounds, UV scale, and surface separation. See https://docs.godotengine.org/en/4.7/classes/class_arraymesh.html and https://docs.godotengine.org/en/4.7/tutorials/3d/procedural_geometry/arraymesh.html.
 - Add focused Rust tests for signed cross-section ordering, zero-width sidewalks, asymmetric shoulders/sidewalks, and one-way profiles. Keep emitted surfaces finite and all indices in bounds.
+- The curb transition must span the configured curb width as a continuous ramp; do not use a tiny chamfer that leaves a predominantly vertical rise. At the default 0.15 m width and 0.15 m height, the intended transition is approximately 45 degrees.
+- Keep sidewalk tops in a dedicated mesh surface/material so texture scale and albedo can be tuned independently of concrete shoulders and curb fascia. Use world-scale texture mapping with a tile size appropriate to the sidewalk width; avoid world-XZ projection on vertical fascia surfaces.
 - Do not introduce a physics-based curb or per-road MeshInstance3D hierarchy for this geometry. Keep the existing batched mesh path unless profiling demonstrates a need to change it.
 
 #### PR 8 (62): material catalog and surface selection
@@ -889,7 +891,9 @@ The PRs should remain coherent and substantial. Do not split each technique into
 - Add a configurable node render radius (independent of picking radius). Investigate distance/cursor-aware shrinking, fading, or dithering as a visual culling technique; retain the user's preferred subtle appearance and avoid implementing this before a dedicated visual test.
 
 ### Road geometry and cross-section follow-up
-- The curb's current stretched-line texture is an accepted temporary artifact. Replace it with a curved/beveled curb profile and a proper, correctly scaled curb material/texture.
+- PR 62 replaces the narrow 4.5 cm chamfer with a continuous ramp spanning the full configured curb width; default dimensions target a 45-degree road-to-sidewalk transition. Verify the visible slope in Godot rather than assuming the generated mesh is correct.
+- Sidewalk tops use a dedicated lighter material with a tighter world-space texture scale. Verify brightness against the road in neutral daylight and confirm the concrete grain reads as a surface texture rather than a stretched stripe. The material remains independently tunable from shoulders and curb fascia.
+- Keep vertical sidewalk end caps untextured/solid to avoid degenerate world-XZ texture projection; these are separate from the visible sloped curb transition.
 - Add a separate, untextured, near-vertical 90-degree sidewalk end-cap/anti-leak wall around exposed sidewalk ends. It must close the currently floating far-side sidewalk edge and provide a stable future building-foundation alignment edge. Keep this separate from the visible textured curb.
 - Future terrain integration: free road edges should blend with terrain (terrain rises to the road or the road is inset); road ends should eventually terminate smoothly. Coordinate this with the terrain-aware cross-section rather than adding permanent crude end walls.
 - Rework sidewalk expansion joints so they span and conform to the complete sidewalk shape, including curves, ends, and variable width. Resolve the current shoulder/sidewalk overlap and define a non-conflicting cross-section order.
