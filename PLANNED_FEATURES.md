@@ -105,6 +105,23 @@ These are implementation decisions to validate against the project, not dependen
 - Validate script parsing and panel placement/dragging in Godot 4.7.2.
 
 ### PR 7 (61): `0.02-7-61-PreAlpha` — Road cross-section and sidewalk geometry corrections
+
+**Road-to-ground design constraints (added 2026-12-25)**
+
+- Treat the road carriageway's vertical datum, the curb profile, and the terrain-edge transition as three related but independently defined parts of the road cross-section. Do not assume the terrain should simply meet the road mesh's outermost edge.
+- The intended default visual is a road that sits very close to surrounding ground level, with the terrain rising gently toward the curb so the pavement reads as constructed into the landscape rather than floating above a flat plane. A small positive road-above-ground clearance is acceptable and often realistic; avoid a conspicuous continuous trench or embankment.
+- The narrow transition from terrain to curb should be subtle at ordinary gameplay camera distances. It must not create a visible berm/ridge, sharp dark seam, or obvious strip of exposed underside. Close inspection may reveal a modest shoulder/edge treatment.
+- Keep the transition geometry/material separate from the curb, sidewalk end-cap, road surface, and terrain itself. The edge treatment should eventually support distinct finishes such as compacted dirt, gravel, sand, grass/soil, or patched/messy asphalt. It must be possible to vary this treatment by road profile or road segment without changing the core curb geometry.
+- PR 7 should establish and document the shared cross-section coordinates and a clean interface/ownership boundary for this future transition, but must not fake terrain deformation by extending curb or sidewalk meshes into the ground. The current flat terrain and missing terrain persistence make actual ground shaping a later dependency.
+- Do not bake the terrain transition into road elevation. Future player controls must distinguish (a) road elevation mode/grade, which positions the road in world space, from (b) road height relative to local ground, which adjusts the road's construction datum above/below sampled terrain. The latter should default to a small near-level offset and be editable independently once terrain-aware road tools exist.
+- The eventual terrain operation should blend the ground toward the road edge over a short, configurable lateral distance, with a small default vertical change and a smooth falloff. The blend width, height/offset, and edge material/treatment should be independently tunable. It should update only affected terrain chunks and preserve the authoritative terrain samples; it must not be a renderer-only skirt.
+- Bridges, tunnels, retaining walls, deep cuts/fills, and large embankments are separate future road/terrain cases. The subtle shoulder transition described here is for ordinary at-grade roads, not a universal solution for elevated infrastructure.
+
+**PR 7 validation additions**
+- Verify the cross-section exposes consistent road-edge, curb, and terrain-transition reference positions on straight and curved segments, including asymmetric profiles and one-way roads.
+- Confirm the curb and sidewalk end-cap remain independent surfaces; no geometry is stretched or repurposed as a terrain skirt.
+- Use a temporary visual prototype if needed to judge the near-level default and transition scale, but keep authoritative terrain edits out of this PR until terrain data/rendering/picking are ready.
+
 **Status: planned; geometry and mesh validation required.**
 
 - Add the missing solid outer sideline to every one-way road, for both A-to-B and B-to-A travel and for one or multiple lanes.
