@@ -6,6 +6,7 @@ extends CanvasLayer
 @export var select_editor_path: NodePath = "../SelectEditor"
 @export var world_environment_path: NodePath = "../WorldEnvironment"
 @export var sun_light_path: NodePath = "../DirectionalLight3D"
+@export var shadow_test_tool_path: NodePath = "../ShadowTestTool"
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
 @onready var editor_modes: Node = get_node_or_null(editor_modes_path)
@@ -13,6 +14,7 @@ extends CanvasLayer
 @onready var select_editor: Node = get_node_or_null(select_editor_path)
 @onready var world_environment: WorldEnvironment = get_node_or_null(world_environment_path) as WorldEnvironment
 @onready var sun_light: DirectionalLight3D = get_node_or_null(sun_light_path) as DirectionalLight3D
+@onready var shadow_test_tool: Node = get_node_or_null(shadow_test_tool_path)
 
 var scene_environment: Environment
 var graphics_button: Button
@@ -20,6 +22,12 @@ var graphics_panel: PanelContainer
 var graphics_checks: Dictionary = {}
 var sun_slider: HSlider
 var sun_position_label: Label
+var shadow_distance_slider: HSlider
+var shadow_distance_label: Label
+var shadow_split_slider: HSlider
+var shadow_split_label: Label
+var shadow_place_button: Button
+var shadow_material_index := 0
 
 var toolbar: PanelContainer
 var context_panel: PanelContainer
@@ -80,6 +88,8 @@ func _ready() -> void:
 	if world_environment != null:
 		scene_environment = world_environment.environment
 	_build_toolbar()
+	if shadow_test_tool != null and shadow_test_tool.has_signal("placement_changed"):
+		shadow_test_tool.placement_changed.connect(_on_shadow_test_placement_state_changed)
 	_build_graphics_panel()
 	_build_context_panel()
 	profile_save_dialog = ConfirmationDialog.new()
@@ -137,7 +147,7 @@ func _build_graphics_panel() -> void:
 	graphics_panel = PanelContainer.new()
 	graphics_panel.visible = false
 	graphics_panel.position = Vector2(maxf(12.0, get_viewport().get_visible_rect().size.x - 320.0), 64.0)
-	graphics_panel.size = Vector2(300.0, 300.0)
+	graphics_panel.size = Vector2(300.0, 390.0)
 	add_child(graphics_panel)
 
 	var box := VBoxContainer.new()
@@ -178,6 +188,31 @@ func _build_graphics_panel() -> void:
 	sun_slider.tooltip_text = "Move the sun from sunrise to sunset. The sun remains above the horizon."
 	sun_slider.value_changed.connect(_on_sun_slider_changed)
 	box.add_child(sun_slider)
+	box.add_child(HSeparator.new())
+	shadow_distance_label = Label.new()
+	shadow_distance_label.text = "Shadow max distance"
+	box.add_child(shadow_distance_label)
+	shadow_distance_slider = HSlider.new()
+	shadow_distance_slider.min_value = 50.0
+	shadow_distance_slider.max_value = 500.0
+	shadow_distance_slider.step = 10.0
+	shadow_distance_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shadow_distance_slider.tooltip_text = "Maximum camera distance covered by directional shadow maps."
+	shadow_distance_slider.value = sun_light.directional_shadow_max_distance if sun_light != null else 150.0
+	shadow_distance_slider.value_changed.connect(_on_shadow_distance_changed)
+	box.add_child(shadow_distance_slider)
+	shadow_split_label = Label.new()
+	shadow_split_label.text = "Near cascade split"
+	box.add_child(shadow_split_label)
+	shadow_split_slider = HSlider.new()
+	shadow_split_slider.min_value = 0.05
+	shadow_split_slider.max_value = 0.5
+	shadow_split_slider.step = 0.01
+	shadow_split_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shadow_split_slider.tooltip_text = "Near PSSM cascade boundary as a fraction of the maximum shadow distance."
+	shadow_split_slider.value = sun_light.directional_shadow_split_1 if sun_light != null else 0.1
+	shadow_split_slider.value_changed.connect(_on_shadow_split_changed)
+	box.add_child(shadow_split_slider)
 	_sync_graphics_controls()
 	_apply_sun_position(90.0)
 
@@ -205,6 +240,12 @@ func _sync_graphics_controls() -> void:
 	if sun_light != null:
 		_set_graphics_check("Sunlight", sun_light.visible)
 		_set_graphics_check("Directional shadows", sun_light.shadow_enabled)
+		if shadow_distance_slider != null:
+			shadow_distance_slider.set_value_no_signal(sun_light.directional_shadow_max_distance)
+			_update_shadow_distance_label(sun_light.directional_shadow_max_distance)
+		if shadow_split_slider != null:
+			shadow_split_slider.set_value_no_signal(sun_light.directional_shadow_split_1)
+			_update_shadow_split_label(sun_light.directional_shadow_split_1)
 
 func _set_graphics_check(label: String, value: bool) -> void:
 	var check: CheckBox = graphics_checks.get(label)
@@ -218,6 +259,26 @@ func _on_graphics_sun_toggled(enabled: bool) -> void:
 func _on_graphics_shadows_toggled(enabled: bool) -> void:
 	if sun_light != null:
 		sun_light.shadow_enabled = enabled
+
+func _on_shadow_distance_changed(value: float) -> void:
+	if sun_light == null:
+		return
+	sun_light.directional_shadow_max_distance = value
+	_update_shadow_distance_label(value)
+
+func _update_shadow_distance_label(value: float) -> void:
+	if shadow_distance_label != null:
+		shadow_distance_label.text = "Shadow max distance: %d m" % roundi(value)
+
+func _on_shadow_split_changed(value: float) -> void:
+	if sun_light == null:
+		return
+	sun_light.directional_shadow_split_1 = value
+	_update_shadow_split_label(value)
+
+func _update_shadow_split_label(value: float) -> void:
+	if shadow_split_label != null:
+		shadow_split_label.text = "Near cascade split: %d%%" % roundi(value * 100.0)
 
 func _on_graphics_ambient_toggled(enabled: bool) -> void:
 	if scene_environment != null:
@@ -349,6 +410,7 @@ func _on_mode_changed(mode: int) -> void:
 
 func _rebuild_context_panel(mode: int) -> void:
 	_clear_context_box()
+	_build_shadow_test_tools()
 	match mode:
 		MODE_HOME: pass
 		MODE_ROAD: _build_road_panel()
@@ -356,7 +418,54 @@ func _rebuild_context_panel(mode: int) -> void:
 		MODE_DESTRUCTION: _build_destruction_panel()
 		MODE_TERRAIN: _build_terrain_panel()
 
+func _build_shadow_test_tools() -> void:
+	var title := Label.new()
+	title.text = "Shadow test cubes"
+	context_box.add_child(title)
+	var material_option := OptionButton.new()
+	material_option.add_item("Asphalt")
+	material_option.add_item("Concrete")
+	material_option.add_item("Neutral grey")
+	material_option.select(shadow_material_index)
+	material_option.item_selected.connect(func(index: int):
+		shadow_material_index = index
+		if shadow_test_tool != null:
+			shadow_test_tool.set_material_index(index)
+	)
+	context_box.add_child(material_option)
+	shadow_place_button = Button.new()
+	shadow_place_button.text = "Place shadow cube"
+	shadow_place_button.toggle_mode = true
+	shadow_place_button.focus_mode = Control.FOCUS_NONE
+	shadow_place_button.tooltip_text = "Enable placement, then left-click terrain to add a 2 m shadow-casting cube. Escape stops placement."
+	shadow_place_button.set_pressed_no_signal(shadow_test_tool != null and shadow_test_tool.is_active)
+	shadow_place_button.toggled.connect(_on_shadow_test_placement_toggled)
+	context_box.add_child(shadow_place_button)
+	var clear_button := Button.new()
+	clear_button.text = "Clear test cubes"
+	clear_button.focus_mode = Control.FOCUS_NONE
+	clear_button.pressed.connect(_clear_shadow_test_cubes)
+	context_box.add_child(clear_button)
+	var hint := Label.new()
+	hint.text = "Cubes are temporary and are not saved."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	context_box.add_child(hint)
+	context_box.add_child(HSeparator.new())
+
+func _on_shadow_test_placement_toggled(enabled: bool) -> void:
+	if shadow_test_tool != null:
+		shadow_test_tool.set_active(enabled)
+
+func _on_shadow_test_placement_state_changed(enabled: bool) -> void:
+	if shadow_place_button != null and is_instance_valid(shadow_place_button):
+		shadow_place_button.set_pressed_no_signal(enabled)
+
+func _clear_shadow_test_cubes() -> void:
+	if shadow_test_tool != null:
+		shadow_test_tool.clear_placed_cubes()
+
 func _clear_context_box() -> void:
+	shadow_place_button = null
 	for c in context_box.get_children():
 		c.queue_free()
 	curve_straight_btn = null

@@ -952,20 +952,37 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 - The corrective PR #75 replaces this diagnostic rather than retaining it as a permanent Graphics-panel feature.
 
 
-## 2026-12-26 — [PR #75: `0.03-6-75-PreAlpha` — Road winding, culling, and lighting baseline correction](https://github.com/waffle58/city_sim/pull/75) (in progress)
+## 2026-12-26 — [PR #75: `0.03-6-75-PreAlpha` — Road winding, culling, and lighting baseline correction](https://github.com/waffle58/city_sim/pull/75) (merged)
 
 **What changed**
-- Replaced the ineffective neutral-material comparison with corrective work based on the failed culling experiment and the external patch review.
-- Corrected Godot front-face winding in generated road strips, markings, arrows, curb strips, sidewalk end caps, junction fans, and road-preview geometry. The bridge's generated road triangles now follow Godot's clockwise front-face convention.
-- Corrected terrain chunk triangle winding and expanded the terrain test to check full-resolution, LOD2, and LOD4 index buffers while separately verifying upward-facing vertex normals.
-- Enabled back-face culling for the shared opaque road shader and changed the terrain material from front-face culling to back-face culling, now that their generated front faces are corrected.
-- Made sky-based ambient illumination the startup default, raised sky energy to the proposed baseline, and reduced directional sun energy from 2.0 to 1.0 for a more balanced direct/fill-light relationship.
-- Applied the external patch's candidate material calibration: darker asphalt tint and brighter, more neutral concrete. These are visual calibration candidates and still require in-engine review.
-- Removed the neutral road-material comparison toggle and its implementation. The earlier user test showed no meaningful lighting improvement, so it is not part of the fix.
-- Kept terrain texture/noise work deferred; terrain remains on its existing simple material.
+- Corrected Godot front-face winding in generated road strips, markings, arrows, curb strips, sidewalk end caps, junction fans, and road-preview geometry.
+- Corrected terrain chunk triangle winding and added checks for full-resolution, LOD2, and LOD4 index buffers while separately verifying upward-facing vertex normals.
+- Enabled back-face culling for the shared opaque road shader and terrain material after correcting their generated front-face orientation.
+- Applied the external patch's candidate material calibration: darker asphalt tint and brighter, more neutral concrete.
+- Removed the ineffective neutral road-material comparison toggle.
+- Raised procedural sky energy and reduced directional sun energy. The scene's serialized ambient source is still `3` (`AMBIENT_SOURCE_DISABLED`); sky fill can be enabled through the Graphics panel. The earlier PR description/roadmap wording that implied sky ambient was enabled by default was inaccurate.
+- Kept terrain texture/noise work deferred.
 
 **Validation**
-- Repository edits are committed on the PR branch.
-- Not run here: `cargo verify`, Rust tests, Godot 4.7.2 project refresh, GDExtension rebuild, GDScript/shader/resource parsing, or in-engine visual checks.
-- User validation must check every road surface family (asphalt, concrete, sidewalks, curbs, caps, markings, junctions, and preview geometry), terrain from above and below, direct sunlight and sky fill at morning/noon/evening, and cast shadows.
-- If any road surface disappears or has inverted shading, identify its generator and correct its winding/normals rather than reverting all surfaces to double-sided rendering.
+- The user reports that the scene is now substantially brighter. Grass may need later material tuning, and the road's slight floating clearance creates a visible shadow gap; that is a road/terrain integration issue, not a shadow-map setting.
+- The user also reports that shadow behavior still looks unusual and wants a repeatable geometric caster for further testing.
+- Local `cargo verify`, Rust tests, Godot project refresh, GDExtension rebuild, and engine-side parsing were not run as part of the repository change.
+
+
+## 2026-12-26 — [PR #76: `0.03-7-76-PreAlpha` — Shadow test tools and PSSM controls](https://github.com/waffle58/city_sim/pull/76) (in progress)
+
+**What changed**
+- Added a small editor-only shadow probe tool with a 2 m cube that can be placed on terrain from the Editor tools panel.
+- Added asphalt, concrete, and neutral-grey material choices. The preview is a translucent cyan cube that follows terrain picking; it does not cast a shadow. Placed cubes cast shadows.
+- Added a clear button. Test cubes are temporary and are not written to city saves.
+- Added Graphics-panel controls for directional shadow maximum distance and the near PSSM split fraction. These are live tuning controls; the scene defaults are not changed by this PR.
+- Kept the existing two-split PSSM renderer and current shadow settings as the baseline. This PR adds a repeatable way to inspect near/far behavior rather than guessing at new defaults.
+
+**Shadow-distance research**
+- Godot's directional shadow maximum distance bounds the camera range covered by shadow maps; increasing it reduces shadow detail and increases the set of objects included in shadow rendering.
+- PSSM splits distribute shadow-map coverage between near and far camera ranges. Large objects may be rendered once per split for shadowing, so more cascades are not automatically cheaper.
+- Geometry LOD and visibility-range/HLOD are separate scene-geometry optimizations. They should be introduced with matching simplified shadow representations or deliberate shadow-caster policies, then measured for popping and cost. Do not indiscriminately disable distant shadows or globally hide distant geometry.
+
+**Validation**
+- Not run here: `cargo verify`, Rust tests, Godot 4.7.2 project refresh, GDExtension rebuild, GDScript/resource parsing, or in-engine placement/shadow tests.
+- User testing should place several probes at increasing camera distances, inspect shadow sharpness and fade/cutoff while changing max distance and the near split, and repeat at morning/noon/evening. Also verify the preview never casts a shadow, placed probes do, UI clicks do not place cubes, Escape exits placement, and Clear removes all probes.

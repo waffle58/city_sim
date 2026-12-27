@@ -1,0 +1,125 @@
+extends Node3D
+
+## Temporary editor-only shadow probe. Placed cubes are session-only and are
+## intentionally not part of the city save or simulation state.
+
+const CUBE_SIZE := Vector3(2.0, 2.0, 2.0)
+const ASPHALT_MATERIAL_PATH := "res://assets/road/materials/asphalt/default/material.tres"
+const CONCRETE_MATERIAL_PATH := "res://assets/road/materials/concrete/default/material.tres"
+
+var is_active := false
+var material_index := 0
+var cube_mesh: BoxMesh
+var materials: Array[Material] = []
+var preview: MeshInstance3D
+var preview_material: StandardMaterial3D
+var placed_cubes: Array[MeshInstance3D] = []
+
+signal placement_changed(enabled: bool)
+
+func _ready() -> void:
+	cube_mesh = BoxMesh.new()
+	cube_mesh.size = CUBE_SIZE
+	_load_materials()
+	_build_preview()
+
+func _load_materials() -> void:
+	var asphalt: Material = load(ASPHALT_MATERIAL_PATH)
+	var concrete: Material = load(CONCRETE_MATERIAL_PATH)
+	var neutral := StandardMaterial3D.new()
+	neutral.albedo_color = Color(0.55, 0.55, 0.55, 1.0)
+	neutral.roughness = 0.9
+	materials = [asphalt if asphalt != null else neutral, concrete if concrete != null else neutral, neutral]
+	if asphalt == null:
+		push_warning("Shadow test tool could not load the asphalt material.")
+	if concrete == null:
+		push_warning("Shadow test tool could not load the concrete material.")
+
+func _build_preview() -> void:
+	preview_material = StandardMaterial3D.new()
+	preview_material.albedo_color = Color(0.2, 0.85, 1.0, 0.38)
+	preview_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	preview_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	preview_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	preview = MeshInstance3D.new()
+	preview.name = "ShadowProbePlacementPreview"
+	preview.mesh = cube_mesh
+	preview.material_override = preview_material
+	preview.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	preview.visible = false
+	add_child(preview)
+
+func set_active(enabled: bool) -> void:
+	if is_active == enabled:
+		return
+	is_active = enabled
+	if preview != null:
+		preview.visible = false
+	placement_changed.emit(enabled)
+	if enabled:
+		print("Shadow test placement enabled. Left-click to place; Escape to stop.")
+
+func set_material_index(index: int) -> void:
+	material_index = clampi(index, 0, materials.size() - 1)
+
+func clear_placed_cubes() -> void:
+	for cube in placed_cubes:
+		if is_instance_valid(cube):
+			cube.queue_free()
+	placed_cubes.clear()
+
+func _process(_delta: float) -> void:
+	if not is_active or preview == null:
+		return
+	var viewport := get_viewport()
+	if viewport.gui_get_hovered_control() != null:
+		preview.visible = false
+		return
+	var camera := viewport.get_camera_3d()
+	if camera == null or not camera.has_method("pick_ground"):
+		preview.visible = false
+		return
+	var hit = camera.pick_ground(viewport.get_mouse_position())
+	if hit == null:
+		preview.visible = false
+		return
+	preview.position = Vector3(hit.x, hit.y + CUBE_SIZE.y * 0.5, hit.z)
+	preview.visible = true
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_active:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		set_active(false)
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if get_viewport().is_input_handled():
+			return
+		var camera := get_viewport().get_camera_3d()
+		if camera == null or not camera.has_method("pick_ground"):
+			return
+		var hit = camera.pick_ground(event.position)
+		if hit == null:
+			return
+		_place_cube(hit)
+		get_viewport().set_input_as_handled()
+
+func _place_cube(ground_point: Vector3) -> void:
+	var cube := MeshInstance3D.new()
+	cube.name = "ShadowTestCube"
+	cube.mesh = cube_mesh
+	cube.material_override = materials[material_index]
+	cube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	cube.position = Vector3(
+		ground_point.x,
+		ground_point.y + CUBE_SIZE.y * 0.5,
+		ground_point.z
+	)
+	add_child(cube)
+	placed_cubes.append(cube)
+	print("Placed %s shadow test cube at %s" % [
+		["Asphalt", "Concrete", "Neutral grey"][material_index],
+		cube.position
+	])
