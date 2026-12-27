@@ -27,7 +27,7 @@ var graphics_checks: Dictionary = {}
 var sun_slider: HSlider
 var sun_position_label: Label
 var lighting_test_rig: Node3D
-var lighting_test_faces: Array[MeshInstance3D] = []
+var lighting_test_cube: MeshInstance3D
 var lighting_test_materials: Dictionary = {}
 var lighting_test_material_option: OptionButton
 var lighting_test_isolate_check: CheckBox
@@ -289,36 +289,15 @@ func _build_lighting_test_rig() -> void:
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lighting_test_rig.add_child(ground)
 
-	var face_specs := [
-		{"name": "Top", "position": Vector3(0, 4, 0), "rotation": Vector3.ZERO},
-		{"name": "Bottom", "position": Vector3(0, 0, 0), "rotation": Vector3(PI, 0, 0)},
-		{"name": "Front", "position": Vector3(0, 2, 2), "rotation": Vector3(PI * 0.5, 0, 0)},
-		{"name": "Back", "position": Vector3(0, 2, -2), "rotation": Vector3(-PI * 0.5, 0, 0)},
-		{"name": "Right", "position": Vector3(2, 2, 0), "rotation": Vector3(0, 0, -PI * 0.5)},
-		{"name": "Left", "position": Vector3(-2, 2, 0), "rotation": Vector3(0, 0, PI * 0.5)}
-	]
-	for spec in face_specs:
-		var face_mesh := PlaneMesh.new()
-		face_mesh.size = Vector2(4.0, 4.0)
-		var face := MeshInstance3D.new()
-		face.name = "TestCube" + spec["name"]
-		face.mesh = face_mesh
-		face.position = spec["position"]
-		face.rotation = spec["rotation"]
-		face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		face.material_override = neutral
-		lighting_test_rig.add_child(face)
-		lighting_test_faces.append(face)
-
-	var shadow_marker := MeshInstance3D.new()
-	shadow_marker.name = "ShadowReference"
-	var marker_mesh := BoxMesh.new()
-	marker_mesh.size = Vector3(0.35, 0.35, 0.35)
-	shadow_marker.mesh = marker_mesh
-	shadow_marker.position = Vector3(4.0, 0.175, 0.0)
-	shadow_marker.material_override = neutral
-	shadow_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	lighting_test_rig.add_child(shadow_marker)
+	var cube_mesh := BoxMesh.new()
+	cube_mesh.size = Vector3(4.0, 4.0, 4.0)
+	lighting_test_cube = MeshInstance3D.new()
+	lighting_test_cube.name = "TestDevCube"
+	lighting_test_cube.mesh = cube_mesh
+	lighting_test_cube.position = Vector3(0.0, 2.0, 0.0)
+	lighting_test_cube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	lighting_test_cube.material_override = neutral
+	lighting_test_rig.add_child(lighting_test_cube)
 
 func _populate_test_material_options() -> void:
 	if lighting_test_material_option == null:
@@ -336,8 +315,8 @@ func _apply_test_cube_material(material_name: String) -> void:
 	var material: Material = lighting_test_materials.get(material_name)
 	if material == null:
 		return
-	for face: MeshInstance3D in lighting_test_faces:
-		face.material_override = material
+	if lighting_test_cube != null:
+		lighting_test_cube.material_override = material
 
 func _on_test_material_selected(index: int) -> void:
 	if lighting_test_material_option == null:
