@@ -1166,3 +1166,12 @@ Directional shadows are the highest-priority visual objective. This milestone co
 - Added a graphics-panel SunField toggle/status, deterministic 15-caster benchmark layout, and viewport-constrained scrollable performance HUD.
 - The current field rebuild is synchronous and throttled; worker scheduling, stale-result rejection, incremental invalidation, and bounded upload scheduling remain outstanding.
 - No Cargo build, Godot load, runtime visual validation, or target-hardware benchmark is claimed in this commit.
+
+
+### PR #87 follow-up — asynchronous SunField generation
+
+- Added a dedicated Rust worker thread. The Godot bridge snapshots terrain heights and site footprints into owned plain Rust data on the main thread, then sends that snapshot to the worker; no live `Sim` or Godot object is shared with the worker.
+- The worker performs `SunField::new` and the directional sweep, then returns an owned ceiling buffer plus request and geometry metadata.
+- Godot polls results and creates/updates `ImageTexture` on the main thread only. One request may be outstanding at a time; completed results are checked against request IDs, and the last valid texture remains active while a new field is being computed or if a build fails.
+- The rendered sun remains continuous; field requests remain throttled and may complete later. Snapshot copying/rasterization and the full texture upload are still main-thread costs and must be profiled separately.
+- No compilation, Godot runtime, thread stress, or RX 580 validation is claimed yet.
