@@ -1325,7 +1325,7 @@ Implement one integrated hybrid shadow path rather than another research-only mi
 - Add a terrain spatial shader that samples the SunField ceiling texture and blends its broad terrain contribution in beyond the near PSSM region. PSSM remains enabled for close terrain and all other scene geometry.
 - Add a graphics-panel toggle and status readout, plus a deterministic 15-caster benchmark layout for repeatable visual checks.
 - Update the performance HUD to remain inside constrained viewports and scroll its metrics rather than clipping.
-- CPU sweep now runs on a dedicated Rust worker using owned snapshots; Godot polls completed results and performs Image/ImageTexture creation and upload on the main thread. Only one request is outstanding, stale request IDs are rejected, and the previous valid texture remains active while work is pending or fails.
+- CPU sweep now runs on a dedicated Rust worker using owned snapshots; Godot polls completed results and performs Image/ImageTexture creation and upload on the main thread. Only one request is outstanding; results are rejected if the request ID, world revisions, or sun direction are stale, and the previous valid texture remains active while work is pending or fails.
 - Snapshot extraction and terrain/site rasterization still occur on the main thread. Incremental invalidation, multi-resolution rings, and a bounded/partial texture upload strategy remain outstanding.
 - Current field representation includes terrain and site footprints only. Roads, trees, arbitrary mesh casters, overhangs, and layered geometry remain on PSSM.
 
