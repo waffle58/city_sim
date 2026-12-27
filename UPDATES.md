@@ -925,7 +925,7 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 - The scene remains dim/muddy under ordinary materials. Direct-light contribution and geometric shadows still need a controlled comparison.
 - No local `cargo verify`, Godot project refresh, GDExtension rebuild, shader parsing, or GPU benchmark was run for this PR.
 
-## 2026-12-26 — PR #73: `0.03-5-73-PreAlpha` — Native PBR road-lighting comparison
+## 2026-12-26 — PR #73: `0.03-5-73-PreAlpha` — Native PBR road-lighting comparison (in progress)
 
 **What changed**
 - Reworked the Graphics-panel diagnostic into an explicit **Native PBR road comparison**.
