@@ -893,6 +893,7 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 
 **What changed**
 - Removed the primitive developer cube, material selector, and city-isolation controls. The generated road and terrain remain the actual rendering test surfaces.
+- Corrected face culling: terrain now uses the default back-face culling mode, matching its verified upward-facing triangle winding; the shared opaque road shader also culls back faces rather than rendering both sides. This prevents underside/back-facing polygons from being mistaken for the lit surface.
 - Kept the small reversible neutral-material override only as a secondary diagnostic on generated road and terrain.
 - Corrected road-strip vertex normals using the grade along the road centerline instead of assigning a flat upward normal to every vertex.
 - Applied matching graded normals to generated road-marking strips.
