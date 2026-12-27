@@ -755,7 +755,7 @@ The first PR 7 implementation was merged, but the initial Godot visual review sh
 **Validation**
 `cargo verify`, Godot project refresh/GDExtension rebuild, and manual Godot inspection are pending. This follow-up does not change the save schema; the human-readable release stamp advances to `0.02-7-62-PreAlpha`.
 
-## 2026-12-26 — [PR 63: `0.02-8-63-PreAlpha` — Sidewalk material lighting isolation](https://github.com/waffle58/city_sim/pull/63) (in progress)
+## 2026-12-26 — [PR 63: `0.02-8-63-PreAlpha` — Sidewalk material lighting isolation](https://github.com/waffle58/city_sim/pull/63) (merged)
 
 **Investigation**
 - The sidewalk top uses the shared ShaderMaterial, while the bright vertical end caps use a plain StandardMaterial3D; they therefore do not share the same lighting or texture path.
@@ -764,8 +764,29 @@ The first PR 7 implementation was merged, but the initial Godot visual review sh
 
 **Changes**
 - Added independent `use_normal_map` and `use_ao_map` shader controls.
-- Disabled both channels for the sidewalk material while retaining its albedo, stochastic tiling, and roughness response. This isolates the source albedo from the two suspect lighting inputs.
-- Documented the current limitation and added the later circular curb profile to the roadmap. The current working ramp remains in place until the material and geometry are validated independently.
+- Disabled both normal mapping and AO for the sidewalk material while the two channels are investigated.
+- Sidewalk top geometry uses the exact same concrete ShaderMaterial resource as curb/shoulder concrete. Both surfaces therefore share the same albedo, ORM, normal texture references, world tile size, tint, and shader settings; replacing the concrete source maps updates both together.
+- Expansion joints use a lightly tinted duplicate of the concrete material; vertical end caps remain solid neutral to avoid unsuitable world-XZ projection on vertical faces.
+- Removed the obsolete separate sidewalk material resource and documented the shared material contract.
+- Added the later circular/quarter-round curb profile to the roadmap. The current working ramp remains in place until the material and geometry are validated independently.
 
 **Validation**
 `cargo verify`, Godot project refresh/GDExtension rebuild, and manual comparison of sidewalk top versus end-cap brightness are pending. This is a renderer/material-only change; no save schema changes.
+
+## 2026-12-26 — Direct master update: directional brushed concrete and sidewalk joint removal
+
+No PR was opened for this non-breaking renderer/material follow-up. PR 63 is already merged in GitHub history; its useful material-diagnostic features remain in the code and are extended here.
+
+**Material and mapping**
+- Retained the independent `use_normal_map` and `use_ao_map` shader controls and kept both disabled for the shared concrete material while the normal-map basis and packed AO channel remain unaudited.
+- Sidewalk tops continue to use the exact same concrete ShaderMaterial and source maps as curb/shoulder concrete.
+- Added a mesh-UV mapping option to the shared shader. The concrete material now uses road-aligned UVs measured in metres at the source texture's 2 m × 2 m scale.
+- Disabled stochastic tiling/rotation for directional brushed concrete so its horizontal brush strokes do not randomly rotate.
+- Sidewalk top UV axes are swapped so the texture's horizontal brush strokes run across the sidewalk width, perpendicular to pedestrian travel. Curb and shoulder brush strokes remain aligned along the road.
+
+**Sidewalk joints**
+- Removed the generated sidewalk expansion-joint bands and their material batch from the Rust bridge output and Godot road renderer.
+- This is intentional, not a loss of cross-section support. Joints will return later as a separate feature using a dedicated joint texture or authored geometry.
+
+**Validation**
+`cargo verify`, Godot project refresh/GDExtension rebuild, and manual visual validation are pending. Inspect straight and curved roads, both sidewalk sides, curb ramps, shoulders, and texture continuity at segment ends/intersections. Confirm the 2 m × 2 m tile scale and brush direction; confirm no sidewalk joint lines remain and road markings are unchanged. No save schema changed; the human-readable version stamp remains `0.02-8-63-PreAlpha` because this was a direct non-PR master update.
