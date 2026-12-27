@@ -22,6 +22,8 @@ var lighting_diagnostic_enabled := false
 var sunfield_material: ShaderMaterial
 var sunfield_texture: ImageTexture
 var sunfield_last_key := Vector4(INF, INF, INF, INF)
+var sunfield_last_revision := -1
+var sunfield_last_site_count := -1
 var sunfield_elapsed := 0.0
 var sunfield_enabled := true
 var sunfield_status := "waiting"
@@ -94,8 +96,11 @@ func _update_sunfield(delta: float) -> void:
 		sunfield_material.set_shader_parameter("sunfield_enabled", false)
 		sunfield_status = "sun below horizon"
 		return
-	var key := Vector4(toward_sun.x, toward_sun.z, elevation, float(bridge.get_terrain_revision()))
-	if key.distance_squared_to(sunfield_last_key) < 0.0004:
+	var key := Vector4(toward_sun.x, toward_sun.z, elevation, 0.0)
+	var terrain_revision: int = bridge.get_terrain_revision()
+	var site_count: int = bridge.get_site_count()
+	var geometry_changed := terrain_revision != sunfield_last_revision or site_count != sunfield_last_site_count
+	if not geometry_changed and key.distance_squared_to(sunfield_last_key) < 0.0004:
 		return
 	sunfield_elapsed = 0.0
 	var started_usec := Time.get_ticks_usec()
@@ -123,6 +128,8 @@ func _update_sunfield(delta: float) -> void:
 	sunfield_material.set_shader_parameter("sunfield_cell_size", float(data.cell_size))
 	sunfield_material.set_shader_parameter("sunfield_enabled", true)
 	sunfield_last_key = key
+	sunfield_last_revision = terrain_revision
+	sunfield_last_site_count = site_count
 	sunfield_status = "active · %dx%d · %.2f ms" % [width, height, float(Time.get_ticks_usec() - started_usec) / 1000.0]
 
 func _rebuild_changed_chunks(count: Vector2i) -> void:
