@@ -47,6 +47,26 @@ Directional shadow quality is the highest-priority visual objective. This milest
 - Editor toolbar and movable-window changes are verified at standard and constrained viewport sizes.
 - No claimed performance win without repeatable measurements.
 
+
+### PR 13 (82): `0.03-13-82-PreAlpha` — Shadow calibration rig and baseline validation
+**Status: draft / implementation in progress.**
+
+Directional shadow quality is the first implementation target. This PR adds a repeatable temporary calibration layout before changing production shadow settings.
+
+- Create a ground pad at the current camera's ground target, aligned with the camera's horizontal viewing direction.
+- Use engine-authored BoxMesh geometry for the pad and casters to avoid introducing custom triangle winding or culling assumptions.
+- Place labelled casters with varied dimensions/heights at increasing distances, including a far-range probe.
+- Keep the rig temporary, manually generated/cleared, and excluded from save/simulation data.
+- Compare the existing two-split PSSM against four-split PSSM and independently test cascade split, distance/fade, bias/normal bias, and Godot-supported filtering.
+- Do not change road/terrain mesh winding, normals, UVs, tangent generation, or culling in this shadow-calibration step.
+- No production shadow configuration is selected until visual captures and repeatable performance measurements are reviewed in Godot 4.7.2.
+
+**Validation gate**
+- Confirm the rig builds at the viewport-center terrain hit and clears without leaving nodes behind.
+- Confirm all casters receive and cast shadows, the floor receives shadows, and labels remain readable.
+- Confirm no production road/terrain geometry or material/culling settings change.
+- Capture matched two-/four-split comparisons at fixed camera, resolution, sun direction, and scene state; record render timings.
+
 ## Completed release: 0.02 — road/editor stabilization
 
 ### PR 4 (58): `0.02-4-58-PreAlpha` — Road profile editor workflow and safe profile editing
