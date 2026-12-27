@@ -6,8 +6,9 @@ uniform sampler2D sunfield_texture : filter_nearest, repeat_disable;
 uniform vec2 sunfield_origin = vec2(0.0);
 uniform vec2 sunfield_dimensions = vec2(0.0);
 uniform float sunfield_cell_size = 2.0;
-uniform float pssm_fade_start = 120.0;
-uniform float pssm_fade_end = 150.0;
+uniform float pssm_fade_start = 105.0;
+uniform float pssm_fade_end = 140.0;
+uniform bool pssm_enabled = true;
 uniform bool sunfield_enabled = false;
 
 varying vec3 world_position;
@@ -25,7 +26,7 @@ void fragment() {
 void light() {
     float ndotl = max(dot(NORMAL, LIGHT), 0.0);
     float camera_distance = distance(CAMERA_POSITION_WORLD, world_position);
-    float far_weight = smoothstep(pssm_fade_start, pssm_fade_end, camera_distance);
+    float far_weight = pssm_enabled ? smoothstep(pssm_fade_start, pssm_fade_end, camera_distance) : 1.0;
     float sunfield_visibility = 1.0;
 
     if (sunfield_enabled && far_weight > 0.0) {
