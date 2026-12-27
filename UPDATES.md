@@ -1077,3 +1077,38 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 - Compare FPS/frame time and callback counters against the Godot debugger.
 - Measure HUD overhead enabled versus hidden and verify default startup produces no profiler console spam or JSONL file.
 - Verify opt-in detailed scopes and JSONL logging separately.
+
+### PR 12 (81) — `0.03-12-81-PreAlpha`: Shadow, graphics, renderer, and editor usability overhaul
+
+**Status: draft / implementation not yet validated.**
+
+Directional shadows are the highest-priority visual objective. This milestone combines controlled lighting/shadow replacement, shared renderer infrastructure, road/terrain migration, and the agreed editor usability fixes.
+
+**Graphics and lighting**
+- Build a repeatable shadow calibration rig with a fixed ground plane, varied caster sizes/heights, near/far markers, and deterministic sun/camera presets.
+- Compare two- and four-split built-in PSSM, cascade stability/distribution, blending/fade, shadow distance, bias/normal bias, pancake behavior, and supported PCF/PCSS filtering.
+- Select and validate the best measured supported configuration; do not assume four splits or a particular filter wins.
+- Tune sky-derived ambient contribution and direct sunlight against neutral PBR calibration materials; retain Godot Forward+ and native PBR.
+- Validate ORM/AO channels, normal-map imports, UV/tangent bases, SSAO, and stochastic versus conventional road texturing.
+- No VSM, custom SDSM, custom RenderingDevice renderer, hardware ray tracing, or expensive real-time GI baseline.
+
+**Shared renderer and migration**
+- Define shared spatial render-region identity, bounds, boundary ownership, dependencies, owned geometry payloads, and revision metadata.
+- Implement safe build/validate/stage/upload/replace/retire behavior, preserving the previous valid mesh after failed, invalid, or stale builds.
+- Add dirty-region invalidation, bounded queues, and explicit background-safe CPU preparation/main-thread Godot upload boundaries.
+- Migrate road and terrain rendering onto shared lifecycle, ownership, residency hooks, and diagnostics while retaining specialized geometry generators.
+- Replace network-wide road rebuilds with spatially bounded updates; preserve terrain chunk revisions and LOD behavior.
+- Instrument regions, resident meshes, geometry counts, rebuild reasons, preparation/upload timings, queue depth, stale results, and memory estimates.
+
+**Editor usability**
+- Arrange Save and Sprinkle controls horizontally in the top toolbar.
+- Move the ghost-cube adder into a dedicated Debug toolbar tab.
+- Make the movable Editor Tools window fit the viewport and collapse to a compact empty state when nothing is selected.
+
+**Validation**
+- Controlled shadow captures across sun elevations and camera distances, including cascade transitions, fade, acne, peter-panning, and dynamic casters.
+- Repeatable frame-time and render CPU/GPU comparisons at fixed scene/resolution, including RX 580 measurements.
+- Verify local invalidation, stale-result rejection, failure retention, boundary ownership, safe retirement, and road/terrain save/load behavior.
+- Verify editor interactions at standard and constrained viewport sizes.
+- Run cargo verification/tests, rebuild the GDExtension, and validate Godot 4.7.2 loading.
+- No visual or performance improvement is claimed until runtime validation is complete.
