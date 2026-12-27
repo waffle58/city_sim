@@ -27,6 +27,7 @@ var shadow_distance_label: Label
 var shadow_split_slider: HSlider
 var shadow_split_label: Label
 var shadow_place_button: Button
+var shadow_material_index := 0
 
 var toolbar: PanelContainer
 var context_panel: PanelContainer
@@ -425,8 +426,9 @@ func _build_shadow_test_tools() -> void:
 	material_option.add_item("Asphalt")
 	material_option.add_item("Concrete")
 	material_option.add_item("Neutral grey")
-	material_option.selected = 0
+	material_option.select(shadow_material_index)
 	material_option.item_selected.connect(func(index: int):
+		shadow_material_index = index
 		if shadow_test_tool != null:
 			shadow_test_tool.set_material_index(index)
 	)
