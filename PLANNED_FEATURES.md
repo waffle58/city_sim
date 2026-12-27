@@ -8,7 +8,7 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
 - Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. PRs 1 (69) through 10 (79) are merged; the next planned release PR is **PR 11 (80)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-22-93-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.03-23-94-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Active release: 0.03 — shadow and graphics overhaul
@@ -1437,7 +1437,7 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 
 
 ### PR 22 (93): `0.03-22-93-PreAlpha` — SunField vector boundary implementation
-**Status: draft / implementation in progress.**
+**Status: merged.**
 
 **Implemented foundation**
 - Added marching-squares contour segment extraction from `ceiling - sampled_height` with interpolated crossings in world coordinates.
@@ -1450,3 +1450,19 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 3. Add polygon triangulation and Godot rendering as an optional presentation mode; preserve raster A/B modes.
 4. Identify and correct the source of apparent leakage across sweep propagation, texture filtering, receiver-height mismatch, and PSSM blending.
 5. Validate on the supplied cube scene and target hardware. Do not claim runtime or performance results until run.
+
+
+### PR 23 (94): `0.03-23-94-PreAlpha` — SunField vector rendering and organic caster support
+**Status: draft / implementation in progress.**
+
+**Implemented foundation**
+- SunField worker now exports interpolated contour segments alongside the ceiling texture data.
+- Godot stitches shared endpoints into closed loops, triangulates simple loops, and renders an optional vector overlay; the graphics panel exposes an A/B toggle that disables raster SunField shading while vector mode is active.
+- Debug caster records now carry shape metadata. Ellipsoids contribute an elliptical footprint and analytic upper-ellipsoid height rather than their square AABB.
+- Deterministic benchmark layout includes round and elongated ellipsoid casters.
+
+**Remaining work and validation gates**
+1. Validate contour stitching at ambiguous vertices, nested loops/holes, disconnected components, and field boundaries; simple-loop triangulation must not silently fill holes.
+2. Add analytic projected-footprint and leakage regressions for boxes and ellipsoids, including sub-cell offsets and diagonal sun directions.
+3. Diagnose and correct leakage without widening, shrinking, or globally blurring the valid footprint.
+4. Run Cargo tests/build, Godot 4.7.2 parse/runtime, visual A/B at 100m/200m/500m, and target RX 580 profiling where available. No runtime or performance result is claimed until run.

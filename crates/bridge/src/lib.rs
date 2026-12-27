@@ -265,6 +265,7 @@ struct SunFieldResult {
     site_count: u32,
     caster_revision: u32,
     ceilings: Vec<f32>,
+    contour_segments: Vec<[f32; 4]>,
     shadowed_cells: usize,
     max_shadow_depth: f32,
     error: Option<String>,
@@ -293,6 +294,7 @@ fn run_sunfield_worker(
                 let ground_heights = field.heights().to_vec();
                 match field.rebuild(job.sun_direction, job.sun_elevation) {
                 Ok(ceilings) => {
+                    let contour_segments = field.shadow_contour_segments(0.24);
                     let mut shadowed_cells = 0usize;
                     let mut max_shadow_depth = 0.0f32;
                     for (ceiling, ground) in ceilings.iter().zip(ground_heights.iter()) {
@@ -312,6 +314,7 @@ fn run_sunfield_worker(
                         site_count: job.site_count,
                         caster_revision: job.caster_revision,
                         ceilings: ceilings.to_vec(),
+                        contour_segments,
                         shadowed_cells,
                         max_shadow_depth,
                         error: None,
@@ -322,7 +325,7 @@ fn run_sunfield_worker(
                     cell_size: job.cell_size, origin: job.origin,
                     terrain_revision: job.terrain_revision, site_count: job.site_count,
                     caster_revision: job.caster_revision,
-                    ceilings: Vec::new(), shadowed_cells: 0, max_shadow_depth: 0.0,
+                    ceilings: Vec::new(), contour_segments: Vec::new(), shadowed_cells: 0, max_shadow_depth: 0.0,
                     error: Some(error.to_string()),
                 },
                 }
@@ -332,7 +335,7 @@ fn run_sunfield_worker(
                 cell_size: job.cell_size, origin: job.origin,
                 terrain_revision: job.terrain_revision, site_count: job.site_count,
                 caster_revision: job.caster_revision,
-                ceilings: Vec::new(), shadowed_cells: 0, max_shadow_depth: 0.0,
+                ceilings: Vec::new(), contour_segments: Vec::new(), shadowed_cells: 0, max_shadow_depth: 0.0,
                 error: Some(error.to_string()),
             },
         };
@@ -355,7 +358,7 @@ struct CityBridge {
     loaded_path: Option<String>,
     sunfield_request_tx: std::sync::mpsc::Sender<SunFieldJob>,
     sunfield_result_rx: std::sync::mpsc::Receiver<SunFieldResult>,
-    sunfield_debug_casters: Vec<[f32; 5]>,
+    sunfield_debug_casters: Vec<[f32; 8]>,
     sunfield_road_points: Vec<[f32; 3]>,
     sunfield_caster_revision: u32,
     base: Base<Node>,
@@ -520,15 +523,15 @@ impl CityBridge {
         self.sim.as_ref().map(|s| s.terrain.revision).unwrap_or(0)
     }
 
-    /// Replace session-only debug occluders. Each record is center_x, center_z,
-    /// half_width, half_depth, and world-space top height.
+    /// Replace session-only debug occluders. Records are center_x, center_z,
+    /// half_width, half_depth, top_y, center_y, shape (0=box, 1=ellipsoid), and vertical radius.
     #[func]
     fn set_sunfield_debug_casters(&mut self, records: PackedFloat32Array) {
         self.sunfield_debug_casters.clear();
-        for record in records.as_slice().chunks_exact(5) {
+        for record in records.as_slice().chunks_exact(8) {
             if record.iter().all(|value| value.is_finite())
                 && record[2] > 0.0 && record[3] > 0.0 {
-                self.sunfield_debug_casters.push([record[0], record[1], record[2], record[3], record[4]]);
+                self.sunfield_debug_casters.push([record[0], record[1], record[2], record[3], record[4], record[5], record[6], record[7]]);
             }
         }
         self.sunfield_caster_revision = self.sunfield_caster_revision.wrapping_add(1);
@@ -598,10 +601,10 @@ impl CityBridge {
             }
         }
 
-        // Box casters use cell-center inclusion rather than expanded grid
-        // bounds. Their sub-cell position is retained in the coverage test.
+        // Shape-aware debug casters use the same cell-center convention.
+        // Spheres contribute their actual upper hemisphere, not a square AABB.
         for caster in &self.sunfield_debug_casters {
-            let [cx, cz, half_x, half_z, top] = *caster;
+            let [cx, cz, half_x, half_z, top, center_y, shape, half_y] = *caster;
             let min_x = (((cx - half_x - origin[0]) / cell_size).floor() as i32).max(0);
             let max_x = (((cx + half_x - origin[0]) / cell_size).ceil() as i32).min(width as i32 - 1);
             let min_z = (((cz - half_z - origin[1]) / cell_size).floor() as i32).max(0);
@@ -610,10 +613,20 @@ impl CityBridge {
                 for x in min_x..=max_x {
                     let world_x = origin[0] + x as f32 * cell_size;
                     let world_z = origin[1] + z as f32 * cell_size;
-                    if (world_x - cx).abs() <= half_x && (world_z - cz).abs() <= half_z {
-                        let index = z as usize * width + x as usize;
-                        heights[index] = heights[index].max(top);
-                    }
+                    let dx = world_x - cx;
+                    let dz = world_z - cz;
+                    let sample_height = if shape >= 0.5 {
+                        let nx = dx / half_x.max(0.001);
+                        let nz = dz / half_z.max(0.001);
+                        let radial_sq = nx * nx + nz * nz;
+                        if radial_sq > 1.0 { continue; }
+                        center_y + half_y * (1.0 - radial_sq).max(0.0).sqrt()
+                    } else {
+                        if dx.abs() > half_x || dz.abs() > half_z { continue; }
+                        top
+                    };
+                    let index = z as usize * width + x as usize;
+                    heights[index] = heights[index].max(sample_height);
                 }
             }
         }
@@ -666,6 +679,10 @@ impl CityBridge {
         out.set("max_shadow_depth", result.max_shadow_depth);
         out.set("error", result.error.unwrap_or_default());
         out.set("ceilings", &PackedFloat32Array::from(result.ceilings.as_slice()));
+        let contour_values: Vec<f32> = result.contour_segments.iter()
+            .flat_map(|segment| segment.iter().copied())
+            .collect();
+        out.set("contour_segments", &PackedFloat32Array::from(contour_values.as_slice()));
         out
     }
 

@@ -21,6 +21,9 @@ var lighting_diagnostic_material: StandardMaterial3D
 var lighting_diagnostic_enabled := false
 var sunfield_material: ShaderMaterial
 var sunfield_texture: ImageTexture
+var sunfield_vector_instance: MeshInstance3D
+var sunfield_vector_material: StandardMaterial3D
+var sunfield_vector_mode := false
 var sunfield_last_key := Vector4(INF, INF, INF, INF)
 var sunfield_last_revision := -1
 var sunfield_last_site_count := -1
@@ -49,6 +52,19 @@ func _ready() -> void:
 	sunfield_material.set_shader_parameter("terrain_albedo", terrain_color)
 	sunfield_material.set_shader_parameter("sunfield_enabled", false)
 	sunfield_material.set_shader_parameter("pssm_enabled", true)
+	sunfield_material.set_shader_parameter("sunfield_vector_mode", false)
+	sunfield_vector_material = StandardMaterial3D.new()
+	sunfield_vector_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	sunfield_vector_material.albedo_color = Color(0.10, 0.14, 0.13, 0.48)
+	sunfield_vector_material.roughness = 1.0
+	sunfield_vector_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sunfield_vector_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sunfield_vector_instance = MeshInstance3D.new()
+	sunfield_vector_instance.name = "SunFieldVectorContours"
+	sunfield_vector_instance.material_override = sunfield_vector_material
+	sunfield_vector_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sunfield_vector_instance.visible = false
+	add_child(sunfield_vector_instance)
 	active_terrain_material = sunfield_material
 	if sunfield_shader == null:
 		push_error("SunField terrain shader could not be loaded.")
@@ -88,8 +104,17 @@ func set_sunfield_enabled(enabled: bool) -> void:
 	sunfield_enabled = enabled
 	if sunfield_material != null:
 		sunfield_material.set_shader_parameter("sunfield_enabled", enabled and sunfield_texture != null)
+	if sunfield_vector_instance != null:
+		sunfield_vector_instance.visible = enabled and sunfield_vector_mode and sunfield_vector_instance.mesh != null
 	if enabled:
 		sunfield_last_key = Vector4(INF, INF, INF, INF)
+
+func set_sunfield_vector_mode(enabled: bool) -> void:
+	sunfield_vector_mode = enabled
+	if sunfield_material != null:
+		sunfield_material.set_shader_parameter("sunfield_vector_mode", enabled)
+	if sunfield_vector_instance != null:
+		sunfield_vector_instance.visible = enabled and sunfield_enabled and sunfield_vector_instance.mesh != null
 
 func set_pssm_enabled(enabled: bool) -> void:
 	pssm_enabled = enabled
@@ -109,6 +134,8 @@ func _update_sunfield(delta: float) -> void:
 	var elevation := asin(clampf(toward_sun.y, 0.0, 1.0))
 	if elevation <= 0.015 or Vector2(toward_sun.x, toward_sun.z).length_squared() < 0.0001:
 		sunfield_material.set_shader_parameter("sunfield_enabled", false)
+		if sunfield_vector_instance != null:
+			sunfield_vector_instance.visible = false
 		sunfield_last_key = Vector4(INF, INF, INF, INF)
 		sunfield_status = "sun below horizon / near zenith"
 		return
@@ -181,10 +208,100 @@ func _poll_sunfield_result() -> void:
 	sunfield_material.set_shader_parameter("sunfield_dimensions", Vector2(width, height))
 	sunfield_material.set_shader_parameter("sunfield_cell_size", float(data.cell_size))
 	sunfield_material.set_shader_parameter("sunfield_enabled", sunfield_enabled)
+	var contour_segments: PackedFloat32Array = data.get("contour_segments", PackedFloat32Array())
+	_build_sunfield_vector_mesh(contour_segments)
 	var shadowed_cells := int(data.get("shadowed_cells", 0))
 	var max_shadow_depth := float(data.get("max_shadow_depth", 0.0))
 	var shadow_percent := 100.0 * float(shadowed_cells) / float(width * height)
 	sunfield_status = "active · %dx%d · %.1f%% shadowed · max %.2fm · #%d" % [width, height, shadow_percent, max_shadow_depth, result_id]
+
+
+func _build_sunfield_vector_mesh(segments: PackedFloat32Array) -> void:
+	if sunfield_vector_instance == null:
+		return
+	if segments.size() < 4 or segments.size() % 4 != 0:
+		sunfield_vector_instance.mesh = null
+		sunfield_vector_instance.visible = false
+		return
+
+	# Marching-squares segments share quantized endpoint keys. Stitch only
+	# closed loops; open contours at the field boundary are intentionally omitted.
+	var points: Dictionary = {}
+	var adjacency: Dictionary = {}
+	var edge_keys: Array = []
+	for i in range(0, segments.size(), 4):
+		var a := Vector2(segments[i], segments[i + 1])
+		var b := Vector2(segments[i + 2], segments[i + 3])
+		var ka := "%d:%d" % [roundi(a.x * 10000.0), roundi(a.y * 10000.0)]
+		var kb := "%d:%d" % [roundi(b.x * 10000.0), roundi(b.y * 10000.0)]
+		if ka == kb:
+			continue
+		points[ka] = a
+		points[kb] = b
+		if not adjacency.has(ka):
+			adjacency[ka] = []
+		if not adjacency.has(kb):
+			adjacency[kb] = []
+		var edge_id := edge_keys.size()
+		edge_keys.append([ka, kb])
+		adjacency[ka].append([kb, edge_id])
+		adjacency[kb].append([ka, edge_id])
+
+	var used: Dictionary = {}
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for edge_id in edge_keys.size():
+		if used.has(edge_id):
+			continue
+		var first: Array = edge_keys[edge_id]
+		var start_key: String = first[0]
+		var current_key: String = start_key
+		var polygon := PackedVector2Array()
+		var closed := false
+		for _step in range(edge_keys.size() + 1):
+			polygon.append(points[current_key])
+			var next_key := ""
+			var next_edge := -1
+			for link in adjacency[current_key]:
+				if not used.has(link[1]):
+					next_key = link[0]
+					next_edge = link[1]
+					break
+			if next_edge < 0:
+				break
+			used[next_edge] = true
+			current_key = next_key
+			if current_key == start_key:
+				closed = true
+				break
+		if not closed or polygon.size() < 3:
+			continue
+		var triangulation := Geometry2D.triangulate_polygon(polygon)
+		if triangulation.is_empty():
+			continue
+		var base := vertices.size()
+		for point in polygon:
+			var ground_y := float(bridge.get_terrain_height(point.x, point.y))
+			vertices.append(Vector3(point.x, ground_y + 0.035, point.y))
+			normals.append(Vector3.UP)
+		for tri_index in triangulation:
+			indices.append(base + tri_index)
+
+	if indices.is_empty():
+		sunfield_vector_instance.mesh = null
+		sunfield_vector_instance.visible = false
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	sunfield_vector_instance.mesh = mesh
+	sunfield_vector_instance.visible = sunfield_enabled and sunfield_vector_mode
+
 
 func _rebuild_changed_chunks(count: Vector2i) -> void:
 	var profile_started := PerformanceMonitor.begin_scope("Godot/terrain._rebuild_changed_chunks")
