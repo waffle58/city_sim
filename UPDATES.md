@@ -863,7 +863,7 @@ The change is based on the user's Godot 4.7.2 test feedback and source inspectio
 **What changed**
 - Corrected the terrain material's culling mode to match the Rust-generated ArrayMesh winding and upward vertex normals.
 - Added a Rust regression test that checks generated terrain triangle winding against its surface normals.
-- Added a reversible neutral-material lighting diagnostic to the Graphics panel, applying a plain, fully lit StandardMaterial3D to both road and terrain so lighting can be isolated from texture and normal-map behavior.
+- Added a reversible neutral-material lighting diagnostic to the Graphics panel, applying a plain, fully lit StandardMaterial3D to both road and terrain and showing a temporary 4 m shadow-casting pillar so lighting can be isolated from texture and normal-map behavior.
 - Made the diagnostic override persist when terrain chunks are rebuilt.
 - Explicitly set a stronger directional daylight baseline and restrained sky ambient fill; the existing GPU-native Forward+ PBR and two-split PSSM approach remains in place.
 - Documented the lighting method and deferred advanced shadow research in the roadmap. The prior 0.03+ milestones move forward one update so graphics can be a coherent foundation of its own.
