@@ -147,7 +147,7 @@ func build_calibration_rig() -> bool:
 	floor_instance.mesh = floor_mesh
 	floor_instance.material_override = calibration_material
 	floor_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	floor_instance.position = ground_hit + forward * 100.0 + Vector3.UP * -0.1
+	floor_instance.position = ground_hit + forward * 100.0 + Vector3.UP * 4.9
 	floor_instance.rotation.y = atan2(-forward.x, -forward.z)
 	calibration_root.add_child(floor_instance)
 
@@ -169,12 +169,13 @@ func build_calibration_rig() -> bool:
 		var distance: float = station["distance"]
 		var height: float = station["height"]
 		caster.position = ground_hit + forward * (distance + 80.0) + right * 5.0
-		caster.position.y += height * 0.5
+		caster.position.y += 5.0 + height * 0.5
 		calibration_root.add_child(caster)
 		var label := Label3D.new()
 		label.name = "Label_%03d" % int(distance)
 		label.text = station["label"]
 		label.position = caster.position + Vector3.UP * (height * 0.5 + 1.0)
+		label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.no_depth_test = true
 		calibration_root.add_child(label)
