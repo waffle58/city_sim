@@ -145,12 +145,14 @@ func _poll_sunfield_result() -> void:
 	sunfield_last_result_id = result_id
 	var result_revision := int(data.get("terrain_revision", -1))
 	var result_site_count := int(data.get("site_count", -1))
+	var result_caster_revision := int(data.get("caster_revision", -1))
 	var current_revision: int = bridge.get_terrain_revision()
 	var current_site_count: int = bridge.get_site_count()
+	var current_caster_revision: int = bridge.get_sunfield_caster_revision() if bridge.has_method("get_sunfield_caster_revision") else 0
 	var current_sun := sun_light.global_transform.basis.z.normalized() if sun_light != null else Vector3.ZERO
 	var current_elevation := asin(clampf(current_sun.y, 0.0, 1.0))
 	var current_key := Vector4(current_sun.x, current_sun.z, current_elevation, 0.0)
-	var geometry_stale := result_revision != current_revision or result_site_count != current_site_count
+	var geometry_stale := result_revision != current_revision or result_site_count != current_site_count or result_caster_revision != current_caster_revision
 	var sun_stale := current_key.distance_squared_to(sunfield_last_key) >= 0.0004
 	if geometry_stale or sun_stale:
 		sunfield_status = "discarded stale result; waiting for latest snapshot"
@@ -179,7 +181,10 @@ func _poll_sunfield_result() -> void:
 	sunfield_material.set_shader_parameter("sunfield_dimensions", Vector2(width, height))
 	sunfield_material.set_shader_parameter("sunfield_cell_size", float(data.cell_size))
 	sunfield_material.set_shader_parameter("sunfield_enabled", sunfield_enabled)
-	sunfield_status = "active · %dx%d · request %d" % [width, height, result_id]
+	var shadowed_cells := int(data.get("shadowed_cells", 0))
+	var max_shadow_depth := float(data.get("max_shadow_depth", 0.0))
+	var shadow_percent := 100.0 * float(shadowed_cells) / float(width * height)
+	sunfield_status = "active · %dx%d · %.1f%% shadowed · max %.2fm · #%d" % [width, height, shadow_percent, max_shadow_depth, result_id]
 
 func _rebuild_changed_chunks(count: Vector2i) -> void:
 	var profile_started := PerformanceMonitor.begin_scope("Godot/terrain._rebuild_changed_chunks")

@@ -1186,3 +1186,18 @@ Directional shadows are the highest-priority visual objective. This milestone co
 - Added a bridge input for session-only box casters and sampled road-surface points. The deterministic benchmark cubes and manually placed shadow-test cubes are registered as actual SunField height occluders. The road renderer submits tessellated asphalt, concrete, and sidewalk surface vertices; external-caster revisions trigger SunField rebuilds.
 - Buildings/sites continue to use the existing approximate footprint rasterization. Road samples are currently point-stamped at terrain-grid resolution; this is an initial representation, not full triangle rasterization. The heightfield still cannot represent multiple stacked surfaces or overhangs.
 - No compile, Godot runtime, visual, ray-march, or target-GPU validation is claimed yet. The changed terrain lighting appearance remains a visual validation item; no claim is made that the PBR response is fully restored.
+
+
+## 2026-12-27 — [PR #89: Restore terrain PBR and make SunField occlusion visible](https://github.com/waffle58/city_sim/pull/89)
+
+**What changed**
+- Removed the custom terrain `light()` implementation and returned direct/specular lighting to Godot's standard spatial PBR path.
+- Applied the SunField visibility term in the terrain fragment stage, retaining the PSSM distance blend and PSSM's normal near-field shadowing.
+- Added worker-side shadowed-cell count and maximum shadow-depth diagnostics to the SunField result/status label.
+- Included the external caster revision in worker results and stale-result rejection so old road/debug-caster snapshots cannot replace a newer field.
+
+**Why**
+The custom light function reconstructed only a simplified portion of Godot's lighting response and was not a suitable foundation for preserving the terrain's original appearance. The broad terrain field is now applied without replacing the engine's normal lighting path. Diagnostics report whether the uploaded field actually contains occlusion rather than treating a successful texture upload as proof of working shadows.
+
+**Validation status**
+- Source changes prepared; Cargo/Godot runtime and target-GPU visual validation remain required. No runtime success or performance improvement is claimed.
