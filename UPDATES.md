@@ -911,12 +911,12 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 Repository changes are committed on the PR branch. `cargo verify`, GDExtension rebuild, Godot 4.7.2 project refresh, script/shader parsing, material-map visual checks, graded-road shading, geometric shadows, and GPU frame-time comparisons have not been run here.
 
 
-## 2026-12-26 — [PR #72: `0.03-4-72-PreAlpha` — Face-culling investigation and lighting baseline](https://github.com/waffle58/city_sim/pull/72) (merged)
+## 2026-12-26 — [PR #72: `0.03-4-72-PreAlpha` — Face-culling investigation and lighting baseline](https://github.com/waffle58/city_sim/pull/72) (merged; reverted by PR #73)
 
 **What changed**
 - Investigated terrain and road face culling as a possible contributor to the dim/muddy lighting.
-- The attempted road back-face-culling change was rolled back after user testing made the road disappear under its normal materials. The shared road shader remains `cull_disabled` until each generated surface family has verified winding.
-- Terrain remains on its previously validated material culling setting; its ordinary green material is expected until the separate terrain-material PR.
+- The attempted road back-face-culling change made the road disappear under its normal materials during user testing. The culling experiment was reverted in PR #73.
+- Current road shader remains `cull_disabled`; terrain remains on its previously validated material culling setting. Do not re-enable road back-face culling until every generated surface family has verified winding.
 - Confirmed the sun's local `-Z` emission direction and slider rotation sign. No arbitrary sun-energy, ambient-energy, or exposure increase was made.
 - Compared the current Forward+ PBR path with the official Godot 4.7 lighting and material demo approaches. Direct-light response and the sky/ambient baseline remain unresolved.
 
@@ -925,7 +925,20 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 - The scene remains dim/muddy under ordinary materials. Direct-light contribution and geometric shadows still need a controlled comparison.
 - No local `cargo verify`, Godot project refresh, GDExtension rebuild, shader parsing, or GPU benchmark was run for this PR.
 
-## 2026-12-26 — PR #73: `0.03-5-73-PreAlpha` — Native PBR road-lighting comparison (in progress)
+
+## 2026-12-26 — [PR #73: `0.03-4-73-PreAlpha` — Revert face-culling changes](https://github.com/waffle58/city_sim/pull/73) (merged)
+
+**What changed**
+- Reverted PR #72's terrain and road face-culling changes after user testing exposed a road-visibility regression.
+- Restored the road shader to `cull_disabled` and the terrain material to its previously validated culling mode.
+- Kept the lighting energy, ambient settings, exposure, and sun direction unchanged. The revert restores visibility; it does not resolve the dim/muddy lighting.
+
+**Validation**
+- The user confirmed terrain was visible again with its ordinary green material and the overall scene returned to its previous dim/muddy appearance.
+- The road's ordinary-material visibility was restored. The direct-lighting issue remains open.
+
+
+## 2026-12-26 — [PR #74: `0.03-5-74-PreAlpha` — Native PBR road-lighting comparison](https://github.com/waffle58/city_sim/pull/74) (in progress)
 
 **What changed**
 - Reworked the Graphics-panel diagnostic into an explicit **Native PBR road comparison**.
