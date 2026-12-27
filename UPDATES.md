@@ -1129,3 +1129,4 @@ Directional shadows are the highest-priority visual objective. This milestone co
 - Compare the sweep against an independent ray-march reference across randomized height fields and sun angles; quantify disagreement before accepting the approximation.
 - Benchmark 1024² and 2048² fields on target hardware, including both major-axis layouts.
 - No worker-thread, incremental-update, soft-shadow, ring, texture-upload, GPU, or in-engine performance claim is included in this first slice.
+- **Early correctness warning:** a separate numerical probe of the current recurrence (Python translation, not a Rust build/test) showed roughly 3–7.5% binary shadow disagreement against a ray-march reference on synthetic block scenes at diagonal sun angles. This is above the external prototype's reported sub-0.6% result. Treat the current diagonal sweep as unaccepted until the discrepancy is understood and reduced.
