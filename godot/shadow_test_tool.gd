@@ -141,13 +141,13 @@ func build_calibration_rig() -> bool:
 
 	# Engine-authored BoxMesh gives the pad known closed geometry and normals.
 	var floor_mesh := BoxMesh.new()
-	floor_mesh.size = Vector3(36.0, 0.2, 180.0)
+	floor_mesh.size = Vector3(36.0, 0.2, 300.0)
 	var floor_instance := MeshInstance3D.new()
 	floor_instance.name = "CalibrationGround"
 	floor_instance.mesh = floor_mesh
 	floor_instance.material_override = calibration_material
 	floor_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	floor_instance.position = ground_hit + forward * 80.0 + Vector3.UP * -0.1
+	floor_instance.position = ground_hit + forward * 100.0 + Vector3.UP * -0.1
 	floor_instance.rotation.y = atan2(-forward.x, -forward.z)
 	calibration_root.add_child(floor_instance)
 
