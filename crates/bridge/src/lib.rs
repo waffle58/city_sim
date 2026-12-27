@@ -759,22 +759,30 @@ impl CityBridge {
                                 left_offset: f32,
                                 right_offset: f32,
                                 height_offset: f32,
-                                rotate_uv_for_brush: bool| {
+                                rotate_uv_for_brush: bool,
+                                world_projected_uv: bool| {
             if end_d <= start_d { return; }
             let n = (((end_d - start_d) / STEP).ceil() as usize).max(1);
             let base = positions.len() as i32;
             for i in 0..=n {
                 let d = start_d + (end_d - start_d) * i as f32 / n as f32;
-                let (center, _tangent, left, miter_scale) = road_cross_section_frame(roads, seg_id, d);
+                let (center, tangent, left, miter_scale) = road_cross_section_frame(roads, seg_id, d);
                 let h = roads.height_at_distance(seg_id, d, terrain) + height_offset;
-                positions.push(Vector3::new(center[0] + left[0] * left_offset * miter_scale, h,
-                    center[1] + left[1] * left_offset * miter_scale));
-                normals.push(Vector3::new(0.0, 1.0, 0.0));
-                uvs.push(if rotate_uv_for_brush { Vector2::new(left_offset, d) } else { Vector2::new(d, left_offset) });
-                positions.push(Vector3::new(center[0] + left[0] * right_offset * miter_scale, h,
-                    center[1] + left[1] * right_offset * miter_scale));
-                normals.push(Vector3::new(0.0, 1.0, 0.0));
-                uvs.push(if rotate_uv_for_brush { Vector2::new(right_offset, d) } else { Vector2::new(d, right_offset) });
+                let slope_step = 0.25_f32;
+                let before_h = roads.height_at_distance(seg_id, (d - slope_step).max(0.0), terrain);
+                let after_h = roads.height_at_distance(seg_id, d + slope_step, terrain);
+                let slope = (after_h - before_h) / (2.0 * slope_step).max(0.001);
+                let normal = Vector3::new(-slope * tangent[0], 1.0, -slope * tangent[1]).normalized();
+                let left_x = center[0] + left[0] * left_offset * miter_scale;
+                let left_z = center[1] + left[1] * left_offset * miter_scale;
+                positions.push(Vector3::new(left_x, h, left_z));
+                normals.push(normal);
+                uvs.push(if world_projected_uv { Vector2::new(left_x, left_z) } else if rotate_uv_for_brush { Vector2::new(left_offset, d) } else { Vector2::new(d, left_offset) });
+                let right_x = center[0] + left[0] * right_offset * miter_scale;
+                let right_z = center[1] + left[1] * right_offset * miter_scale;
+                positions.push(Vector3::new(right_x, h, right_z));
+                normals.push(normal);
+                uvs.push(if world_projected_uv { Vector2::new(right_x, right_z) } else if rotate_uv_for_brush { Vector2::new(right_offset, d) } else { Vector2::new(d, right_offset) });
             }
             for i in 0..n {
                 let a = base + i as i32 * 2;
@@ -802,21 +810,21 @@ impl CityBridge {
             if profile.surface == "concrete" {
                 append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
                     &mut concrete_indices, seg.id, 0.0, seg.length, left_carriageway,
-                    -right_carriageway, ROAD_OFFSET_Y, false);
+                    -right_carriageway, ROAD_OFFSET_Y, false, false);
             } else {
                 append_strip(&mut asphalt_positions, &mut asphalt_normals, &mut asphalt_uvs,
                     &mut asphalt_indices, seg.id, 0.0, seg.length, left_carriageway,
-                    -right_carriageway, ROAD_OFFSET_Y, false);
+                    -right_carriageway, ROAD_OFFSET_Y, false, true);
             }
 
             // Shoulders remain flat for now; the sidewalk curb is a separate
             // extruded strip so it can later be replaced by a full road cross-section.
             append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
                 &mut concrete_indices, seg.id, 0.0, seg.length,
-                left_section.shoulder_outer, left_section.shoulder_inner, ROAD_OFFSET_Y + 0.002, false);
+                left_section.shoulder_outer, left_section.shoulder_inner, ROAD_OFFSET_Y + 0.002, false, false);
             append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
                 &mut concrete_indices, seg.id, 0.0, seg.length,
-                right_section.shoulder_inner, right_section.shoulder_outer, ROAD_OFFSET_Y + 0.002, false);
+                right_section.shoulder_inner, right_section.shoulder_outer, ROAD_OFFSET_Y + 0.002, false, false);
 
             if left_curb_width > 0.0 && profile.curb_height > 0.0 {
                 append_curb_strip(roads, terrain, seg.id, 0.0, seg.length,
@@ -834,14 +842,14 @@ impl CityBridge {
             if (left_walk_outer - left_walk_inner).abs() > 0.001 {
                 append_strip(&mut sidewalk_positions, &mut sidewalk_normals, &mut sidewalk_uvs,
                     &mut sidewalk_indices, seg.id, 0.0, seg.length,
-                    left_walk_outer, left_walk_inner, ROAD_OFFSET_Y + profile.curb_height, true);
+                    left_walk_outer, left_walk_inner, ROAD_OFFSET_Y + profile.curb_height, true, false);
             }
             let right_walk_inner = right_section.sidewalk_inner;
             let right_walk_outer = right_section.sidewalk_outer;
             if (right_walk_outer - right_walk_inner).abs() > 0.001 {
                 append_strip(&mut sidewalk_positions, &mut sidewalk_normals, &mut sidewalk_uvs,
                     &mut sidewalk_indices, seg.id, 0.0, seg.length,
-                    right_walk_inner, right_walk_outer, ROAD_OFFSET_Y + profile.curb_height, true);
+                    right_walk_inner, right_walk_outer, ROAD_OFFSET_Y + profile.curb_height, true, false);
             }
 
             if left_sidewalk > 0.001 {
