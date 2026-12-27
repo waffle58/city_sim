@@ -1143,3 +1143,15 @@ Directional shadows are the highest-priority visual objective. This milestone co
 - Add world-extent tests at 512 m, 2 km, 16 km, and 80 km, with both fixed-cell-size and fixed-cell-count sweeps. A larger flat receiver plane is a GPU/shadow-coverage test, not by itself a representative SunField workload.
 - Keep the existing PSSM path and settings unchanged. Do not add worker scheduling, GPU uploads, ring residency, terrain rasterization, or production shader selection in this supplement.
 - Update `save.rs` version comment to `0.03-14-84-PreAlpha`; no serialized save schema change.
+
+
+## 2026-12-27 — [PR #85: Hybrid PSSM + SunField rendering](https://github.com/waffle58/city_sim/pull/85)
+
+**Status: implementation in progress.**
+
+- Begin the integrated hybrid shadow implementation following the clean PR #84 benchmark run reported by the project owner. The run was comparable to the preceding baseline; exact timings are not recorded here because the numeric results were not supplied in the repository update.
+- Keep Godot PSSM for detailed, dynamic, and complex mesh shadows while introducing SunField for broad static terrain occlusion.
+- Require independent ray-march correctness validation, including diagonal sun directions, before using SunField output for production composition.
+- Plan bounded terrain-field generation, continuous-sun updates, main-thread GPU resource uploads, debug modes, and a PSSM fallback.
+- Include the outstanding performance-HUD/FPS layout correction: preserve the FPS metrics and F3 toggle while preventing clipping and overlap with editor UI.
+- Benchmark the combined renderer against PSSM-only with separate CPU, GPU, upload, memory, and visual-error measurements. No performance win is claimed at PR creation.
