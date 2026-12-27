@@ -791,6 +791,18 @@ No PR was opened for this non-breaking renderer/material follow-up. PR 63 is alr
 **Validation**
 `cargo verify`, Godot project refresh/GDExtension rebuild, and manual visual validation are pending. Inspect straight and curved roads, both sidewalk sides, curb ramps, shoulders, and texture continuity at segment ends/intersections. Confirm the 2 m × 2 m tile scale and brush direction; confirm no sidewalk joint lines remain and road markings are unchanged. No save schema changed; the human-readable version stamp remains `0.02-8-63-PreAlpha` because this was a direct non-PR master update.
 
-## 2026-12-26 — Concrete material resource parse fix
+## 2026-12-26 — Concrete material resource conflict identified
 
-Removed explicit `use_stochastic_tiling = false` and `stochastic_rotation = 0.0` overrides from the concrete `.tres` resource. These match the shader's defaults, so omitting them preserves the intended directional, non-stochastic concrete mapping while avoiding the reported resource parse failure at the material parameter block. The missing texture UIDs are non-fatal: Godot is resolving those textures through their serialized `res://` paths. Godot refresh/reimport and runtime validation are still required.
+A previous cleanup removed redundant stochastic-tiling overrides, but a later merge left literal Git conflict markers in `material.tres`. Godot cannot parse that resource, which prevents the road material from loading. The next repair is isolated to the material resource and its release bookkeeping; it preserves the directional mesh-UV setup already present in the shader and bridge.
+
+## 2026-12-26 — [PR #64: `0.02-9-64-PreAlpha` — Resolve concrete material merge conflict and parse failure](https://github.com/waffle58/city_sim/pull/64) (in progress)
+
+**What changed**
+- Replaced the conflicted concrete material resource with a clean, valid ShaderMaterial definition and removed all conflict markers.
+- Preserved 2 m × 2 m metric mesh UV mapping for directional brushed concrete, with stochastic tiling left disabled by the shader default.
+- Kept normal mapping and AO disabled pending the texture-basis and packed-channel audit.
+- Removed stale UIDs from the ORM and normal texture references while retaining their resource paths, avoiding invalid-UID warnings.
+- Left the existing Rust road mesh UV orientation and sidewalk-joint removal untouched.
+
+**Validation**
+The repository diff is checked for conflict markers and resource-setting consistency. `cargo verify`, Godot project refresh/GDExtension rebuild, scene loading, and manual road-material inspection remain pending user-side validation.
