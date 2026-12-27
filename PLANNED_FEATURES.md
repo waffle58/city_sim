@@ -6,9 +6,9 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.02**. Merged release PRs: **PR 1 (55), PR 2 (56), PR 3 (57), PR 4 (58), PR 5 (59), PR 6 (60), PR 7 (61), PR 7 visual follow-up (62), PR 8 (63), PR 9 (64), PR 10 (65)**. Next is **PR 11 (66): `0.02-11-66-PreAlpha`**.
+- Current update: **0.02**. Merged release PRs: **PR 1 (55), PR 2 (56), PR 3 (57), PR 4 (58), PR 5 (59), PR 6 (60), PR 7 (61), PR 7 visual follow-up (62), PR 8 (63), PR 9 (64), PR 10 (65), PR 11 (66)**. Next is **PR 12 (67): `0.02-12-67-PreAlpha`**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.02-11-66-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.02-12-67-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Current release: 0.02 — road/editor stabilization
@@ -166,10 +166,12 @@ These are implementation decisions to validate against the project, not dependen
 - Keep normal mapping and AO disabled pending their separate audit.
 - Confirm the material has explicit albedo, ORM, and normal texture bindings; the shader's default-white albedo fallback must never silently stand in for the concrete source texture.
 
-### PR 12 (67): `0.02-12-67-PreAlpha` — Baseline lighting and material calibration
-**Status: high priority; schedule immediately after the current concrete tuning and before the next major visual/content milestone.**
+### PR 12 (67): `0.02-12-67-PreAlpha` — Baseline lighting, PBR calibration, and graphics controls
+**Status: active implementation; high-priority visual foundation.**
 
 - Establish a deliberate baseline environment: world/sky contribution, directional sunlight, ambient/indirect fill, and consistent exposure/tonemapping. Avoid using unlit materials or arbitrary emission as substitutes for a functioning lighting setup.
+- Add a compact Graphics section to the editor toolbar. Include independent debug checkboxes for sunlight, directional shadows, sky ambient, SSAO, depth fog, and tone mapping; all components are enabled by default, and toggles must change the live scene without restarting.
+- Add a generic daylight sun-position slider spanning sunrise to sunset. Move the directional light along a simple fixed-tilt sky path, clamp elevation above the horizon, and update the procedural sky sun consistently. Defer latitude/longitude, seasons, time simulation, and night lighting.
 - Add a repeatable neutral-daylight material test scene or test setup with representative road asphalt, brushed concrete sidewalk/curb, markings, and neutral reference surfaces. Keep camera, exposure, and lighting fixed for material comparisons.
 - Calibrate albedo response under that baseline. Compare source textures to rendered surfaces while accounting for sRGB import, albedo tint, roughness, normal response, and ambient occlusion; audit texture channel conventions before enabling normal/AO maps.
 - Ensure concrete remains a neutral light grey rather than becoming warm/brown, and remains legible in both direct sun and indirect/shadowed conditions without relying on excessive albedo multipliers.

@@ -4,11 +4,22 @@ extends CanvasLayer
 @export var editor_modes_path: NodePath = "../EditorModes"
 @export var road_editor_path: NodePath = "../RoadEditor"
 @export var select_editor_path: NodePath = "../SelectEditor"
+@export var world_environment_path: NodePath = "../WorldEnvironment"
+@export var sun_light_path: NodePath = "../DirectionalLight3D"
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
 @onready var editor_modes: Node = get_node_or_null(editor_modes_path)
 @onready var road_editor: Node = get_node_or_null(road_editor_path)
 @onready var select_editor: Node = get_node_or_null(select_editor_path)
+@onready var world_environment: WorldEnvironment = get_node_or_null(world_environment_path) as WorldEnvironment
+@onready var sun_light: DirectionalLight3D = get_node_or_null(sun_light_path) as DirectionalLight3D
+
+var scene_environment: Environment
+var graphics_button: Button
+var graphics_panel: PanelContainer
+var graphics_checks: Dictionary = {}
+var sun_slider: HSlider
+var sun_position_label: Label
 
 var toolbar: PanelContainer
 var context_panel: PanelContainer
@@ -66,7 +77,10 @@ const MODE_DESTRUCTION := 2
 const MODE_TERRAIN := 3
 
 func _ready() -> void:
+	if world_environment != null:
+		scene_environment = world_environment.environment
 	_build_toolbar()
+	_build_graphics_panel()
 	_build_context_panel()
 	profile_save_dialog = ConfirmationDialog.new()
 	profile_save_dialog.title = "Save road profile"
@@ -88,7 +102,7 @@ func _build_toolbar() -> void:
 	toolbar.anchor_right = 1.0
 	toolbar.anchor_top = 0.0
 	toolbar.anchor_bottom = 0.0
-	toolbar.offset_left = -380
+	toolbar.offset_left = -460
 	toolbar.offset_right = -20
 	toolbar.offset_top = 20
 	toolbar.offset_bottom = 56
@@ -111,6 +125,137 @@ func _build_toolbar() -> void:
 	btn_terrain.tooltip_text = "Terrain mode (T)"
 	btn_terrain.disabled = true
 	hbox.add_child(btn_terrain)
+	graphics_button = Button.new()
+	graphics_button.text = "Graphics"
+	graphics_button.toggle_mode = true
+	graphics_button.focus_mode = Control.FOCUS_NONE
+	graphics_button.tooltip_text = "Lighting and rendering debug controls"
+	graphics_button.pressed.connect(_toggle_graphics_panel)
+	hbox.add_child(graphics_button)
+
+func _build_graphics_panel() -> void:
+	graphics_panel = PanelContainer.new()
+	graphics_panel.visible = false
+	graphics_panel.position = Vector2(maxf(12.0, get_viewport().get_visible_rect().size.x - 320.0), 64.0)
+	graphics_panel.size = Vector2(300.0, 260.0)
+	add_child(graphics_panel)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 5)
+	graphics_panel.add_child(box)
+	var title := Label.new()
+	title.text = "Graphics"
+	box.add_child(title)
+	box.add_child(HSeparator.new())
+	_add_graphics_checkbox(box, "Sunlight", true, _on_graphics_sun_toggled)
+	_add_graphics_checkbox(box, "Directional shadows", true, _on_graphics_shadows_toggled)
+	_add_graphics_checkbox(box, "Sky ambient", true, _on_graphics_ambient_toggled)
+	_add_graphics_checkbox(box, "SSAO", true, _on_graphics_ssao_toggled)
+	_add_graphics_checkbox(box, "Depth fog", true, _on_graphics_fog_toggled)
+	_add_graphics_checkbox(box, "Tone mapping", true, _on_graphics_tonemap_toggled)
+	box.add_child(HSeparator.new())
+	var sun_title := Label.new()
+	sun_title.text = "Sun position (daylight only)"
+	box.add_child(sun_title)
+	var endpoints := HBoxContainer.new()
+	box.add_child(endpoints)
+	var sunrise := Label.new()
+	sunrise.text = "Sunrise"
+	endpoints.add_child(sunrise)
+	sun_position_label = Label.new()
+	sun_position_label.text = "Noon"
+	sun_position_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sun_position_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	endpoints.add_child(sun_position_label)
+	var sunset := Label.new()
+	sunset.text = "Sunset"
+	endpoints.add_child(sunset)
+	sun_slider = HSlider.new()
+	sun_slider.min_value = 0.0
+	sun_slider.max_value = 180.0
+	sun_slider.step = 1.0
+	sun_slider.value = 90.0
+	sun_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sun_slider.tooltip_text = "Move the sun from sunrise to sunset. The sun remains above the horizon."
+	sun_slider.value_changed.connect(_on_sun_slider_changed)
+	box.add_child(sun_slider)
+	_sync_graphics_controls()
+	_apply_sun_position(90.0)
+
+func _add_graphics_checkbox(parent: VBoxContainer, label: String, initial_value: bool, callback: Callable) -> void:
+	var check := CheckBox.new()
+	check.text = label
+	check.button_pressed = initial_value
+	check.focus_mode = Control.FOCUS_NONE
+	check.toggled.connect(callback)
+	parent.add_child(check)
+	graphics_checks[label] = check
+
+func _toggle_graphics_panel() -> void:
+	if graphics_panel == null:
+		return
+	graphics_panel.visible = not graphics_panel.visible
+	if graphics_button != null:
+		graphics_button.set_pressed_no_signal(graphics_panel.visible)
+
+func _sync_graphics_controls() -> void:
+	if scene_environment != null:
+		_set_graphics_check("Sky ambient", scene_environment.ambient_light_source == Environment.AMBIENT_SOURCE_SKY)
+		_set_graphics_check("SSAO", scene_environment.ssao_enabled)
+		_set_graphics_check("Depth fog", scene_environment.fog_enabled)
+		_set_graphics_check("Tone mapping", scene_environment.tonemap_mode == Environment.TONE_MAPPER_FILMIC)
+	if sun_light != null:
+		_set_graphics_check("Sunlight", sun_light.visible)
+		_set_graphics_check("Directional shadows", sun_light.shadow_enabled)
+
+func _set_graphics_check(label: String, value: bool) -> void:
+	var check: CheckBox = graphics_checks.get(label)
+	if check != null:
+		check.set_pressed_no_signal(value)
+
+func _on_graphics_sun_toggled(enabled: bool) -> void:
+	if sun_light != null:
+		sun_light.visible = enabled
+
+func _on_graphics_shadows_toggled(enabled: bool) -> void:
+	if sun_light != null:
+		sun_light.shadow_enabled = enabled
+
+func _on_graphics_ambient_toggled(enabled: bool) -> void:
+	if scene_environment != null:
+		scene_environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if enabled else Environment.AMBIENT_SOURCE_DISABLED
+
+func _on_graphics_ssao_toggled(enabled: bool) -> void:
+	if scene_environment != null:
+		scene_environment.ssao_enabled = enabled
+
+func _on_graphics_fog_toggled(enabled: bool) -> void:
+	if scene_environment != null:
+		scene_environment.fog_enabled = enabled
+
+func _on_graphics_tonemap_toggled(enabled: bool) -> void:
+	if scene_environment != null:
+		scene_environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC if enabled else Environment.TONE_MAPPER_LINEAR
+
+func _on_sun_slider_changed(value: float) -> void:
+	_apply_sun_position(value)
+
+func _apply_sun_position(value: float) -> void:
+	if sun_light == null:
+		return
+	var progress := clampf(value / 180.0, 0.0, 1.0)
+	var azimuth := lerpf(-90.0, 90.0, progress)
+	var elevation := 5.0 + sin(progress * PI) * 55.0
+	sun_light.rotation_degrees = Vector3(-elevation, azimuth, 0.0)
+	if sun_position_label != null:
+		if progress < 0.2:
+			sun_position_label.text = "Morning"
+		elif progress > 0.8:
+			sun_position_label.text = "Evening"
+		elif progress > 0.4 and progress < 0.6:
+			sun_position_label.text = "Noon"
+		else:
+			sun_position_label.text = "Daylight"
 
 func _make_mode_button(label: String, mode: int) -> Button:
 	var b := Button.new()
@@ -174,7 +319,9 @@ func _on_context_title_gui_input(event: InputEvent) -> void:
 func _on_viewport_resized() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
 	if toolbar != null:
-		toolbar.offset_left = -minf(380.0, maxf(240.0, viewport_size.x - 24.0))
+		toolbar.offset_left = -minf(460.0, maxf(240.0, viewport_size.x - 24.0))
+	if graphics_panel != null:
+		graphics_panel.position.x = maxf(12.0, viewport_size.x - graphics_panel.size.x - 20.0)
 	_clamp_context_panel()
 
 func _clamp_context_panel() -> void:
