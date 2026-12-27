@@ -86,6 +86,12 @@ const MODE_TERRAIN := 3
 func _ready() -> void:
 	if world_environment != null:
 		scene_environment = world_environment.environment
+	if sun_light != null:
+		# Fixed two-split PSSM setup calibrated to meet the SunField transition.
+		sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun_light.directional_shadow_max_distance = 140.0
+		sun_light.directional_shadow_split_1 = 0.12
+		sun_light.directional_shadow_fade_start = 0.8
 	_build_toolbar()
 	if shadow_test_tool != null and shadow_test_tool.has_signal("placement_changed"):
 		shadow_test_tool.placement_changed.connect(_on_shadow_test_placement_state_changed)
@@ -237,6 +243,8 @@ func _on_graphics_sun_toggled(enabled: bool) -> void:
 func _on_graphics_shadows_toggled(enabled: bool) -> void:
 	if sun_light != null:
 		sun_light.shadow_enabled = enabled
+	if terrain_renderer != null and terrain_renderer.has_method("set_pssm_enabled"):
+		terrain_renderer.set_pssm_enabled(enabled)
 
 func _on_graphics_ambient_toggled(enabled: bool) -> void:
 	if scene_environment != null:
