@@ -24,6 +24,8 @@ var sun_slider: HSlider
 var sun_position_label: Label
 var shadow_distance_slider: HSlider
 var shadow_distance_label: Label
+var shadow_split_slider: HSlider
+var shadow_split_label: Label
 var shadow_place_button: Button
 
 var toolbar: PanelContainer
@@ -144,7 +146,7 @@ func _build_graphics_panel() -> void:
 	graphics_panel = PanelContainer.new()
 	graphics_panel.visible = false
 	graphics_panel.position = Vector2(maxf(12.0, get_viewport().get_visible_rect().size.x - 320.0), 64.0)
-	graphics_panel.size = Vector2(300.0, 350.0)
+	graphics_panel.size = Vector2(300.0, 390.0)
 	add_child(graphics_panel)
 
 	var box := VBoxContainer.new()
@@ -198,6 +200,18 @@ func _build_graphics_panel() -> void:
 	shadow_distance_slider.value = sun_light.directional_shadow_max_distance if sun_light != null else 150.0
 	shadow_distance_slider.value_changed.connect(_on_shadow_distance_changed)
 	box.add_child(shadow_distance_slider)
+	shadow_split_label = Label.new()
+	shadow_split_label.text = "Near cascade split"
+	box.add_child(shadow_split_label)
+	shadow_split_slider = HSlider.new()
+	shadow_split_slider.min_value = 0.05
+	shadow_split_slider.max_value = 0.5
+	shadow_split_slider.step = 0.01
+	shadow_split_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shadow_split_slider.tooltip_text = "Near PSSM cascade boundary as a fraction of the maximum shadow distance."
+	shadow_split_slider.value = sun_light.directional_shadow_split_1 if sun_light != null else 0.1
+	shadow_split_slider.value_changed.connect(_on_shadow_split_changed)
+	box.add_child(shadow_split_slider)
 	_sync_graphics_controls()
 	_apply_sun_position(90.0)
 
@@ -228,6 +242,9 @@ func _sync_graphics_controls() -> void:
 		if shadow_distance_slider != null:
 			shadow_distance_slider.set_value_no_signal(sun_light.directional_shadow_max_distance)
 			_update_shadow_distance_label(sun_light.directional_shadow_max_distance)
+		if shadow_split_slider != null:
+			shadow_split_slider.set_value_no_signal(sun_light.directional_shadow_split_1)
+			_update_shadow_split_label(sun_light.directional_shadow_split_1)
 
 func _set_graphics_check(label: String, value: bool) -> void:
 	var check: CheckBox = graphics_checks.get(label)
@@ -251,6 +268,16 @@ func _on_shadow_distance_changed(value: float) -> void:
 func _update_shadow_distance_label(value: float) -> void:
 	if shadow_distance_label != null:
 		shadow_distance_label.text = "Shadow max distance: %d m" % roundi(value)
+
+func _on_shadow_split_changed(value: float) -> void:
+	if sun_light == null:
+		return
+	sun_light.directional_shadow_split_1 = value
+	_update_shadow_split_label(value)
+
+func _update_shadow_split_label(value: float) -> void:
+	if shadow_split_label != null:
+		shadow_split_label.text = "Near cascade split: %d%%" % roundi(value * 100.0)
 
 func _on_graphics_ambient_toggled(enabled: bool) -> void:
 	if scene_environment != null:
