@@ -317,6 +317,63 @@ impl SunField {
         segments
     }
 
+
+    /// Stitch marching-squares segments into closed world-space contours.
+    ///
+    /// Endpoints are quantized only for graph connectivity; emitted vertices
+    /// retain their interpolated positions. Open contours touching the field
+    /// boundary are omitted rather than artificially capped across the map.
+    pub fn shadow_contour_loops(&self, threshold: f32) -> Vec<Vec<[f32; 2]>> {
+        use std::collections::HashMap;
+        let segments = self.shadow_contour_segments(threshold);
+        let quantum = (self.cell_size * 1.0e-4).max(1.0e-6);
+        let key = |x: f32, z: f32| -> (i64, i64) {
+            ((x / quantum).round() as i64, (z / quantum).round() as i64)
+        };
+        let mut adjacency: HashMap<(i64, i64), Vec<(usize, bool)>> = HashMap::new();
+        for (index, segment) in segments.iter().enumerate() {
+            adjacency.entry(key(segment[0], segment[1])).or_default().push((index, false));
+            adjacency.entry(key(segment[2], segment[3])).or_default().push((index, true));
+        }
+
+        let mut used = vec![false; segments.len()];
+        let mut loops = Vec::new();
+        for start in 0..segments.len() {
+            if used[start] { continue; }
+            let first = segments[start];
+            let start_key = key(first[0], first[1]);
+            let mut points = vec![[first[0], first[1]], [first[2], first[3]]];
+            used[start] = true;
+            let mut current_key = key(first[2], first[3]);
+            let mut closed = false;
+
+            for _ in 0..=segments.len() {
+                if current_key == start_key {
+                    closed = true;
+                    break;
+                }
+                let Some(candidates) = adjacency.get(&current_key) else { break; };
+                let next = candidates.iter().find(|(index, _)| !used[*index]).copied();
+                let Some((index, at_end)) = next else { break; };
+                used[index] = true;
+                let segment = segments[index];
+                let point = if at_end {
+                    [segment[0], segment[1]]
+                } else {
+                    [segment[2], segment[3]]
+                };
+                points.push(point);
+                current_key = key(point[0], point[1]);
+            }
+
+            if closed && points.len() >= 4 {
+                points.pop(); // closing vertex duplicates the first
+                loops.push(points);
+            }
+        }
+        loops
+    }
+
     /// Bilinearly sample the ceiling map at a world X/Z position.
     /// Returns None outside the field bounds.
     pub fn sample_ceiling(&self, world_x: f32, world_z: f32) -> Option<f32> {
@@ -481,3 +538,22 @@ mod tests {
     }
 
 }
+    #[test]
+    fn contour_loop_stitching_closes_an_isolated_shadow_region() {
+        let mut f = field(5, 5, vec![0.0; 25]);
+        f.ceiling[2 * 5 + 2] = 4.0;
+        let loops = f.shadow_contour_loops(0.5);
+        assert_eq!(loops.len(), 1);
+        assert!(loops[0].len() >= 4);
+        let first = loops[0][0];
+        assert!(loops[0].iter().any(|p| (p[0] - first[0]).abs() > 0.1));
+        assert!(loops[0].iter().all(|p| p[0].is_finite() && p[1].is_finite()));
+    }
+
+    #[test]
+    fn contour_loop_stitching_omits_open_boundary_contours() {
+        let mut f = field(4, 3, vec![0.0; 12]);
+        f.ceiling[1] = 4.0;
+        assert!(f.shadow_contour_loops(0.5).is_empty());
+    }
+
