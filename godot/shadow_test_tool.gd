@@ -85,6 +85,30 @@ func spawn_benchmark_layout() -> void:
 			caster.position = Vector3(x, ground_y + height * 0.5, z)
 			add_child(caster)
 			placed_cubes.append(caster)
+	# Organic silhouette probes: round and elongated ellipsoids.
+	var ellipsoid_specs := [
+		[Vector3(-25.0, 0.0, 35.0), Vector3(9.0, 6.0, 5.0)],
+		[Vector3(25.0, 0.0, 35.0), Vector3(5.0, 10.0, 5.0)],
+		[Vector3(0.0, 0.0, 85.0), Vector3(12.0, 7.0, 8.0)]
+	]
+	for index in ellipsoid_specs.size():
+		var spec: Array = ellipsoid_specs[index]
+		var radii: Vector3 = spec[1]
+		var mesh := SphereMesh.new()
+		mesh.radius = 1.0
+		mesh.height = 2.0
+		var caster := MeshInstance3D.new()
+		caster.name = "SunFieldOrganicCaster_%02d" % index
+		caster.mesh = mesh
+		caster.scale = radii
+		caster.material_override = materials[2]
+		caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var x := float(spec[0].x)
+		var z := float(spec[0].z)
+		var ground_y: float = float(bridge.get_terrain_height(x, z)) if bridge != null else 0.0
+		caster.position = Vector3(x, ground_y + radii.y, z)
+		add_child(caster)
+		placed_cubes.append(caster)
 	_sync_sunfield_debug_casters()
 	print("Spawned deterministic SunField benchmark layout: %d casters." % placed_cubes.size())
 
@@ -106,11 +130,18 @@ func _sync_sunfield_debug_casters() -> void:
 		var center := cube.global_transform * bounds.get_center()
 		var half := bounds.size * 0.5
 		var scale := cube.global_transform.basis.get_scale().abs()
+		var half_x := maxf(half.x * scale.x, 0.1)
+		var half_y := maxf(half.y * scale.y, 0.1)
+		var half_z := maxf(half.z * scale.z, 0.1)
+		var is_ellipsoid := cube.mesh is SphereMesh
 		records.append(center.x)
 		records.append(center.z)
-		records.append(maxf(half.x * scale.x, 0.1))
-		records.append(maxf(half.z * scale.z, 0.1))
-		records.append((cube.global_transform * Vector3(bounds.position.x, bounds.position.y + bounds.size.y, bounds.position.z)).y)
+		records.append(half_x)
+		records.append(half_z)
+		records.append(center.y + half_y)
+		records.append(center.y)
+		records.append(1.0 if is_ellipsoid else 0.0)
+		records.append(half_y)
 	bridge.set_sunfield_debug_casters(records)
 
 func _process(_delta: float) -> void:
