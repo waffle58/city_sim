@@ -1147,7 +1147,7 @@ Directional shadows are the highest-priority visual objective. This milestone co
 
 ## 2026-12-27 — [PR #85: Hybrid PSSM + SunField rendering](https://github.com/waffle58/city_sim/pull/85)
 
-**Status: implementation in progress.**
+**Status: merged.** This PR established the hybrid implementation scope and validation gates; implementation continues in PR #87.
 
 - Begin the integrated hybrid shadow implementation following the clean PR #84 benchmark run reported by the project owner. The run was comparable to the preceding baseline; exact timings are not recorded here because the numeric results were not supplied in the repository update.
 - Keep Godot PSSM for detailed, dynamic, and complex mesh shadows while introducing SunField for broad static terrain occlusion.
@@ -1155,3 +1155,14 @@ Directional shadows are the highest-priority visual objective. This milestone co
 - Plan bounded terrain-field generation, continuous-sun updates, main-thread GPU resource uploads, debug modes, and a PSSM fallback.
 - Include the outstanding performance-HUD/FPS layout correction: preserve the FPS metrics and F3 toggle while preventing clipping and overlap with editor UI.
 - Benchmark the combined renderer against PSSM-only with separate CPU, GPU, upload, memory, and visual-error measurements. No performance win is claimed at PR creation.
+
+
+## 2026-12-27 — PR #87: Hybrid SunField terrain integration
+
+**Status: implementation in progress.**
+
+- Added a Rust bridge method to build a SunField from the current terrain height grid and current site/building footprints.
+- Added a terrain spatial shader that samples the uploaded ceiling field and blends broad terrain shadows beyond the near PSSM region; PSSM remains enabled for detailed/complex scene geometry.
+- Added a graphics-panel SunField toggle/status, deterministic 15-caster benchmark layout, and viewport-constrained scrollable performance HUD.
+- The current field rebuild is synchronous and throttled; worker scheduling, stale-result rejection, incremental invalidation, and bounded upload scheduling remain outstanding.
+- No Cargo build, Godot load, runtime visual validation, or target-hardware benchmark is claimed in this commit.
