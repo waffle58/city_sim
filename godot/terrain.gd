@@ -104,6 +104,8 @@ func set_sunfield_enabled(enabled: bool) -> void:
 	sunfield_enabled = enabled
 	if sunfield_material != null:
 		sunfield_material.set_shader_parameter("sunfield_enabled", enabled and sunfield_texture != null)
+	if sunfield_vector_instance != null:
+		sunfield_vector_instance.visible = enabled and sunfield_vector_mode and sunfield_vector_instance.mesh != null
 	if enabled:
 		sunfield_last_key = Vector4(INF, INF, INF, INF)
 
@@ -112,7 +114,7 @@ func set_sunfield_vector_mode(enabled: bool) -> void:
 	if sunfield_material != null:
 		sunfield_material.set_shader_parameter("sunfield_vector_mode", enabled)
 	if sunfield_vector_instance != null:
-		sunfield_vector_instance.visible = enabled and sunfield_vector_instance.mesh != null
+		sunfield_vector_instance.visible = enabled and sunfield_enabled and sunfield_vector_instance.mesh != null
 
 func set_pssm_enabled(enabled: bool) -> void:
 	pssm_enabled = enabled
@@ -132,6 +134,8 @@ func _update_sunfield(delta: float) -> void:
 	var elevation := asin(clampf(toward_sun.y, 0.0, 1.0))
 	if elevation <= 0.015 or Vector2(toward_sun.x, toward_sun.z).length_squared() < 0.0001:
 		sunfield_material.set_shader_parameter("sunfield_enabled", false)
+		if sunfield_vector_instance != null:
+			sunfield_vector_instance.visible = false
 		sunfield_last_key = Vector4(INF, INF, INF, INF)
 		sunfield_status = "sun below horizon / near zenith"
 		return
@@ -296,7 +300,7 @@ func _build_sunfield_vector_mesh(segments: PackedFloat32Array) -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	sunfield_vector_instance.mesh = mesh
-	sunfield_vector_instance.visible = sunfield_vector_mode
+	sunfield_vector_instance.visible = sunfield_enabled and sunfield_vector_mode
 
 
 func _rebuild_changed_chunks(count: Vector2i) -> void:
