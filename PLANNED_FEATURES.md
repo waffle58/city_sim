@@ -1288,6 +1288,36 @@ Before adding world data, threading, rings, or GPU upload, determine how the fie
 - No worker thread, incremental geometry invalidation, camera-centered rings, Godot texture upload, or dynamic-object integration.
 - No claim that external prototype timings transfer to this repository or the RX 580.
  
+### PR 15 (85): `0.03-15-85-PreAlpha` — Hybrid PSSM + SunField rendering
+**Status: implementation in progress.** PR 14's benchmark run was reported clean by the project owner, with behavior comparable to the preceding baseline. The run did not include the previously discussed performance-HUD layout corrections. Exact benchmark values should be recorded from the run artifacts when available; do not invent timings or infer a measured win.
+
+**Goal**
+Implement one integrated hybrid shadow path rather than another research-only milestone. Preserve the current Godot PSSM renderer as the detailed near-field and complex-geometry solution while introducing SunField for terrain-scale/static heightfield occlusion. Both representations must follow the same continuously moving sun.
+
+**Implementation sequence**
+1. Establish correctness gates for the existing Rust SunField against an independent ray-march reference. Cover cardinal/diagonal azimuths, shallow/high elevations, field boundaries, randomized heightfields, and report false-lit/false-shadow rates separately. Fix the diagonal recurrence before trusting its output.
+2. Build deterministic benchmark content: large receiver planes plus repeatable pillars, walls, building clusters, and canopy-like test casters. Keep receiver coverage tests separate from heightfield occlusion correctness. Include large world extents without allocating unbounded dense fields.
+3. Implement a terrain-heightfield input path and bounded SunField representation. Keep world-space cell size explicit; do not silently equate plane dimensions with field dimensions. Select the continuous-sun representation using the clean PR 14 benchmark evidence, then validate the chosen update path over a full sun sweep.
+4. Integrate SunField into Godot as a secondary broad/static shadow contribution while retaining PSSM for detailed, dynamic, and complex mesh casters. Define a stable overlap/blend contract to prevent double-darkening, false-lit seams, and hard transitions. Long low-angle shadows must not be incorrectly discarded solely because their caster is nearby or far away.
+5. Keep Rust computation off the render-critical path where practical, but do not move simulation ticking as part of this work. Godot resource mutation and GPU texture upload remain on the main thread. Bound per-frame upload work and retain the last valid field if a rebuild fails or becomes stale.
+6. Add debug visualization/toggles for PSSM-only, SunField-only, and combined output, plus field bounds/resolution and update diagnostics. Keep the production fallback to PSSM available.
+7. Correct the performance HUD layout alongside the renderer work: keep FPS/frame-time metrics visible, prevent clipping at constrained viewport sizes, and avoid overlapping the editor toolbar/tools. Preserve the F3 toggle and existing metrics; verify the HUD remains present after scene/UI changes.
+8. Compare hybrid against PSSM-only under identical camera, viewport, sun, receiver, and caster conditions. Record CPU build/update time, upload bytes/time, GPU/frame time, frame percentiles, memory, and visual error on target hardware. No performance improvement is claimed until these measurements are recorded.
+
+**Architecture constraints**
+- Rust owns deterministic heightfield/derived field computation; Godot owns textures, materials, scene resources, and presentation.
+- PSSM remains the reliable detailed-shadow path and fallback throughout this PR.
+- A single-height XZ field is not a general representation of overhangs, bridges, arches, layered buildings, or arbitrary mesh casters. Keep those on PSSM; do not pretend the coarse field replaces them.
+- Sun direction/elevation stays visually continuous. Shadow-field update cadence may be decoupled only if temporal error is measured and bounded.
+- No simulation tick/threading redesign, no wholesale renderer rewrite, and no unbounded full-world dense allocation.
+
+**Validation gate**
+- Rust correctness tests agree with an independent reference within explicit thresholds, including diagonal cases.
+- Godot 4.7.2 loads the scene and extension; PSSM-only fallback remains functional.
+- SunField and combined modes are visually checked through a full sun cycle, camera movement, and field-boundary crossings.
+- HUD/FPS panel remains visible and unclipped at default and constrained viewport sizes, without covering essential editor controls.
+- Target-hardware comparison records visual quality and CPU/GPU/upload/memory costs separately.
+
 ### Subsequent implementation gates
 1. **World data integration:** rasterize terrain and building occluder heights into the SunField input. Preserve separate surface/overhang handling for bridges, canopies, arches, and other geometry that a single-height-per-XZ-cell representation cannot express.
 2. **Incremental invalidation:** update affected sweep lines/regions after height changes; coalesce edits and prove incremental results match a full rebuild. Do not claim a sub-millisecond update until measured.
