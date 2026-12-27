@@ -217,13 +217,9 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 - Keep performance scope conservative. Record baseline GPU frame time and compare the same scene/camera/workload before changing SSAO or shadow quality. The RX 580 1080p/60 FPS target remains a measured goal, not an assumed result.
 - Deferred research remains separate: stable cascades, cascade distribution, adaptive resolution, PCF alternatives, contact shadows, and Rust-side visibility/occlusion support only if profiling justifies it.
 
-**PR 1 validation gate**
-- `cargo verify` passes, including the terrain winding/normal regression test.
-- Godot 4.7.2 project refresh and GDExtension rebuild succeed; all touched scripts and scene resources load without parse/resource errors.
-- The initial neutral diagnostic did not establish correct direct-light or geometric-shadow behavior. PR 2 replaces the fixed-position pillar with a camera-centered test rig and explicit material selection/isolation.
-- At morning/noon/evening, ground exposure and light direction visibly change in the expected direction.
-- Shadows visibly fall across the terrain and road mesh. Toggling shadows removes/adds those geometric shadows, not merely a minor highlight change.
-- Restore normal materials and confirm they also respond correctly. Compare frame-time captures with the same camera, resolution, and scene; report GPU data separately from CPU timings.
+**PR 1 validation status**
+- The user's Godot test showed that the terrain culling change was incorrect and that the neutral override did not produce convincing illumination. PR 1 was merged as an initial baseline, but its visual acceptance gate was not met. PR 2 corrects the terrain visibility regression and adds a controlled material/lighting test rig before further lighting changes.
+
 
 #### PR 2 (70): `0.03-2-70-PreAlpha` — Rendering test rig and terrain visibility correction
 **Status: active implementation.**
