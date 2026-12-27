@@ -289,8 +289,8 @@ impl SunField {
                     5 => {
                         // Resolve the saddle by the bilinear cell-center value.
                         let center = (tl.value + tr.value + br.value + bl.value) * 0.25;
-                        if center > threshold { &[(0, 3), (1, 2)] }
-                        else { &[(0, 1), (2, 3)] }
+                        if center > threshold { &[(0, 1), (2, 3)] }
+                        else { &[(0, 3), (1, 2)] }
                     },
                     6 => &[(0, 2)],
                     7 => &[(0, 3)],
@@ -298,8 +298,8 @@ impl SunField {
                     9 => &[(0, 2)],
                     10 => {
                         let center = (tl.value + tr.value + br.value + bl.value) * 0.25;
-                        if center > threshold { &[(0, 1), (2, 3)] }
-                        else { &[(0, 3), (1, 2)] }
+                        if center > threshold { &[(0, 3), (1, 2)] }
+                        else { &[(0, 1), (2, 3)] }
                     },
                     11 => &[(0, 1)],
                     12 => &[(3, 1)],
@@ -467,6 +467,17 @@ mod tests {
     fn contour_extraction_rejects_non_finite_threshold() {
         let f = field(2, 2, vec![0.0; 4]);
         assert!(f.shadow_contour_segments(f32::NAN).is_empty());
+    }
+
+    #[test]
+    fn saddle_cells_emit_two_separate_contour_segments() {
+        let mut case_five = field(2, 2, vec![0.0; 4]);
+        case_five.ceiling = vec![2.0, 0.0, 0.0, 2.0];
+        assert_eq!(case_five.shadow_contour_segments(1.0).len(), 2);
+
+        let mut case_ten = field(2, 2, vec![0.0; 4]);
+        case_ten.ceiling = vec![0.0, 2.0, 2.0, 0.0];
+        assert_eq!(case_ten.shadow_contour_segments(1.0).len(), 2);
     }
 
 }
