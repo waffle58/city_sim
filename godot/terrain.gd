@@ -38,9 +38,6 @@ func _ready() -> void:
 			active_terrain_material.get_class()
 		])
 
-func get_debug_material() -> Material:
-	return active_terrain_material
-
 func set_lighting_diagnostic(enabled: bool) -> void:
 	lighting_diagnostic_enabled = enabled
 	for instance: MeshInstance3D in chunks.values():
