@@ -1437,7 +1437,7 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 
 
 ### PR 22 (93): `0.03-22-93-PreAlpha` — SunField vector boundary implementation
-**Status: draft / implementation in progress.**
+**Status: merged.**
 
 **Implemented foundation**
 - Added marching-squares contour segment extraction from `ceiling - sampled_height` with interpolated crossings in world coordinates.
