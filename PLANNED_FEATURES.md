@@ -148,7 +148,17 @@ These are implementation decisions to validate against the project, not dependen
 - Audit source material licenses/attribution, texture dimensions, channel packing, mipmaps, GPU compression, and memory budgets. Keep shared material resources rather than per-road copies.
 - Preserve geometry-defined marking shapes and keep paint appearance in the shared overlay/material path. Keep wear masks dormant until a concrete wear feature is scheduled.
 
-### PR 9 (63): `0.02-9-63-PreAlpha` — Topology-aware intersections and live preview
+### PR 9 (64): `0.02-9-64-PreAlpha` — Resolve concrete material merge conflict and resource parse failure
+**Status: in progress.**
+
+- Replace the conflicted concrete ShaderMaterial resource with one valid Godot resource definition; remove all Git conflict markers.
+- Preserve the directional brushed-concrete configuration: 2 m × 2 m metric mesh UVs, road-aligned mapping, and stochastic tiling disabled by the shader default.
+- Keep normal mapping and AO disabled until the texture basis and packed ORM channels are audited.
+- Remove stale texture UID declarations while retaining their canonical `res://` paths, eliminating non-fatal invalid-UID warnings without changing the texture assets.
+- Keep the already-landed bridge UV orientation and sidewalk-joint removal intact; do not rewrite unrelated road geometry in this repair.
+- Verify that the material parses and loads in Godot, then run the standard Rust/Godot/manual validation workflow.
+
+### PR 10 (65): `0.02-10-65-PreAlpha` — Topology-aware intersections and live preview
 **Status: planned; next major road-system milestone after PRs 5–7 are validated.**
 
 - Replace provisional junction surfaces with topology-aware intersection boundaries and robust polygon triangulation. Preserve concave inner corners and intended road footprints.
