@@ -9,6 +9,7 @@ mod terrain;
 mod roads;
 mod spatial;
 mod pathfinding;
+pub mod sun_field;
 
 pub use self::random::stable_random;
 pub use self::profiling::{drain_profile_samples, ProfileSample, ProfileScope};
@@ -26,6 +27,7 @@ pub use self::terrain::{Terrain, TerrainSource, EditSource, CellEdit, TerrainEdi
 pub use self::roads::{RoadNode, RoadSegment, RoadProfile, RoadSideCrossSection, RoadDirection, CurveType, ElevationMode, Roads, TerrainRequest};
 pub use self::spatial::SpatialGrid;
 pub use self::pathfinding::{find_path, segment_cost};
+pub use self::sun_field::{SunField, SunFieldError};
 pub use self::tunables::Tunables;
 
 pub const TICKS_PER_SECOND: f64 = 20.0;
