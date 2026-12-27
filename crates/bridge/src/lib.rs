@@ -739,10 +739,6 @@ impl CityBridge {
         let mut yellow_marking_normals: Vec<Vector3> = Vec::new();
         let mut yellow_marking_uvs: Vec<Vector2> = Vec::new();
         let mut yellow_marking_indices: Vec<i32> = Vec::new();
-        let mut sidewalk_joint_positions: Vec<Vector3> = Vec::new();
-        let mut sidewalk_joint_normals: Vec<Vector3> = Vec::new();
-        let mut sidewalk_joint_uvs: Vec<Vector2> = Vec::new();
-        let mut sidewalk_joint_indices: Vec<i32> = Vec::new();
         let mut sidewalk_cap_positions: Vec<Vector3> = Vec::new();
         let mut sidewalk_cap_normals: Vec<Vector3> = Vec::new();
         let mut sidewalk_cap_uvs: Vec<Vector2> = Vec::new();
@@ -751,8 +747,8 @@ impl CityBridge {
         const STEP: f32 = 0.5;
         const ROAD_OFFSET_Y: f32 = 0.055;
 
-        // Append one world-scaled ribbon strip. Offsets are measured from the
-        // centerline along its left normal; d is cumulative centerline distance.
+        // Append one ribbon strip. UVs are metric road-local coordinates; directional
+        // sidewalk brushing swaps the axes so brush strokes run across the path.
         let mut append_strip = |positions: &mut Vec<Vector3>,
                                 normals: &mut Vec<Vector3>,
                                 uvs: &mut Vec<Vector2>,
@@ -762,7 +758,8 @@ impl CityBridge {
                                 end_d: f32,
                                 left_offset: f32,
                                 right_offset: f32,
-                                height_offset: f32| {
+                                height_offset: f32,
+                                rotate_uv_for_brush: bool| {
             if end_d <= start_d { return; }
             let n = (((end_d - start_d) / STEP).ceil() as usize).max(1);
             let base = positions.len() as i32;
@@ -773,11 +770,11 @@ impl CityBridge {
                 positions.push(Vector3::new(center[0] + left[0] * left_offset * miter_scale, h,
                     center[1] + left[1] * left_offset * miter_scale));
                 normals.push(Vector3::new(0.0, 1.0, 0.0));
-                uvs.push(Vector2::new(d, left_offset));
+                uvs.push(if rotate_uv_for_brush { Vector2::new(left_offset, d) } else { Vector2::new(d, left_offset) });
                 positions.push(Vector3::new(center[0] + left[0] * right_offset * miter_scale, h,
                     center[1] + left[1] * right_offset * miter_scale));
                 normals.push(Vector3::new(0.0, 1.0, 0.0));
-                uvs.push(Vector2::new(d, right_offset));
+                uvs.push(if rotate_uv_for_brush { Vector2::new(right_offset, d) } else { Vector2::new(d, right_offset) });
             }
             for i in 0..n {
                 let a = base + i as i32 * 2;
@@ -805,21 +802,21 @@ impl CityBridge {
             if profile.surface == "concrete" {
                 append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
                     &mut concrete_indices, seg.id, 0.0, seg.length, left_carriageway,
-                    -right_carriageway, ROAD_OFFSET_Y);
+                    -right_carriageway, ROAD_OFFSET_Y, false);
             } else {
                 append_strip(&mut asphalt_positions, &mut asphalt_normals, &mut asphalt_uvs,
                     &mut asphalt_indices, seg.id, 0.0, seg.length, left_carriageway,
-                    -right_carriageway, ROAD_OFFSET_Y);
+                    -right_carriageway, ROAD_OFFSET_Y, false);
             }
 
             // Shoulders remain flat for now; the sidewalk curb is a separate
             // extruded strip so it can later be replaced by a full road cross-section.
             append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
                 &mut concrete_indices, seg.id, 0.0, seg.length,
-                left_section.shoulder_outer, left_section.shoulder_inner, ROAD_OFFSET_Y + 0.002);
+                left_section.shoulder_outer, left_section.shoulder_inner, ROAD_OFFSET_Y + 0.002, false);
             append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
                 &mut concrete_indices, seg.id, 0.0, seg.length,
-                right_section.shoulder_inner, right_section.shoulder_outer, ROAD_OFFSET_Y + 0.002);
+                right_section.shoulder_inner, right_section.shoulder_outer, ROAD_OFFSET_Y + 0.002, false);
 
             if left_curb_width > 0.0 && profile.curb_height > 0.0 {
                 append_curb_strip(roads, terrain, seg.id, 0.0, seg.length,
@@ -837,14 +834,14 @@ impl CityBridge {
             if (left_walk_outer - left_walk_inner).abs() > 0.001 {
                 append_strip(&mut sidewalk_positions, &mut sidewalk_normals, &mut sidewalk_uvs,
                     &mut sidewalk_indices, seg.id, 0.0, seg.length,
-                    left_walk_outer, left_walk_inner, ROAD_OFFSET_Y + profile.curb_height);
+                    left_walk_outer, left_walk_inner, ROAD_OFFSET_Y + profile.curb_height, true);
             }
             let right_walk_inner = right_section.sidewalk_inner;
             let right_walk_outer = right_section.sidewalk_outer;
             if (right_walk_outer - right_walk_inner).abs() > 0.001 {
                 append_strip(&mut sidewalk_positions, &mut sidewalk_normals, &mut sidewalk_uvs,
                     &mut sidewalk_indices, seg.id, 0.0, seg.length,
-                    right_walk_inner, right_walk_outer, ROAD_OFFSET_Y + profile.curb_height);
+                    right_walk_inner, right_walk_outer, ROAD_OFFSET_Y + profile.curb_height, true);
             }
 
             if left_sidewalk > 0.001 {
@@ -858,27 +855,6 @@ impl CityBridge {
                     &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
                 append_sidewalk_end_cap(roads, terrain, seg.id, seg.length, right_section, profile.curb_height, true,
                     &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
-            }
-
-            // Expansion joints are narrow geometry bands, not painted decals.
-            // Their material reuses the concrete albedo/normal/ORM maps.
-            let mut joint_d = 2.0;
-            while joint_d < seg.length {
-                if left_walk_outer > left_walk_inner {
-                    append_marking_quad(roads, terrain, seg.id, joint_d, 0.012,
-                        left_walk_inner, left_walk_outer,
-                        ROAD_OFFSET_Y + profile.curb_height + 0.001,
-                        &mut sidewalk_joint_positions, &mut sidewalk_joint_normals,
-                        &mut sidewalk_joint_uvs, &mut sidewalk_joint_indices);
-                }
-                if (right_walk_outer - right_walk_inner).abs() > 0.001 {
-                    append_marking_quad(roads, terrain, seg.id, joint_d, 0.012,
-                        right_walk_outer, right_walk_inner,
-                        ROAD_OFFSET_Y + profile.curb_height + 0.001,
-                        &mut sidewalk_joint_positions, &mut sidewalk_joint_normals,
-                        &mut sidewalk_joint_uvs, &mut sidewalk_joint_indices);
-                }
-                joint_d += 2.0;
             }
 
             // Keep the marking geometry independent from asphalt. A profile
@@ -991,10 +967,6 @@ impl CityBridge {
         out.set("yellow_marking_normals", &PackedVector3Array::from(yellow_marking_normals.as_slice()));
         out.set("yellow_marking_uvs", &PackedVector2Array::from(yellow_marking_uvs.as_slice()));
         out.set("yellow_marking_indices", &PackedInt32Array::from(yellow_marking_indices.as_slice()));
-        out.set("sidewalk_joint_positions", &PackedVector3Array::from(sidewalk_joint_positions.as_slice()));
-        out.set("sidewalk_joint_normals", &PackedVector3Array::from(sidewalk_joint_normals.as_slice()));
-        out.set("sidewalk_joint_uvs", &PackedVector2Array::from(sidewalk_joint_uvs.as_slice()));
-        out.set("sidewalk_joint_indices", &PackedInt32Array::from(sidewalk_joint_indices.as_slice()));
         out.set("sidewalk_cap_positions", &PackedVector3Array::from(sidewalk_cap_positions.as_slice()));
         out.set("sidewalk_cap_normals", &PackedVector3Array::from(sidewalk_cap_normals.as_slice()));
         out.set("sidewalk_cap_uvs", &PackedVector2Array::from(sidewalk_cap_uvs.as_slice()));
