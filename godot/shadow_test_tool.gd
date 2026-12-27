@@ -14,6 +14,8 @@ var materials: Array[Material] = []
 var preview: MeshInstance3D
 var preview_material: StandardMaterial3D
 var placed_cubes: Array[MeshInstance3D] = []
+var calibration_root: Node3D
+var calibration_material: StandardMaterial3D
 
 signal placement_changed(enabled: bool)
 
@@ -22,6 +24,9 @@ func _ready() -> void:
 	cube_mesh.size = CUBE_SIZE
 	_load_materials()
 	_build_preview()
+	calibration_material = StandardMaterial3D.new()
+	calibration_material.albedo_color = Color(0.62, 0.62, 0.62, 1.0)
+	calibration_material.roughness = 0.9
 
 func _load_materials() -> void:
 	var asphalt: Material = load(ASPHALT_MATERIAL_PATH)
@@ -105,6 +110,82 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		_place_cube(hit)
 		get_viewport().set_input_as_handled()
+
+
+## Creates a temporary, repeatable shadow test layout in front of the current camera.
+## Uses built-in BoxMesh primitives only: no hand-authored triangles, winding, or
+## custom culling changes are involved in this calibration tool.
+func build_calibration_rig() -> bool:
+	clear_calibration_rig()
+	var viewport := get_viewport()
+	var camera := viewport.get_camera_3d()
+	if camera == null or not camera.has_method("pick_ground"):
+		push_warning("Shadow calibration rig requires the active city camera.")
+		return false
+	var center_screen := viewport.get_visible_rect().size * 0.5
+	var ground_hit = camera.pick_ground(center_screen)
+	if ground_hit == null:
+		push_warning("Shadow calibration rig could not find terrain beneath the viewport center.")
+		return false
+
+	var forward := -camera.global_transform.basis.z
+	forward.y = 0.0
+	if forward.length_squared() < 0.0001:
+		push_warning("Shadow calibration rig could not determine a horizontal camera direction.")
+		return false
+	forward = forward.normalized()
+	var right := forward.cross(Vector3.UP).normalized()
+	calibration_root = Node3D.new()
+	calibration_root.name = "TemporaryShadowCalibrationRig"
+	add_child(calibration_root)
+
+	# Engine-authored BoxMesh gives the pad known closed geometry and normals.
+	var floor_mesh := BoxMesh.new()
+	floor_mesh.size = Vector3(36.0, 0.2, 180.0)
+	var floor_instance := MeshInstance3D.new()
+	floor_instance.name = "CalibrationGround"
+	floor_instance.mesh = floor_mesh
+	floor_instance.material_override = calibration_material
+	floor_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	floor_instance.position = ground_hit + forward * 80.0 + Vector3.UP * -0.1
+	floor_instance.rotation.y = atan2(-forward.x, -forward.z)
+	calibration_root.add_child(floor_instance)
+
+	var stations := [
+		{"distance": 5.0, "size": Vector3(1.0, 1.0, 1.0), "height": 1.0, "label": "5 m — small"},
+		{"distance": 20.0, "size": Vector3(2.0, 3.0, 2.0), "height": 3.0, "label": "20 m — medium"},
+		{"distance": 45.0, "size": Vector3(4.0, 8.0, 4.0), "height": 8.0, "label": "45 m — tall"},
+		{"distance": 85.0, "size": Vector3(8.0, 2.0, 8.0), "height": 2.0, "label": "85 m — wide"},
+		{"distance": 140.0, "size": Vector3(2.0, 12.0, 2.0), "height": 12.0, "label": "140 m — far"},
+	]
+	for station in stations:
+		var mesh := BoxMesh.new()
+		mesh.size = station["size"]
+		var caster := MeshInstance3D.new()
+		caster.name = "Caster_%03d" % int(station["distance"])
+		caster.mesh = mesh
+		caster.material_override = calibration_material
+		caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var distance: float = station["distance"]
+		var height: float = station["height"]
+		caster.position = ground_hit + forward * (distance + 80.0) + right * 5.0
+		caster.position.y += height * 0.5
+		calibration_root.add_child(caster)
+		var label := Label3D.new()
+		label.name = "Label_%03d" % int(distance)
+		label.text = station["label"]
+		label.position = caster.position + Vector3.UP * (height * 0.5 + 1.0)
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test = true
+		calibration_root.add_child(label)
+
+	print("Built temporary shadow calibration rig in front of the camera. Clear it before normal editing.")
+	return true
+
+func clear_calibration_rig() -> void:
+	if is_instance_valid(calibration_root):
+		calibration_root.queue_free()
+	calibration_root = null
 
 func _place_cube(ground_point: Vector3) -> void:
 	var cube := MeshInstance3D.new()
