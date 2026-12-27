@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
 uniform vec4 terrain_albedo : source_color = vec4(0.68, 0.75, 0.63, 1.0);
 uniform sampler2D sunfield_texture : filter_nearest, repeat_disable;
@@ -39,7 +39,8 @@ void fragment() {
     // response and was responsible for the terrain's visibly incorrect look.
     // SunField is a broad terrain occlusion term, so it modulates albedo while
     // normal PSSM continues to handle direct near-field shadows.
-    float combined_visibility = mix(1.0, sunfield_visibility, far_weight);
+    float shadowed_visibility = mix(0.45, 1.0, sunfield_visibility);
+    float combined_visibility = mix(1.0, shadowed_visibility, far_weight);
     ALBEDO = terrain_albedo.rgb * combined_visibility;
     ROUGHNESS = 0.96;
     METALLIC = 0.0;
