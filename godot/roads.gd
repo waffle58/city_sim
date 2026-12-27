@@ -103,8 +103,18 @@ func _add_surface(mesh: ArrayMesh, data: Dictionary, prefix: String, material: M
 	arrays[Mesh.ARRAY_TEX_UV] = data.get(prefix + "_uvs", PackedVector2Array())
 	arrays[Mesh.ARRAY_INDEX] = indices
 
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(mesh.get_surface_count() - 1, material)
+	# Tangent-space normal maps require a tangent basis derived from the exact
+	# UVs and normals used by this surface. Generate it after the Rust geometry
+	# arrives, rather than assuming world-XZ projection and mesh UVs are equal.
+	var surface_index := mesh.get_surface_count()
+	if prefix != "sidewalk_cap":
+		var surface_tool := SurfaceTool.new()
+		surface_tool.create_from_arrays(arrays, Mesh.PRIMITIVE_TRIANGLES)
+		surface_tool.generate_tangents()
+		surface_tool.commit(mesh)
+	else:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(surface_index, material)
 
 func _rebuild() -> void:
 	var profile_started := PerformanceMonitor.begin_scope("Godot/roads._rebuild")
