@@ -290,7 +290,7 @@ impl SunField {
                         // Resolve the saddle by the bilinear cell-center value.
                         let center = (tl.value + tr.value + br.value + bl.value) * 0.25;
                         if center > threshold { &[(0, 3), (1, 2)] }
-                        else { &[(3, 2), (0, 1)] }
+                        else { &[(0, 1), (2, 3)] }
                     },
                     6 => &[(0, 2)],
                     7 => &[(0, 3)],
