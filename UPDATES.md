@@ -821,7 +821,7 @@ The concrete ShaderMaterial defined the shader and bound the ORM and normal maps
 Repository inspection confirms the albedo asset exists and the ShaderMaterial now binds it explicitly. Godot project refresh, scene/material loading, and visual verification remain pending.
 
 
-## 2026-12-27 — [PR #66: `0.02-11-66-PreAlpha` — Neutral concrete brightness and lighting priority](https://github.com/waffle58/city_sim/pull/66) (in progress)
+## 2026-12-27 — [PR #66: `0.02-11-66-PreAlpha` — Neutral concrete brightness and lighting priority](https://github.com/waffle58/city_sim/pull/66) (merged)
 
 **What changed**
 - Removed the warm per-channel concrete tint and replaced it with a neutral RGB lift (`Vector3(1.35, 1.35, 1.35)`) so brightness increases without pushing the texture toward brown.
@@ -830,3 +830,17 @@ Repository inspection confirms the albedo asset exists and the ShaderMaterial no
 
 **Validation**
 The material and project bookkeeping are updated. Godot refresh, material reload, and side-by-side visual inspection remain pending; the neutral multiplier is an initial tuning value and should be judged in the running scene. `cargo verify`, GDExtension rebuild, and manual Godot validation have not been run here.
+
+
+## 2026-12-27 — [PR #67: `0.02-12-67-PreAlpha` — Baseline lighting, PBR calibration, and graphics controls](https://github.com/waffle58/city_sim/pull/67) (in progress)
+
+**What changed**
+- Switched ambient illumination from a constant color to the procedural sky.
+- Enabled one directional sun with two-split PSSM shadows and a 150 m initial shadow distance.
+- Enabled conservative SSAO and subtle depth fog as independently toggleable scene effects.
+- Added a compact Graphics toolbar panel with independent live checkboxes for sunlight, shadows, sky ambient, SSAO, and fog. All are enabled by default.
+- Added a sunrise-to-sunset sun slider using a generic fixed-tilt path; the sun remains above the horizon. Geographic sun positioning and night lighting remain deferred.
+- Updated the roadmap to include the toolbar debugging controls and sun path in this lighting milestone.
+
+**Validation**
+Repository changes are committed on the PR branch. Godot 4.7.2 scene parsing, editor interaction, visual calibration, cargo verify, GDExtension rebuild, and RX 580 performance measurements remain pending.
