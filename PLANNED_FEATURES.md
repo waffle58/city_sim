@@ -390,7 +390,7 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 - Corrected generated road and terrain triangle winding, then enabled back-face culling for the opaque road and terrain surfaces.
 - Applied the candidate asphalt and concrete color calibration from the reviewed external patch.
 - Raised procedural sky energy and reduced direct sun energy.
-- Important serialized-setting correction: `ambient_light_source = 3` means `AMBIENT_SOURCE_DISABLED`, not sky ambient. The Graphics-panel toggle can enable sky ambient at runtime; do not describe it as enabled by default until the scene resource is changed to enum value 2.
+- Enum correction recorded during PR 11 (80): `ambient_light_source = 3` means `AMBIENT_SOURCE_SKY` in Godot 4.7 (value 1 is disabled; value 2 is constant color). The scene already uses sky ambient by default. With sky contribution at 1.0, the separate ambient color/energy values do not control the sky-derived ambient illumination.
 - The neutral native-PBR comparison was removed because it did not materially change the user's result.
 
 #### PR 7 (76): `0.03-7-76-PreAlpha` — Shadow test tools and PSSM controls
