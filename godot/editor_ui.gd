@@ -441,6 +441,17 @@ func _build_shadow_test_tools() -> void:
 	shadow_place_button.set_pressed_no_signal(shadow_test_tool != null and shadow_test_tool.is_active)
 	shadow_place_button.toggled.connect(_on_shadow_test_placement_toggled)
 	context_box.add_child(shadow_place_button)
+	var rig_button := Button.new()
+	rig_button.text = "Build calibration rig"
+	rig_button.tooltip_text = "Create a temporary ground pad and labelled shadow casters at increasing distances in front of the camera."
+	rig_button.focus_mode = Control.FOCUS_NONE
+	rig_button.pressed.connect(_build_shadow_calibration_rig)
+	context_box.add_child(rig_button)
+	var clear_rig_button := Button.new()
+	clear_rig_button.text = "Clear calibration rig"
+	clear_rig_button.focus_mode = Control.FOCUS_NONE
+	clear_rig_button.pressed.connect(_clear_shadow_calibration_rig)
+	context_box.add_child(clear_rig_button)
 	var clear_button := Button.new()
 	clear_button.text = "Clear test cubes"
 	clear_button.focus_mode = Control.FOCUS_NONE
@@ -459,6 +470,14 @@ func _on_shadow_test_placement_toggled(enabled: bool) -> void:
 func _on_shadow_test_placement_state_changed(enabled: bool) -> void:
 	if shadow_place_button != null and is_instance_valid(shadow_place_button):
 		shadow_place_button.set_pressed_no_signal(enabled)
+
+func _build_shadow_calibration_rig() -> void:
+	if shadow_test_tool != null and shadow_test_tool.has_method("build_calibration_rig"):
+		shadow_test_tool.build_calibration_rig()
+
+func _clear_shadow_calibration_rig() -> void:
+	if shadow_test_tool != null and shadow_test_tool.has_method("clear_calibration_rig"):
+		shadow_test_tool.clear_calibration_rig()
 
 func _clear_shadow_test_cubes() -> void:
 	if shadow_test_tool != null:
