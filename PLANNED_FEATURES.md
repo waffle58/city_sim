@@ -1252,11 +1252,42 @@ The PRs should remain coherent and substantial. Do not split each technique into
 The selected alternative to relying exclusively on built-in PSSM is a Rust-owned height-field sun-shadow representation, with Godot retaining texture/resource ownership and GPU shading. PSSM remains available as a fallback and matched performance baseline until the replacement is validated.
 
 ### PR 13 (83) — CPU algorithm foundation
+**Status: merged, intentionally unvalidated.** The current sweep remains an experimental baseline; its diagonal disagreement warning is unresolved. Do not integrate it into Godot or treat its performance as accepted.
 - Add a renderer-independent directional sweep that builds a shadow-ceiling field from a sampled height field.
 - Keep the sweep's dependency axis contiguous in memory and export a conventional row-major result.
 - Validate against an independent ray-march reference on deterministic and randomized scenes before treating the approximation as correct.
 - Do not alter production lighting or existing PSSM settings.
 
+### PR 14 (84) — continuous-sun architecture and benchmark supplement
+
+Before adding world data, threading, rings, or GPU upload, determine how the field responds to a continuously changing sun. Geometry edits and sun motion are separate invalidation dimensions: static geometry does not need to be re-rasterized when the sun moves, but its directional visibility solution does need to change.
+
+**Candidates to compare**
+1. **Azimuth-binned horizon field (CPU precompute, GPU evaluate).** For each cell, store the horizon/elevation obstruction for a small set of azimuth directions. At runtime, evaluate the current sun elevation continuously and interpolate/select adjacent azimuth slices. Test angular interpolation for light leaks, over-shadowing, and moving boundary distortion. This is a promising cache for static terrain, not an assumed final solution.
+2. **GPU current-direction field.** Keep a height/occlusion texture resident and evaluate the current sun direction on the GPU. Benchmark compute/ray-march variants on the target RX 580. This avoids CPU-to-GPU full-field uploads each sun step but may trade that cost for GPU bandwidth and dependency/dispatch complexity.
+3. **Hybrid PSSM + SunField.** Retain Godot PSSM for near-field, dynamic, and complex mesh casters; use a coarse SunField/horizon representation for distant terrain and broad static occlusion. This is the control candidate, not a commitment to a permanent split until visual and performance tests support it.
+
+**Benchmark matrix**
+- World extents: 512 m, 2 km, 16 km, and 80 km.
+- Resolution sweeps: hold cell size constant while extent grows, then hold sample count constant while extent grows. Record the implied cell size in the latter case.
+- Use both a flat receiver-only plane and repeatable caster layouts (isolated pillars, long walls, clustered buildings, and sparse canopy-like occluders). A giant flat plane tests receiver coverage/rendering but does not exercise occlusion accuracy or SunField work by itself.
+- Keep camera, viewport, render resolution, material, exposure, sun elevation, and caster arrangement fixed for comparable runs. Record plane extent separately from sampled field dimensions.
+- Sun motion: slow continuous sweep, accelerated day cycle, and fixed-angle controls. Measure at several update rates (e.g. 10, 30, and 60 directional updates/s) without silently throttling the rendered sun transform.
+- Measure cold build/precompute time, per-angle update time, memory per representation, bytes uploaded, GPU frame time, CPU frame/process time, frame-time percentiles, and visual error. Report CPU and GPU timings separately.
+- Validate all directional approximations against an independent ray-march reference over cardinal, diagonal, shallow-elevation, high-elevation, edge-of-field, and randomized scenes. Report false-lit and false-shadow rates separately, plus boundary displacement; do not collapse everything into one disagreement percentage.
+
+**Scaling guardrails**
+- The current roadmap baseline is 512 m × 512 m at 2 m/cell (256² samples). At 2 m/cell, 16 km implies 8,000² samples and 80 km implies 40,000² samples. One f32 array would be about 256 MB and 6.4 GB respectively, before work buffers or additional layers. Do not benchmark an 80 km full-resolution field by accidentally allocating it as one dense array.
+- Separate large-plane GPU tests from dense CPU-field tests. For city-scale fields, test tiled/ring windows and multi-resolution summaries only after a single-window algorithm has correctness and scaling evidence.
+- A fixed 512² sample count over a larger plane is a lower-detail test, not a higher-scale equivalent. Always report world-space cell size.
+- Preserve PSSM as the current production baseline until the complete alternative demonstrates acceptable visual quality and end-to-end performance on target hardware.
+
+**PR 14 non-goals**
+- No change to production lighting, PSSM settings, terrain generation, or terrain plane size.
+- No Rust algorithm rewrite until the independent reference harness identifies the current recurrence's failure modes.
+- No worker thread, incremental geometry invalidation, camera-centered rings, Godot texture upload, or dynamic-object integration.
+- No claim that external prototype timings transfer to this repository or the RX 580.
+ 
 ### Subsequent implementation gates
 1. **World data integration:** rasterize terrain and building occluder heights into the SunField input. Preserve separate surface/overhang handling for bridges, canopies, arches, and other geometry that a single-height-per-XZ-cell representation cannot express.
 2. **Incremental invalidation:** update affected sweep lines/regions after height changes; coalesce edits and prove incremental results match a full rebuild. Do not claim a sub-millisecond update until measured.

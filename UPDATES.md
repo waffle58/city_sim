@@ -1116,7 +1116,7 @@ Directional shadows are the highest-priority visual objective. This milestone co
 
 ### PR 13 (83) — `0.03-13-83-PreAlpha`: CPU SunField directional-shadow foundation
 
-**Status: implementation in progress; not runtime-validated.**
+**Status: merged; intentionally not runtime-validated.** PR 83 establishes the renderer-independent CPU data structure only. Its diagonal accuracy warning remains open; merging did not certify the recurrence or authorize renderer integration.
 
 - Add a renderer-independent Rust height-field representation that computes a directional shadow-ceiling map from sampled world heights.
 - Sweep along the dominant horizontal sun axis, using a major-axis work layout to keep the dependency direction contiguous in memory; export the result in row-major order.
@@ -1130,3 +1130,16 @@ Directional shadows are the highest-priority visual objective. This milestone co
 - Benchmark 1024² and 2048² fields on target hardware, including both major-axis layouts.
 - No worker-thread, incremental-update, soft-shadow, ring, texture-upload, GPU, or in-engine performance claim is included in this first slice.
 - **Early correctness warning:** a separate numerical probe of the current recurrence (Python translation, not a Rust build/test) showed roughly 3–7.5% binary shadow disagreement against a ray-march reference on synthetic block scenes at diagonal sun angles. This is above the external prototype's reported sub-0.6% result. Treat the current diagonal sweep as unaccepted until the discrepancy is understood and reduced.
+
+
+### PR 14 (84) — `0.03-14-84-PreAlpha`: Continuous-sun SunField supplement and benchmark plan
+
+**Status: design/benchmark supplement; no renderer integration or production-lighting changes.**
+
+- Separate geometry invalidation from sun-direction evaluation: static geometry can remain cached while its directional shadow solution changes continuously.
+- Compare three candidates before selecting an implementation: azimuth-binned horizon fields with continuous elevation evaluation; a GPU-computed current-direction field; and a hybrid retaining PSSM for near/complex geometry while using coarse SunField data for distant terrain.
+- Document interpolation failure modes, including angular-bin light leaks, over-shadowing, and shadow-boundary distortion. No candidate is approved solely from theoretical cost.
+- Define independent CPU correctness, CPU scaling, GPU/rendering, and end-to-end benchmarks. Include false-lit and false-shadow rates against an independent ray-march reference, not only aggregate cell disagreement.
+- Add world-extent tests at 512 m, 2 km, 16 km, and 80 km, with both fixed-cell-size and fixed-cell-count sweeps. A larger flat receiver plane is a GPU/shadow-coverage test, not by itself a representative SunField workload.
+- Keep the existing PSSM path and settings unchanged. Do not add worker scheduling, GPU uploads, ring residency, terrain rasterization, or production shader selection in this supplement.
+- Update `save.rs` version comment to `0.03-14-84-PreAlpha`; no serialized save schema change.
