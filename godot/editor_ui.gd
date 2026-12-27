@@ -251,11 +251,21 @@ func _apply_sun_position(value: float) -> void:
 	if sun_light == null:
 		return
 	var progress := clampf(value / 180.0, 0.0, 1.0)
-	var azimuth := lerpf(-90.0, 90.0, progress)
-	var elevation := 5.0 + sin(progress * PI) * 55.0
-	# DirectionalLight3D emits along local -Z. Negative X rotation points
-	# that ray downward; yaw sweeps it from east through south to west.
-	sun_light.rotation_degrees = Vector3(-elevation, azimuth, 0.0)
+	var azimuth := deg_to_rad(lerpf(-90.0, 90.0, progress))
+	var elevation := deg_to_rad(5.0 + sin(progress * PI) * 55.0)
+	# Build the sun direction in world space, then aim the light's local -Z
+	# emission axis along the incoming rays. This avoids relying on Euler
+	# rotation order and keeps the light direction mathematically explicit.
+	var to_sun := Vector3(
+		cos(elevation) * sin(azimuth),
+		sin(elevation),
+		cos(elevation) * cos(azimuth)
+	).normalized()
+	sun_light.look_at_from_position(
+		sun_light.global_position,
+		sun_light.global_position - to_sun,
+		Vector3.UP
+	)
 	if sun_position_label != null:
 		if progress < 0.2:
 			sun_position_label.text = "Morning"
