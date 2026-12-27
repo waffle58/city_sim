@@ -6,7 +6,6 @@ extends CanvasLayer
 @export var select_editor_path: NodePath = "../SelectEditor"
 @export var world_environment_path: NodePath = "../WorldEnvironment"
 @export var sun_light_path: NodePath = "../DirectionalLight3D"
-@export var roads_renderer_path: NodePath = "../Roads"
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
 @onready var editor_modes: Node = get_node_or_null(editor_modes_path)
@@ -14,7 +13,6 @@ extends CanvasLayer
 @onready var select_editor: Node = get_node_or_null(select_editor_path)
 @onready var world_environment: WorldEnvironment = get_node_or_null(world_environment_path) as WorldEnvironment
 @onready var sun_light: DirectionalLight3D = get_node_or_null(sun_light_path) as DirectionalLight3D
-@onready var roads_renderer: Node = get_node_or_null(roads_renderer_path)
 
 var scene_environment: Environment
 var graphics_button: Button
@@ -151,9 +149,6 @@ func _build_graphics_panel() -> void:
 	box.add_child(HSeparator.new())
 	_add_graphics_checkbox(box, "Sunlight", true, _on_graphics_sun_toggled)
 	_add_graphics_checkbox(box, "Directional shadows", true, _on_graphics_shadows_toggled)
-	_add_graphics_checkbox(box, "Native PBR road comparison", false, _on_graphics_native_pbr_road_toggled)
-	var diagnostic_check: CheckBox = graphics_checks["Native PBR road comparison"]
-	diagnostic_check.tooltip_text = "Override only the generated road mesh with a neutral StandardMaterial3D. Terrain, camera, sun, environment, and shadows remain unchanged."
 	_add_graphics_checkbox(box, "Sky ambient", true, _on_graphics_ambient_toggled)
 	_add_graphics_checkbox(box, "SSAO", true, _on_graphics_ssao_toggled)
 	_add_graphics_checkbox(box, "Tone mapping", true, _on_graphics_tonemap_toggled)
@@ -223,10 +218,6 @@ func _on_graphics_sun_toggled(enabled: bool) -> void:
 func _on_graphics_shadows_toggled(enabled: bool) -> void:
 	if sun_light != null:
 		sun_light.shadow_enabled = enabled
-
-func _on_graphics_native_pbr_road_toggled(enabled: bool) -> void:
-	if roads_renderer != null and roads_renderer.has_method("set_native_pbr_comparison"):
-		roads_renderer.set_native_pbr_comparison(enabled)
 
 func _on_graphics_ambient_toggled(enabled: bool) -> void:
 	if scene_environment != null:

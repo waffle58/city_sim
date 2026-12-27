@@ -49,7 +49,7 @@ fn append_marking_quad(
         normals.push(Vector3::new(0.0, 1.0, 0.0));
         uvs.push(Vector2::new(x, z));
     }
-    indices.extend_from_slice(&[base, base + 2, base + 1, base, base + 3, base + 2]);
+    indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
 }
 
 #[allow(dead_code)]
@@ -102,7 +102,7 @@ fn append_lane_arrow_marking(
     for i in 0..outline.len() {
         let current = base + 1 + i as i32;
         let next = base + 1 + ((i + 1) % outline.len()) as i32;
-        indices.extend_from_slice(&[base, next, current]);
+        indices.extend_from_slice(&[base, current, next]);
     }
 }
 
@@ -139,7 +139,7 @@ fn append_marking_pattern(
         }
         for i in 0..steps {
             let a = base + i as i32 * 2;
-            indices.extend_from_slice(&[a, a + 2, a + 1, a + 1, a + 2, a + 3]);
+            indices.extend_from_slice(&[a, a + 1, a + 2, a + 1, a + 3, a + 2]);
         }
     };
     match style {
@@ -205,9 +205,9 @@ fn append_curb_strip(
         let a = base + i as i32 * 2;
         let b = a + 2;
         if side_sign > 0.0 {
-            indices.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
-        } else {
             indices.extend_from_slice(&[a, b + 1, a + 1, a, b, b + 1]);
+        } else {
+            indices.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
         }
     }
 }
@@ -234,9 +234,9 @@ fn append_sidewalk_end_cap(
         uvs.push(Vector2::new(lateral, y));
     }
     if (is_end && section.side == 1) || (!is_end && section.side == 0) {
-        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
-    } else {
         indices.extend_from_slice(&[base, base + 2, base + 1, base, base + 3, base + 2]);
+    } else {
+        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
     }
 }
 
@@ -803,7 +803,7 @@ impl CityBridge {
                 let b = a + 1;
                 let c = a + 2;
                 let d = a + 3;
-                indices.extend_from_slice(&[a, c, b, b, c, d]);
+                indices.extend_from_slice(&[a, b, c, b, d, c]);
             }
         };
 
@@ -964,7 +964,7 @@ impl CityBridge {
             for i in 0..boundary.len() {
                 let current = base + 1 + i as i32;
                 let next = base + 1 + ((i + 1) % boundary.len()) as i32;
-                indices.extend_from_slice(&[base, next, current]);
+                indices.extend_from_slice(&[base, current, next]);
             }
         }
 
@@ -1467,7 +1467,7 @@ impl CityBridge {
             let b = a + 1;
             let c = a + 2;
             let d_idx = a + 3;
-            indices.extend_from_slice(&[a, c, b, b, c, d_idx]);
+            indices.extend_from_slice(&[a, b, c, b, d_idx, c]);
         }
 
         let mut out = VarDictionary::new();

@@ -20,12 +20,10 @@ var concrete_material: Material
 var marking_material: Material
 var yellow_marking_material: Material
 var sidewalk_cap_material: Material
-var native_pbr_comparison_material: StandardMaterial3D
 
 func _ready() -> void:
 	mesh_instance = MeshInstance3D.new()
 	add_child(mesh_instance)
-	native_pbr_comparison_material = _make_native_pbr_comparison_material()
 
 	asphalt_material = load(ASPHALT_MATERIAL_PATH) as Material
 	concrete_material = load(CONCRETE_MATERIAL_PATH) as Material
@@ -46,19 +44,6 @@ func _ready() -> void:
 	if yellow_marking_material == null:
 		push_error("Road renderer could not load yellow marking material: " + YELLOW_MARKING_MATERIAL_PATH)
 		yellow_marking_material = _make_fallback_material(Color(1.0, 0.82, 0.12), 0.84)
-
-func _make_native_pbr_comparison_material() -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	material.albedo_color = Color(0.72, 0.72, 0.72, 1.0)
-	material.roughness = 1.0
-	material.metallic = 0.0
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return material
-
-func set_native_pbr_comparison(enabled: bool) -> void:
-	if mesh_instance != null:
-		mesh_instance.material_override = native_pbr_comparison_material if enabled else null
 
 func _make_fallback_material(color: Color, material_roughness: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()

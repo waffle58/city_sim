@@ -502,7 +502,7 @@ impl Terrain {
                     let b = (j * vx + next_i) as i32;
                     let c = (next_j * vx + i) as i32;
                     let d = (next_j * vx + next_i) as i32;
-                    out.extend_from_slice(&[a, c, b, b, c, d]);
+                    out.extend_from_slice(&[a, b, c, b, d, c]);
                     i = next_i;
                 }
                 j = next_j;
@@ -732,17 +732,21 @@ mod tests {
     }
 
     #[test]
-    fn chunk_mesh_front_face_cross_products_match_upward_normals() {
-        let terrain = Terrain::flat(2, 2, 1.0, 0);
+    fn chunk_mesh_front_faces_are_clockwise_from_above_and_normals_point_up() {
+        let terrain = Terrain::flat(5, 5, 1.0, 0);
         let mesh = terrain.chunk_mesh(0, 0);
-        for tri in mesh.indices.chunks_exact(3) {
-            let a = mesh.positions[tri[0] as usize];
-            let b = mesh.positions[tri[1] as usize];
-            let c = mesh.positions[tri[2] as usize];
-            let ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
-            let ac = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
-            let cross_y = ab[2] * ac[0] - ab[0] * ac[2];
-            assert!(cross_y > 0.0, "terrain triangle must have upward geometric normal");
+        assert!(mesh.indices.len() > mesh.lod2_indices.len());
+        assert!(mesh.lod2_indices.len() > mesh.lod4_indices.len());
+        for indices in [&mesh.indices, &mesh.lod2_indices, &mesh.lod4_indices] {
+            for tri in indices.chunks_exact(3) {
+                let a = mesh.positions[tri[0] as usize];
+                let b = mesh.positions[tri[1] as usize];
+                let c = mesh.positions[tri[2] as usize];
+                let ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+                let ac = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+                let cross_y = ab[2] * ac[0] - ab[0] * ac[2];
+                assert!(cross_y < 0.0, "Godot front faces must be clockwise when viewed from above");
+            }
         }
         assert!(mesh.normals.iter().all(|n| n[1] > 0.0));
     }

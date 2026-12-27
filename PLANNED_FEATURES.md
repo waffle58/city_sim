@@ -6,9 +6,9 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. Active release PR: **PR 5 (74): `0.03-5-74-PreAlpha`**. PRs 1 (69), 2 (70), 3 (71), and 4 (72/73) are merged; the next planned release PR is **PR 6 (75)**.
+- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. Active release PR: **PR 6 (75): `0.03-6-75-PreAlpha`**. PRs 1 (69), 2 (70), 3 (71), 4 (72/73), and 5 (74) are merged; the next planned release PR is **PR 7 (76)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-5-74-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.03-6-75-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Completed release: 0.02 — road/editor stabilization
@@ -275,22 +275,34 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 - The dim/muddy normal-material result remains an open issue. A shader-versus-native-PBR comparison is the next diagnostic, not another speculative lighting adjustment.
 
 #### PR 5 (74): `0.03-5-74-PreAlpha` — Native PBR road-lighting comparison
+**Status: merged.** The user tested the toggle; it changed only the road and did not break anything, but produced no meaningful lighting improvement. It was superseded by PR 6.
+
+- The diagnostic applied a neutral native `StandardMaterial3D` override to the generated road mesh only.
+- It did not alter the road geometry, terrain, camera, environment, sun, or shadow settings.
+- Do not retain the comparison as a permanent graphics feature; it did not isolate a useful cause of the dim/muddy result.
+
+#### PR 6 (75): `0.03-6-75-PreAlpha` — Road winding, culling, and lighting baseline correction
 **Status: active implementation.**
 
-- Add a clearly named Graphics-panel toggle that applies a neutral native `StandardMaterial3D` override to the existing generated road mesh only.
-- Keep the same road mesh, camera, world environment, ambient settings, sun, and shadow settings while switching between the custom road shader and native PBR.
-- Use a simple per-pixel, neutral-grey, fully rough, non-metallic material with face culling disabled. Deliberately omit albedo, normal, and ORM maps so the test isolates the lighting response from the custom shader and its texture inputs.
-- Leave terrain rendering and its ordinary green material untouched. Do not include terrain maps or terrain-material work in this PR.
-- The comparison is diagnostic only. If native PBR lights correctly while the custom shader does not, inspect shader outputs, normal/tangent basis, and ORM values. If both remain dim, return to shared light/environment/geometry-normal diagnosis.
-- Do not change sun energy, ambient energy, exposure/tonemapping, shadow settings, or road geometry as part of the comparison.
+**Implementation**
+- Correct generated triangle winding to Godot's clockwise front-face convention before enabling back-face culling. Audit every generated road surface path: asphalt/concrete strips, sidewalks, lane markings, marking patterns, arrows, curb ramps, sidewalk end caps, junction fans, and road-preview geometry.
+- Correct terrain chunk triangle winding consistently for the full-resolution, LOD2, and LOD4 index buffers. Keep upward-facing terrain vertex normals; winding and normals are separate checks.
+- Enable `cull_back` on the opaque road shader and `CULL_BACK` on the terrain material only after their index buffers have the corrected orientation. Do not blindly copy winding assumptions between differently oriented curb/cap surfaces.
+- Make sky ambient the default environment source rather than a fixed ambient color, with the Graphics-panel toggle still able to disable it. Use the revised sky energy and lower directional sun energy as a balanced starting point; do not use exposure/tonemap white-point changes to hide lighting errors.
+- Calibrate asphalt and concrete base colors independently of lighting. Current candidate values follow the visually reviewed external patch; they remain subject to in-engine review for clipping and texture detail.
+- Remove the neutral native-PBR comparison toggle. It did not materially change the user's result and is not the fix.
+- Keep terrain procedural noise/maps in the separate terrain milestone. Do not add terrain material scope here.
 
-**PR 5 validation gate**
-- Godot 4.7.2 parses the updated scripts and scene; the generated road remains visible with both material modes.
-- Toggling the comparison changes only the road material; terrain appearance and all lighting controls remain unchanged.
-- At a fixed noon camera/sun position, compare custom and native PBR modes with sunlight enabled, then disable/re-enable sunlight in each mode.
-- Record direct-light response, shadow visibility on actual road/terrain surfaces, and any difference between the two material paths before selecting the next lighting fix.
-- Restore the custom road materials after the test; verify all six generated surface groups still render.
-- No arbitrary brightness increase, terrain-map implementation, road geometry rewrite, custom `light()` function, or Rust-side per-pixel lighting is in scope.
+**Validation gate**
+- `cargo verify` and Rust tests pass, including terrain winding checks for all three LOD index buffers.
+- Godot 4.7.2 project refresh, GDExtension rebuild, and GDScript/shader/resource parsing succeed.
+- Verify road front-face orientation for every generated surface family, including both curb sides and both sidewalk cap ends; no surface may disappear or shade inside-out.
+- Verify terrain renders from above, underside is culled, and all LODs preserve the same front-face orientation.
+- Verify normals remain aligned with the intended geometric surfaces; do not treat corrected winding as proof that supplied normals or tangent bases are correct.
+- Sky ambient is enabled at startup and the scene no longer starts with black/disabled fill. The toggle still disables fill intentionally.
+- Check morning/noon/evening direct-light response and shadows on actual roads and terrain. Compare against the external reference screenshot under a comparable camera and sun position.
+- Confirm asphalt remains textured rather than simply dark, and concrete remains neutral without clipping or losing its texture variation.
+- Record GPU frame time after the geometry/culling changes. No Rust-side lighting, custom `light()` function, tone-map white-point compensation, or terrain noise work is in scope.
 
 
 ### 0.04 — road authoring and editor foundations

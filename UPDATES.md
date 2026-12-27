@@ -938,22 +938,34 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 - The road's ordinary-material visibility was restored. The direct-lighting issue remains open.
 
 
-## 2026-12-26 — [PR #74: `0.03-5-74-PreAlpha` — Native PBR road-lighting comparison](https://github.com/waffle58/city_sim/pull/74) (in progress)
+## 2026-12-26 — [PR #74: `0.03-5-74-PreAlpha` — Native PBR road-lighting comparison](https://github.com/waffle58/city_sim/pull/74) (merged)
 
 **What changed**
-- Reworked the Graphics-panel diagnostic into an explicit **Native PBR road comparison**.
-- The toggle applies a neutral, untextured Godot `StandardMaterial3D` to the existing generated road mesh only. It does not rebuild or alter the road geometry.
-- The native material uses per-pixel shading, neutral grey albedo, full roughness, zero metallic, and disabled face culling. This removes the custom road shader and its texture/normal/ORM inputs from the comparison.
-- Terrain keeps its ordinary material. The camera, environment, ambient source, exposure/tonemapping, sun direction/energy, and shadow settings are unchanged.
-- Disabling the toggle restores the original per-surface road materials.
+- Added a Graphics-panel toggle that temporarily applies a neutral, untextured native `StandardMaterial3D` override to the generated road mesh only.
+- Kept the road geometry, terrain material, camera, environment, ambient source, exposure, sun, and shadows unchanged during the comparison.
+- The user tested the comparison and reported no meaningful visual change. The diagnostic did not identify or resolve the lighting issue.
+- This comparison has been superseded by the corrective geometry and lighting work in PR #75.
 
-**How to interpret the test**
-- If the native PBR road responds clearly to direct sunlight but the custom road does not, investigate the custom shader/material inputs and normal/tangent path.
-- If both respond similarly poorly, prioritize the shared lighting/environment, surface normals, or shadow configuration rather than rewriting the road shader.
-- If toggling the sun makes little difference in either mode, inspect the light's effective direction/visibility and the scene's direct-light contribution before changing material values.
-- This is a lighting-path diagnostic, not a final material comparison: the native material intentionally has no road texture maps.
+**Validation**
+- The user confirmed the toggle affected only the road and did not break the scene.
+- The native material comparison did not produce a useful lighting improvement.
+- The corrective PR #75 replaces this diagnostic rather than retaining it as a permanent Graphics-panel feature.
+
+
+## 2026-12-26 — [PR #75: `0.03-6-75-PreAlpha` — Road winding, culling, and lighting baseline correction](https://github.com/waffle58/city_sim/pull/75) (in progress)
+
+**What changed**
+- Replaced the ineffective neutral-material comparison with corrective work based on the failed culling experiment and the external patch review.
+- Corrected Godot front-face winding in generated road strips, markings, arrows, curb strips, sidewalk end caps, junction fans, and road-preview geometry. The bridge's generated road triangles now follow Godot's clockwise front-face convention.
+- Corrected terrain chunk triangle winding and expanded the terrain test to check full-resolution, LOD2, and LOD4 index buffers while separately verifying upward-facing vertex normals.
+- Enabled back-face culling for the shared opaque road shader and changed the terrain material from front-face culling to back-face culling, now that their generated front faces are corrected.
+- Made sky-based ambient illumination the startup default, raised sky energy to the proposed baseline, and reduced directional sun energy from 2.0 to 1.0 for a more balanced direct/fill-light relationship.
+- Applied the external patch's candidate material calibration: darker asphalt tint and brighter, more neutral concrete. These are visual calibration candidates and still require in-engine review.
+- Removed the neutral road-material comparison toggle and its implementation. The earlier user test showed no meaningful lighting improvement, so it is not part of the fix.
+- Kept terrain texture/noise work deferred; terrain remains on its existing simple material.
 
 **Validation**
 - Repository edits are committed on the PR branch.
-- `cargo verify`, Rust tests, Godot 4.7.2 project refresh, GDExtension rebuild, GDScript/shader/resource parsing, and in-engine visual testing have not been run here.
-- User testing should compare custom/native road at the same camera and noon sun position, then toggle sunlight off/on in each mode. Record whether illumination changes and whether shadows land on the actual road/terrain.
+- Not run here: `cargo verify`, Rust tests, Godot 4.7.2 project refresh, GDExtension rebuild, GDScript/shader/resource parsing, or in-engine visual checks.
+- User validation must check every road surface family (asphalt, concrete, sidewalks, curbs, caps, markings, junctions, and preview geometry), terrain from above and below, direct sunlight and sky fill at morning/noon/evening, and cast shadows.
+- If any road surface disappears or has inverted shading, identify its generator and correct its winding/normals rather than reverting all surfaces to double-sided rendering.
