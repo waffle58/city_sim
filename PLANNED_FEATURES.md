@@ -6,9 +6,9 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.02**. Merged release PRs: **PR 1 (55), PR 2 (56), PR 3 (57), PR 4 (58), PR 5 (59), PR 6 (60), PR 7 (61), PR 7 visual follow-up (62), PR 8 (63), PR 9 (64), PR 10 (65), PR 11 (66)**. Next is **PR 12 (67): `0.02-12-67-PreAlpha`**.
+- Current update: **0.02**. Merged release PRs: **PR 1 (55), PR 2 (56), PR 3 (57), PR 4 (58), PR 5 (59), PR 6 (60), PR 7 (61), PR 7 visual follow-up (62), PR 8 (63), PR 9 (64), PR 10 (65), PR 11 (66), PR 12 (67)**. Next is **PR 13 (68): `0.02-13-68-PreAlpha`**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.02-12-67-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.02-13-68-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Current release: 0.02 — road/editor stabilization
@@ -167,7 +167,7 @@ These are implementation decisions to validate against the project, not dependen
 - Confirm the material has explicit albedo, ORM, and normal texture bindings; the shader's default-white albedo fallback must never silently stand in for the concrete source texture.
 
 ### PR 12 (67): `0.02-12-67-PreAlpha` — Baseline lighting, PBR calibration, and graphics controls
-**Status: active implementation; high-priority visual foundation.**
+**Status: merged in PR #67; baseline follow-up tracked in PR 13 (68).**
 
 - Establish a deliberate baseline environment: world/sky contribution, directional sunlight, ambient/indirect fill, and consistent exposure/tonemapping. Avoid using unlit materials or arbitrary emission as substitutes for a functioning lighting setup.
 - Add a compact Graphics section to the editor toolbar. Include independent debug checkboxes for sunlight, directional shadows, sky ambient, SSAO, depth fog, and tone mapping; all components are enabled by default, and toggles must change the live scene without restarting.
@@ -178,8 +178,22 @@ These are implementation decisions to validate against the project, not dependen
 - Document the baseline lighting/exposure values so future material authoring and asset reviews use the same reference conditions.
 - Treat this as a high-priority rendering foundation: it should precede detailed visual polish and inform vehicle, building, terrain, and citizen material work.
 
-### PR 13 (68): `0.02-13-68-PreAlpha` — Topology-aware intersections and live preview
-**Status: planned; major road-system milestone after the current cross-section and material validation.**
+### PR 13 (68): `0.02-13-68-PreAlpha` — Correct ambient lighting and remove depth fog
+**Status: immediate follow-up to the user's PR #67 runtime test.**
+
+- Set the serialized environment ambient source to Godot's `Environment.AMBIENT_SOURCE_SKY` value (2). Value 3 is `AMBIENT_SOURCE_DISABLED`; the prior scene therefore disabled ambient lighting despite the sky being present. Keep the existing runtime toggle using the named enum constants.
+- Remove depth fog from the scene and Graphics panel. It was visually unacceptable in the user's test and is not required for the baseline.
+- Keep the current directional light, two-split PSSM shadows, SSAO, tone mapping, procedural blue sky, and daylight slider unchanged. Do not add a custom lighting path, sun disc, or more aggressive light-energy tuning in this correction.
+- Re-test that sky ambient is enabled at startup, disabling it darkens the scene, and directional sunlight visibly contributes to surface illumination. Confirm the slider still moves the light and the sky remains a useful blue visual reference.
+- Record the user's report that the existing SSAO/shadow setup reduces FPS but remains stable. Profile GPU frame time later before deciding whether to tune or replace either effect.
+
+**Deferred lighting research (not part of this PR):**
+- Benchmark the current directional-light/PSSM baseline before evaluating stable cascades, cascade distribution/distance, adaptive shadow resolution, PCF/filtering alternatives, contact shadows, or other shadow representations.
+- Separate GPU costs for shadow-map generation, lighting evaluation, filtering, and scene/overdraw complexity. Use identical scene, camera, viewport, and workload; measure GPU frame time and frame-time percentiles, not only CPU time or average FPS. Keep 1080p/60 FPS on the RX 580 as a target to measure against, not an assumed result.
+- Explore Rust/math only for supporting data such as city-scale visibility, occlusion, or precomputation if profiling shows a useful opportunity. Godot's GPU renderer remains responsible for per-pixel lighting and shadowing; do not move software shading or per-pixel shadow work onto the CPU or bridge large per-frame lighting buffers.
+
+### PR 14 (69): `0.02-14-69-PreAlpha` — Topology-aware intersections and live preview
+**Status: planned; major road-system milestone after the lighting baseline correction and current cross-section/material validation.**
 
 - Replace provisional junction surfaces with topology-aware intersection boundaries and robust polygon triangulation. Preserve concave inner corners and intended road footprints.
 - Support acute and near-tangent approaches, unequal widths/lane counts, T-junctions, multi-arm junctions, overlapping roads, multiple crossings, endpoint-adjacent intersections, and nearby intersections.
