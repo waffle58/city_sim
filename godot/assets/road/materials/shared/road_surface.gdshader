@@ -18,7 +18,7 @@
 // SOFTWARE.
 
 shader_type spatial;
-render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 // UVs are authored per surface: asphalt and paint use world-XZ UVs for continuity,
 // while concrete uses road-aligned metric UVs. Tangents are generated from those
