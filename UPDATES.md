@@ -909,3 +909,20 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 
 **Validation**
 Repository changes are committed on the PR branch. `cargo verify`, GDExtension rebuild, Godot 4.7.2 project refresh, script/shader parsing, material-map visual checks, graded-road shading, geometric shadows, and GPU frame-time comparisons have not been run here.
+
+
+## 2026-12-26 — PR 72: `0.03-4-72-PreAlpha` — Daylight calibration and directional shadow baseline (in progress)
+
+**What changed**
+- Compared City Sim's Godot Forward+ PBR setup with Godot 4 documentation and the open-source OpenStreetMap Racer driving project.
+- Confirmed the road spatial shader does not override Godot's default light function or use unshaded rendering; the engine's standard PBR direct-light path remains in use.
+- Kept directional light energy at 2.0 rather than blindly increasing it; this is already above the comparison project's default/typical daylight energy.
+- Replaced Euler-only sun rotation with an explicit world-space sun direction and `look_at_from_position`, so the slider's azimuth/elevation directly controls the light's local -Z emission axis.
+- Tuned the procedural sky palette and energy to a clearer daylight reference, enabled ACES tonemapping with modest contrast/saturation adjustment, and synchronized the Graphics toggle with ACES.
+- Applied conservative directional shadow bias values and split blending from the comparison project while retaining City Sim's two-split PSSM and 150 m shadow distance.
+
+**Method**
+Godot Forward+ continues to perform per-pixel PBR lighting and shadowing on the GPU. The sun slider calculates the world-space direction to the sun; DirectionalLight3D is aimed along the opposite direction (the incoming light rays). Its illumination is then evaluated against each surface's normals and material properties. Sky ambient remains fill light, not a replacement for direct sunlight. No CPU-side lighting, custom renderer, extra light nodes, or additional texture maps were introduced.
+
+**Validation**
+Repository changes are committed on the PR branch. Godot 4.7.2 project refresh, GDScript/resource parsing, GDExtension rebuild, direct-light and shadow visual checks at morning/noon/evening, neutral-material comparison, and GPU frame-time measurements have not been run here.
