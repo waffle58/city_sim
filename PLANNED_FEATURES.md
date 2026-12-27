@@ -6,9 +6,9 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.02**. Merged release PRs: **PR 1 (55), PR 2 (56), PR 3 (57), PR 4 (58), PR 5 (59), PR 6 (60), PR 7 (61), PR 7 visual follow-up (62), PR 8 (63)**. Next is **PR 9 (64): `0.02-9-64-PreAlpha`**.
+- Current update: **0.02**. Merged release PRs: **PR 1 (55), PR 2 (56), PR 3 (57), PR 4 (58), PR 5 (59), PR 6 (60), PR 7 (61), PR 7 visual follow-up (62), PR 8 (63), PR 9 (64)**. Next is **PR 10 (65): `0.02-10-65-PreAlpha`**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.02-8-63-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.02-10-65-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Current release: 0.02 — road/editor stabilization
@@ -158,7 +158,15 @@ These are implementation decisions to validate against the project, not dependen
 - Keep the already-landed bridge UV orientation and sidewalk-joint removal intact; do not rewrite unrelated road geometry in this repair.
 - Verify that the material parses and loads in Godot, then run the standard Rust/Godot/manual validation workflow.
 
-### PR 10 (65): `0.02-10-65-PreAlpha` — Topology-aware intersections and live preview
+### PR 10 (65): `0.02-10-65-PreAlpha` — Bind the concrete albedo texture
+**Status: in progress.**
+
+- Explicitly bind `concrete/default/albedo.png` to the shared road-surface shader's `albedo_texture` uniform in the concrete ShaderMaterial resource.
+- Preserve the existing 2 m × 2 m mesh-UV mapping and directional brush orientation.
+- Keep normal mapping and AO disabled pending their separate audit.
+- Confirm the material has explicit albedo, ORM, and normal texture bindings; the shader's default-white albedo fallback must never silently stand in for the concrete source texture.
+
+### PR 11 (66): `0.02-11-66-PreAlpha` — Topology-aware intersections and live preview
 **Status: planned; next major road-system milestone after PRs 5–7 are validated.**
 
 - Replace provisional junction surfaces with topology-aware intersection boundaries and robust polygon triangulation. Preserve concave inner corners and intended road footprints.
