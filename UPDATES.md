@@ -858,11 +858,11 @@ Repository changes are committed on the PR branch. Godot 4.7.2 scene parsing, ed
 The change is based on the user's Godot 4.7.2 test feedback and source inspection of the ambient enum value. The follow-up has not yet been tested in Godot. `cargo verify`, GDExtension rebuild, Godot project refresh, and manual visual/performance validation remain pending.
 
 
-## 2026-12-26 — [PR #69: `0.03-1-69-PreAlpha` — Correct directional sunlight, ground exposure, and shadow rendering](https://github.com/waffle58/city_sim/pull/69) (in progress)
+## 2026-12-26 — [PR #69: `0.03-1-69-PreAlpha` — Initial directional lighting baseline](https://github.com/waffle58/city_sim/pull/69) (merged)
 
 **What changed**
-- Corrected the terrain material's culling mode to match the Rust-generated ArrayMesh winding and upward vertex normals.
-- Added a Rust regression test that checks generated terrain triangle winding against its surface normals.
+- Changed the terrain material culling mode based on an incomplete winding test; user testing showed the terrain was culled from above. PR #70 restores the previously validated setting.
+- Added a Rust regression test for normal/winding agreement; PR #70 narrows this to checking upward normals only because it did not establish Godot rasterizer winding.
 - Added a reversible neutral-material lighting diagnostic to the Graphics panel, applying a plain, fully lit StandardMaterial3D to both road and terrain and showing a temporary 4 m shadow-casting pillar so lighting can be isolated from texture and normal-map behavior.
 - Made the diagnostic override persist when terrain chunks are rebuilt.
 - Explicitly set a stronger directional daylight baseline and restrained sky ambient fill; the existing GPU-native Forward+ PBR and two-split PSSM approach remains in place.
@@ -870,3 +870,23 @@ The change is based on the user's Godot 4.7.2 test feedback and source inspectio
 
 **Validation**
 Repository changes are committed on the PR branch. `cargo verify`, GDExtension rebuild, Godot 4.7.2 project refresh, scene/script parsing, neutral-material visual diagnosis, sun-position testing, geometric shadow inspection, and RX 580 performance captures have not been run here. These remain required before merge.
+
+
+## 2026-12-26 — [PR #70: `0.03-2-70-PreAlpha` — Rendering test rig and terrain visibility correction](https://github.com/waffle58/city_sim/pull/70) (in progress)
+
+**What changed**
+- Restored the terrain material's previously validated back-face culling setting so terrain renders from above.
+- Replaced the misleading terrain winding assertion with a focused test that flat terrain vertex normals point upward.
+- Added a developer test rig centered on the initial camera's ground-view center, containing a large BoxMesh test cube and a neutral ground plane for shadow reception.
+- Added a Graphics-panel selector that swaps the cube between the actual loaded asphalt, concrete, marking, yellow marking, terrain, and neutral materials.
+- Added optional city isolation. It hides configured renderer/debug nodes without removing them and restores each node's previous visibility state when isolation ends.
+- Exposed existing road and terrain material references to the test rig rather than loading duplicate copies.
+
+**Code-audit findings**
+- Road bridge strip geometry currently hardcodes upward normals even when the road follows a grade.
+- Generated road meshes provide no tangent array despite the asphalt material using a tangent-space normal map.
+- Asphalt uses world-XZ material projection while concrete uses mesh UVs. The former is specialized for near-horizontal surfaces and must not be treated as a general-purpose projection.
+- These are recorded as the next geometry/material integration work; the test rig provides a stable way to distinguish primitive/material behavior from generated road and terrain behavior.
+
+**Validation**
+Repository changes are committed on the PR branch. `cargo verify`, GDExtension rebuild, Godot 4.7.2 project refresh, GDScript parsing, material-selector interaction, terrain visibility, test-cube lighting/shadows, and isolation restore behavior have not been run here.
