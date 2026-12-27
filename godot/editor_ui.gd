@@ -8,7 +8,7 @@ extends CanvasLayer
 @export var sun_light_path: NodePath = "../DirectionalLight3D"
 @export var roads_renderer_path: NodePath = "../Roads"
 @export var terrain_renderer_path: NodePath = "../Terrain"
-@export var test_isolation_paths: Array[NodePath] = ["../Cubes", "../SiteMeshes", "../Roads", "../Terrain", "../DebugPaths", "../RoadNodes"]
+@export var test_isolation_paths: Array[NodePath] = [NodePath("../Cubes"), NodePath("../SiteMeshes"), NodePath("../Roads"), NodePath("../Terrain"), NodePath("../DebugPaths"), NodePath("../RoadNodes")]
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
 @onready var editor_modes: Node = get_node_or_null(editor_modes_path)
