@@ -8,7 +8,7 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
 - Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. PRs 1 (69) through 10 (79) are merged; the next planned release PR is **PR 11 (80)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-21-92-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.03-22-93-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Active release: 0.03 — shadow and graphics overhaul
@@ -1416,7 +1416,7 @@ Target operating range is approximately 100 m through 500 m–1 km, before terra
 
 
 ### PR 21 (92): `0.03-21-92-PreAlpha` — SunField contour reconstruction and leakage correction
-**Status: draft / implementation in progress.**
+**Status: merged.**
 
 The merged PR #91 improved the sampling grid and introduced linear reconstruction, but the supplied comparison still shows pixelated PSSM edges and a smoother SunField result with apparent footprint leakage. This follow-up isolates the geometric boundary and receiver-coverage problems instead of tuning darkness.
 
@@ -1434,3 +1434,19 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Polygon output has no cracks, unintended filled holes, or footprint expansion; disconnected regions remain disconnected.
 - Raw raster, filtered raster, and vector polygon modes are independently selectable for A/B testing.
 - Cargo tests/build and Godot 4.7.2 parse/runtime are recorded; no unrun target-GPU performance claims.
+
+
+### PR 22 (93): `0.03-22-93-PreAlpha` — SunField vector boundary implementation
+**Status: draft / implementation in progress.**
+
+**Implemented foundation**
+- Added marching-squares contour segment extraction from `ceiling - sampled_height` with interpolated crossings in world coordinates.
+- Contour extraction is read-only and does not change the underlying shadow field.
+- Added unit tests for sub-cell interpolation, world origin/cell size, immutability, and invalid thresholds.
+
+**Remaining implementation**
+1. Stitch segments into closed loops with deterministic handling of saddle cells, disconnected regions, and holes.
+2. Validate contours against analytic projected-caster footprints and add edge-leakage regressions.
+3. Add polygon triangulation and Godot rendering as an optional presentation mode; preserve raster A/B modes.
+4. Identify and correct the source of apparent leakage across sweep propagation, texture filtering, receiver-height mismatch, and PSSM blending.
+5. Validate on the supplied cube scene and target hardware. Do not claim runtime or performance results until run.
