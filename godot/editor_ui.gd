@@ -258,7 +258,7 @@ func _build_lighting_test_rig() -> void:
 		return
 	lighting_test_rig = Node3D.new()
 	lighting_test_rig.name = "LightingTestRig"
-	lighting_test_rig.position = Vector3.ZERO
+	lighting_test_rig.position = _get_test_rig_ground_position()
 	lighting_test_rig.visible = false
 	parent_3d.add_child(lighting_test_rig)
 
@@ -298,6 +298,21 @@ func _build_lighting_test_rig() -> void:
 	lighting_test_cube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	lighting_test_cube.material_override = neutral
 	lighting_test_rig.add_child(lighting_test_cube)
+
+func _get_test_rig_ground_position() -> Vector3:
+	if main_camera == null:
+		return Vector3.ZERO
+	var viewport_size := get_viewport().get_visible_rect().size
+	var screen_center := viewport_size * 0.5
+	var ray_origin := main_camera.project_ray_origin(screen_center)
+	var ray_direction := main_camera.project_ray_normal(screen_center)
+	if absf(ray_direction.y) < 0.001:
+		return Vector3.ZERO
+	var distance_to_ground := -ray_origin.y / ray_direction.y
+	if distance_to_ground <= 0.0:
+		return Vector3.ZERO
+	var ground_point := ray_origin + ray_direction * distance_to_ground
+	return Vector3(ground_point.x, 0.0, ground_point.z)
 
 func _populate_test_material_options() -> void:
 	if lighting_test_material_option == null:
