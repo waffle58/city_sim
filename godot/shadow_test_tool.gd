@@ -3,13 +3,10 @@ extends Node3D
 ## Temporary editor-only shadow probe. Placed cubes are session-only and are
 ## intentionally not part of the city save or simulation state.
 
-@export var bridge_path: NodePath = "../CityBridge"
-
 const CUBE_SIZE := Vector3(2.0, 2.0, 2.0)
 const ASPHALT_MATERIAL_PATH := "res://assets/road/materials/asphalt/default/material.tres"
 const CONCRETE_MATERIAL_PATH := "res://assets/road/materials/concrete/default/material.tres"
 
-var bridge: Node
 var is_active := false
 var material_index := 0
 var cube_mesh: BoxMesh
@@ -21,7 +18,6 @@ var placed_cubes: Array[MeshInstance3D] = []
 signal placement_changed(enabled: bool)
 
 func _ready() -> void:
-	bridge = get_node_or_null(bridge_path)
 	cube_mesh = BoxMesh.new()
 	cube_mesh.size = CUBE_SIZE
 	_load_materials()
