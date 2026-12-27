@@ -18,16 +18,9 @@ void vertex() {
 }
 
 void fragment() {
-    ALBEDO = terrain_albedo.rgb;
-    ROUGHNESS = 0.96;
-    METALLIC = 0.0;
-}
-
-void light() {
-    float ndotl = max(dot(NORMAL, LIGHT), 0.0);
+    float sunfield_visibility = 1.0;
     float camera_distance = distance(CAMERA_POSITION_WORLD, world_position);
     float far_weight = pssm_enabled ? smoothstep(pssm_fade_start, pssm_fade_end, camera_distance) : 1.0;
-    float sunfield_visibility = 1.0;
 
     if (sunfield_enabled && far_weight > 0.0) {
         vec2 grid = (world_position.xz - sunfield_origin) / sunfield_cell_size;
@@ -37,12 +30,17 @@ void light() {
             vec2 uv = (grid + vec2(0.5)) / sunfield_dimensions;
             float ceiling = texture(sunfield_texture, uv).r;
             float shadow_depth = ceiling - world_position.y;
-            float field_visibility = 1.0 - smoothstep(0.04, 0.24, shadow_depth);
-            sunfield_visibility = mix(1.0, field_visibility, far_weight);
+            sunfield_visibility = 1.0 - smoothstep(0.04, 0.24, shadow_depth);
         }
     }
 
-    float combined_attenuation = ATTENUATION * sunfield_visibility;
-    DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * LIGHT_ENERGY * ndotl * combined_attenuation;
-    SPECULAR_LIGHT += LIGHT_COLOR * LIGHT_ENERGY * pow(max(dot(reflect(-LIGHT, NORMAL), VIEW), 0.0), 32.0) * combined_attenuation * 0.025;
+    // Keep Godot's StandardMaterial-style PBR lighting path. The previous
+    // custom light() function replaced the engine's normal direct/specular
+    // response and was responsible for the terrain's visibly incorrect look.
+    // SunField is a broad terrain occlusion term, so it modulates albedo while
+    // normal PSSM continues to handle direct near-field shadows.
+    float combined_visibility = mix(1.0, sunfield_visibility, far_weight);
+    ALBEDO = terrain_albedo.rgb * combined_visibility;
+    ROUGHNESS = 0.96;
+    METALLIC = 0.0;
 }
