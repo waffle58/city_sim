@@ -1143,3 +1143,17 @@ Directional shadows are the highest-priority visual objective. This milestone co
 - Add world-extent tests at 512 m, 2 km, 16 km, and 80 km, with both fixed-cell-size and fixed-cell-count sweeps. A larger flat receiver plane is a GPU/shadow-coverage test, not by itself a representative SunField workload.
 - Keep the existing PSSM path and settings unchanged. Do not add worker scheduling, GPU uploads, ring residency, terrain rasterization, or production shader selection in this supplement.
 - Update `save.rs` version comment to `0.03-14-84-PreAlpha`; no serialized save schema change.
+
+
+## Active PR work (not merged)
+
+### PR 15 (85) — `0.03-15-85-PreAlpha`: Hybrid SunField and PSSM shadow renderer
+
+**Status: draft / implementation in progress.**
+
+- Move from the completed PR #84 benchmark work into a single integrated hybrid implementation PR.
+- Retain PSSM for near-field, detailed mesh, and complex casters; introduce SunField for broad terrain and distant heightfield occlusion.
+- Preserve the user's corrected diagonal tuning and validate against an independent reference before renderer integration.
+- Add terrain sampling, safe asynchronous update ownership, main-thread Godot uploads, hybrid transitions/fallback, and diagnostics.
+- Include the outstanding FPS/performance display viewport-positioning correction from the prior graphics work.
+- No implementation or runtime validation is claimed by this initial PR setup.
