@@ -1,12 +1,14 @@
 [gd_resource type="ShaderMaterial" format=3 uid="uid://c8i6m2d4nkt41"]
 
 [ext_resource type="Shader" uid="uid://btihjbw2rka4k" path="res://assets/road/materials/shared/road_surface.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="res://assets/road/materials/concrete/default/albedo.png" id="3_albedo"]
 [ext_resource type="Texture2D" path="res://assets/road/materials/concrete/default/orm.png" id="4_orm"]
 [ext_resource type="Texture2D" path="res://assets/road/materials/concrete/default/normal.png" id="5_normal"]
 
 [resource]
 render_priority = 0
 shader = ExtResource("1_shader")
+shader_parameter/albedo_texture = ExtResource("3_albedo")
 shader_parameter/orm_texture = ExtResource("4_orm")
 shader_parameter/normal_texture = ExtResource("5_normal")
 shader_parameter/normal_strength = 0.0
