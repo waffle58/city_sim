@@ -807,7 +807,7 @@ A previous cleanup removed redundant stochastic-tiling overrides, but a later me
 **Validation**
 The repository diff is checked for conflict markers and resource-setting consistency. `cargo verify`, Godot project refresh/GDExtension rebuild, scene loading, and manual road-material inspection remain pending user-side validation.
 
-## 2026-12-27 — [PR #65: `0.02-10-65-PreAlpha` — Bind the concrete albedo texture](https://github.com/waffle58/city_sim/pull/65) (in progress)
+## 2026-12-27 — [PR #65: `0.02-10-65-PreAlpha` — Bind the concrete albedo texture](https://github.com/waffle58/city_sim/pull/65) (merged)
 
 **Cause**
 The concrete ShaderMaterial defined the shader and bound the ORM and normal maps, but never assigned the shader's `albedo_texture` uniform. That sampler has a white fallback hint, so the shader rendered a solid white surface instead of the brushed-concrete image.
@@ -819,3 +819,14 @@ The concrete ShaderMaterial defined the shader and bound the ORM and normal maps
 
 **Validation**
 Repository inspection confirms the albedo asset exists and the ShaderMaterial now binds it explicitly. Godot project refresh, scene/material loading, and visual verification remain pending.
+
+
+## 2026-12-27 — [PR #66: `0.02-11-66-PreAlpha` — Neutral concrete brightness and lighting priority](https://github.com/waffle58/city_sim/pull/66) (in progress)
+
+**What changed**
+- Removed the warm per-channel concrete tint and replaced it with a neutral RGB lift (`Vector3(1.35, 1.35, 1.35)`) so brightness increases without pushing the texture toward brown.
+- Reduced albedo desaturation from 0.16 to 0.08 to retain more of the source texture's natural color.
+- Elevated baseline lighting and material calibration to a high-priority planned milestone (PR 12/67), ahead of topology-aware intersections (PR 13/68).
+
+**Validation**
+The material and project bookkeeping are updated. Godot refresh, material reload, and side-by-side visual inspection remain pending; the neutral multiplier is an initial tuning value and should be judged in the running scene. `cargo verify`, GDExtension rebuild, and manual Godot validation have not been run here.
