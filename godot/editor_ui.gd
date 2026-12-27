@@ -8,7 +8,6 @@ extends CanvasLayer
 @export var sun_light_path: NodePath = "../DirectionalLight3D"
 @export var roads_renderer_path: NodePath = "../Roads"
 @export var terrain_renderer_path: NodePath = "../Terrain"
-@export var test_isolation_paths: Array[NodePath] = [NodePath("../Cubes"), NodePath("../SiteMeshes"), NodePath("../Roads"), NodePath("../Terrain"), NodePath("../DebugPaths"), NodePath("../RoadNodes"), NodePath("../RoadEditor"), NodePath("../SelectEditor"), NodePath("../DestructionEditor")]
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
 @onready var editor_modes: Node = get_node_or_null(editor_modes_path)
@@ -18,7 +17,6 @@ extends CanvasLayer
 @onready var sun_light: DirectionalLight3D = get_node_or_null(sun_light_path) as DirectionalLight3D
 @onready var roads_renderer: Node = get_node_or_null(roads_renderer_path)
 @onready var terrain_renderer: Node = get_node_or_null(terrain_renderer_path)
-@onready var main_camera: Camera3D = get_node_or_null("../Camera3D") as Camera3D
 
 var scene_environment: Environment
 var graphics_button: Button
@@ -26,12 +24,6 @@ var graphics_panel: PanelContainer
 var graphics_checks: Dictionary = {}
 var sun_slider: HSlider
 var sun_position_label: Label
-var lighting_test_rig: Node3D
-var lighting_test_cube: MeshInstance3D
-var lighting_test_materials: Dictionary = {}
-var lighting_test_material_option: OptionButton
-var lighting_test_isolate_check: CheckBox
-var hidden_city_visibility: Dictionary = {}
 
 var toolbar: PanelContainer
 var context_panel: PanelContainer
@@ -91,7 +83,6 @@ const MODE_TERRAIN := 3
 func _ready() -> void:
 	if world_environment != null:
 		scene_environment = world_environment.environment
-	_build_lighting_test_rig()
 	_build_toolbar()
 	_build_graphics_panel()
 	_build_context_panel()
@@ -150,7 +141,7 @@ func _build_graphics_panel() -> void:
 	graphics_panel = PanelContainer.new()
 	graphics_panel.visible = false
 	graphics_panel.position = Vector2(maxf(12.0, get_viewport().get_visible_rect().size.x - 320.0), 64.0)
-	graphics_panel.size = Vector2(320.0, 390.0)
+	graphics_panel.size = Vector2(300.0, 300.0)
 	add_child(graphics_panel)
 
 	var box := VBoxContainer.new()
@@ -165,23 +156,6 @@ func _build_graphics_panel() -> void:
 	_add_graphics_checkbox(box, "Neutral lighting test", false, _on_graphics_lighting_test_toggled)
 	var diagnostic_check: CheckBox = graphics_checks["Neutral lighting test"]
 	diagnostic_check.tooltip_text = "Temporarily replace generated road and terrain materials with neutral PBR surfaces."
-	_add_graphics_checkbox(box, "Test dev cube", false, _on_test_rig_toggled)
-	lighting_test_isolate_check = CheckBox.new()
-	lighting_test_isolate_check.text = "Isolate test area (hide city)"
-	lighting_test_isolate_check.disabled = true
-	lighting_test_isolate_check.focus_mode = Control.FOCUS_NONE
-	lighting_test_isolate_check.toggled.connect(_on_test_isolation_toggled)
-	box.add_child(lighting_test_isolate_check)
-	var material_row := HBoxContainer.new()
-	var material_label := Label.new()
-	material_label.text = "Test material"
-	material_row.add_child(material_label)
-	lighting_test_material_option = OptionButton.new()
-	lighting_test_material_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lighting_test_material_option.item_selected.connect(_on_test_material_selected)
-	material_row.add_child(lighting_test_material_option)
-	box.add_child(material_row)
-	_populate_test_material_options()
 	_add_graphics_checkbox(box, "Sky ambient", true, _on_graphics_ambient_toggled)
 	_add_graphics_checkbox(box, "SSAO", true, _on_graphics_ssao_toggled)
 	_add_graphics_checkbox(box, "Tone mapping", true, _on_graphics_tonemap_toggled)
@@ -251,119 +225,6 @@ func _on_graphics_sun_toggled(enabled: bool) -> void:
 func _on_graphics_shadows_toggled(enabled: bool) -> void:
 	if sun_light != null:
 		sun_light.shadow_enabled = enabled
-
-func _build_lighting_test_rig() -> void:
-	var parent_3d := get_parent() as Node3D
-	if parent_3d == null:
-		return
-	lighting_test_rig = Node3D.new()
-	lighting_test_rig.name = "LightingTestRig"
-	lighting_test_rig.position = _get_test_rig_ground_position()
-	lighting_test_rig.visible = false
-	parent_3d.add_child(lighting_test_rig)
-
-	var neutral := StandardMaterial3D.new()
-	neutral.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	neutral.albedo_color = Color(0.62, 0.62, 0.62, 1.0)
-	neutral.roughness = 1.0
-	neutral.metallic = 0.0
-	neutral.cull_mode = BaseMaterial3D.CULL_DISABLED
-	lighting_test_materials["Neutral"] = neutral
-
-	if roads_renderer != null and roads_renderer.has_method("get_debug_materials"):
-		var road_materials: Dictionary = roads_renderer.get_debug_materials()
-		for key in road_materials:
-			lighting_test_materials[key] = road_materials[key]
-	if terrain_renderer != null and terrain_renderer.has_method("get_debug_material"):
-		var terrain_debug_material: Material = terrain_renderer.get_debug_material()
-		if terrain_debug_material != null:
-			lighting_test_materials["Terrain"] = terrain_debug_material
-
-	var ground_mesh := PlaneMesh.new()
-	ground_mesh.size = Vector2(24.0, 24.0)
-	var ground := MeshInstance3D.new()
-	ground.name = "TestGround"
-	ground.mesh = ground_mesh
-	ground.position = Vector3(0.0, 0.01, 0.0)
-	ground.material_override = neutral
-	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	lighting_test_rig.add_child(ground)
-
-	var cube_mesh := BoxMesh.new()
-	cube_mesh.size = Vector3(4.0, 4.0, 4.0)
-	lighting_test_cube = MeshInstance3D.new()
-	lighting_test_cube.name = "TestDevCube"
-	lighting_test_cube.mesh = cube_mesh
-	lighting_test_cube.position = Vector3(0.0, 2.0, 0.0)
-	lighting_test_cube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	lighting_test_cube.material_override = neutral
-	lighting_test_rig.add_child(lighting_test_cube)
-
-func _get_test_rig_ground_position() -> Vector3:
-	if main_camera == null:
-		return Vector3.ZERO
-	var viewport_size := get_viewport().get_visible_rect().size
-	var screen_center := viewport_size * 0.5
-	var ray_origin := main_camera.project_ray_origin(screen_center)
-	var ray_direction := main_camera.project_ray_normal(screen_center)
-	if absf(ray_direction.y) < 0.001:
-		return Vector3.ZERO
-	var distance_to_ground := -ray_origin.y / ray_direction.y
-	if distance_to_ground <= 0.0:
-		return Vector3.ZERO
-	var ground_point := ray_origin + ray_direction * distance_to_ground
-	return Vector3(ground_point.x, 0.0, ground_point.z)
-
-func _populate_test_material_options() -> void:
-	if lighting_test_material_option == null:
-		return
-	lighting_test_material_option.clear()
-	var names := ["Neutral", "Asphalt", "Concrete", "Markings", "Yellow markings", "Terrain"]
-	for material_name in names:
-		if lighting_test_materials.has(material_name):
-			lighting_test_material_option.add_item(material_name)
-	if lighting_test_material_option.item_count > 0:
-		lighting_test_material_option.select(0)
-		_apply_test_cube_material(lighting_test_material_option.get_item_text(0))
-
-func _apply_test_cube_material(material_name: String) -> void:
-	var material: Material = lighting_test_materials.get(material_name)
-	if material == null:
-		return
-	if lighting_test_cube != null:
-		lighting_test_cube.material_override = material
-
-func _on_test_material_selected(index: int) -> void:
-	if lighting_test_material_option == null:
-		return
-	_apply_test_cube_material(lighting_test_material_option.get_item_text(index))
-
-func _on_test_rig_toggled(enabled: bool) -> void:
-	if lighting_test_rig != null:
-		lighting_test_rig.visible = enabled
-	if lighting_test_isolate_check != null:
-		lighting_test_isolate_check.disabled = not enabled
-		if not enabled:
-			lighting_test_isolate_check.set_pressed_no_signal(false)
-			_set_test_city_isolation(false)
-
-func _on_test_isolation_toggled(enabled: bool) -> void:
-	_set_test_city_isolation(enabled)
-
-func _set_test_city_isolation(enabled: bool) -> void:
-	if enabled:
-		hidden_city_visibility.clear()
-		for path: NodePath in test_isolation_paths:
-			var node := get_node_or_null(path) as Node3D
-			if node == null:
-				continue
-			hidden_city_visibility[node] = node.visible
-			node.visible = false
-	else:
-		for node in hidden_city_visibility:
-			if is_instance_valid(node):
-				node.visible = hidden_city_visibility[node]
-		hidden_city_visibility.clear()
 
 func _on_graphics_lighting_test_toggled(enabled: bool) -> void:
 	if roads_renderer != null and roads_renderer.has_method("set_lighting_diagnostic"):
