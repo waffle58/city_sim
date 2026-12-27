@@ -337,10 +337,9 @@ impl INode for CityBridge {
     fn init(base: Base<Node>) -> Self {
         let (request_tx, request_rx) = std::sync::mpsc::channel::<SunFieldJob>();
         let (result_tx, result_rx) = std::sync::mpsc::channel::<SunFieldResult>();
-        std::thread::Builder::new()
+        let _worker = std::thread::Builder::new()
             .name("city-sunfield".to_string())
-            .spawn(move || run_sunfield_worker(request_rx, result_tx))
-            .expect("failed to start SunField worker");
+            .spawn(move || run_sunfield_worker(request_rx, result_tx));
         Self {
             sim: None,
             accumulator: 0.0,
