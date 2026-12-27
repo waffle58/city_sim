@@ -89,7 +89,11 @@ func spawn_benchmark_layout() -> void:
 	var ellipsoid_specs := [
 		[Vector3(-25.0, 0.0, 35.0), Vector3(9.0, 6.0, 5.0)],
 		[Vector3(25.0, 0.0, 35.0), Vector3(5.0, 10.0, 5.0)],
-		[Vector3(0.0, 0.0, 85.0), Vector3(12.0, 7.0, 8.0)]
+		[Vector3(0.0, 0.0, 85.0), Vector3(12.0, 7.0, 8.0)],
+		# Overlapping lobes approximate a small irregular canopy.
+		[Vector3(48.0, 0.0, 85.0), Vector3(5.5, 5.0, 5.0)],
+		[Vector3(54.0, 0.0, 85.0), Vector3(5.0, 4.5, 5.0)],
+		[Vector3(51.0, 0.0, 90.0), Vector3(5.0, 5.5, 5.0)]
 	]
 	for index in ellipsoid_specs.size():
 		var spec: Array = ellipsoid_specs[index]
