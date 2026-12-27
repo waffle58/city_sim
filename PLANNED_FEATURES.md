@@ -6,10 +6,49 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. PRs 1 (69), 2 (70), 3 (71), 4 (72/73), 5 (74), 6 (75), 7 (76), 8 (77), and 9 (78) are merged; the next planned release PR is **PR 10 (79)**.
+- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. PRs 1 (69) through 10 (79) are merged; the next planned release PR is **PR 11 (80)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-9-78-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.03-10-79-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
+
+## Active release: 0.03 — graphics and shared world-rendering foundation
+
+### PR 11 (80): `0.03-11-80-PreAlpha` — Shared graphics and world-rendering foundation
+**Status: in progress (draft PR).**
+
+This PR is deliberately both a graphics-method replacement and an architectural foundation. It must not merely optimize the current lighting/shadow approach or wrap the existing global mesh rebuild paths in cleanup abstractions.
+
+**Implementation sequence**
+1. Deep audit of current lighting, shadowing, materials, geometry, scene ownership, renderer paths, and performance. Record source evidence, user-observed symptoms, unresolved hypotheses, and reproducible tests.
+2. Select replacement lighting/shadow methods from controlled comparisons. Preserve Godot Forward+ and GPU-native PBR unless profiling demonstrates a concrete limitation. Candidate work includes conventional dynamic shadow mapping, stabilized cascades, improved cascade fitting, SDSM investigation, PCF/filtering, and systematic bias tuning. VSM is not a baseline candidate.
+3. Implement and validate the replacement baseline on representative terrain and road surfaces, including low/high sun elevations, moving light, dynamic casters, near/far camera ranges, and measured performance.
+4. Define stable spatial render-region identity, world-space bounds, region-to-world mapping, boundary ownership, and dependency expansion (especially roads/junctions).
+5. Define renderer-independent owned render-data payloads with identity, revision, bounds, geometry/material batches, counts, and memory estimates.
+6. Implement request/build, validate, stage, upload/assign, retain-old, and retire lifecycle. Failed, invalid, or stale results must never blank or overwrite a valid representation.
+7. Add per-region revision tracking and dirty-region invalidation, including cross-region dependencies and coalesced edits.
+8. Separate background-safe CPU preparation from main-thread Godot resource mutation/GPU upload. Bound work queues; stage uploads over frames only when measurements justify it.
+9. Establish shared resource/material ownership, active/retained/evictable residency states, and bounded working-set hooks. Do not implement a complete streaming system prematurely.
+10. Extend low-overhead diagnostics for regions, resident meshes, vertices/indices, rebuild reasons, CPU preparation, upload/assignment, queue depth, stale-result rejection, and memory estimates.
+11. Prove the contracts with a minimal vertical slice and tests for replacement, failure retention, stale-result rejection, local invalidation, boundary ownership, and safe retirement.
+
+**Architecture constraints**
+- Rust owns simulation/world truth and deterministic geometry inputs. Godot owns scene resources, materials, visibility, and rendering.
+- Roads and terrain share spatial identity, lifecycle, resource ownership, and instrumentation; their geometry generators remain specialized.
+- Keep Godot object/resource mutation and GPU upload on the main thread unless a specific API is demonstrated safe otherwise.
+- Full road and terrain renderer migration is PR 12 (81), after this foundation is proven. Advanced GI, atmosphere, volumetric clouds, and content/texture production remain separate milestones.
+
+**Completion gate**
+- Lighting/shadow replacement is selected, implemented, visually tested, and benchmarked rather than merely documented.
+- Shared region/data/lifecycle/invalidation/residency contracts are implemented and exercised by a vertical slice.
+- Failed/stale builds preserve the last valid representation; local edits remain spatially bounded.
+- Threading boundaries and resource ownership are explicit and measurable.
+- Existing road and terrain renderers remain functional pending PR 12 migration.
+
+### PR 12 (81): Road and terrain renderer migration
+- Migrate roads and terrain onto the shared region lifecycle, dirty invalidation, safe replacement, resource ownership, and instrumentation.
+- Replace network-wide road rebuilds with spatially bounded batches and dependency-aware local rebuilds.
+- Preserve terrain chunk data, LOD index buffers, dirty-chunk behavior, material/UV/normal/tangent conventions, and save/load behavior.
+- Keep road and terrain geometry generation specialized; share infrastructure, not a forced generic mesh generator.
 
 ## Completed release: 0.02 — road/editor stabilization
 
@@ -351,7 +390,7 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 - Corrected generated road and terrain triangle winding, then enabled back-face culling for the opaque road and terrain surfaces.
 - Applied the candidate asphalt and concrete color calibration from the reviewed external patch.
 - Raised procedural sky energy and reduced direct sun energy.
-- Important serialized-setting correction: `ambient_light_source = 3` means `AMBIENT_SOURCE_DISABLED`, not sky ambient. The Graphics-panel toggle can enable sky ambient at runtime; do not describe it as enabled by default until the scene resource is changed to enum value 2.
+- Enum correction recorded during PR 11 (80): `ambient_light_source = 3` means `AMBIENT_SOURCE_SKY` in Godot 4.7 (value 1 is disabled; value 2 is constant color). The scene already uses sky ambient by default. With sky contribution at 1.0, the separate ambient color/energy values do not control the sky-derived ambient illumination.
 - The neutral native-PBR comparison was removed because it did not materially change the user's result.
 
 #### PR 7 (76): `0.03-7-76-PreAlpha` — Shadow test tools and PSSM controls

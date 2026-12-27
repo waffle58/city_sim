@@ -542,20 +542,44 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 **Why**
 - The initial HUD implementation had two GDScript parse blockers under the project's strict warning settings. This correction restores script loading; runtime validation remains part of the user's Godot test.
 
-## Pending PR work
+### PR 11 (80) — `0.03-11-80-PreAlpha`: Shared graphics and world-rendering foundation
 
-### PR #79 — `0.03-10-79-PreAlpha`: Graphics diagnostics and performance baseline
+**Scope and implementation sequence**
+1. Audit current scene lighting, shadows, materials, road/terrain geometry, renderer ownership, and performance behavior.
+2. Select replacement lighting and shadow methods based on controlled tests; do not preserve flawed techniques merely for compatibility.
+3. Implement and validate a new baseline for directional lighting, ambient/environment contribution, and dynamic shadows before broad renderer migration.
+4. Define stable spatial render-region identity, bounds, boundary ownership, and cross-region dependencies.
+5. Define renderer-independent owned render-data payloads and revision metadata.
+6. Implement safe build/validate/stage/upload/replace/retire lifecycle; preserve the previous valid representation on failed or stale builds.
+7. Add dirty-region invalidation and dependency expansion.
+8. Separate background-safe CPU preparation from main-thread Godot resource mutation/GPU upload; bound queues and stage expensive uploads when measurements justify it.
+9. Establish resource ownership, shared materials, residency/eviction hooks, and bounded working-set behavior.
+10. Extend diagnostics for regions, resident meshes, geometry counts, rebuild causes, preparation/upload timings, stale results, and memory estimates.
+11. Prove the foundation with a minimal vertical slice and failure/stale-result/local-invalidation tests.
 
-- Enable Godot viewport render-time measurements and expose measured rendering CPU and GPU frame times separately from total frame time, process callbacks, and frame-setup CPU time.
-- Keep CPU/GPU utilization and OS process/system memory explicitly unavailable; render time is not utilization.
-- Move the F3 diagnostic panel below the top-right editor toolbar.
-- Capture the initial user-reported baseline: 2.38 ms frame time, 311 MB video memory, and 100 MB RAM. The RAM source and measurement conditions still need confirmation; CPU/GPU timing was unavailable in that capture.
+**Architecture constraints**
+- Rust remains authoritative for simulation/world data and deterministic geometry inputs; Godot owns scene resources, materials, visibility, and GPU presentation.
+- Roads and terrain share spatial identity, lifecycle, resource ownership, and instrumentation, but retain distinct geometry generators.
+- Godot Objects/Resources and GPU uploads stay on the main thread unless a specific API is proven safe otherwise.
+- This PR establishes the foundation and lighting/shadow baseline. Full road and terrain renderer migration remains PR 12 (81); advanced GI, atmosphere, volumetric clouds, and terrain/material art production remain separate work.
 
 **Validation pending**
-- Run in Godot 4.7.2 and confirm viewport CPU/GPU timings populate after measurement warm-up, or remain clearly unavailable if the active renderer/driver does not provide them.
-- Confirm F3 toggles the HUD and the panel no longer overlaps the toolbar at default and smaller window sizes.
-- Repeat the baseline with fixed viewport resolution, scene, camera, editor state, and lighting; compare HUD-hidden versus HUD-visible overhead.
-- Compare frame time, render CPU/GPU time, frame setup, draw calls, objects, primitives, and engine/video memory. Do not treat render CPU time as total process CPU time or GPU render time as GPU utilization.
+- Deep source audit and Godot 4.7.2 runtime inspection.
+- Controlled lighting/shadow comparisons at multiple sun elevations, camera distances, and representative road/terrain materials.
+- Cargo verification, GDExtension rebuild, Godot parse/scene load, vertical-slice tests, and before/after performance captures.
+
+## Pending PR work
+
+## 2026-12-27 — [PR 10 (79): `0.03-10-79-PreAlpha` — Graphics diagnostics and performance baseline](https://github.com/waffle58/city_sim/pull/79) (merged)
+
+**What changed**
+- Enabled Godot viewport render-time measurements and exposed rendering CPU and GPU frame times separately from total frame time, process callbacks, and frame-setup CPU time.
+- Kept CPU/GPU utilization and OS process/system memory explicitly unavailable; render time is not utilization.
+- Added the F3 diagnostics panel and captured the initial user-reported baseline: 2.38 ms frame time, 311 MB video memory, and 100 MB RAM (RAM source and conditions were not established).
+- Followed with a direct-to-master viewport-positioning correction. The user confirmed the HUD works, although some clipping remains and is accepted for now.
+
+**Validation**
+- User confirmed the diagnostics HUD works and reported a later baseline of 161 draw calls and 3.95 ms process callbacks. These are user-observed readings, not a controlled benchmark. Repeatable graphics measurements remain part of PR 11 (80).
 
 ### PR #78 — `0.03-9-78-PreAlpha`: Fix performance HUD GDScript parsing
 **Status: merged in PR #78.**
@@ -991,7 +1015,7 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 - Enabled back-face culling for the shared opaque road shader and terrain material after correcting their generated front-face orientation.
 - Applied the external patch's candidate material calibration: darker asphalt tint and brighter, more neutral concrete.
 - Removed the ineffective neutral road-material comparison toggle.
-- Raised procedural sky energy and reduced directional sun energy. The scene's serialized ambient source is still `3` (`AMBIENT_SOURCE_DISABLED`); sky fill can be enabled through the Graphics panel. The earlier PR description/roadmap wording that implied sky ambient was enabled by default was inaccurate.
+- Raised procedural sky energy and reduced directional sun energy. The scene's serialized ambient source is `3` (`AMBIENT_SOURCE_SKY`); sky ambient is enabled by default. The earlier PR description/roadmap wording that treated value 3 as disabled was inaccurate. With the default sky contribution of 1.0, the separate ambient color/energy values are not the active sky-light contribution.
 - Kept terrain texture/noise work deferred.
 
 **Validation**
