@@ -6,9 +6,9 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. Active release PR: **PR 3 (71): `0.03-3-71-PreAlpha`**. PRs 1 (69) and 2 (70) are merged; the next planned release PR is **PR 4 (72)**.
+- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. Active release PR: **PR 4 (72): `0.03-4-72-PreAlpha`**. PRs 1 (69) and 2 (70) are merged; PR 3 (71) is the preceding active material-integration change.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-3-71-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.03-4-72-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Completed release: 0.02 — road/editor stabilization
@@ -263,6 +263,40 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 - Texture continuity is checked across long straight segments, curves, segment joins, and junctions.
 - Morning/noon/evening sun positions produce visibly different direct illumination and geometric shadows on road and terrain. Disabling the sun removes direct contribution without erasing sky fill.
 - Compare GPU frame time before/after tangent generation and material sampling on the same scene and camera. Do not add detail-map samples in this PR.
+
+
+#### PR 4 (72): `0.03-4-72-PreAlpha` — Daylight calibration and directional shadow baseline
+**Status: active implementation; runtime visual validation pending.**
+
+**Inspection findings**
+- City Sim uses Godot Forward+ and a spatial shader that writes ALBEDO, ROUGHNESS, METALLIC, AO, and NORMAL_MAP but does not define a custom `light()` function or use `unshaded`. Godot's default PBR light evaluation should therefore remain active.
+- The current scene already uses `DirectionalLight3D.light_energy = 2.0` and sky ambient energy `0.55`. Simply increasing sun energy is not justified.
+- Compared against the open-source Godot 4 driving project OpenStreetMap Racer (`egore/openstreetmap-racer`): its main scene uses sky ambient energy `0.5`, Filmic/ACES-style grading and a DirectionalLight3D with the default energy near `1.0`; its sky controller uses a world-space sun vector and aims the light with `look_at_from_position`. This supports a direction-first correction, not brute-force energy increases.
+- Godot documents DirectionalLight3D as emitting along local -Z. Godot's Environment sky ambient is derived from the sky and can be supplemented by a constant ambient color when sky contribution is reduced.
+
+**Implementation**
+1. Calculate a normalized world-space direction to the sun from the slider's azimuth/elevation, then orient DirectionalLight3D with `look_at_from_position`. This removes ambiguity from Euler rotation order and makes the ground's incident-light direction explicit.
+2. Keep direct light energy at 2.0; use a restrained warm daylight color rather than increasing energy blindly.
+3. Match the comparison project's clearer daytime sky palette and full sky energy multiplier so sky-derived ambient fill is not unnecessarily muted.
+4. Use ACES tonemapping with modest contrast/saturation grading as a known working outdoor-driving reference. Keep the Graphics toggle synchronized with ACES; disabling it still switches to Linear.
+5. Set directional shadow bias/normal bias to the comparison project's conservative values and enable split blending, while retaining the existing two-split PSSM mode and 150 m distance for performance.
+6. Do not introduce a custom per-pixel lighting function, extra lights, CPU-side shading, physical-sky replacement, or additional texture maps in this correction.
+
+**Why this method**
+- Godot already evaluates direct diffuse/specular response from the surface normal and material parameters. Replacing that with a custom light function would duplicate the engine's PBR path and risk breaking material compatibility.
+- DirectionalLight3D's local -Z emission axis is converted from an explicit sun vector, matching a working open-source Godot driving project. The same orientation drives the actual direct light; the sun is not merely a sky decoration.
+- The sky remains a restrained ambient fill. The directional light should create the dominant daytime response and directional shadows; ambient illumination should keep unlit faces readable without flattening the scene.
+- Two-split PSSM remains the safe performance baseline. Cascade count and resolution are not changed without GPU profiling.
+
+**PR 4 validation gate**
+- Godot 4.7.2 project refresh, GDScript/resource parsing, and GDExtension rebuild succeed.
+- At the same camera position, compare sunrise, noon, and sunset. Noon must produce the strongest broad direct illumination on the actual road and terrain; sunrise/sunset must produce lower-angle directional shading and changed shadow direction.
+- Toggle sunlight off/on with the neutral PBR override active. Direct illumination must visibly disappear/return; sky ambient must remain when sunlight is disabled.
+- Toggle shadows independently. Verify geometric shadows on both road and terrain, not merely normal-map highlight changes.
+- Compare the normal road shader against the neutral PBR override. If the override responds but the road shader does not, investigate normal-map/TBN and shader material inputs; if neither responds, investigate light cull masks, surface normals, environment/camera overrides, and scene ownership.
+- Confirm the Graphics tone-mapping toggle switches between ACES and Linear without desynchronizing its checkbox.
+- Record GPU frame time before/after. Keep the existing two-split shadow mode and SSAO settings unless profiling shows a clear reason to change them.
+- The user's visual test is required before claiming the lighting issue is resolved.
 
 
 ### 0.04 — road authoring and editor foundations
