@@ -367,6 +367,56 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 - Keep terrain texturing and the floating road/terrain edge transition out of this PR.
 
 
+
+#### PR 10 (79): `0.03-10-79-PreAlpha` — Shared world-rendering foundation
+**Status: planned.**
+
+Goal: establish the reusable rendering infrastructure that Road and Terrain work will build on. This is the architectural replacement layer, not a renderer rewrite for its own sake. Keep Godot Forward+ and the existing GPU PBR pipeline.
+
+- Define a shared world-rendering contract between authoritative Rust world data, bridge extraction, and Godot presentation. Rust owns simulation/world truth and deterministic geometry inputs; Godot owns scene resources, GPU meshes, materials, visibility, and rendering.
+- Establish spatial render-region/chunk ownership and stable world-space bounds that can be shared by roads, terrain, and later buildings/props. Keep logical world identity independent of currently resident render regions.
+- Define a common lifecycle for generated render data: request/build, validate, stage, upload/assign, retain previous valid representation, retire obsolete representation. Failed or stale builds must not blank valid geometry.
+- Separate CPU geometry preparation from Godot resource creation and GPU upload. Background work may produce plain owned data only; Godot object/resource mutation stays on the main thread unless explicitly documented as thread-safe. Stage large uploads over frames where needed.
+- Add dirty-region invalidation and revision tracking so local edits do not imply global rebuilds. Define dependency expansion for geometry that crosses region boundaries, especially road junctions.
+- Establish bounded working-set and residency hooks: active regions, retained-but-hidden data, eviction eligibility, and instrumentation. Do not implement a full streaming system before terrain's data model requires it.
+- Define shared material/resource ownership and reuse conventions. Avoid per-segment/per-chunk material duplication; do not introduce a large material catalogue or final texture treatment here.
+- Provide low-overhead counters/events for region count, resident mesh count, vertices/indices, rebuild reason, CPU preparation time, upload/assignment time, and memory estimates. Feed the PR 8/9 diagnostics rather than creating another profiler.
+- Keep this incremental: prove the contracts with a minimal test region and one existing renderer path before migrating both roads and terrain.
+- Document thread-safety boundaries, stale-result rejection, region-boundary ownership, and fallback behavior.
+
+**Validation gate**
+- A small world region can be built, replaced, invalidated, and retired without losing the last valid visible mesh.
+- Stale asynchronous results cannot overwrite newer revisions.
+- Local invalidation touches only the expected regions; boundary-crossing geometry updates all dependent regions consistently.
+- No Godot Object/Resource API is called from unsafe worker-thread contexts.
+- Resident render data remains bounded in a controlled camera/world movement test; no premature promise of full streaming support.
+- Existing road and terrain visuals remain unchanged while the shared foundation is introduced behind the current renderers.
+
+#### PR 11 (80): `0.03-11-80-PreAlpha` — Road and terrain renderer migration
+**Status: planned.**
+
+Goal: move the current road and terrain presentation paths onto the shared rendering foundation before 0.04 road authoring or 0.05 terrain authoring expands their complexity. This PR replaces the current ad-hoc renderer implementations while preserving their existing geometry and visual behavior.
+
+- Migrate the road renderer away from its single global revision-triggered full-network ArrayMesh rebuild. Partition road presentation into spatially bounded render regions, retain batching within each region, and rebuild only dirty regions plus explicitly dependent neighbors.
+- Keep junction geometry coherent across region boundaries. Define deterministic ownership or shared boundary treatment so intersections, markings, sidewalks, curbs, and caps neither crack nor duplicate.
+- Migrate terrain's existing chunk renderer onto the same region lifecycle, revision/invalidation, resource ownership, and instrumentation contracts. Preserve the current terrain chunk data, LOD index buffers, and validated dirty-chunk behavior; do not redesign the terrain data model here.
+- Preserve shared materials and multi-surface batching. Avoid one MeshInstance per road segment or one material instance per surface/chunk without measured need.
+- Keep previous meshes visible while replacement data is prepared. Build CPU-side arrays off-thread only where safe; perform Godot mesh/resource creation and assignment on the main thread, staging uploads if measurements show spikes.
+- Add safe handling for removed regions/chunks, empty geometry, failed builds, out-of-order revisions, and save/load reconstruction.
+- Keep current road/terrain materials, UVs, normals, tangents, winding, culling, and lighting behavior unless a correctness defect is directly caused by migration. No new surface detail, wear, or cosmetic material work.
+- Remove duplicated road/terrain rebuild lifecycle code where the shared abstraction genuinely fits, but do not force unrelated terrain and road geometry into one generic mesh generator.
+- Compare before/after frame-time distributions, edit latency, CPU geometry time, upload time, draw calls, visible regions, resident meshes, and memory on fixed scenes. Ensure the migration does not trade a lower rebuild cost for unbounded draw calls or memory.
+
+**Validation gate**
+- Road edits update only affected spatial regions; unchanged regions retain their mesh/resource identity.
+- Terrain edits continue to rebuild only dirty chunks and preserve existing LOD behavior.
+- Roads, intersections, sidewalks, markings, and terrain render continuously across region boundaries.
+- No visible blanking while rebuilding; stale data is rejected; removed data is retired safely.
+- Save/load and editor startup reconstruct identical presentation.
+- Benchmark local and large edits separately; document any remaining main-thread upload spikes and their measured cause.
+
+**0.03 completion gate (revised):** PRs 8–9 establish trustworthy performance instrumentation and baselines; PR 10 establishes the shared renderer lifecycle and spatial/residency contracts; PR 11 migrates the existing road and terrain renderers onto that foundation. The 0.03 graphics foundation is complete only when the next road and terrain milestones can add geometry/editing features without extending the legacy global-road-rebuild path or inventing a second rendering architecture.
+
 ### 0.04 — road authoring and editor foundations
 
 Goal: finish the road-authoring foundation and establish a reusable editor architecture before terrain, parcels, and zoning add more tools. This milestone is about systems and workflows, not a visual redesign.
