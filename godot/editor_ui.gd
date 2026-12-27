@@ -365,6 +365,12 @@ func _set_test_city_isolation(enabled: bool) -> void:
 				node.visible = hidden_city_visibility[node]
 		hidden_city_visibility.clear()
 
+func _on_graphics_lighting_test_toggled(enabled: bool) -> void:
+	if roads_renderer != null and roads_renderer.has_method("set_lighting_diagnostic"):
+		roads_renderer.set_lighting_diagnostic(enabled)
+	if terrain_renderer != null and terrain_renderer.has_method("set_lighting_diagnostic"):
+		terrain_renderer.set_lighting_diagnostic(enabled)
+
 func _on_graphics_ambient_toggled(enabled: bool) -> void:
 	if scene_environment != null:
 		scene_environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if enabled else Environment.AMBIENT_SOURCE_DISABLED
