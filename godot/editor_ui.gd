@@ -7,6 +7,7 @@ extends CanvasLayer
 @export var world_environment_path: NodePath = "../WorldEnvironment"
 @export var sun_light_path: NodePath = "../DirectionalLight3D"
 @export var shadow_test_tool_path: NodePath = "../ShadowTestTool"
+@export var terrain_path: NodePath = "../Terrain"
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
 @onready var editor_modes: Node = get_node_or_null(editor_modes_path)
@@ -15,6 +16,7 @@ extends CanvasLayer
 @onready var world_environment: WorldEnvironment = get_node_or_null(world_environment_path) as WorldEnvironment
 @onready var sun_light: DirectionalLight3D = get_node_or_null(sun_light_path) as DirectionalLight3D
 @onready var shadow_test_tool: Node = get_node_or_null(shadow_test_tool_path)
+@onready var terrain_renderer: Node = get_node_or_null(terrain_path)
 
 var scene_environment: Environment
 var graphics_button: Button
@@ -26,6 +28,7 @@ var shadow_distance_slider: HSlider
 var shadow_distance_label: Label
 var shadow_split_slider: HSlider
 var shadow_split_label: Label
+var sunfield_status_label: Label
 var shadow_place_button: Button
 var shadow_material_index := 0
 
@@ -159,6 +162,11 @@ func _build_graphics_panel() -> void:
 	box.add_child(HSeparator.new())
 	_add_graphics_checkbox(box, "Sunlight", true, _on_graphics_sun_toggled)
 	_add_graphics_checkbox(box, "Directional shadows", true, _on_graphics_shadows_toggled)
+	_add_graphics_checkbox(box, "SunField terrain shadows", true, _on_sunfield_toggled)
+	sunfield_status_label = Label.new()
+	sunfield_status_label.text = "SunField: waiting"
+	sunfield_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(sunfield_status_label)
 	_add_graphics_checkbox(box, "Sky ambient", true, _on_graphics_ambient_toggled)
 	_add_graphics_checkbox(box, "SSAO", true, _on_graphics_ssao_toggled)
 	_add_graphics_checkbox(box, "Tone mapping", true, _on_graphics_tonemap_toggled)
@@ -251,6 +259,10 @@ func _set_graphics_check(label: String, value: bool) -> void:
 	var check: CheckBox = graphics_checks.get(label)
 	if check != null:
 		check.set_pressed_no_signal(value)
+
+func _on_sunfield_toggled(enabled: bool) -> void:
+	if terrain_renderer != null and terrain_renderer.has_method("set_sunfield_enabled"):
+		terrain_renderer.set_sunfield_enabled(enabled)
 
 func _on_graphics_sun_toggled(enabled: bool) -> void:
 	if sun_light != null:
@@ -446,6 +458,12 @@ func _build_shadow_test_tools() -> void:
 	clear_button.focus_mode = Control.FOCUS_NONE
 	clear_button.pressed.connect(_clear_shadow_test_cubes)
 	context_box.add_child(clear_button)
+	var benchmark_button := Button.new()
+	benchmark_button.text = "Spawn benchmark caster layout"
+	benchmark_button.focus_mode = Control.FOCUS_NONE
+	benchmark_button.tooltip_text = "Replace test cubes with a deterministic 15-caster layout at fixed world positions and heights."
+	benchmark_button.pressed.connect(_spawn_shadow_benchmark_layout)
+	context_box.add_child(benchmark_button)
 	var hint := Label.new()
 	hint.text = "Cubes are temporary and are not saved."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -459,6 +477,10 @@ func _on_shadow_test_placement_toggled(enabled: bool) -> void:
 func _on_shadow_test_placement_state_changed(enabled: bool) -> void:
 	if shadow_place_button != null and is_instance_valid(shadow_place_button):
 		shadow_place_button.set_pressed_no_signal(enabled)
+
+func _spawn_shadow_benchmark_layout() -> void:
+	if shadow_test_tool != null and shadow_test_tool.has_method("spawn_benchmark_layout"):
+		shadow_test_tool.spawn_benchmark_layout()
 
 func _clear_shadow_test_cubes() -> void:
 	if shadow_test_tool != null:
@@ -946,6 +968,8 @@ func _process(_delta: float) -> void:
 	PerformanceMonitor.end_scope("Godot/editor_ui._process", profile_started)
 
 func _process_profiled(_delta: float) -> void:
+	if sunfield_status_label != null and terrain_renderer != null and terrain_renderer.has_method("get_sunfield_status"):
+		sunfield_status_label.text = "SunField: " + str(terrain_renderer.get_sunfield_status())
 	if profile_option != null and profile_cache.is_empty() and bridge != null:
 		_reload_road_profiles()
 	_refresh_road_panel()

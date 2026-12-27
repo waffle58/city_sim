@@ -14,6 +14,7 @@ var materials: Array[Material] = []
 var preview: MeshInstance3D
 var preview_material: StandardMaterial3D
 var placed_cubes: Array[MeshInstance3D] = []
+@onready var bridge: Node = get_node_or_null("../CityBridge")
 
 signal placement_changed(enabled: bool)
 
@@ -62,6 +63,29 @@ func set_active(enabled: bool) -> void:
 
 func set_material_index(index: int) -> void:
 	material_index = clampi(index, 0, materials.size() - 1)
+
+func spawn_benchmark_layout() -> void:
+	clear_placed_cubes()
+	var heights := [2.0, 4.0, 8.0, 12.0, 18.0]
+	var x_positions := [-80.0, -40.0, 0.0, 40.0, 80.0]
+	var z_positions := [-60.0, 0.0, 60.0]
+	for row in z_positions.size():
+		for column in x_positions.size():
+			var height: float = heights[(column + row * 2) % heights.size()]
+			var mesh := BoxMesh.new()
+			mesh.size = Vector3(3.0, height, 3.0)
+			var caster := MeshInstance3D.new()
+			caster.name = "SunFieldBenchmarkCaster_%02d_%02d" % [row, column]
+			caster.mesh = mesh
+			caster.material_override = materials[2]
+			caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			var x: float = x_positions[column]
+			var z: float = z_positions[row]
+			var ground_y := bridge.get_terrain_height(x, z) if bridge != null else 0.0
+			caster.position = Vector3(x, ground_y + height * 0.5, z)
+			add_child(caster)
+			placed_cubes.append(caster)
+	print("Spawned deterministic SunField benchmark layout: %d casters." % placed_cubes.size())
 
 func clear_placed_cubes() -> void:
 	for cube in placed_cubes:

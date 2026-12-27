@@ -240,6 +240,80 @@ fn append_sidewalk_end_cap(
     }
 }
 
+#[derive(Debug)]
+struct SunFieldJob {
+    request_id: i64,
+    width: usize,
+    height: usize,
+    cell_size: f32,
+    origin: [f32; 2],
+    heights: Vec<f32>,
+    sun_direction: [f32; 2],
+    sun_elevation: f32,
+    terrain_revision: u32,
+    site_count: u32,
+}
+
+struct SunFieldResult {
+    request_id: i64,
+    width: usize,
+    height: usize,
+    cell_size: f32,
+    origin: [f32; 2],
+    terrain_revision: u32,
+    site_count: u32,
+    ceilings: Vec<f32>,
+    error: Option<String>,
+}
+
+fn run_sunfield_worker(
+    requests: std::sync::mpsc::Receiver<SunFieldJob>,
+    results: std::sync::mpsc::Sender<SunFieldResult>,
+) {
+    use std::sync::mpsc::TryRecvError;
+    while let Ok(mut job) = requests.recv() {
+        // Coalesce queued work: only spend CPU on the newest requested sun
+        // direction/geometry snapshot when several requests arrived in a row.
+        loop {
+            match requests.try_recv() {
+                Ok(newest) => job = newest,
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => return,
+            }
+        }
+        let result = match sim::SunField::new(
+            job.width, job.height, job.cell_size, job.origin, job.heights,
+        ) {
+            Ok(mut field) => match field.rebuild(job.sun_direction, job.sun_elevation) {
+                Ok(ceilings) => SunFieldResult {
+                    request_id: job.request_id,
+                    width: job.width,
+                    height: job.height,
+                    cell_size: job.cell_size,
+                    origin: job.origin,
+                    terrain_revision: job.terrain_revision,
+                    site_count: job.site_count,
+                    ceilings: ceilings.to_vec(),
+                    error: None,
+                },
+                Err(error) => SunFieldResult {
+                    request_id: job.request_id, width: job.width, height: job.height,
+                    cell_size: job.cell_size, origin: job.origin,
+                    terrain_revision: job.terrain_revision, site_count: job.site_count,
+                    ceilings: Vec::new(), error: Some(error.to_string()),
+                },
+            },
+            Err(error) => SunFieldResult {
+                request_id: job.request_id, width: job.width, height: job.height,
+                cell_size: job.cell_size, origin: job.origin,
+                terrain_revision: job.terrain_revision, site_count: job.site_count,
+                ceilings: Vec::new(), error: Some(error.to_string()),
+            },
+        };
+        if results.send(result).is_err() { return; }
+    }
+}
+
 struct BridgeExtension;
 
 #[gdextension]
@@ -253,18 +327,27 @@ struct CityBridge {
     paused: bool,
     speed: f64,
     loaded_path: Option<String>,
+    sunfield_request_tx: std::sync::mpsc::Sender<SunFieldJob>,
+    sunfield_result_rx: std::sync::mpsc::Receiver<SunFieldResult>,
     base: Base<Node>,
 }
 
 #[godot_api]
 impl INode for CityBridge {
     fn init(base: Base<Node>) -> Self {
+        let (request_tx, request_rx) = std::sync::mpsc::channel::<SunFieldJob>();
+        let (result_tx, result_rx) = std::sync::mpsc::channel::<SunFieldResult>();
+        let _worker = std::thread::Builder::new()
+            .name("city-sunfield".to_string())
+            .spawn(move || run_sunfield_worker(request_rx, result_tx));
         Self {
             sim: None,
             accumulator: 0.0,
             paused: false,
             speed: 1.0,
             loaded_path: None,
+            sunfield_request_tx: request_tx,
+            sunfield_result_rx: result_rx,
             base,
         }
     }
@@ -404,6 +487,72 @@ impl CityBridge {
     fn get_terrain_revision(&self) -> u32 {
         self.sim.as_ref().map(|s| s.terrain.revision).unwrap_or(0)
     }
+
+    /// Snapshot authoritative terrain/building inputs on the main thread and
+    /// queue the CPU sweep. The worker receives owned plain Rust data only.
+    #[func]
+    fn request_sun_field(&self, request_id: i64, sun_x: f32, sun_z: f32, sun_elevation: f32) -> bool {
+        let Some(s) = &self.sim else { return false; };
+        let terrain = &s.terrain;
+        let mut heights: Vec<f32> = terrain.heights.iter()
+            .map(|h| *h as f32 * sim::HEIGHT_UNIT).collect();
+        for site in &s.sites {
+            let center_x = ((site.pos[0] - terrain.origin[0]) / terrain.cell_size).round() as i32;
+            let center_z = ((site.pos[1] - terrain.origin[1]) / terrain.cell_size).round() as i32;
+            let top = terrain.height_at(site.pos[0], site.pos[1]) + 6.0;
+            let radius = (1.5 / terrain.cell_size).ceil() as i32;
+            for dz in -radius..=radius {
+                for dx in -radius..=radius {
+                    let x = center_x + dx;
+                    let z = center_z + dz;
+                    if x < 0 || z < 0 || x >= terrain.cols as i32 || z >= terrain.rows as i32 { continue; }
+                    let world_x = terrain.origin[0] + x as f32 * terrain.cell_size;
+                    let world_z = terrain.origin[1] + z as f32 * terrain.cell_size;
+                    if (world_x - site.pos[0]).abs() <= 1.5 && (world_z - site.pos[1]).abs() <= 1.5 {
+                        let index = z as usize * terrain.cols as usize + x as usize;
+                        heights[index] = heights[index].max(top);
+                    }
+                }
+            }
+        }
+        let job = SunFieldJob {
+            request_id,
+            width: terrain.cols as usize,
+            height: terrain.rows as usize,
+            cell_size: terrain.cell_size,
+            origin: terrain.origin,
+            heights,
+            sun_direction: [sun_x, sun_z],
+            sun_elevation,
+            terrain_revision: terrain.revision,
+            site_count: s.site_count(),
+        };
+        self.sunfield_request_tx.send(job).is_ok()
+    }
+
+    /// Return the newest completed worker result. Godot calls this on its
+    /// main thread and performs texture creation/upload there.
+    #[func]
+    fn poll_sun_field(&self) -> VarDictionary {
+        let mut newest: Option<SunFieldResult> = None;
+        while let Ok(result) = self.sunfield_result_rx.try_recv() {
+            newest = Some(result);
+        }
+        let Some(result) = newest else { return VarDictionary::new(); };
+        let mut out = VarDictionary::new();
+        out.set("request_id", result.request_id);
+        out.set("width", result.width as i32);
+        out.set("height", result.height as i32);
+        out.set("cell_size", result.cell_size);
+        out.set("origin_x", result.origin[0]);
+        out.set("origin_z", result.origin[1]);
+        out.set("terrain_revision", result.terrain_revision as i64);
+        out.set("site_count", result.site_count as i64);
+        out.set("error", result.error.unwrap_or_default());
+        out.set("ceilings", &PackedFloat32Array::from(result.ceilings.as_slice()));
+        out
+    }
+
     #[func]
     fn get_roads_revision(&self) -> u32 {
         self.sim.as_ref().map(|s| s.roads.revision).unwrap_or(0)
