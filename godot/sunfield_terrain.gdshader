@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
 uniform vec4 terrain_albedo : source_color = vec4(0.68, 0.75, 0.63, 1.0);
-uniform sampler2D sunfield_texture : filter_linear, repeat_disable;
+uniform sampler2D sunfield_texture : filter_nearest, repeat_disable;
 uniform vec2 sunfield_origin = vec2(0.0);
 uniform vec2 sunfield_dimensions = vec2(0.0);
 uniform float sunfield_cell_size = 2.0;
@@ -33,7 +33,7 @@ void fragment() {
             // Linear reconstruction places the threshold between texel centers;
             // keep the transition narrow so this is sub-cell edge placement,
             // not a broad blur or shadow dilation.
-            sunfield_visibility = 1.0 - smoothstep(0.015, 0.075, shadow_depth);
+            sunfield_visibility = shadow_depth > 0.24 ? 0.0 : 1.0;
         }
     }
 
