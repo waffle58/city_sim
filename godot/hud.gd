@@ -7,7 +7,6 @@ extends CanvasLayer
 
 var inspect_panel: PanelContainer
 var inspect_label: Label
-var fps_label: Label
 var _fps_refresh_elapsed := 0.0
 const FPS_REFRESH_INTERVAL := 0.25
 
@@ -50,11 +49,6 @@ func _ready() -> void:
 	inspect_label.text = ""
 	inspect_panel.add_child(inspect_label)
 
-	fps_label = Label.new()
-	fps_label.position = Vector2(20, 400)
-	fps_label.text = "0 fps"
-	add_child(fps_label)
-
 func _process(delta: float) -> void:
 	var profile_started := PerformanceMonitor.begin_scope("Godot/hud._process")
 	_process_profiled(delta)
@@ -65,9 +59,6 @@ func _process_profiled(delta: float) -> void:
 	if _fps_refresh_elapsed < FPS_REFRESH_INTERVAL:
 		return
 	_fps_refresh_elapsed = 0.0
-	if fps_label:
-		fps_label.text = "%d fps" % Engine.get_frames_per_second()
-
 func _on_sprinkle() -> void:
 	_on_sprinkle_n(sprinkle_count)
 
