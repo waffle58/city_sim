@@ -8,7 +8,7 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
 - Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. PRs 1 (69) through 10 (79) are merged; the next planned release PR is **PR 11 (80)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-20-91-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.03-21-92-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Active release: 0.03 — shadow and graphics overhaul
@@ -1413,3 +1413,24 @@ Target operating range is approximately 100 m through 500 m–1 km, before terra
 - SunField remains a terrain/distant-heightfield representation; it does not become a general solution for overhangs or layered geometry.
 - No assumption that polygon conversion is cheaper or inherently more accurate. It is an experiment to compare against filtered raster output.
 - No save schema changes are intended; SunField remains derived render data.
+
+
+### PR 21 (92): `0.03-21-92-PreAlpha` — SunField contour reconstruction and leakage correction
+**Status: draft / implementation in progress.**
+
+The merged PR #91 improved the sampling grid and introduced linear reconstruction, but the supplied comparison still shows pixelated PSSM edges and a smoother SunField result with apparent footprint leakage. This follow-up isolates the geometric boundary and receiver-coverage problems instead of tuning darkness.
+
+**Implementation sequence**
+1. Reproduce the supplied cube comparison with matched sun direction/elevation, caster dimensions, receiver plane, and camera. Record the expected projected footprint analytically.
+2. Instrument and test each stage independently: caster rasterization, SunField sweep recurrence/interpolation, exported ceiling values, texture sampling, receiver-height threshold, and PSSM/SunField overlap.
+3. Correct the source of leakage without globally shrinking valid shadows or masking errors with a larger threshold. Add regression cases for self-shadowing, edge-adjacent receivers, sub-cell caster placement, cardinal/diagonal sun, and multiple/disconnected shadows.
+4. Add contour extraction with sub-cell edge interpolation and straight-segment stitching. Triangulate closed shadow regions for an optional vector presentation path; retain raw raster and filtered raster modes for identical-input A/B comparison.
+5. Validate area, centroid, and boundary deviation against an independent geometric projection/ray reference. Do not allow polygon simplification or raster reconstruction to dilate the source footprint.
+6. Preserve current PSSM settings and transition. Compare footprint first; leave the PSSM-vs-SunField darkness mismatch for separate material calibration.
+
+**Acceptance criteria**
+- No shadow appears on receiver points outside the independently computed projected footprint, within a documented sub-cell tolerance.
+- No self-shadowing or false positive shadowing on flat receiver surfaces.
+- Polygon output has no cracks, unintended filled holes, or footprint expansion; disconnected regions remain disconnected.
+- Raw raster, filtered raster, and vector polygon modes are independently selectable for A/B testing.
+- Cargo tests/build and Godot 4.7.2 parse/runtime are recorded; no unrun target-GPU performance claims.
