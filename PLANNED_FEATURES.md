@@ -1245,3 +1245,30 @@ The PRs should remain coherent and substantial. Do not split each technique into
 - Before calling the 0.02 road/editor work complete, check every item in this section against implementation and user testing. Mark each as implemented, explicitly deferred with a reason, or still open; do not let an item disappear during PR cleanup.
 - Validate one-way edge markings, curb/end-cap geometry, sidewalk UV orientation/scale and shoulder layout, sidewalk material brightness, material dropdown population, profile duplicate-vs-update behavior, text-field keyboard focus, Home/mode toggle/Escape behavior, node visibility, and hover/debug ghost visibility in Godot 4.7.2.
 - Record visual issues that require a later asset/material pass as explicit deferrals with the exact dependency/reason. Proper intersections remain a separate next milestone and must consume the validated road cross-section, curb returns, materials, and marking data.
+
+
+## Directional SunField shadow system — PR 13 (83) onward
+
+The selected alternative to relying exclusively on built-in PSSM is a Rust-owned height-field sun-shadow representation, with Godot retaining texture/resource ownership and GPU shading. PSSM remains available as a fallback and matched performance baseline until the replacement is validated.
+
+### PR 13 (83) — CPU algorithm foundation
+- Add a renderer-independent directional sweep that builds a shadow-ceiling field from a sampled height field.
+- Keep the sweep's dependency axis contiguous in memory and export a conventional row-major result.
+- Validate against an independent ray-march reference on deterministic and randomized scenes before treating the approximation as correct.
+- Do not alter production lighting or existing PSSM settings.
+
+### Subsequent implementation gates
+1. **World data integration:** rasterize terrain and building occluder heights into the SunField input. Preserve separate surface/overhang handling for bridges, canopies, arches, and other geometry that a single-height-per-XZ-cell representation cannot express.
+2. **Incremental invalidation:** update affected sweep lines/regions after height changes; coalesce edits and prove incremental results match a full rebuild. Do not claim a sub-millisecond update until measured.
+3. **Worker ownership:** run CPU sweeps on a dedicated worker, pass owned snapshots/changed rectangles, reject stale results, retain the previous valid field, and never block the simulation tick or render frame waiting for completion.
+4. **Multi-resolution rings:** add camera-centered snapped rings with coarse height summaries. Validate ring transitions, origin shifting, memory, and update cost.
+5. **Godot upload and shader:** upload completed fields on the main thread with a bounded per-frame budget; profile actual upload and sampling on the RX 580. Preserve native PBR response and existing material behavior.
+6. **Soft shadows and hybrid exceptions:** evaluate penumbra approximations and a limited shadow-map path for geometry that does not fit the height-field model.
+7. **Production decision:** compare visual quality, CPU/GPU frame time, upload cost, memory, and invalidation behavior against matched PSSM captures. Keep PSSM as fallback unless the complete path wins.
+
+### Explicit constraints
+- Rust owns sampled shadow input and derived CPU field data; Godot owns rendering resources and GPU uploads.
+- SunField is derived render data, not simulation truth and not save data.
+- No simulation-thread migration is bundled into shadow work.
+- A single height per XZ cell is not a general 3D occlusion representation. Elevated roads, overhangs, tree canopies, and similar cases need a separate representation or shadow-map fallback.
+- Do not infer RX 580 upload/GPU performance from CPU-only benchmarks.
