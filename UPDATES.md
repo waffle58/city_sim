@@ -926,5 +926,5 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 
 **Validation**
 - Repository edits are committed on the PR branch.
-- `cargo verify), Rust tests, Godot 4.7.2 project refresh, GDExtension rebuild, and visual checks are not run here.
+- `cargo verify`, Rust tests, Godot 4.7.2 project refresh, GDExtension rebuild, and visual checks are not run here.
 - User validation is still required for terrain visibility from above/below, road backface behavior, direct sun at morning/noon/evening, and geometric shadows.
