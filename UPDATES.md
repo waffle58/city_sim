@@ -846,7 +846,7 @@ The material and project bookkeeping are updated. Godot refresh, material reload
 Repository changes are committed on the PR branch. Godot 4.7.2 scene parsing, editor interaction, visual calibration, cargo verify, GDExtension rebuild, and RX 580 performance measurements remain pending.
 
 
-## 2026-12-26 — [PR #68: `0.02-13-68-PreAlpha` — Correct ambient lighting and remove depth fog](https://github.com/waffle58/city_sim/pull/68) (in progress)
+## 2026-12-26 — [PR #68: `0.02-13-68-PreAlpha` — Correct ambient lighting and remove depth fog](https://github.com/waffle58/city_sim/pull/68) (merged)
 
 **What changed**
 - Corrected the scene's ambient-light source from `AMBIENT_SOURCE_DISABLED` (serialized value 3) to `AMBIENT_SOURCE_SKY` (serialized value 2), so the existing procedural sky contributes ambient illumination.
@@ -856,3 +856,17 @@ Repository changes are committed on the PR branch. Godot 4.7.2 scene parsing, ed
 
 **Validation**
 The change is based on the user's Godot 4.7.2 test feedback and source inspection of the ambient enum value. The follow-up has not yet been tested in Godot. `cargo verify`, GDExtension rebuild, Godot project refresh, and manual visual/performance validation remain pending.
+
+
+## 2026-12-26 — [PR #69: `0.03-1-69-PreAlpha` — Correct directional sunlight, ground exposure, and shadow rendering](https://github.com/waffle58/city_sim/pull/69) (in progress)
+
+**What changed**
+- Corrected the terrain material's culling mode to match the Rust-generated ArrayMesh winding and upward vertex normals.
+- Added a Rust regression test that checks generated terrain triangle winding against its surface normals.
+- Added a reversible neutral-material lighting diagnostic to the Graphics panel, applying a plain, fully lit StandardMaterial3D to both road and terrain so lighting can be isolated from texture and normal-map behavior.
+- Made the diagnostic override persist when terrain chunks are rebuilt.
+- Explicitly set a stronger directional daylight baseline and restrained sky ambient fill; the existing GPU-native Forward+ PBR and two-split PSSM approach remains in place.
+- Documented the lighting method and deferred advanced shadow research in the roadmap. The prior 0.03+ milestones move forward one update so graphics can be a coherent foundation of its own.
+
+**Validation**
+Repository changes are committed on the PR branch. `cargo verify`, GDExtension rebuild, Godot 4.7.2 project refresh, scene/script parsing, neutral-material visual diagnosis, sun-position testing, geometric shadow inspection, and RX 580 performance captures have not been run here. These remain required before merge.
