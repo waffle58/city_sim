@@ -29,6 +29,7 @@ uniform float normal_strength : hint_range(0.0, 2.0, 0.01) = 1.0;
 uniform bool use_normal_map = true;
 uniform bool use_ao_map = true;
 uniform vec2 texture_world_size = vec2(8.0, 8.0);
+uniform bool use_mesh_uv = false;
 
 uniform bool use_stochastic_tiling = false;
 uniform float stochastic_rotation : hint_range(0.0, 1.0, 0.01) = 1.0;
@@ -113,7 +114,11 @@ void vertex() {
 }
 
 void fragment() {
-    vec2 material_uv = world_position.xz / max(texture_world_size, vec2(0.1));
+    // Directional concrete uses road-aligned mesh UVs measured in metres;
+    // isotropic materials retain continuous world-XZ projection.
+    vec2 material_uv = use_mesh_uv
+        ? UV / max(texture_world_size, vec2(0.1))
+        : world_position.xz / max(texture_world_size, vec2(0.1));
     vec4 albedo;
     vec4 orm;
     vec3 sampled_normal = vec3(0.5, 0.5, 1.0);
