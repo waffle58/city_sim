@@ -270,7 +270,7 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 
 **Implementation**
 - Set the terrain material to Godot's default `CULL_BACK`. The Rust terrain chunk indices already use the documented front-face winding, and the supplied normals point upward. The previous `CULL_FRONT` setting discarded the intended top-facing surface.
-- Set the shared opaque road shader to `cull_back`. Road strips and markings use front-facing triangle order and should not render their underside as a second visible surface.
+- Keep the shared road shader at `cull_disabled` until every generated road surface has verified, consistent front-face winding. An initial `cull_back` test made the road disappear except for intermittent bright strips; the neutral diagnostic material uses disabled culling and restores visibility, strongly implicating the road shader's culling change. Add explicit winding tests for each road surface family before enabling back-face culling.
 - Keep the existing DirectionalLight3D and Godot Forward+ PBR path. The slider's local -Z ray direction was checked: negative X rotation points emitted light down toward the ground, while yaw sweeps morning-to-evening. Do not reverse the sign.
 - Keep current light energy, ambient energy, and Filmic tonemapping unchanged until the culling correction is visually tested. Avoid compensating for incorrect normals or face orientation by simply increasing brightness.
 
@@ -287,8 +287,8 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 
 **Validation gate**
 - `cargo verify`, Rust tests, Godot 4.7.2 project refresh, GDExtension rebuild, and script/shader/resource parsing pass.
-- Terrain top face is visible from above and the underside is culled; terrain normals and face winding remain aligned.
-- Road and marking top faces render normally; their back faces are not visible from below.
+- Terrain top face is visible from above and the underside is culled; terrain normals and face winding remain aligned. Validate this separately from road rendering.
+- Road and marking top faces render normally with the existing two-sided shader while winding is investigated. Only enable back-face culling after geometry winding tests and runtime validation.
 - Sunlight toggle changes actual road and terrain illumination, not only highlights.
 - Morning, noon, and evening produce the expected directional change; noon is visibly brighter on upward-facing ground than low-angle sunrise/sunset.
 - Shadows correspond to the light direction and cast onto actual road and terrain geometry.
