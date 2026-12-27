@@ -679,9 +679,10 @@ impl CityBridge {
         out.set("max_shadow_depth", result.max_shadow_depth);
         out.set("error", result.error.unwrap_or_default());
         out.set("ceilings", &PackedFloat32Array::from(result.ceilings.as_slice()));
-        let mut contour_values = PackedFloat32Array::new();
-        for segment in &result.contour_segments { contour_values.extend(segment); }
-        out.set("contour_segments", contour_values);
+        let contour_values: Vec<f32> = result.contour_segments.iter()
+            .flat_map(|segment| segment.iter().copied())
+            .collect();
+        out.set("contour_segments", &PackedFloat32Array::from(contour_values.as_slice()));
         out
     }
 
