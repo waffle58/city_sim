@@ -889,7 +889,7 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 Repository changes are committed on the PR branch. `cargo verify`, GDExtension rebuild, Godot 4.7.2 project refresh, GDScript parsing, material-selector interaction, terrain visibility, test-cube lighting/shadows, and isolation restore behavior were not validated. The user confirmed terrain is visible from above, but the cube did not appear and lighting remained unchanged.
 
 
-## 2026-12-26 — [PR #71: `0.03-3-71-PreAlpha` — Road material maps and geometry integration](https://github.com/waffle58/city_sim/pull/71) (in progress)
+## 2026-12-26 — [PR #71: `0.03-3-71-PreAlpha` — Road material maps and geometry integration](https://github.com/waffle58/city_sim/pull/71) (merged)
 
 **What changed**
 - Removed the primitive developer cube, material selector, and city-isolation controls. The generated road and terrain remain the actual rendering test surfaces.
@@ -909,3 +909,38 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 
 **Validation**
 Repository changes are committed on the PR branch. `cargo verify`, GDExtension rebuild, Godot 4.7.2 project refresh, script/shader parsing, material-map visual checks, graded-road shading, geometric shadows, and GPU frame-time comparisons have not been run here.
+
+
+## 2026-12-26 — [PR #72: `0.03-4-72-PreAlpha` — Face-culling investigation and lighting baseline](https://github.com/waffle58/city_sim/pull/72) (merged)
+
+**What changed**
+- Investigated terrain and road face culling as a possible contributor to the dim/muddy lighting.
+- The attempted road back-face-culling change was rolled back after user testing made the road disappear under its normal materials. The shared road shader remains `cull_disabled` until each generated surface family has verified winding.
+- Terrain remains on its previously validated material culling setting; its ordinary green material is expected until the separate terrain-material PR.
+- Confirmed the sun's local `-Z` emission direction and slider rotation sign. No arbitrary sun-energy, ambient-energy, or exposure increase was made.
+- Compared the current Forward+ PBR path with the official Godot 4.7 lighting and material demo approaches. Direct-light response and the sky/ambient baseline remain unresolved.
+
+**Validation**
+- User testing confirmed terrain renders again with its ordinary material after the culling rollback; this does not validate terrain normal-map detail.
+- The scene remains dim/muddy under ordinary materials. Direct-light contribution and geometric shadows still need a controlled comparison.
+- No local `cargo verify`, Godot project refresh, GDExtension rebuild, shader parsing, or GPU benchmark was run for this PR.
+
+## 2026-12-26 — PR #73: `0.03-5-73-PreAlpha` — Native PBR road-lighting comparison
+
+**What changed**
+- Reworked the Graphics-panel diagnostic into an explicit **Native PBR road comparison**.
+- The toggle applies a neutral, untextured Godot `StandardMaterial3D` to the existing generated road mesh only. It does not rebuild or alter the road geometry.
+- The native material uses per-pixel shading, neutral grey albedo, full roughness, zero metallic, and disabled face culling. This removes the custom road shader and its texture/normal/ORM inputs from the comparison.
+- Terrain keeps its ordinary material. The camera, environment, ambient source, exposure/tonemapping, sun direction/energy, and shadow settings are unchanged.
+- Disabling the toggle restores the original per-surface road materials.
+
+**How to interpret the test**
+- If the native PBR road responds clearly to direct sunlight but the custom road does not, investigate the custom shader/material inputs and normal/tangent path.
+- If both respond similarly poorly, prioritize the shared lighting/environment, surface normals, or shadow configuration rather than rewriting the road shader.
+- If toggling the sun makes little difference in either mode, inspect the light's effective direction/visibility and the scene's direct-light contribution before changing material values.
+- This is a lighting-path diagnostic, not a final material comparison: the native material intentionally has no road texture maps.
+
+**Validation**
+- Repository edits are committed on the PR branch.
+- `cargo verify`, Rust tests, Godot 4.7.2 project refresh, GDExtension rebuild, GDScript/shader/resource parsing, and in-engine visual testing have not been run here.
+- User testing should compare custom/native road at the same camera and noon sun position, then toggle sunlight off/on in each mode. Record whether illumination changes and whether shadows land on the actual road/terrain.
