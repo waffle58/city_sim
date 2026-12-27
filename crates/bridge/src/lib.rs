@@ -358,7 +358,7 @@ struct CityBridge {
     loaded_path: Option<String>,
     sunfield_request_tx: std::sync::mpsc::Sender<SunFieldJob>,
     sunfield_result_rx: std::sync::mpsc::Receiver<SunFieldResult>,
-    sunfield_debug_casters: Vec<[f32; 7]>,
+    sunfield_debug_casters: Vec<[f32; 8]>,
     sunfield_road_points: Vec<[f32; 3]>,
     sunfield_caster_revision: u32,
     base: Base<Node>,
@@ -524,14 +524,14 @@ impl CityBridge {
     }
 
     /// Replace session-only debug occluders. Records are center_x, center_z,
-    /// half_width, half_depth, top_y, center_y, shape (0=box, 1=sphere).
+    /// half_width, half_depth, top_y, center_y, shape (0=box, 1=ellipsoid), and vertical radius.
     #[func]
     fn set_sunfield_debug_casters(&mut self, records: PackedFloat32Array) {
         self.sunfield_debug_casters.clear();
-        for record in records.as_slice().chunks_exact(7) {
+        for record in records.as_slice().chunks_exact(8) {
             if record.iter().all(|value| value.is_finite())
                 && record[2] > 0.0 && record[3] > 0.0 {
-                self.sunfield_debug_casters.push([record[0], record[1], record[2], record[3], record[4], record[5], record[6]]);
+                self.sunfield_debug_casters.push([record[0], record[1], record[2], record[3], record[4], record[5], record[6], record[7]]);
             }
         }
         self.sunfield_caster_revision = self.sunfield_caster_revision.wrapping_add(1);
@@ -604,7 +604,7 @@ impl CityBridge {
         // Shape-aware debug casters use the same cell-center convention.
         // Spheres contribute their actual upper hemisphere, not a square AABB.
         for caster in &self.sunfield_debug_casters {
-            let [cx, cz, half_x, half_z, top, center_y, shape] = *caster;
+            let [cx, cz, half_x, half_z, top, center_y, shape, half_y] = *caster;
             let min_x = (((cx - half_x - origin[0]) / cell_size).floor() as i32).max(0);
             let max_x = (((cx + half_x - origin[0]) / cell_size).ceil() as i32).min(width as i32 - 1);
             let min_z = (((cz - half_z - origin[1]) / cell_size).floor() as i32).max(0);
@@ -616,11 +616,11 @@ impl CityBridge {
                     let dx = world_x - cx;
                     let dz = world_z - cz;
                     let sample_height = if shape >= 0.5 {
-                        let radius = half_x.min(half_z);
-                        let radius_sq = radius * radius;
-                        let radial_sq = dx * dx + dz * dz;
-                        if radial_sq > radius_sq { continue; }
-                        center_y + (radius_sq - radial_sq).max(0.0).sqrt()
+                        let nx = dx / half_x.max(0.001);
+                        let nz = dz / half_z.max(0.001);
+                        let radial_sq = nx * nx + nz * nz;
+                        if radial_sq > 1.0 { continue; }
+                        center_y + half_y * (1.0 - radial_sq).max(0.0).sqrt()
                     } else {
                         if dx.abs() > half_x || dz.abs() > half_z { continue; }
                         top
