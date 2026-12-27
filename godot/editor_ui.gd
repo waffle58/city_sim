@@ -208,7 +208,7 @@ func _sync_graphics_controls() -> void:
 	if scene_environment != null:
 		_set_graphics_check("Sky ambient", scene_environment.ambient_light_source == Environment.AMBIENT_SOURCE_SKY)
 		_set_graphics_check("SSAO", scene_environment.ssao_enabled)
-		_set_graphics_check("Tone mapping", scene_environment.tonemap_mode == Environment.TONE_MAPPER_FILMIC)
+		_set_graphics_check("Tone mapping", scene_environment.tonemap_mode == Environment.TONE_MAPPER_ACES)
 	if sun_light != null:
 		_set_graphics_check("Sunlight", sun_light.visible)
 		_set_graphics_check("Directional shadows", sun_light.shadow_enabled)
@@ -242,7 +242,7 @@ func _on_graphics_ssao_toggled(enabled: bool) -> void:
 
 func _on_graphics_tonemap_toggled(enabled: bool) -> void:
 	if scene_environment != null:
-		scene_environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC if enabled else Environment.TONE_MAPPER_LINEAR
+		scene_environment.tonemap_mode = Environment.TONE_MAPPER_ACES if enabled else Environment.TONE_MAPPER_LINEAR
 
 func _on_sun_slider_changed(value: float) -> void:
 	_apply_sun_position(value)
