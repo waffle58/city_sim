@@ -1289,7 +1289,7 @@ Before adding world data, threading, rings, or GPU upload, determine how the fie
 - No claim that external prototype timings transfer to this repository or the RX 580.
  
 ### PR 15 (85): `0.03-15-85-PreAlpha` — Hybrid PSSM + SunField rendering
-**Status: implementation in progress.** PR 14's benchmark run was reported clean by the project owner, with behavior comparable to the preceding baseline. The run did not include the previously discussed performance-HUD layout corrections. Exact benchmark values should be recorded from the run artifacts when available; do not invent timings or infer a measured win.
+**Status: merged.** This PR established the implementation scope and validation gates; renderer code is delivered in PR 16 (87) and follow-on implementation work. PR 14's benchmark run was reported clean by the project owner, with behavior comparable to the preceding baseline. The run did not include the previously discussed performance-HUD layout corrections. Exact benchmark values should be recorded from the run artifacts when available; do not invent timings or infer a measured win.
 
 **Goal**
 Implement one integrated hybrid shadow path rather than another research-only milestone. Preserve the current Godot PSSM renderer as the detailed near-field and complex-geometry solution while introducing SunField for terrain-scale/static heightfield occlusion. Both representations must follow the same continuously moving sun.
@@ -1318,14 +1318,26 @@ Implement one integrated hybrid shadow path rather than another research-only mi
 - HUD/FPS panel remains visible and unclipped at default and constrained viewport sizes, without covering essential editor controls.
 - Target-hardware comparison records visual quality and CPU/GPU/upload/memory costs separately.
 
+### PR 16 (87): `0.03-16-87-PreAlpha` — Hybrid SunField terrain integration
+**Status: implementation in progress.**
+
+- Expose a Rust bridge snapshot builder that converts terrain heights into world-space SunField input and rasterizes current site/building footprints as 3 m × 6 m occluders.
+- Add a terrain spatial shader that samples the SunField ceiling texture and blends its broad terrain contribution in beyond the near PSSM region. PSSM remains enabled for close terrain and all other scene geometry.
+- Add a graphics-panel toggle and status readout, plus a deterministic 15-caster benchmark layout for repeatable visual checks.
+- Update the performance HUD to remain inside constrained viewports and scroll its metrics rather than clipping.
+- Current limitation: field rebuild is synchronous on the main thread and refreshes at a throttled interval; worker ownership, stale-result generations, and bounded upload scheduling remain to be implemented before treating this as production-ready.
+- Current field representation includes terrain and site footprints only. Roads, trees, arbitrary mesh casters, overhangs, and layered geometry remain on PSSM.
+
+**Remaining implementation gates**
+1. Independent Rust ray-march comparison and diagonal/shallow-angle accuracy report for the actual tuned recurrence.
+2. Move field generation to an owned worker snapshot; reject stale results and upload only completed textures on the main thread.
+3. Incremental terrain/building invalidation and multi-resolution rings with explicit memory budgets.
+4. Validate shader PBR/ambient response and hybrid transition on RX 580; test full sun cycle, camera movement, and large-plane/caster cases.
+5. Record matched PSSM-only vs hybrid CPU/GPU/upload/memory/frame percentile results. No performance win is claimed.
+
 ### Subsequent implementation gates
-1. **World data integration:** rasterize terrain and building occluder heights into the SunField input. Preserve separate surface/overhang handling for bridges, canopies, arches, and other geometry that a single-height-per-XZ-cell representation cannot express.
-2. **Incremental invalidation:** update affected sweep lines/regions after height changes; coalesce edits and prove incremental results match a full rebuild. Do not claim a sub-millisecond update until measured.
-3. **Worker ownership:** run CPU sweeps on a dedicated worker, pass owned snapshots/changed rectangles, reject stale results, retain the previous valid field, and never block the simulation tick or render frame waiting for completion.
-4. **Multi-resolution rings:** add camera-centered snapped rings with coarse height summaries. Validate ring transitions, origin shifting, memory, and update cost.
-5. **Godot upload and shader:** upload completed fields on the main thread with a bounded per-frame budget; profile actual upload and sampling on the RX 580. Preserve native PBR response and existing material behavior.
-6. **Soft shadows and hybrid exceptions:** evaluate penumbra approximations and a limited shadow-map path for geometry that does not fit the height-field model.
-7. **Production decision:** compare visual quality, CPU/GPU frame time, upload cost, memory, and invalidation behavior against matched PSSM captures. Keep PSSM as fallback unless the complete path wins.
+1. **Soft shadows and hybrid exceptions:** evaluate penumbra approximations and a limited shadow-map path for geometry that does not fit the height-field model.
+2. **Production decision:** compare visual quality, CPU/GPU frame time, upload cost, memory, and invalidation behavior against matched PSSM captures. Keep PSSM as fallback unless the complete path wins.
 
 ### Explicit constraints
 - Rust owns sampled shadow input and derived CPU field data; Godot owns rendering resources and GPU uploads.
