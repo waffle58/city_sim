@@ -1234,9 +1234,9 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Established the follow-up scope for contour reconstruction and leakage correction.
 - Implementation continues in PR #93.
 
-## Pending — [PR #93: SunField vector boundary implementation](https://github.com/waffle58/city_sim/pull/93)
+## 2026-12-27 — [PR #93: SunField vector boundary implementation](https://github.com/waffle58/city_sim/pull/93)
 
-**Status: draft / implementation in progress.**
+**Status: merged.**
 
 - Add marching-squares contour extraction over the derived shadow-depth field, with interpolated world-space edge crossings.
 - Resolve ambiguous saddle cells deterministically using the bilinear cell-center value.
