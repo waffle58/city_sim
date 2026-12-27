@@ -252,6 +252,7 @@ struct SunFieldJob {
     sun_elevation: f32,
     terrain_revision: u32,
     site_count: u32,
+    caster_revision: u32,
 }
 
 struct SunFieldResult {
@@ -262,7 +263,10 @@ struct SunFieldResult {
     origin: [f32; 2],
     terrain_revision: u32,
     site_count: u32,
+    caster_revision: u32,
     ceilings: Vec<f32>,
+    shadowed_cells: usize,
+    max_shadow_depth: f32,
     error: Option<String>,
 }
 
@@ -285,29 +289,47 @@ fn run_sunfield_worker(
             job.width, job.height, job.cell_size, job.origin, job.heights,
         ) {
             Ok(mut field) => match field.rebuild(job.sun_direction, job.sun_elevation) {
-                Ok(ceilings) => SunFieldResult {
-                    request_id: job.request_id,
-                    width: job.width,
-                    height: job.height,
-                    cell_size: job.cell_size,
-                    origin: job.origin,
-                    terrain_revision: job.terrain_revision,
-                    site_count: job.site_count,
-                    ceilings: ceilings.to_vec(),
-                    error: None,
+                Ok(ceilings) => {
+                    let mut shadowed_cells = 0usize;
+                    let mut max_shadow_depth = 0.0f32;
+                    for (ceiling, ground) in ceilings.iter().zip(field.heights().iter()) {
+                        let depth = (*ceiling - *ground).max(0.0);
+                        if depth > 0.24 {
+                            shadowed_cells += 1;
+                        }
+                        max_shadow_depth = max_shadow_depth.max(depth);
+                    }
+                    SunFieldResult {
+                        request_id: job.request_id,
+                        width: job.width,
+                        height: job.height,
+                        cell_size: job.cell_size,
+                        origin: job.origin,
+                        terrain_revision: job.terrain_revision,
+                        site_count: job.site_count,
+                        caster_revision: job.caster_revision,
+                        ceilings: ceilings.to_vec(),
+                        shadowed_cells,
+                        max_shadow_depth,
+                        error: None,
+                    }
                 },
                 Err(error) => SunFieldResult {
                     request_id: job.request_id, width: job.width, height: job.height,
                     cell_size: job.cell_size, origin: job.origin,
                     terrain_revision: job.terrain_revision, site_count: job.site_count,
-                    ceilings: Vec::new(), error: Some(error.to_string()),
+                    caster_revision: job.caster_revision,
+                    ceilings: Vec::new(), shadowed_cells: 0, max_shadow_depth: 0.0,
+                    error: Some(error.to_string()),
                 },
             },
             Err(error) => SunFieldResult {
                 request_id: job.request_id, width: job.width, height: job.height,
                 cell_size: job.cell_size, origin: job.origin,
                 terrain_revision: job.terrain_revision, site_count: job.site_count,
-                ceilings: Vec::new(), error: Some(error.to_string()),
+                caster_revision: job.caster_revision,
+                ceilings: Vec::new(), shadowed_cells: 0, max_shadow_depth: 0.0,
+                error: Some(error.to_string()),
             },
         };
         if results.send(result).is_err() { return; }
@@ -589,6 +611,7 @@ impl CityBridge {
             sun_elevation,
             terrain_revision: terrain.revision,
             site_count: s.site_count(),
+            caster_revision: self.sunfield_caster_revision,
         };
         self.sunfield_request_tx.send(job).is_ok()
     }
@@ -611,6 +634,9 @@ impl CityBridge {
         out.set("origin_z", result.origin[1]);
         out.set("terrain_revision", result.terrain_revision as i64);
         out.set("site_count", result.site_count as i64);
+        out.set("caster_revision", result.caster_revision as i64);
+        out.set("shadowed_cells", result.shadowed_cells as i64);
+        out.set("max_shadow_depth", result.max_shadow_depth);
         out.set("error", result.error.unwrap_or_default());
         out.set("ceilings", &PackedFloat32Array::from(result.ceilings.as_slice()));
         out
