@@ -1112,3 +1112,20 @@ Directional shadows are the highest-priority visual objective. This milestone co
 - Verify editor interactions at standard and constrained viewport sizes.
 - Run cargo verification/tests, rebuild the GDExtension, and validate Godot 4.7.2 loading.
 - No visual or performance improvement is claimed until runtime validation is complete.
+
+
+### PR 13 (83) — `0.03-13-83-PreAlpha`: CPU SunField directional-shadow foundation
+
+**Status: implementation in progress; not runtime-validated.**
+
+- Add a renderer-independent Rust height-field representation that computes a directional shadow-ceiling map from sampled world heights.
+- Sweep along the dominant horizontal sun axis, using a major-axis work layout to keep the dependency direction contiguous in memory; export the result in row-major order.
+- Expose the core through the simulation crate without adding it to save data or changing simulation tick behavior.
+- Add deterministic tests for flat fields, cardinal and diagonal sun directions, obstacle shadow projection, input validation, and world-space sampling.
+- Keep the existing Godot PSSM path unchanged. This is an experimental alternative, not yet the production shadow renderer.
+
+**Validation pending**
+- Run `cargo verify` and focused SunField tests.
+- Compare the sweep against an independent ray-march reference across randomized height fields and sun angles; quantify disagreement before accepting the approximation.
+- Benchmark 1024² and 2048² fields on target hardware, including both major-axis layouts.
+- No worker-thread, incremental-update, soft-shadow, ring, texture-upload, GPU, or in-engine performance claim is included in this first slice.
