@@ -1,20 +1,25 @@
-[gd_resource type="ShaderMaterial" load_steps=5 format=3]
+[gd_resource type="ShaderMaterial" format=3 uid="uid://c8i6m2d4nkt41"]
 
-[ext_resource type="Shader" path="res://assets/road/materials/shared/road_surface.gdshader" id="1_shader"]
-[ext_resource type="Texture2D" path="res://assets/road/materials/concrete/default/albedo.png" id="2_albedo"]
-[ext_resource type="Texture2D" path="res://assets/road/materials/concrete/default/orm.png" id="4_orm"]
-[ext_resource type="Texture2D" path="res://assets/road/materials/concrete/default/normal.png" id="5_normal"]
+[ext_resource type="Shader" uid="uid://btihjbw2rka4k" path="res://assets/road/materials/shared/road_surface.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" uid="uid://7lalma73btr0" path="res://assets/road/materials/concrete/default/orm.png" id="4_orm"]
+[ext_resource type="Texture2D" uid="uid://dv87ljjtmderq" path="res://assets/road/materials/concrete/default/normal.png" id="5_normal"]
 
 [resource]
 render_priority = 0
 shader = ExtResource("1_shader")
-shader_parameter/albedo_texture = ExtResource("2_albedo")
 shader_parameter/orm_texture = ExtResource("4_orm")
 shader_parameter/normal_texture = ExtResource("5_normal")
 shader_parameter/normal_strength = 1.0
-shader_parameter/texture_world_size = Vector2(6.0, 6.0)
+shader_parameter/use_normal_map = true
+shader_parameter/use_ao_map = true
+shader_parameter/texture_world_size = Vector2(6, 6)
 shader_parameter/use_stochastic_tiling = true
 shader_parameter/stochastic_rotation = 0.65
 shader_parameter/stochastic_contrast = 0.68
-shader_parameter/albedo_tint = Vector3(1.24, 1.20, 1.12)
+shader_parameter/albedo_tint = Vector3(1.24, 1.2, 1.12)
 shader_parameter/albedo_desaturation = 0.16
+shader_parameter/marking_overlay = false
+shader_parameter/marking_tint = Vector3(0.78, 0.68, 0.42)
+shader_parameter/marking_texture_influence = 0.18
+shader_parameter/wear_strength = 0.0
+shader_parameter/wear_tint = Vector3(0.58, 0.55, 0.5)
