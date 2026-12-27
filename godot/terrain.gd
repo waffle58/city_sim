@@ -29,6 +29,7 @@ var sunfield_in_flight := false
 var sunfield_last_result_id := 0
 var sunfield_elapsed := 0.0
 var sunfield_enabled := true
+var pssm_enabled := true
 var sunfield_status := "waiting"
 
 func _ready() -> void:
@@ -46,6 +47,7 @@ func _ready() -> void:
 		terrain_color = (terrain_material as StandardMaterial3D).albedo_color
 	sunfield_material.set_shader_parameter("terrain_albedo", terrain_color)
 	sunfield_material.set_shader_parameter("sunfield_enabled", false)
+	sunfield_material.set_shader_parameter("pssm_enabled", true)
 	active_terrain_material = sunfield_material
 	if sunfield_shader == null:
 		push_error("SunField terrain shader could not be loaded.")
@@ -87,6 +89,11 @@ func set_sunfield_enabled(enabled: bool) -> void:
 		sunfield_material.set_shader_parameter("sunfield_enabled", enabled and sunfield_texture != null)
 	if enabled:
 		sunfield_last_key = Vector4(INF, INF, INF, INF)
+
+func set_pssm_enabled(enabled: bool) -> void:
+	pssm_enabled = enabled
+	if sunfield_material != null:
+		sunfield_material.set_shader_parameter("pssm_enabled", enabled)
 
 func get_sunfield_status() -> String:
 	return sunfield_status
