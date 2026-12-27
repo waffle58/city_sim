@@ -20,6 +20,8 @@ var _frame_times_ms: Array[float] = []
 var _scope_stats: Dictionary = {}
 var _log_file: FileAccess
 var _log_path := ""
+var _render_viewport: Viewport
+var _render_measurements_enabled := false
 
 var _panel: PanelContainer
 var _fps_label: Label
@@ -35,6 +37,10 @@ var _telemetry_status_label: Label
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_render_viewport = get_viewport()
+	if _render_viewport != null:
+		RenderingServer.viewport_set_measure_render_time(_render_viewport.get_viewport_rid(), true)
+		_render_measurements_enabled = true
 	_build_hud()
 	_panel.visible = hud_enabled_on_start
 	if write_jsonl_log:
@@ -51,9 +57,11 @@ func _build_hud() -> void:
 	_panel.name = "PerformanceHud"
 	_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_panel.offset_left = -356.0
-	_panel.offset_top = 16.0
+	# The editor toolbar occupies the top-right strip (20–56 px).
+	# Keep the diagnostic overlay directly below it with a clear gap.
+	_panel.offset_top = 68.0
 	_panel.offset_right = -16.0
-	_panel.offset_bottom = 286.0
+	_panel.offset_bottom = 338.0
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_panel)
 
@@ -162,8 +170,17 @@ func _update_hud() -> void:
 		float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0,
 		float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0
 	]
-	_cpu_label.text = "CPU — System: unavailable  |  Process: unavailable"
-	_gpu_label.text = "GPU — Utilization: unavailable  |  GPU frame time: unavailable"
+	var render_cpu_ms := -1.0
+	var render_gpu_ms := -1.0
+	if _render_measurements_enabled and _render_viewport != null:
+		var viewport_rid := _render_viewport.get_viewport_rid()
+		render_cpu_ms = RenderingServer.viewport_get_measured_render_time_cpu(viewport_rid)
+		render_gpu_ms = RenderingServer.viewport_get_measured_render_time_gpu(viewport_rid)
+	var frame_setup_cpu_ms := RenderingServer.get_frame_setup_time_cpu()
+	_cpu_label.text = "CPU — Render: %s  |  Frame setup: %.2f ms  |  Utilization: unavailable" % [
+		_format_ms(render_cpu_ms), frame_setup_cpu_ms
+	]
+	_gpu_label.text = "GPU — Render time: %s  |  Utilization: unavailable" % _format_ms(render_gpu_ms)
 	_memory_label.text = "Memory — Engine: %s  |  Video: %s  |  System RAM: N/A  |  Process RSS: N/A" % [
 		_format_bytes(float(Performance.get_monitor(Performance.MEMORY_STATIC))),
 		_format_bytes(float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)))
@@ -173,6 +190,21 @@ func _update_hud() -> void:
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	]
+
+func _measured_render_time_cpu_ms() -> float:
+	if not _render_measurements_enabled or _render_viewport == null:
+		return -1.0
+	var value := RenderingServer.viewport_get_measured_render_time_cpu(_render_viewport.get_viewport_rid())
+	return value if value > 0.0 else -1.0
+
+func _measured_render_time_gpu_ms() -> float:
+	if not _render_measurements_enabled or _render_viewport == null:
+		return -1.0
+	var value := RenderingServer.viewport_get_measured_render_time_gpu(_render_viewport.get_viewport_rid())
+	return value if value > 0.0 else -1.0
+
+func _format_ms(value: float) -> String:
+	return "%.2f ms" % value if value > 0.0 else "unavailable"
 
 func _format_bytes(value: float) -> String:
 	if value < 0.0:
@@ -247,6 +279,11 @@ func _write_report() -> void:
 			"p95_ms": _percentile(_frame_times_ms, 0.95),
 			"p99_ms": _percentile(_frame_times_ms, 0.99),
 			"max_ms": _frame_times_ms.max() if not _frame_times_ms.is_empty() else 0.0
+		},
+		"rendering": {
+			"render_cpu_ms": _measured_render_time_cpu_ms(),
+			"frame_setup_cpu_ms": RenderingServer.get_frame_setup_time_cpu(),
+			"render_gpu_ms": _measured_render_time_gpu_ms()
 		},
 		"engine": {
 			"process_callbacks_ms": float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0,
