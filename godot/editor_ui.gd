@@ -24,6 +24,7 @@ var sun_slider: HSlider
 var sun_position_label: Label
 var shadow_distance_slider: HSlider
 var shadow_distance_label: Label
+var shadow_place_button: Button
 
 var toolbar: PanelContainer
 var context_panel: PanelContainer
@@ -84,6 +85,8 @@ func _ready() -> void:
 	if world_environment != null:
 		scene_environment = world_environment.environment
 	_build_toolbar()
+	if shadow_test_tool != null and shadow_test_tool.has_signal("placement_changed"):
+		shadow_test_tool.placement_changed.connect(_on_shadow_test_placement_state_changed)
 	_build_graphics_panel()
 	_build_context_panel()
 	profile_save_dialog = ConfirmationDialog.new()
@@ -401,14 +404,14 @@ func _build_shadow_test_tools() -> void:
 			shadow_test_tool.set_material_index(index)
 	)
 	context_box.add_child(material_option)
-	var place_button := Button.new()
-	place_button.text = "Place shadow cube"
-	place_button.toggle_mode = true
-	place_button.focus_mode = Control.FOCUS_NONE
-	place_button.tooltip_text = "Enable placement, then left-click terrain to add a 2 m shadow-casting cube. Escape stops placement."
-	place_button.set_pressed_no_signal(shadow_test_tool != null and shadow_test_tool.is_active)
-	place_button.toggled.connect(_on_shadow_test_placement_toggled)
-	context_box.add_child(place_button)
+	shadow_place_button = Button.new()
+	shadow_place_button.text = "Place shadow cube"
+	shadow_place_button.toggle_mode = true
+	shadow_place_button.focus_mode = Control.FOCUS_NONE
+	shadow_place_button.tooltip_text = "Enable placement, then left-click terrain to add a 2 m shadow-casting cube. Escape stops placement."
+	shadow_place_button.set_pressed_no_signal(shadow_test_tool != null and shadow_test_tool.is_active)
+	shadow_place_button.toggled.connect(_on_shadow_test_placement_toggled)
+	context_box.add_child(shadow_place_button)
 	var clear_button := Button.new()
 	clear_button.text = "Clear test cubes"
 	clear_button.focus_mode = Control.FOCUS_NONE
@@ -424,11 +427,16 @@ func _on_shadow_test_placement_toggled(enabled: bool) -> void:
 	if shadow_test_tool != null:
 		shadow_test_tool.set_active(enabled)
 
+func _on_shadow_test_placement_state_changed(enabled: bool) -> void:
+	if shadow_place_button != null and is_instance_valid(shadow_place_button):
+		shadow_place_button.set_pressed_no_signal(enabled)
+
 func _clear_shadow_test_cubes() -> void:
 	if shadow_test_tool != null:
 		shadow_test_tool.clear_placed_cubes()
 
 func _clear_context_box() -> void:
+	shadow_place_button = null
 	for c in context_box.get_children():
 		c.queue_free()
 	curve_straight_btn = null
