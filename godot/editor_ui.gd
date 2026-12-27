@@ -24,6 +24,7 @@ var graphics_panel: PanelContainer
 var graphics_checks: Dictionary = {}
 var sun_slider: HSlider
 var sun_position_label: Label
+var lighting_test_pillar: MeshInstance3D
 
 var toolbar: PanelContainer
 var context_panel: PanelContainer
@@ -83,6 +84,7 @@ const MODE_TERRAIN := 3
 func _ready() -> void:
 	if world_environment != null:
 		scene_environment = world_environment.environment
+	_build_lighting_test_pillar()
 	_build_toolbar()
 	_build_graphics_panel()
 	_build_context_panel()
@@ -154,6 +156,8 @@ func _build_graphics_panel() -> void:
 	_add_graphics_checkbox(box, "Sunlight", true, _on_graphics_sun_toggled)
 	_add_graphics_checkbox(box, "Directional shadows", true, _on_graphics_shadows_toggled)
 	_add_graphics_checkbox(box, "Neutral lighting test", false, _on_graphics_lighting_test_toggled)
+	var diagnostic_check: CheckBox = graphics_checks["Neutral lighting test"]
+	diagnostic_check.tooltip_text = "Use neutral road/terrain materials and show a test pillar that casts a visible ground shadow."
 	_add_graphics_checkbox(box, "Sky ambient", true, _on_graphics_ambient_toggled)
 	_add_graphics_checkbox(box, "SSAO", true, _on_graphics_ssao_toggled)
 	_add_graphics_checkbox(box, "Tone mapping", true, _on_graphics_tonemap_toggled)
@@ -224,7 +228,29 @@ func _on_graphics_shadows_toggled(enabled: bool) -> void:
 	if sun_light != null:
 		sun_light.shadow_enabled = enabled
 
+func _build_lighting_test_pillar() -> void:
+	var parent_3d := get_parent() as Node3D
+	if parent_3d == null:
+		return
+	lighting_test_pillar = MeshInstance3D.new()
+	lighting_test_pillar.name = "LightingDiagnosticPillar"
+	var box_mesh := BoxMesh.new()
+	box_mesh.size = Vector3(2.0, 4.0, 2.0)
+	lighting_test_pillar.mesh = box_mesh
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	material.albedo_color = Color(0.72, 0.72, 0.72, 1.0)
+	material.roughness = 1.0
+	material.metallic = 0.0
+	lighting_test_pillar.material_override = material
+	lighting_test_pillar.position = Vector3(0.0, 2.0, 0.0)
+	lighting_test_pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	lighting_test_pillar.visible = false
+	parent_3d.add_child(lighting_test_pillar)
+
 func _on_graphics_lighting_test_toggled(enabled: bool) -> void:
+	if lighting_test_pillar != null:
+		lighting_test_pillar.visible = enabled
 	if roads_renderer != null and roads_renderer.has_method("set_lighting_diagnostic"):
 		roads_renderer.set_lighting_diagnostic(enabled)
 	if terrain_renderer != null and terrain_renderer.has_method("set_lighting_diagnostic"):
