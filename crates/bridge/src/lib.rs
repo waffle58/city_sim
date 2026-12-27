@@ -329,6 +329,9 @@ struct CityBridge {
     loaded_path: Option<String>,
     sunfield_request_tx: std::sync::mpsc::Sender<SunFieldJob>,
     sunfield_result_rx: std::sync::mpsc::Receiver<SunFieldResult>,
+    sunfield_debug_casters: Vec<[f32; 5]>,
+    sunfield_road_points: Vec<[f32; 3]>,
+    sunfield_caster_revision: u32,
     base: Base<Node>,
 }
 
@@ -348,6 +351,9 @@ impl INode for CityBridge {
             loaded_path: None,
             sunfield_request_tx: request_tx,
             sunfield_result_rx: result_rx,
+            sunfield_debug_casters: Vec::new(),
+            sunfield_road_points: Vec::new(),
+            sunfield_caster_revision: 0,
             base,
         }
     }
@@ -488,6 +494,38 @@ impl CityBridge {
         self.sim.as_ref().map(|s| s.terrain.revision).unwrap_or(0)
     }
 
+    /// Replace session-only debug occluders. Each record is center_x, center_z,
+    /// half_width, half_depth, and world-space top height.
+    #[func]
+    fn set_sunfield_debug_casters(&mut self, records: PackedFloat32Array) {
+        self.sunfield_debug_casters.clear();
+        for record in records.as_slice().chunks_exact(5) {
+            if record.iter().all(|value| value.is_finite())
+                && record[2] > 0.0 && record[3] > 0.0 {
+                self.sunfield_debug_casters.push([record[0], record[1], record[2], record[3], record[4]]);
+            }
+        }
+        self.sunfield_caster_revision = self.sunfield_caster_revision.wrapping_add(1);
+    }
+
+    /// Replace sampled road-surface points as x/y/z triples. Road geometry is
+    /// already tessellated by the renderer, so these samples follow its actual grade.
+    #[func]
+    fn set_sunfield_road_points(&mut self, points: PackedFloat32Array) {
+        self.sunfield_road_points.clear();
+        for point in points.as_slice().chunks_exact(3) {
+            if point.iter().all(|value| value.is_finite()) {
+                self.sunfield_road_points.push([point[0], point[1], point[2]]);
+            }
+        }
+        self.sunfield_caster_revision = self.sunfield_caster_revision.wrapping_add(1);
+    }
+
+    #[func]
+    fn get_sunfield_caster_revision(&self) -> u32 {
+        self.sunfield_caster_revision
+    }
+
     /// Snapshot authoritative terrain/building inputs on the main thread and
     /// queue the CPU sweep. The worker receives owned plain Rust data only.
     #[func]
@@ -513,6 +551,31 @@ impl CityBridge {
                         heights[index] = heights[index].max(top);
                     }
                 }
+            }
+        }
+        // Rasterize session-only box casters into the same height grid. Their
+        // top surfaces become real SunField occluders, not merely PSSM meshes.
+        for caster in &self.sunfield_debug_casters {
+            let [cx, cz, half_x, half_z, top] = *caster;
+            let min_x = (((cx - half_x - terrain.origin[0]) / terrain.cell_size).floor() as i32).max(0);
+            let max_x = (((cx + half_x - terrain.origin[0]) / terrain.cell_size).ceil() as i32).min(terrain.cols as i32 - 1);
+            let min_z = (((cz - half_z - terrain.origin[1]) / terrain.cell_size).floor() as i32).max(0);
+            let max_z = (((cz + half_z - terrain.origin[1]) / terrain.cell_size).ceil() as i32).min(terrain.rows as i32 - 1);
+            for z in min_z..=max_z {
+                for x in min_x..=max_x {
+                    let index = z as usize * terrain.cols as usize + x as usize;
+                    heights[index] = heights[index].max(top);
+                }
+            }
+        }
+        // Road points are sampled from the rendered road mesh. Stamp a small
+        // footprint so narrow road surfaces survive rasterization at terrain resolution.
+        for point in &self.sunfield_road_points {
+            let x = ((point[0] - terrain.origin[0]) / terrain.cell_size).round() as i32;
+            let z = ((point[2] - terrain.origin[1]) / terrain.cell_size).round() as i32;
+            if x >= 0 && z >= 0 && x < terrain.cols as i32 && z < terrain.rows as i32 {
+                let index = z as usize * terrain.cols as usize + x as usize;
+                heights[index] = heights[index].max(point[1]);
             }
         }
         let job = SunFieldJob {

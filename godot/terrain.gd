@@ -24,11 +24,13 @@ var sunfield_texture: ImageTexture
 var sunfield_last_key := Vector4(INF, INF, INF, INF)
 var sunfield_last_revision := -1
 var sunfield_last_site_count := -1
+var sunfield_last_caster_revision := -1
 var sunfield_request_id := 0
 var sunfield_in_flight := false
 var sunfield_last_result_id := 0
 var sunfield_elapsed := 0.0
 var sunfield_enabled := true
+var pssm_enabled := true
 var sunfield_status := "waiting"
 
 func _ready() -> void:
@@ -46,6 +48,7 @@ func _ready() -> void:
 		terrain_color = (terrain_material as StandardMaterial3D).albedo_color
 	sunfield_material.set_shader_parameter("terrain_albedo", terrain_color)
 	sunfield_material.set_shader_parameter("sunfield_enabled", false)
+	sunfield_material.set_shader_parameter("pssm_enabled", true)
 	active_terrain_material = sunfield_material
 	if sunfield_shader == null:
 		push_error("SunField terrain shader could not be loaded.")
@@ -88,6 +91,11 @@ func set_sunfield_enabled(enabled: bool) -> void:
 	if enabled:
 		sunfield_last_key = Vector4(INF, INF, INF, INF)
 
+func set_pssm_enabled(enabled: bool) -> void:
+	pssm_enabled = enabled
+	if sunfield_material != null:
+		sunfield_material.set_shader_parameter("pssm_enabled", enabled)
+
 func get_sunfield_status() -> String:
 	return sunfield_status
 
@@ -107,7 +115,8 @@ func _update_sunfield(delta: float) -> void:
 	var key := Vector4(toward_sun.x, toward_sun.z, elevation, 0.0)
 	var terrain_revision: int = bridge.get_terrain_revision()
 	var site_count: int = bridge.get_site_count()
-	var geometry_changed := terrain_revision != sunfield_last_revision or site_count != sunfield_last_site_count
+	var caster_revision: int = bridge.get_sunfield_caster_revision() if bridge.has_method("get_sunfield_caster_revision") else 0
+	var geometry_changed := terrain_revision != sunfield_last_revision or site_count != sunfield_last_site_count or caster_revision != sunfield_last_caster_revision
 	if not geometry_changed and key.distance_squared_to(sunfield_last_key) < 0.0004:
 		return
 	sunfield_elapsed = 0.0
@@ -120,6 +129,7 @@ func _update_sunfield(delta: float) -> void:
 	sunfield_last_key = key
 	sunfield_last_revision = terrain_revision
 	sunfield_last_site_count = site_count
+	sunfield_last_caster_revision = caster_revision
 	sunfield_status = "building · request %d" % sunfield_request_id
 
 func _poll_sunfield_result() -> void:

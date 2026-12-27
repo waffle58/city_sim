@@ -1175,3 +1175,14 @@ Directional shadows are the highest-priority visual objective. This milestone co
 - Godot polls results and creates/updates `ImageTexture` on the main thread only. One request may be outstanding at a time; completed results are checked against request IDs, world revisions, and the latest sun direction; stale results are discarded and the last valid texture remains active while a new field is being computed or if a build fails.
 - The rendered sun remains continuous; field requests remain throttled and may complete later. Snapshot copying/rasterization and the full texture upload are still main-thread costs and must be profiled separately.
 - No compilation, Godot runtime, thread stress, or RX 580 validation is claimed yet.
+
+
+## 2026-12-27 — PR #88: SunField caster integration and PSSM calibration
+
+**Status: implementation in progress.**
+
+- Replaced the generic Directional shadows graphics control with an explicitly named PSSM toggle. PSSM uses a fixed two-split configuration (140 m maximum distance, 12% near split, 80% fade start); user-facing cascade tuning sliders have been removed.
+- Connected PSSM enable/disable state to the terrain shader. With PSSM disabled, SunField's terrain contribution is forced to full weight so the diagnostic does not accidentally fade all SunField shadows out near the camera. With both enabled, SunField blends in across the 105–140 m transition.
+- Added a bridge input for session-only box casters and sampled road-surface points. The deterministic benchmark cubes and manually placed shadow-test cubes are registered as actual SunField height occluders. The road renderer submits tessellated asphalt, concrete, and sidewalk surface vertices; external-caster revisions trigger SunField rebuilds.
+- Buildings/sites continue to use the existing approximate footprint rasterization. Road samples are currently point-stamped at terrain-grid resolution; this is an initial representation, not full triangle rasterization. The heightfield still cannot represent multiple stacked surfaces or overhangs.
+- No compile, Godot runtime, visual, ray-march, or target-GPU validation is claimed yet. The changed terrain lighting appearance remains a visual validation item; no claim is made that the PBR response is fully restored.
