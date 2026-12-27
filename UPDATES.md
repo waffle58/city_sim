@@ -533,7 +533,38 @@ The workspace test run reported two failures in legacy road-profile normalizatio
 **Validation**
 - Static source review and Rust build/tests are required. Godot 4.7.2 shader compilation and visual validation of center-line placement, paint tint, sidewalk tiling, and concrete color remain user-side checks.
 
+## 2026-12-27 — [PR #78: Fix performance HUD GDScript parsing](https://github.com/waffle58/city_sim/pull/78)
+
+**What changed**
+- Corrected the performance HUD's inherited Node property from `_process_mode` to `process_mode`.
+- Explicitly typed the sampled frame-time value as `float` to satisfy warnings-as-errors.
+
+**Why**
+- The initial HUD implementation had two GDScript parse blockers under the project's strict warning settings. This correction restores script loading; runtime validation remains part of the user's Godot test.
+
 ## Pending PR work
+
+### PR #79 — `0.03-10-79-PreAlpha`: Graphics diagnostics and performance baseline
+
+- Enable Godot viewport render-time measurements and expose measured rendering CPU and GPU frame times separately from total frame time, process callbacks, and frame-setup CPU time.
+- Keep CPU/GPU utilization and OS process/system memory explicitly unavailable; render time is not utilization.
+- Move the F3 diagnostic panel below the top-right editor toolbar.
+- Capture the initial user-reported baseline: 2.38 ms frame time, 311 MB video memory, and 100 MB RAM. The RAM source and measurement conditions still need confirmation; CPU/GPU timing was unavailable in that capture.
+
+**Validation pending**
+- Run in Godot 4.7.2 and confirm viewport CPU/GPU timings populate after measurement warm-up, or remain clearly unavailable if the active renderer/driver does not provide them.
+- Confirm F3 toggles the HUD and the panel no longer overlaps the toolbar at default and smaller window sizes.
+- Repeat the baseline with fixed viewport resolution, scene, camera, editor state, and lighting; compare HUD-hidden versus HUD-visible overhead.
+- Compare frame time, render CPU/GPU time, frame setup, draw calls, objects, primitives, and engine/video memory. Do not treat render CPU time as total process CPU time or GPU render time as GPU utilization.
+
+### PR #78 — `0.03-9-78-PreAlpha`: Fix performance HUD GDScript parsing
+**Status: merged in PR #78.**
+
+- Set the inherited Node `process_mode` property rather than the nonexistent `_process_mode` identifier.
+- Explicitly type the sampled frame-time value as `float` so strict GDScript warning settings do not reject inference from the typed array's `back()` result.
+- Runtime parsing and HUD behavior still require user validation in Godot 4.7.2.
+
+
 
 ### PR 29 (50): `0.01-29-50-PreAlpha` — Automatic profiling and static performance audit
 
