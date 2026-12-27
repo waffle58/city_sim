@@ -209,7 +209,7 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 - Keep Godot Forward+ and its GPU-native physically based spatial-material pipeline. DirectionalLight3D supplies parallel sunlight rays along its local -Z axis; Godot evaluates diffuse/specular response from surface normals and material properties.
 - Retain the existing two-split PSSM shadow-map baseline initially. Validate that both road and terrain receive direct sunlight and cast/receive real geometric shadows before considering changes to cascade count, resolution, filtering, or representation.
 - Correct the terrain material's face-culling configuration to match the generated ArrayMesh triangle winding and upward vertex normals. Add a Rust regression test that checks the winding/normal agreement.
-- Add a reversible neutral, fully lit StandardMaterial3D diagnostic override for road and terrain. This isolates light/normal/shadow behavior from albedo, ORM, and normal-map authoring; it is a diagnostic control, not a permanent material replacement.
+- Add a reversible neutral, fully lit StandardMaterial3D diagnostic override for road and terrain, plus a temporary 4 m test pillar that provides an unmistakable shadow caster. This isolates light/normal/shadow behavior from albedo, ORM, and normal-map authoring; it is a diagnostic control, not a permanent material replacement.
 - Make the sun slider's direction convention explicit and ensure its rotation changes the incident angle on horizontal ground. Morning/evening should produce low-angle light and long directional shadows; noon should produce stronger direct exposure and shorter shadows. The sky's sun reference should follow the DirectionalLight3D.
 - Calibrate direct sunlight against sky ambient so sunlight is the dominant daytime source while ambient remains a restrained fill. Keep the neutral diagnostic path available until the normal road and terrain materials pass the same checks.
 - Verify shadow casting on terrain and road geometry, not just small changes to normal-map highlights. Check face orientation, shadow-caster settings, material shadow reception, light direction, and camera/light culling independently.
@@ -220,7 +220,7 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 **PR 1 validation gate**
 - `cargo verify` passes, including the terrain winding/normal regression test.
 - Godot 4.7.2 project refresh and GDExtension rebuild succeed; all touched scripts and scene resources load without parse/resource errors.
-- With the neutral diagnostic enabled, the flat terrain and road surface visibly brighten under the sun; disabling sunlight removes direct contribution while leaving ambient fill.
+- With the neutral diagnostic enabled, the flat terrain and road surface visibly brighten under the sun; the test pillar receives direct light and casts a clearly visible ground shadow. Disabling sunlight removes direct contribution while leaving ambient fill.
 - At morning/noon/evening, ground exposure and light direction visibly change in the expected direction.
 - Shadows visibly fall across the terrain and road mesh. Toggling shadows removes/adds those geometric shadows, not merely a minor highlight change.
 - Restore normal materials and confirm they also respond correctly. Compare frame-time captures with the same camera, resolution, and scene; report GPU data separately from CPU timings.
