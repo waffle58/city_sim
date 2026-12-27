@@ -11,44 +11,41 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - The version stamp represents the latest release update in the active PR chain: `0.03-10-79-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
-## Active release: 0.03 — graphics and shared world-rendering foundation
+## Active release: 0.03 — shadow and graphics overhaul
 
-### PR 11 (80): `0.03-11-80-PreAlpha` — Shared graphics and world-rendering foundation
-**Status: in progress (draft PR).**
+### PR 12 (81): `0.03-12-81-PreAlpha` — Shadow, graphics, renderer, and editor usability overhaul
+**Status: draft / implementation in progress.**
 
-This PR is deliberately both a graphics-method replacement and an architectural foundation. It must not merely optimize the current lighting/shadow approach or wrap the existing global mesh rebuild paths in cleanup abstractions.
+Directional shadow quality is the highest-priority visual objective. This milestone combines controlled lighting/shadow replacement, shared renderer infrastructure, road/terrain migration, and small editor usability corrections.
 
 **Implementation sequence**
-1. Deep audit of current lighting, shadowing, materials, geometry, scene ownership, renderer paths, and performance. Record source evidence, user-observed symptoms, unresolved hypotheses, and reproducible tests.
-2. Select replacement lighting/shadow methods from controlled comparisons. Preserve Godot Forward+ and GPU-native PBR unless profiling demonstrates a concrete limitation. Candidate work includes conventional dynamic shadow mapping, stabilized cascades, improved cascade fitting, SDSM investigation, PCF/filtering, and systematic bias tuning. VSM is not a baseline candidate.
-3. Implement and validate the replacement baseline on representative terrain and road surfaces, including low/high sun elevations, moving light, dynamic casters, near/far camera ranges, and measured performance.
-4. Define stable spatial render-region identity, world-space bounds, region-to-world mapping, boundary ownership, and dependency expansion (especially roads/junctions).
-5. Define renderer-independent owned render-data payloads with identity, revision, bounds, geometry/material batches, counts, and memory estimates.
-6. Implement request/build, validate, stage, upload/assign, retain-old, and retire lifecycle. Failed, invalid, or stale results must never blank or overwrite a valid representation.
-7. Add per-region revision tracking and dirty-region invalidation, including cross-region dependencies and coalesced edits.
-8. Separate background-safe CPU preparation from main-thread Godot resource mutation/GPU upload. Bound work queues; stage uploads over frames only when measurements justify it.
-9. Establish shared resource/material ownership, active/retained/evictable residency states, and bounded working-set hooks. Do not implement a complete streaming system prematurely.
-10. Extend low-overhead diagnostics for regions, resident meshes, vertices/indices, rebuild reasons, CPU preparation, upload/assignment, queue depth, stale-result rejection, and memory estimates.
-11. Prove the contracts with a minimal vertical slice and tests for replacement, failure retention, stale-result rejection, local invalidation, boundary ownership, and safe retirement.
+1. Build a repeatable shadow calibration rig with a fixed ground plane, multiple caster sizes/heights, labelled near/far placements, and deterministic sun/camera presets.
+2. Compare built-in two- and four-split PSSM, cascade distribution/stability, blending/fade, maximum distance, depth/normal bias, pancake behavior, and supported PCF/PCSS filtering. Select the best measured configuration; do not assume a winner.
+3. Tune sky-derived ambient contribution and direct sunlight using neutral PBR calibration materials. Retain Godot Forward+ and native PBR.
+4. Validate ORM/AO channel packing, texture import settings, normal maps, UV/tangent contracts, and SSAO contribution. Benchmark stochastic versus conventional road texture sampling.
+5. Define shared spatial render-region identity, bounds, boundary ownership, and cross-region dependencies.
+6. Define renderer-independent owned geometry payloads, identity, revisions, counts, and memory estimates.
+7. Implement safe build/validate/stage/upload/replace/retire lifecycle. Failed, invalid, or stale results must preserve the previous valid representation.
+8. Add dirty-region invalidation, dependency expansion, bounded queues, and explicit CPU-preparation/main-thread Godot upload boundaries.
+9. Migrate roads and terrain onto shared region lifecycle, ownership, residency hooks, and instrumentation while retaining specialized geometry generators.
+10. Replace network-wide road rebuilds with spatially bounded updates; preserve terrain chunk revisions, LOD index buffers, and local dirty behavior.
+11. Extend diagnostics for regions, resident meshes, geometry counts, rebuild causes, preparation/upload timings, queue depth, stale results, and memory estimates.
+12. Improve editor usability: horizontal Save/Sprinkle toolbar controls, ghost-cube adder in a Debug tab, and a movable Editor Tools window that fits the viewport and collapses when selection is empty.
+13. Validate shadow quality/performance, renderer failure/stale/local-invalidation behavior, road/terrain output, editor interactions, save/load, Cargo tests, GDExtension build, and Godot 4.7.2 loading.
 
-**Architecture constraints**
-- Rust owns simulation/world truth and deterministic geometry inputs. Godot owns scene resources, materials, visibility, and rendering.
-- Roads and terrain share spatial identity, lifecycle, resource ownership, and instrumentation; their geometry generators remain specialized.
-- Keep Godot object/resource mutation and GPU upload on the main thread unless a specific API is demonstrated safe otherwise.
-- Full road and terrain renderer migration is PR 12 (81), after this foundation is proven. Advanced GI, atmosphere, volumetric clouds, and content/texture production remain separate milestones.
+**Architecture and scope constraints**
+- Rust remains authoritative for simulation/world data and deterministic geometry inputs; Godot owns scene resources, materials, visibility, and GPU presentation.
+- Roads and terrain share infrastructure, not a forced generic geometry generator.
+- Godot object/resource mutation and GPU upload remain on the main thread unless a specific API is proven safe.
+- Keep VSM, custom SDSM, custom RenderingDevice rendering, hardware ray tracing, and expensive real-time GI out of the baseline unless evidence justifies separate review.
+- Advanced atmosphere, volumetric clouds, and content/texture production remain separate work.
 
 **Completion gate**
-- Lighting/shadow replacement is selected, implemented, visually tested, and benchmarked rather than merely documented.
-- Shared region/data/lifecycle/invalidation/residency contracts are implemented and exercised by a vertical slice.
-- Failed/stale builds preserve the last valid representation; local edits remain spatially bounded.
-- Threading boundaries and resource ownership are explicit and measurable.
-- Existing road and terrain renderers remain functional pending PR 12 migration.
-
-### PR 12 (81): Road and terrain renderer migration
-- Migrate roads and terrain onto the shared region lifecycle, dirty invalidation, safe replacement, resource ownership, and instrumentation.
-- Replace network-wide road rebuilds with spatially bounded batches and dependency-aware local rebuilds.
-- Preserve terrain chunk data, LOD index buffers, dirty-chunk behavior, material/UV/normal/tangent conventions, and save/load behavior.
-- Keep road and terrain geometry generation specialized; share infrastructure, not a forced generic mesh generator.
+- Shadow replacement is selected through controlled comparisons, implemented, visually reviewed, and benchmarked.
+- Shared region lifecycle and road/terrain migration are exercised with local invalidation, stale-result rejection, failure retention, and safe retirement.
+- Existing road/terrain material, UV, normal/tangent, LOD, and save/load contracts remain intact.
+- Editor toolbar and movable-window changes are verified at standard and constrained viewport sizes.
+- No claimed performance win without repeatable measurements.
 
 ## Completed release: 0.02 — road/editor stabilization
 
