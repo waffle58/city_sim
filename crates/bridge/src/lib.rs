@@ -404,6 +404,36 @@ impl CityBridge {
     fn get_terrain_revision(&self) -> u32 {
         self.sim.as_ref().map(|s| s.terrain.revision).unwrap_or(0)
     }
+
+    /// Build a bounded terrain-only SunField snapshot for renderer upload.
+    /// The result is derived data; it is never stored in the city save.
+    #[func]
+    fn build_sun_field(&self, sun_x: f32, sun_z: f32, sun_elevation: f32) -> VarDictionary {
+        let Some(s) = &self.sim else { return VarDictionary::new(); };
+        let terrain = &s.terrain;
+        let heights: Vec<f32> = terrain.heights.iter()
+            .map(|h| *h as f32 * sim::HEIGHT_UNIT)
+            .collect();
+        let Ok(mut field) = sim::SunField::new(
+            terrain.cols as usize,
+            terrain.rows as usize,
+            terrain.cell_size,
+            terrain.origin,
+            heights,
+        ) else { return VarDictionary::new(); };
+        let Ok(ceilings) = field.rebuild([sun_x, sun_z], sun_elevation) else {
+            return VarDictionary::new();
+        };
+        let mut out = VarDictionary::new();
+        out.set("width", terrain.cols as i32);
+        out.set("height", terrain.rows as i32);
+        out.set("cell_size", terrain.cell_size);
+        out.set("origin_x", terrain.origin[0]);
+        out.set("origin_z", terrain.origin[1]);
+        out.set("terrain_revision", terrain.revision as i64);
+        out.set("ceilings", &PackedFloat32Array::from(ceilings));
+        out
+    }
     #[func]
     fn get_roads_revision(&self) -> u32 {
         self.sim.as_ref().map(|s| s.roads.revision).unwrap_or(0)
