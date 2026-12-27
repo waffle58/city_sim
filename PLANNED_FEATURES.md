@@ -85,7 +85,7 @@ These are implementation decisions to validate against the project, not dependen
 #
 
 #### PR 8 (77): `0.03-8-77-PreAlpha` — In-game performance HUD and measurement foundation
-**Status: in progress on PR #77.**
+**Status: merged in PR #77; GDScript parse correction tracked in PR #78.**
 
 Goal: replace the noisy legacy profiler presentation with a compact, always-available in-game performance HUD that reports the measurements needed to make rendering decisions. This is instrumentation and presentation infrastructure, not a visual-polish pass.
 
@@ -116,7 +116,7 @@ Goal: replace the noisy legacy profiler presentation with a compact, always-avai
 - Measure HUD/telemetry overhead with it enabled and disabled. No repeated console spam; no per-frame OS telemetry polling.
 - Verify graceful behavior when counters are unavailable or return transient errors.
 
-#### PR 9 (78): `0.03-9-78-PreAlpha` — Graphics performance baseline and renderer diagnostics
+#### PR 10 (79): `0.03-10-79-PreAlpha` — Graphics performance baseline and renderer diagnostics
 **Status: planned.**
 
 Goal: establish repeatable, representative performance baselines and close the remaining performance-relevant graphics-foundation work for 0.03. This PR contains no advanced visual effects or cosmetic polish.
@@ -368,7 +368,7 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 
 
 
-#### PR 10 (79): `0.03-10-79-PreAlpha` — Shared world-rendering foundation
+#### PR 11 (80): `0.03-11-80-PreAlpha` — Shared world-rendering foundation
 **Status: planned.**
 
 Goal: establish the reusable rendering infrastructure that Road and Terrain work will build on. This is the architectural replacement layer, not a renderer rewrite for its own sake. Keep Godot Forward+ and the existing GPU PBR pipeline.
@@ -392,7 +392,7 @@ Goal: establish the reusable rendering infrastructure that Road and Terrain work
 - Resident render data remains bounded in a controlled camera/world movement test; no premature promise of full streaming support.
 - Existing road and terrain visuals remain unchanged while the shared foundation is introduced behind the current renderers.
 
-#### PR 11 (80): `0.03-11-80-PreAlpha` — Road and terrain renderer migration
+#### PR 12 (81): `0.03-12-81-PreAlpha` — Road and terrain renderer migration
 **Status: planned.**
 
 Goal: move the current road and terrain presentation paths onto the shared rendering foundation before 0.04 road authoring or 0.05 terrain authoring expands their complexity. This PR replaces the current ad-hoc renderer implementations while preserving their existing geometry and visual behavior.
