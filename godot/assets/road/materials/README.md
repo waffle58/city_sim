@@ -15,7 +15,7 @@ Shared visual resources live under this Godot project folder and are loaded thro
 - Detail variation: shared low-contrast grayscale modulation.
 
 ## Mapping
-The shared road shader uses world-XZ projection in metres. Road ribbons and junction patches therefore share one continuous coordinate space, without segment-local UV phase resets. This is intentionally world-aligned and best suited to isotropic materials such as asphalt; directional materials may need road-aligned coordinates.
+The shared shader supports two coordinate modes. Isotropic materials such as asphalt use continuous world-XZ projection in metres, avoiding segment-local phase resets. Directional materials such as brushed concrete use road-aligned mesh UVs measured in metres. The concrete material tiles at its source's physical 2 m × 2 m scale, with stochastic rotation disabled so the brush direction remains coherent. Sidewalk UVs place the texture's horizontal axis across the sidewalk width (perpendicular to pedestrian travel); curb and shoulder UVs keep that axis along the road.
 
 ## Budget and replacement
 Use properly licensed seamless source maps with mipmaps and GPU compression. Reuse shared imported resources; never allocate unique maps per road segment. The asphalt and concrete albedo/ORM PNGs are the current source maps; the remaining SVGs are placeholders for shared detail variation and marking masks. Verify dimensions and import settings in Godot rather than assuming a fixed source resolution.
@@ -29,7 +29,7 @@ The default asphalt material enables stochastic hex tiling (Mikkelsen's contrast
 
 - The experiment uses the existing asphalt albedo.png and orm.png; no replacement texture or offline preprocessing is required for the shader technique itself.
 - Source maps must be seamless/tileable and have stochastic, non-directional content. If the current maps have visible edge seams or directional features, replace those source maps with properly licensed seamless equivalents before judging the method.
-- Concrete uses the stochastic sampler with reduced rotation/contrast so sidewalks and shoulders receive repetition breakup without copying asphalt's exact settings.
+- Concrete previously used stochastic rotation, but the brushed source texture is directional. The current concrete material disables stochastic tiling and uses road-aligned metric UVs so brush strokes do not randomly rotate or drift relative to the road.
 - Set use_stochastic_tiling to false on the asphalt ShaderMaterial to compare directly against the previous world-XZ single-sample mapping.
 - Stochastic mode uses six material texture reads per fragment (three albedo plus three ORM), versus two in the baseline. It may improve repetition while increasing GPU cost; compare with Godot Visual Profiler under identical camera/viewport conditions.
 - stochastic_rotation controls randomized rotation. Keep it low or zero for materials with directional grain or patterns. stochastic_contrast controls sharpness versus visible grid artifacts.
@@ -38,7 +38,7 @@ The default asphalt material enables stochastic hex tiling (Mikkelsen's contrast
 
 ## Shared anti-tiling and material response
 
-The stochastic hex-tiling sampler is enabled on both asphalt and concrete. Concrete uses a slightly reduced rotation/contrast setting, but the same sampling method, so sidewalks and shoulders receive the same repetition breakup as non-asphalt carriageways. Future non-asphalt catalogue entries should opt into this shared sampler unless their source maps are directional.
+The stochastic hex-tiling sampler is enabled on asphalt. Concrete uses a directional brushed source and therefore disables stochastic rotation/tiling; its UVs are road-aligned and measured in metres. Future non-asphalt materials should opt into stochastic tiling only when their source maps are isotropic.
 
 Concrete uses a stronger neutral lift and reduced desaturation to move sidewalks toward light poured concrete rather than a dark/brown cast. These are material parameters, not destructive edits to the source maps.
 
@@ -50,8 +50,8 @@ The shared shader also exposes an optional grayscale wear-mask texture and wear 
 
 ## Sidewalk and curb material sharing
 
-Sidewalk tops and curb/shoulder concrete use the same concrete ShaderMaterial resource and the same source maps and material parameters. This keeps the sidewalk visually continuous with the curb and means replacing the concrete source textures updates both surfaces together. Sidewalk expansion joints use a lightly tinted duplicate of that material; vertical sidewalk end caps use a solid neutral material because world-XZ projection is unsuitable for vertical faces. The sidewalk's generated top mesh remains a separate surface batch for geometry and future independent profile selection, not a separate texture set.
+Sidewalk tops and curb/shoulder concrete use the same concrete ShaderMaterial resource and source maps. The sidewalk top remains a separate geometry batch, but not a separate texture/material set. Both use the 2 m × 2 m source scale. Sidewalk UV axes are rotated relative to the curb/shoulder UVs so the texture's horizontal brushed lines run across the sidewalk width, perpendicular to the direction of travel; curb and shoulder strokes follow the road. Sidewalk expansion-joint geometry is currently disabled and intentionally omitted; it will return as a separate future feature with a dedicated joint texture or authored geometry. Vertical sidewalk end caps remain solid neutral because world-XZ projection is unsuitable for vertical faces.
 
 ## Sidewalk lighting isolation (PR 63)
 
-The generated road mesh provides positions, normals, UVs, and indices, but does not provide tangent vectors. The shared shader samples a tangent-space normal map while projecting texture coordinates from world XZ, which is not the same basis as the mesh's road-distance/lateral UVs. Until a correct world-projected normal basis or matching tangent data is implemented, the sidewalk material disables normal mapping. It also disables the ORM ambient-occlusion channel while the placeholder packed map is audited. Roughness remains sourced from the ORM green channel. These independent switches are exposed by the shared shader so future materials can opt in only when their map conventions and mesh basis are validated.
+The generated road mesh provides positions, normals, UVs, and indices, but does not provide tangent vectors. The shared shader exposes independent normal-map and AO controls; the current concrete material disables both while its normal-map basis and packed AO channel remain unverified. Roughness remains sourced from the ORM green channel. These switches are exposed so future materials can opt in only after their map conventions and mesh basis are validated.
