@@ -938,12 +938,26 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 - The road's ordinary-material visibility was restored. The direct-lighting issue remains open.
 
 
-## 2026-12-26 — [PR #74: `0.03-5-74-PreAlpha` — Road winding, culling, and lighting baseline correction](https://github.com/waffle58/city_sim/pull/74) (in progress)
+## 2026-12-26 — [PR #74: `0.03-5-74-PreAlpha` — Native PBR road-lighting comparison](https://github.com/waffle58/city_sim/pull/74) (merged)
 
 **What changed**
-- Replaced the neutral native-PBR comparison with corrective work based on the failed culling experiment and the external patch review.
+- Added a Graphics-panel toggle that temporarily applies a neutral, untextured native `StandardMaterial3D` override to the generated road mesh only.
+- Kept the road geometry, terrain material, camera, environment, ambient source, exposure, sun, and shadows unchanged during the comparison.
+- The user tested the comparison and reported no meaningful visual change. The diagnostic did not identify or resolve the lighting issue.
+- This comparison has been superseded by the corrective geometry and lighting work in PR #75.
+
+**Validation**
+- The user confirmed the toggle affected only the road and did not break the scene.
+- The native material comparison did not produce a useful lighting improvement.
+- The corrective PR #75 replaces this diagnostic rather than retaining it as a permanent Graphics-panel feature.
+
+
+## 2026-12-26 — [PR #75: `0.03-6-75-PreAlpha` — Road winding, culling, and lighting baseline correction](https://github.com/waffle58/city_sim/pull/75) (in progress)
+
+**What changed**
+- Replaced the ineffective neutral-material comparison with corrective work based on the failed culling experiment and the external patch review.
 - Corrected Godot front-face winding in generated road strips, markings, arrows, curb strips, sidewalk end caps, junction fans, and road-preview geometry. The bridge's generated road triangles now follow Godot's clockwise front-face convention.
-- Corrected terrain chunk triangle winding and expanded the terrain test to check full-, half-, and quarter-resolution index buffers while separately verifying upward-facing vertex normals.
+- Corrected terrain chunk triangle winding and expanded the terrain test to check full-resolution, LOD2, and LOD4 index buffers while separately verifying upward-facing vertex normals.
 - Enabled back-face culling for the shared opaque road shader and changed the terrain material from front-face culling to back-face culling, now that their generated front faces are corrected.
 - Made sky-based ambient illumination the startup default, raised sky energy to the proposed baseline, and reduced directional sun energy from 2.0 to 1.0 for a more balanced direct/fill-light relationship.
 - Applied the external patch's candidate material calibration: darker asphalt tint and brighter, more neutral concrete. These are visual calibration candidates and still require in-engine review.
