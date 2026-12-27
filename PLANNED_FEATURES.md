@@ -6,9 +6,9 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. Active release PR: **PR 6 (75): `0.03-6-75-PreAlpha`**. PRs 1 (69), 2 (70), 3 (71), 4 (72/73), and 5 (74) are merged; the next planned release PR is **PR 7 (76)**.
+- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. Active release PR: **PR 7 (76): `0.03-7-76-PreAlpha`**. PRs 1 (69), 2 (70), 3 (71), 4 (72/73), 5 (74), and 6 (75) are merged; the next planned release PR is **PR 8 (77)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-6-75-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.03-7-76-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Completed release: 0.02 — road/editor stabilization
@@ -282,27 +282,38 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 - Do not retain the comparison as a permanent graphics feature; it did not isolate a useful cause of the dim/muddy result.
 
 #### PR 6 (75): `0.03-6-75-PreAlpha` — Road winding, culling, and lighting baseline correction
+**Status: merged.** User testing reports a substantially brighter scene. Grass may need material tuning; the visible road/terrain gap is deferred to road/terrain integration. Shadow behavior still needs a repeatable caster test.
+
+- Corrected generated road and terrain triangle winding, then enabled back-face culling for the opaque road and terrain surfaces.
+- Applied the candidate asphalt and concrete color calibration from the reviewed external patch.
+- Raised procedural sky energy and reduced direct sun energy.
+- Important serialized-setting correction: `ambient_light_source = 3` means `AMBIENT_SOURCE_DISABLED`, not sky ambient. The Graphics-panel toggle can enable sky ambient at runtime; do not describe it as enabled by default until the scene resource is changed to enum value 2.
+- The neutral native-PBR comparison was removed because it did not materially change the user's result.
+
+#### PR 7 (76): `0.03-7-76-PreAlpha` — Shadow test tools and PSSM controls
 **Status: active implementation.**
 
 **Implementation**
-- Correct generated triangle winding to Godot's clockwise front-face convention before enabling back-face culling. Audit every generated road surface path: asphalt/concrete strips, sidewalks, lane markings, marking patterns, arrows, curb ramps, sidewalk end caps, junction fans, and road-preview geometry.
-- Correct terrain chunk triangle winding consistently for the full-resolution, LOD2, and LOD4 index buffers. Keep upward-facing terrain vertex normals; winding and normals are separate checks.
-- Enable `cull_back` on the opaque road shader and `CULL_BACK` on the terrain material only after their index buffers have the corrected orientation. Do not blindly copy winding assumptions between differently oriented curb/cap surfaces.
-- Make sky ambient the default environment source rather than a fixed ambient color, with the Graphics-panel toggle still able to disable it. Use the revised sky energy and lower directional sun energy as a balanced starting point; do not use exposure/tonemap white-point changes to hide lighting errors.
-- Calibrate asphalt and concrete base colors independently of lighting. Current candidate values follow the visually reviewed external patch; they remain subject to in-engine review for clipping and texture detail.
-- Remove the neutral native-PBR comparison toggle. It did not materially change the user's result and is not the fix.
-- Keep terrain procedural noise/maps in the separate terrain milestone. Do not add terrain material scope here.
+- Add a simple 2 m editor-only shadow probe cube accessible from the Editor tools panel in every editor mode. The user selects asphalt, concrete, or neutral grey, enables placement, and left-clicks terrain to place a shadow caster.
+- Show a translucent cyan placement ghost at the terrain hit point. The ghost must not cast shadows; placed cubes must cast shadows.
+- Provide a Clear button. Probe objects are temporary session tools, not city entities and not serialized into saves.
+- Add Graphics-panel controls for directional shadow maximum distance and the near PSSM split fraction. Keep the existing two-split PSSM mode and current scene defaults until visual testing establishes a better balance.
+- Keep the floating-road shadow gap assigned to the later road/terrain transition work. Do not hide it by distorting shadow bias, distance, or cascade settings.
+
+**Distance-based shadow strategy**
+- Use DirectionalLight3D maximum shadow distance to bound the camera region requiring directional shadow maps. Tune it against the actual camera zoom range and city visibility needs.
+- Tune PSSM near/far split placement to preserve useful close-range resolution without wasting most of the shadow map on an unrepresentative near slice.
+- For future city-scale rendering, combine geometry LOD/HLOD and distance-based visibility with deliberate shadow-caster policy. Prefer simplified shadow proxies or lower-detail LODs for distant assets where their silhouettes still matter; omit distant shadow casting only where the visual contribution is negligible.
+- Do not assume visibility-range culling alone is a shadow LOD system. Avoid abrupt shadow popping, missing silhouettes, and a visible cutoff ring.
+- Benchmark shadow-map generation and GPU frame time separately from CPU scene processing. Do not move per-pixel lighting/shadow work into Rust.
 
 **Validation gate**
-- `cargo verify` and Rust tests pass, including terrain winding checks for all three LOD index buffers.
-- Godot 4.7.2 project refresh, GDExtension rebuild, and GDScript/shader/resource parsing succeed.
-- Verify road front-face orientation for every generated surface family, including both curb sides and both sidewalk cap ends; no surface may disappear or shade inside-out.
-- Verify terrain renders from above, underside is culled, and all LODs preserve the same front-face orientation.
-- Verify normals remain aligned with the intended geometric surfaces; do not treat corrected winding as proof that supplied normals or tangent bases are correct.
-- Sky ambient is enabled at startup and the scene no longer starts with black/disabled fill. The toggle still disables fill intentionally.
-- Check morning/noon/evening direct-light response and shadows on actual roads and terrain. Compare against the external reference screenshot under a comparable camera and sun position.
-- Confirm asphalt remains textured rather than simply dark, and concrete remains neutral without clipping or losing its texture variation.
-- Record GPU frame time after the geometry/culling changes. No Rust-side lighting, custom `light()` function, tone-map white-point compensation, or terrain noise work is in scope.
+- Godot 4.7.2 project refresh, GDScript parsing, and scene/resource loading succeed.
+- Place multiple cubes at increasing distances from the camera. Verify the placement ghost follows terrain picking, does not cast a shadow, and is hidden over UI; placed cubes cast and receive shadows.
+- Verify material selection changes only the cube material, Clear removes every placed probe, and Escape exits placement without leaving the UI button visually pressed.
+- Sweep the directional shadow maximum distance and near-split fraction. Inspect sharpness, split transitions, fade behavior, and cutoff at multiple camera zooms and morning/noon/evening sun positions.
+- Record GPU frame time and compare identical camera/workload settings before and after any later shadow LOD change.
+- Keep terrain texturing and the floating road/terrain edge transition out of this PR.
 
 
 ### 0.04 — road authoring and editor foundations
