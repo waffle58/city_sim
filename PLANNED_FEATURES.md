@@ -6,9 +6,9 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.02**. Merged release PRs: **PR 1 (55), PR 2 (56), PR 3 (57), PR 4 (58), PR 5 (59), PR 6 (60), PR 7 (61), PR 7 visual follow-up (62), PR 8 (63), PR 9 (64)**. Next is **PR 10 (65): `0.02-10-65-PreAlpha`**.
+- Current update: **0.02**. Merged release PRs: **PR 1 (55), PR 2 (56), PR 3 (57), PR 4 (58), PR 5 (59), PR 6 (60), PR 7 (61), PR 7 visual follow-up (62), PR 8 (63), PR 9 (64), PR 10 (65)**. Next is **PR 11 (66): `0.02-11-66-PreAlpha`**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.02-10-65-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.02-11-66-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Current release: 0.02 — road/editor stabilization
@@ -166,8 +166,18 @@ These are implementation decisions to validate against the project, not dependen
 - Keep normal mapping and AO disabled pending their separate audit.
 - Confirm the material has explicit albedo, ORM, and normal texture bindings; the shader's default-white albedo fallback must never silently stand in for the concrete source texture.
 
-### PR 11 (66): `0.02-11-66-PreAlpha` — Topology-aware intersections and live preview
-**Status: planned; next major road-system milestone after PRs 5–7 are validated.**
+### PR 12 (67): `0.02-12-67-PreAlpha` — Baseline lighting and material calibration
+**Status: high priority; schedule immediately after the current concrete tuning and before the next major visual/content milestone.**
+
+- Establish a deliberate baseline environment: world/sky contribution, directional sunlight, ambient/indirect fill, and consistent exposure/tonemapping. Avoid using unlit materials or arbitrary emission as substitutes for a functioning lighting setup.
+- Add a repeatable neutral-daylight material test scene or test setup with representative road asphalt, brushed concrete sidewalk/curb, markings, and neutral reference surfaces. Keep camera, exposure, and lighting fixed for material comparisons.
+- Calibrate albedo response under that baseline. Compare source textures to rendered surfaces while accounting for sRGB import, albedo tint, roughness, normal response, and ambient occlusion; audit texture channel conventions before enabling normal/AO maps.
+- Ensure concrete remains a neutral light grey rather than becoming warm/brown, and remains legible in both direct sun and indirect/shadowed conditions without relying on excessive albedo multipliers.
+- Document the baseline lighting/exposure values so future material authoring and asset reviews use the same reference conditions.
+- Treat this as a high-priority rendering foundation: it should precede detailed visual polish and inform vehicle, building, terrain, and citizen material work.
+
+### PR 13 (68): `0.02-13-68-PreAlpha` — Topology-aware intersections and live preview
+**Status: planned; major road-system milestone after the current cross-section and material validation.**
 
 - Replace provisional junction surfaces with topology-aware intersection boundaries and robust polygon triangulation. Preserve concave inner corners and intended road footprints.
 - Support acute and near-tangent approaches, unequal widths/lane counts, T-junctions, multi-arm junctions, overlapping roads, multiple crossings, endpoint-adjacent intersections, and nearby intersections.
@@ -890,8 +900,8 @@ The PRs should remain coherent and substantial. Do not split each technique into
 - In Godot 4.7.2, verify legacy save loading, 1/2/3-lane one-way profiles, both travel directions, asymmetric two-way roads, one-sided/no sidewalks, curb dimensions, sidewalk surface orientation/scale, each marking style/color, and editor/debug-only arrows and nodes.
 - Compare close and overview visuals for asphalt paint integration and concrete sidewalk color. Check mesh winding, curb normals, and the transition where sidewalks/curbs meet junction patches.
 
-**Next milestone — proper intersections**
-- With the per-side cross-section and marking controls established, resume the topology-aware intersection system. Intersections must own junction geometry, curb returns, crosswalks, stop bars, turn arrows, and lane continuity; segment-end marking clearances remain provisional until then.
+**Next milestone — baseline lighting and material calibration**
+- Establish consistent daylight, environment fill, exposure, and tone mapping before judging road material brightness or moving into broad visual polish. Proper intersections remain planned as PR 13 (68), after the lighting foundation and current cross-section validation. Intersections must own junction geometry, curb returns, crosswalks, stop bars, turn arrows, and lane continuity; segment-end marking clearances remain provisional until then.
 
 
 ## Editor modes, input, and road visual backlog — post-0.02 stabilization
@@ -916,7 +926,7 @@ The PRs should remain coherent and substantial. Do not split each technique into
 - Future terrain integration: free road edges should blend with terrain (terrain rises to the road or the road is inset); road ends should eventually terminate smoothly. Coordinate this with the terrain-aware cross-section rather than adding permanent crude end walls.
 - Keep sidewalk expansion joints removed for now. Later, reintroduce them as a distinct authored feature using a dedicated joint texture or custom geometry, after the base concrete material and UV orientation are validated.
 - Sidewalk tops share the exact concrete ShaderMaterial resource used by curb/shoulder concrete. Keep the top as a separate geometry batch, but do not maintain a separate sidewalk texture/material set; replacing the concrete source maps updates both. Directional concrete uses road-aligned 2 m × 2 m metric UVs; sidewalk brush strokes run across sidewalk width and curb/shoulder strokes run along the road. Expansion-joint geometry is currently absent; vertical end caps remain solid neutral.
-- Continue checking sidewalk brightness against the source albedo and lighting. The shared concrete material currently disables normal mapping and AO while those map conventions are audited; do not compensate with arbitrary tint alone.
+- Continue checking sidewalk brightness against the source albedo and lighting. The current concrete tuning uses a neutral albedo lift; treat it as provisional until the high-priority baseline lighting/material-calibration milestone (PR 12/67) is complete. The shared concrete material keeps normal mapping and AO disabled while those map conventions are audited.
 - Replace the current straight curb ramp with a configurable circular/quarter-round curb profile in a later geometry pass. Define the arc in cross-section space and sweep it along the road frame; keep curb radius, height, and width explicit rather than approximating the curve with a texture or a single flat chamfer.
 - One-way roads must always receive the appropriate outer sideline. Add regression/visual coverage for both A-to-B and B-to-A configurations and for 1+ lane one-way roads.
 
