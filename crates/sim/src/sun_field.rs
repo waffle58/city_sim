@@ -265,16 +265,28 @@ mod tests {
     }
 
     #[test]
-    fn negative_sun_direction_sweeps_from_opposite_edge() {
+    fn negative_sun_direction_projects_shadow_toward_positive_x() {
         let mut heights = vec![0.0; 7 * 3];
         heights[1 * 7 + 1] = 10.0;
         let mut f = field(7, 3, heights);
         f.rebuild([-1.0, 0.0], 0.5).unwrap();
-        assert!(f.ceilings()[1 * 7 + 0] > 9.0);
+        assert_eq!(f.ceilings()[1 * 7 + 0], 0.0);
         assert_eq!(f.ceilings()[1 * 7 + 1], 10.0);
-        assert_eq!(f.ceilings()[1 * 7 + 6], 0.0);
+        assert!(f.ceilings()[1 * 7 + 2] > 9.0);
     }
 
+    #[test]
+    fn z_major_layout_projects_shadow_along_z_axis() {
+        let mut heights = vec![0.0; 3 * 7];
+        heights[5 * 3 + 1] = 10.0;
+        let mut f = field(3, 7, heights);
+        f.rebuild([0.0, 1.0], 0.5).unwrap();
+        let drop = 0.5f32.tan();
+        assert!((f.ceilings()[4 * 3 + 1] - (10.0 - drop)).abs() < 1.0e-5);
+        assert!((f.ceilings()[3 * 3 + 1] - (10.0 - 2.0 * drop)).abs() < 1.0e-5);
+    }
+
+    #[test]
     #[test]
     fn diagonal_sweep_carries_upstream_height() {
         let mut heights = vec![0.0; 8 * 8];
