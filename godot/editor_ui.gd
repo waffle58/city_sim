@@ -102,7 +102,7 @@ func _build_toolbar() -> void:
 	toolbar.anchor_right = 1.0
 	toolbar.anchor_top = 0.0
 	toolbar.anchor_bottom = 0.0
-	toolbar.offset_left = -380
+	toolbar.offset_left = -460
 	toolbar.offset_right = -20
 	toolbar.offset_top = 20
 	toolbar.offset_bottom = 56
