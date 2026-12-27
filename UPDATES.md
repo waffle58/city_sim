@@ -1225,3 +1225,14 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Use linear sub-cell texture reconstruction with a narrow visibility threshold, prioritizing sharp boundaries over broad filtering.
 - Continue with independent geometric sweep validation, contour/polygon reconstruction experiments, complete material/transition integration, and deterministic distance-based calibration.
 - Validate the complete renderer at 100m, 250m, 500m, and 1km; measure CPU generation, texture upload, GPU cost, memory, and frame-time percentiles. No runtime or performance result is claimed yet.
+
+
+## Pending — SunField contour reconstruction and leakage correction (PR #92)
+
+**Status: draft / implementation in progress.**
+
+- Reproduce the cube comparison with matched sun, receiver, and camera settings; compare SunField against PSSM as the geometric reference.
+- Trace and correct leakage across caster footprint rasterization, directional sweep interpolation, texture filtering, and receiver-height thresholding. Do not conceal leakage by globally shrinking shadows.
+- Add interpolated contour extraction and triangulated polygon presentation as an optional path over the raster field; retain raw raster for A/B comparison.
+- Validate polygon area, centroid, and boundary deviation against an independent projected-caster reference. Preserve holes/disconnected regions where present.
+- Keep PSSM and its current transition settings. Treat relative shadow darkness as a separate later calibration.
