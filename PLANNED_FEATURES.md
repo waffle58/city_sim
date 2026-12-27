@@ -8,10 +8,33 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
 - Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. PRs 1 (69) through 10 (79) are merged; the next planned release PR is **PR 11 (80)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-10-79-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.03-20-91-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Active release: 0.03 — shadow and graphics overhaul
+
+### PR 20 (91): `0.03-20-91-PreAlpha` — SunField graphics quality overhaul
+**Status: draft / implementation in progress. Keep this as one unified PR.**
+
+This PR improves the complete hybrid SunField renderer rather than splitting sampling, caster accuracy, reconstruction, and integration into separate changes. Visual priority is sharp, correctly sized shadows; smoothing must not dilate footprints or hide errors.
+
+**Unified implementation scope**
+1. Decouple SunField sampling resolution from terrain mesh resolution; compare 1m and 0.5m grids with explicit memory and upload budgets.
+2. Resample authoritative terrain heights into the shadow grid and preserve world-space origin/cell alignment.
+3. Correct sub-cell caster coverage for sites, buildings, roads, and debug geometry; avoid systematic expansion from grid rounding.
+4. Validate the directional sweep against an independent geometric ray reference over cardinal, diagonal, shallow-sun, and varied-height scenes.
+5. Add conservative contour/polygon reconstruction as an optional presentation path; compare it against raw raster and narrow edge-aware reconstruction. Preserve source boundaries and prohibit dilation/aggressive simplification.
+6. Integrate all paths into the Godot terrain material with independent diagnostics, stable PSSM overlap, and correct terrain PBR behavior.
+7. Calibrate the complete result at 100m, 250m, 500m, and 1km before terrain imposters take over.
+8. Measure worker CPU time, snapshot cost, texture creation/upload, GPU cost, memory, and frame-time percentiles. Capture target RX 580 results when available.
+
+**Completion gate**
+- No visible caster-footprint inflation or systematic shadow-size error in deterministic reference scenes.
+- Sharp silhouettes without blocky cell boundaries, broad blur, contour ringing, or polygon cracks.
+- Raw raster, filtered, and polygon paths can be compared on identical inputs.
+- PSSM remains available; transition distances change only after full-range visual calibration.
+- Cargo tests/build, GDExtension build, Godot 4.7.2 parse/runtime, save/load, and target-hardware measurements are recorded honestly.
+
 
 ### PR 12 (81): `0.03-12-81-PreAlpha` — Shadow, graphics, renderer, and editor usability overhaul
 **Status: draft / implementation in progress.**

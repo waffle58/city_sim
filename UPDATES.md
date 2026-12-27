@@ -1203,9 +1203,9 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Source changes prepared; Cargo/Godot runtime and target-GPU visual validation remain required. No runtime success or performance improvement is claimed.
 
 
-## 2026-12-27 — PR #90: SunField quality, footprint accuracy, and boundary reconstruction
+## 2026-12-27 — [PR #90: SunField quality, footprint accuracy, and boundary reconstruction](https://github.com/waffle58/city_sim/pull/90)
 
-**Status: implementation in progress.**
+**Status: merged.**
 
 - Target the SunField operating range of roughly 100 m to 500 m–1 km, before terrain imposters take over.
 - Decouple SunField sampling resolution from terrain mesh resolution and compare 1 m and 0.5 m grids under explicit memory and upload budgets.
@@ -1214,3 +1214,14 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Prototype optional boundary reconstruction (geometry-aware smoothing and/or contour/polygon conversion) as a separate stage over the field. It must preserve the underlying shadow footprint rather than hide incorrect caster coverage.
 - Compare raw, filtered, and reconstructed outputs on identical deterministic casters; report CPU generation, upload, GPU cost, memory, and visual error separately.
 - Keep PSSM for near and complex geometry and retain the existing hybrid transition until field quality is validated. No performance or quality improvement is claimed before runtime and target-hardware measurements.
+
+
+## Pending — [PR #91: SunField graphics quality overhaul](https://github.com/waffle58/city_sim/pull/91)
+
+**Status: draft / implementation in progress.**
+
+- Decouple the SunField sampling grid from terrain mesh resolution. The first implementation uses a 1m grid and samples authoritative terrain heights in world space.
+- Rasterize site and debug-box footprints by testing cell centers against their actual bounds rather than blindly expanding floor/ceil index ranges.
+- Use linear sub-cell texture reconstruction with a narrow visibility threshold, prioritizing sharp boundaries over broad filtering.
+- Continue with independent geometric sweep validation, contour/polygon reconstruction experiments, complete material/transition integration, and deterministic distance-based calibration.
+- Validate the complete renderer at 100m, 250m, 500m, and 1km; measure CPU generation, texture upload, GPU cost, memory, and frame-time percentiles. No runtime or performance result is claimed yet.

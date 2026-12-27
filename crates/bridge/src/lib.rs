@@ -558,58 +558,81 @@ impl CityBridge {
     fn request_sun_field(&self, request_id: i64, sun_x: f32, sun_z: f32, sun_elevation: f32) -> bool {
         let Some(s) = &self.sim else { return false; };
         let terrain = &s.terrain;
-        let mut heights: Vec<f32> = terrain.heights.iter()
-            .map(|h| *h as f32 * sim::HEIGHT_UNIT).collect();
+        // Keep the shadow sampling grid independent from terrain-mesh resolution.
+        // 1m is the initial quality/performance target; compare 0.5m in the
+        // calibration scene before lowering the production value.
+        const SUNFIELD_CELL_SIZE: f32 = 1.0;
+        let world_width = (terrain.cols.saturating_sub(1) as f32) * terrain.cell_size;
+        let world_depth = (terrain.rows.saturating_sub(1) as f32) * terrain.cell_size;
+        let width = (world_width / SUNFIELD_CELL_SIZE).ceil() as usize + 1;
+        let height = (world_depth / SUNFIELD_CELL_SIZE).ceil() as usize + 1;
+        let cell_size = SUNFIELD_CELL_SIZE;
+        let origin = terrain.origin;
+        let mut heights = Vec::with_capacity(width.saturating_mul(height));
+        for z in 0..height {
+            let world_z = origin[1] + z as f32 * cell_size;
+            for x in 0..width {
+                let world_x = origin[0] + x as f32 * cell_size;
+                heights.push(terrain.height_at(world_x, world_z));
+            }
+        }
+
+        // Stamp site footprints by testing cell centers against the actual
+        // footprint. This avoids floor/ceil expansion at every edge.
         for site in &s.sites {
-            let center_x = ((site.pos[0] - terrain.origin[0]) / terrain.cell_size).round() as i32;
-            let center_z = ((site.pos[1] - terrain.origin[1]) / terrain.cell_size).round() as i32;
             let top = terrain.height_at(site.pos[0], site.pos[1]) + 6.0;
-            let radius = (1.5 / terrain.cell_size).ceil() as i32;
-            for dz in -radius..=radius {
-                for dx in -radius..=radius {
-                    let x = center_x + dx;
-                    let z = center_z + dz;
-                    if x < 0 || z < 0 || x >= terrain.cols as i32 || z >= terrain.rows as i32 { continue; }
-                    let world_x = terrain.origin[0] + x as f32 * terrain.cell_size;
-                    let world_z = terrain.origin[1] + z as f32 * terrain.cell_size;
-                    if (world_x - site.pos[0]).abs() <= 1.5 && (world_z - site.pos[1]).abs() <= 1.5 {
-                        let index = z as usize * terrain.cols as usize + x as usize;
+            let min_x = (((site.pos[0] - 1.5 - origin[0]) / cell_size).floor() as i32).max(0);
+            let max_x = (((site.pos[0] + 1.5 - origin[0]) / cell_size).ceil() as i32).min(width as i32 - 1);
+            let min_z = (((site.pos[1] - 1.5 - origin[1]) / cell_size).floor() as i32).max(0);
+            let max_z = (((site.pos[1] + 1.5 - origin[1]) / cell_size).ceil() as i32).min(height as i32 - 1);
+            for z in min_z..=max_z {
+                for x in min_x..=max_x {
+                    let world_x = origin[0] + x as f32 * cell_size;
+                    let world_z = origin[1] + z as f32 * cell_size;
+                    if (world_x - site.pos[0]).abs() <= 1.5
+                        && (world_z - site.pos[1]).abs() <= 1.5 {
+                        let index = z as usize * width + x as usize;
                         heights[index] = heights[index].max(top);
                     }
                 }
             }
         }
-        // Rasterize session-only box casters into the same height grid. Their
-        // top surfaces become real SunField occluders, not merely PSSM meshes.
+
+        // Box casters use cell-center inclusion rather than expanded grid
+        // bounds. Their sub-cell position is retained in the coverage test.
         for caster in &self.sunfield_debug_casters {
             let [cx, cz, half_x, half_z, top] = *caster;
-            let min_x = (((cx - half_x - terrain.origin[0]) / terrain.cell_size).floor() as i32).max(0);
-            let max_x = (((cx + half_x - terrain.origin[0]) / terrain.cell_size).ceil() as i32).min(terrain.cols as i32 - 1);
-            let min_z = (((cz - half_z - terrain.origin[1]) / terrain.cell_size).floor() as i32).max(0);
-            let max_z = (((cz + half_z - terrain.origin[1]) / terrain.cell_size).ceil() as i32).min(terrain.rows as i32 - 1);
+            let min_x = (((cx - half_x - origin[0]) / cell_size).floor() as i32).max(0);
+            let max_x = (((cx + half_x - origin[0]) / cell_size).ceil() as i32).min(width as i32 - 1);
+            let min_z = (((cz - half_z - origin[1]) / cell_size).floor() as i32).max(0);
+            let max_z = (((cz + half_z - origin[1]) / cell_size).ceil() as i32).min(height as i32 - 1);
             for z in min_z..=max_z {
                 for x in min_x..=max_x {
-                    let index = z as usize * terrain.cols as usize + x as usize;
-                    heights[index] = heights[index].max(top);
+                    let world_x = origin[0] + x as f32 * cell_size;
+                    let world_z = origin[1] + z as f32 * cell_size;
+                    if (world_x - cx).abs() <= half_x && (world_z - cz).abs() <= half_z {
+                        let index = z as usize * width + x as usize;
+                        heights[index] = heights[index].max(top);
+                    }
                 }
             }
         }
-        // Road points are sampled from the rendered road mesh. Stamp a small
-        // footprint so narrow road surfaces survive rasterization at terrain resolution.
+
+        // Road samples are mapped to the nearest high-resolution cell.
         for point in &self.sunfield_road_points {
-            let x = ((point[0] - terrain.origin[0]) / terrain.cell_size).round() as i32;
-            let z = ((point[2] - terrain.origin[1]) / terrain.cell_size).round() as i32;
-            if x >= 0 && z >= 0 && x < terrain.cols as i32 && z < terrain.rows as i32 {
-                let index = z as usize * terrain.cols as usize + x as usize;
+            let x = ((point[0] - origin[0]) / cell_size).round() as i32;
+            let z = ((point[2] - origin[1]) / cell_size).round() as i32;
+            if x >= 0 && z >= 0 && x < width as i32 && z < height as i32 {
+                let index = z as usize * width + x as usize;
                 heights[index] = heights[index].max(point[1]);
             }
         }
         let job = SunFieldJob {
             request_id,
-            width: terrain.cols as usize,
-            height: terrain.rows as usize,
-            cell_size: terrain.cell_size,
-            origin: terrain.origin,
+            width,
+            height,
+            cell_size,
+            origin,
             heights,
             sun_direction: [sun_x, sun_z],
             sun_elevation,
