@@ -1354,3 +1354,12 @@ Implement one integrated hybrid shadow path rather than another research-only mi
 - Make SunField-only mode bypass the near-camera blend fade, while combined mode transitions from PSSM to SunField across a fixed overlap band.
 - Feed benchmark/placed box casters and sampled road surface geometry into the Rust height snapshot; rebuild when those external caster inputs change.
 - Validate terrain appearance, road and cube occlusion, transition continuity, worker invalidation, and actual GPU upload/runtime behavior before considering this production-ready.
+
+
+### PR #89 — Terrain PBR restoration and SunField diagnostics
+
+- Preserve Godot's standard spatial PBR lighting for terrain; do not replace it with a custom light function merely to apply SunField visibility.
+- Apply broad SunField visibility in the terrain material while retaining PSSM for near-field/dynamic/complex shadows and the existing distance blend.
+- Report shadowed-cell count, percentage, and maximum shadow depth from the completed Rust field. A texture marked active is not sufficient evidence of meaningful occlusion.
+- Include the external caster revision in worker results and reject results built from obsolete road/debug-caster snapshots.
+- Validate with PSSM disabled and SunField enabled using deterministic benchmark casters; confirm terrain appearance, shadow direction, field bounds, and combined-mode transition in Godot 4.7.2. Then compare PSSM-only and hybrid output on the target RX 580.
