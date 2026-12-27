@@ -288,11 +288,14 @@ fn run_sunfield_worker(
         let result = match sim::SunField::new(
             job.width, job.height, job.cell_size, job.origin, job.heights,
         ) {
-            Ok(mut field) => match field.rebuild(job.sun_direction, job.sun_elevation) {
+            Ok(mut field) => {
+                // Snapshot receiver heights before rebuild mutably borrows the field.
+                let ground_heights = field.heights().to_vec();
+                match field.rebuild(job.sun_direction, job.sun_elevation) {
                 Ok(ceilings) => {
                     let mut shadowed_cells = 0usize;
                     let mut max_shadow_depth = 0.0f32;
-                    for (ceiling, ground) in ceilings.iter().zip(field.heights().iter()) {
+                    for (ceiling, ground) in ceilings.iter().zip(ground_heights.iter()) {
                         let depth = (*ceiling - *ground).max(0.0);
                         if depth > 0.24 {
                             shadowed_cells += 1;
@@ -322,6 +325,7 @@ fn run_sunfield_worker(
                     ceilings: Vec::new(), shadowed_cells: 0, max_shadow_depth: 0.0,
                     error: Some(error.to_string()),
                 },
+                }
             },
             Err(error) => SunFieldResult {
                 request_id: job.request_id, width: job.width, height: job.height,
@@ -1000,7 +1004,7 @@ impl CityBridge {
 
         // Append one ribbon strip. UVs are metric road-local coordinates; directional
         // sidewalk brushing swaps the axes so brush strokes run across the path.
-        let mut append_strip = |positions: &mut Vec<Vector3>,
+        let append_strip = |positions: &mut Vec<Vector3>,
                                 normals: &mut Vec<Vector3>,
                                 uvs: &mut Vec<Vector2>,
                                 indices: &mut Vec<i32>,
