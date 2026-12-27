@@ -85,6 +85,7 @@ func spawn_benchmark_layout() -> void:
 			caster.position = Vector3(x, ground_y + height * 0.5, z)
 			add_child(caster)
 			placed_cubes.append(caster)
+	_sync_sunfield_debug_casters()
 	print("Spawned deterministic SunField benchmark layout: %d casters." % placed_cubes.size())
 
 func clear_placed_cubes() -> void:
@@ -92,6 +93,25 @@ func clear_placed_cubes() -> void:
 		if is_instance_valid(cube):
 			cube.queue_free()
 	placed_cubes.clear()
+	_sync_sunfield_debug_casters()
+
+func _sync_sunfield_debug_casters() -> void:
+	if bridge == null or not bridge.has_method("set_sunfield_debug_casters"):
+		return
+	var records := PackedFloat32Array()
+	for cube in placed_cubes:
+		if not is_instance_valid(cube) or cube.mesh == null:
+			continue
+		var bounds: AABB = cube.mesh.get_aabb()
+		var center := cube.global_transform * bounds.get_center()
+		var half := bounds.size * 0.5
+		var scale := cube.global_transform.basis.get_scale().abs()
+		records.append(center.x)
+		records.append(center.z)
+		records.append(maxf(half.x * scale.x, 0.1))
+		records.append(maxf(half.z * scale.z, 0.1))
+		records.append((cube.global_transform * Vector3(bounds.position.x, bounds.position.y + bounds.size.y, bounds.position.z)).y)
+	bridge.set_sunfield_debug_casters(records)
 
 func _process(_delta: float) -> void:
 	if not is_active or preview == null:
@@ -143,6 +163,7 @@ func _place_cube(ground_point: Vector3) -> void:
 	)
 	add_child(cube)
 	placed_cubes.append(cube)
+	_sync_sunfield_debug_casters()
 	print("Placed %s shadow test cube at %s" % [
 		["Asphalt", "Concrete", "Neutral grey"][material_index],
 		cube.position
