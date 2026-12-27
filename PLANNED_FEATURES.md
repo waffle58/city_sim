@@ -6,9 +6,9 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. Active release PR: **PR 2 (70): `0.03-2-70-PreAlpha`**. PR 1 (69) is merged; the next planned release PR is **PR 3 (71)**.
+- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. Active release PR: **PR 3 (71): `0.03-3-71-PreAlpha`**. PRs 1 (69) and 2 (70) are merged; the next planned release PR is **PR 4 (72)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-2-70-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.03-3-71-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Completed release: 0.02 — road/editor stabilization
@@ -221,34 +221,48 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 - The user's Godot test showed that the terrain culling change was incorrect and that the neutral override did not produce convincing illumination. PR 1 was merged as an initial baseline, but its visual acceptance gate was not met. PR 2 corrects the terrain visibility regression and adds a controlled material/lighting test rig before further lighting changes.
 
 
-#### PR 2 (70): `0.03-2-70-PreAlpha` — Rendering test rig and terrain visibility correction
+#### PR 2 (70): `0.03-2-70-PreAlpha` — Terrain visibility correction and lighting diagnostics
+**Status: merged; diagnostic cube was not visible in the user's runtime and did not establish lighting behavior.**
+
+- Restore terrain material `cull_mode = 1`, the setting confirmed by runtime testing to show terrain from above.
+- Replace the misleading winding assertion with a narrow Rust test that verifies flat terrain vertex normals point upward.
+- A primitive test cube/material selector and optional city-isolation controls were added, but the user could not see the cube and did not find it useful as a road-material test. PR 3 removes this rig; do not reintroduce it.
+- Keep only the small reversible neutral override on the actual generated road and terrain meshes as an optional diagnostic. It is not the primary deliverable or a substitute for working material maps.
+- PR 2 did not fix direct sunlight or establish correct geometric shadow behavior. Those remain open until tested on the actual road and terrain.
+
+#### PR 3 (71): `0.03-3-71-PreAlpha` — Road material maps and geometry integration
 **Status: active implementation.**
 
-- Restore terrain material `cull_mode = 1`, the setting confirmed by the user's runtime test to show the terrain from above. Do not infer Godot's rasterizer winding from a normals-alignment test.
-- Replace the misleading winding test with a narrow Rust test that verifies flat terrain vertex normals point upward. Keep rasterizer-facing orientation as a Godot-side visual test.
-- Replace the fixed-world-position lighting pillar with a developer test rig positioned at the initial camera's ground-view center. The rig contains a 4 m BoxMesh dev cube and a neutral ground plane that can receive its shadow.
-- Add a Graphics-panel material selector for the actual loaded asphalt, concrete, marking, yellow marking, and terrain materials, plus a neutral PBR baseline. Switching material updates the cube without rebuilding or mutating city materials.
-- Add an optional isolation toggle that hides existing city renderers and debug geometry while preserving their prior visibility states. Toggling isolation off, or disabling the rig, restores those states. Never remove city nodes or mutate simulation data.
-- Keep the existing neutral road/terrain override as a separate test so generated city meshes can be compared against the primitive cube.
-- Expose read-only material references from the road and terrain renderers for the test rig; do not duplicate or replace the authoritative material resources.
-- Keep the renderer method unchanged: Godot Forward+ GPU PBR, DirectionalLight3D, and the existing PSSM shadows. This PR adds diagnostics and restores terrain visibility; it does not claim the lighting pipeline is fixed.
+**Priority order**
+1. Make the existing albedo, normal, and ORM maps work as one coherent PBR material set on the actual generated road, sidewalk, curb, and marking geometry.
+2. Correct geometry normals for graded road strips and paint overlays; do not hardcode upward normals where the road surface slopes.
+3. Generate tangent bases from the exact UVs and normals supplied to each generated surface. Tangents must match the texture coordinate system used by the shader.
+4. Preserve continuous asphalt/marking texture placement with world-XZ UVs authored into the mesh; keep directional concrete on road-aligned metric UVs. The shader samples mesh UVs in both cases, so tangent generation and texture projection agree.
+5. Enable concrete's existing normal and AO maps with a restrained normal strength. Preserve the asphalt map set and stochastic tiling, then verify the ORM convention (R=AO, G=roughness, B=metallic) and correct import color spaces (albedo sRGB; normal/ORM linear with normal-map import for the normal texture).
+6. Recheck direct sunlight and geometric shadows on the real road and terrain after material/geometry integration. Do not make a lighting success claim from neutral overrides or shader highlights alone.
 
-**Code-audit findings to carry into the next implementation PR**
-- Road strip generation in `crates/bridge/src/lib.rs` currently assigns `(0, 1, 0)` to every road vertex, although road height changes with terrain grade. Those normals do not describe sloped road geometry.
-- Road meshes provide positions, normals, UVs, and indices, but no tangent array. Godot's normal-mapping path requires tangents when a tangent-space normal map is enabled.
-- The shared road shader samples asphalt normal/albedo maps in world-XZ coordinates, while concrete uses mesh UVs. World-XZ projection is appropriate for mostly horizontal road surfaces but is not a general projection for vertical faces or arbitrary geometry. The dev cube makes that distinction visible rather than silently assuming every road material is a general-purpose material.
-- The correct next step is to derive road normals from the generated surface and establish a tangent/projection contract that matches each material's UV basis. Do not blindly generate tangents from mesh UVs while the shader samples a different world-space coordinate system.
-- The test cube is a material/lighting reference, not proof that the road mesh itself is correct. Compare cube, terrain, and generated road independently.
+**Explicitly backburnered**
+- Detail albedo and detail normal layers are deferred until the base maps, normals, tangents, and lighting work reliably. They remain a high-priority follow-up, not part of this PR.
+- Additional height/displacement maps, parallax, extra wear textures, and material-specific texture sets are not required for this correction. Keep the existing shared wear-mask hook dormant until the base pipeline is stable.
+- No primitive test cube, standalone test station, or city-isolation UI. The road and terrain are the rendering test surfaces.
 
-**PR 2 validation gate**
-- `cargo verify` passes; the terrain test verifies upward normals without claiming face-winding compatibility.
-- Godot 4.7.2 project refresh, GDExtension rebuild, and scene/script parsing succeed.
-- Terrain is visible from above with the restored culling mode.
-- The dev cube is visible in the initial camera view; its neutral material shows clear direct-light response and a geometric shadow on the rig ground.
-- Each loaded material can be selected on the cube without errors. Check the asphalt world-XZ projection and normal map separately from concrete mesh-UV behavior.
-- Isolation hides only configured city renderers and restores their exact previous visibility state when disabled.
-- The neutral override on generated roads/terrain remains independently testable. Do not declare lighting fixed until the cube, terrain, and road all show expected direct illumination and shadows.
-- Compare GPU frame time only after the visual tests pass; keep the existing shadow/SSAO settings unchanged for this diagnostic PR.
+**Implementation notes**
+- Road asphalt and painted overlays use world-XZ values stored in mesh UVs to preserve continuity across road segments and junctions.
+- Concrete and sidewalk use road-aligned metric UVs. Their normal maps must use tangents generated from those UVs, not a world-XZ tangent basis.
+- Rust remains responsible for authoritative generated road positions and surface normals; Godot's SurfaceTool generates tangents from the received arrays at mesh-build time.
+- Keep Godot Forward+ GPU PBR, DirectionalLight3D, and the existing two-split PSSM baseline. Do not move per-pixel lighting or shadow calculations into Rust.
+- Keep the neutral override only as a secondary diagnostic on actual generated surfaces.
+
+**PR 3 validation gate**
+- `cargo verify` and bridge/simulation tests pass.
+- Godot 4.7.2 project refresh, GDExtension rebuild, and GDScript/shader/resource parsing succeed.
+- Asphalt albedo, normal, and ORM all visibly contribute on real road geometry; no unexpected blackening, flat normal response, or channel/color-space errors.
+- Concrete normal and AO maps visibly contribute on sidewalks, shoulders, and curbs without distorting the directional brushed pattern.
+- Graded road surfaces and markings shade consistently across slopes and curves; no hardcoded-upward-normal artifacts.
+- Tangent generation succeeds for all surfaces that use tangent-space normal maps. Verify UV and normal array counts before generation.
+- Texture continuity is checked across long straight segments, curves, segment joins, and junctions.
+- Morning/noon/evening sun positions produce visibly different direct illumination and geometric shadows on road and terrain. Disabling the sun removes direct contribution without erasing sky fill.
+- Compare GPU frame time before/after tangent generation and material sampling on the same scene and camera. Do not add detail-map samples in this PR.
 
 
 ### 0.04 — road authoring and editor foundations

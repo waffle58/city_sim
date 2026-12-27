@@ -56,14 +56,6 @@ func _make_lighting_diagnostic_material() -> StandardMaterial3D:
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return material
 
-func get_debug_materials() -> Dictionary:
-	return {
-		"Asphalt": asphalt_material,
-		"Concrete": concrete_material,
-		"Markings": marking_material,
-		"Yellow markings": yellow_marking_material
-	}
-
 func set_lighting_diagnostic(enabled: bool) -> void:
 	if mesh_instance != null:
 		mesh_instance.material_override = lighting_diagnostic_material if enabled else null
@@ -103,8 +95,22 @@ func _add_surface(mesh: ArrayMesh, data: Dictionary, prefix: String, material: M
 	arrays[Mesh.ARRAY_TEX_UV] = data.get(prefix + "_uvs", PackedVector2Array())
 	arrays[Mesh.ARRAY_INDEX] = indices
 
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(mesh.get_surface_count() - 1, material)
+	# Tangent-space normal maps require a tangent basis derived from the exact
+	# UVs and normals used by this surface. Never infer tangents from a different
+	# projection than the shader samples.
+	var surface_index := mesh.get_surface_count()
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	if prefix != "sidewalk_cap" and normals.size() == positions.size() and uvs.size() == positions.size():
+		var surface_tool := SurfaceTool.new()
+		surface_tool.create_from_arrays(arrays, Mesh.PRIMITIVE_TRIANGLES)
+		surface_tool.generate_tangents()
+		surface_tool.commit(mesh)
+	else:
+		if prefix != "sidewalk_cap":
+			push_warning("Road surface %s has mismatched normals/UVs; tangent generation skipped." % prefix)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(surface_index, material)
 
 func _rebuild() -> void:
 	var profile_started := PerformanceMonitor.begin_scope("Godot/roads._rebuild")

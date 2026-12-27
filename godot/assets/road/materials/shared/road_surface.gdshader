@@ -20,8 +20,10 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
-// World-XZ projection keeps road ribbons and junction patches in one continuous
-// coordinate space. Optional stochastic hex tiling breaks visible repetition.
+// UVs are authored per surface: asphalt and paint use world-XZ UVs for continuity,
+// while concrete uses road-aligned metric UVs. Tangents are generated from those
+// exact UVs and the generated surface normals before the ArrayMesh is committed.
+// Optional stochastic hex tiling breaks visible repetition.
 uniform sampler2D albedo_texture : source_color, repeat_enable, filter_linear_mipmap, hint_default_white;
 uniform sampler2D orm_texture : repeat_enable, filter_linear_mipmap, hint_default_white;
 uniform sampler2D normal_texture : hint_normal, repeat_enable, filter_linear_mipmap;
@@ -29,7 +31,7 @@ uniform float normal_strength : hint_range(0.0, 2.0, 0.01) = 1.0;
 uniform bool use_normal_map = true;
 uniform bool use_ao_map = true;
 uniform vec2 texture_world_size = vec2(8.0, 8.0);
-uniform bool use_mesh_uv = false;
+uniform bool use_mesh_uv = true;
 
 uniform bool use_stochastic_tiling = false;
 uniform float stochastic_rotation : hint_range(0.0, 1.0, 0.01) = 1.0;
