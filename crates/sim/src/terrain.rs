@@ -733,8 +733,10 @@ mod tests {
 
     #[test]
     fn chunk_mesh_front_faces_are_clockwise_from_above_and_normals_point_up() {
-        let terrain = Terrain::flat(2, 2, 1.0, 0);
+        let terrain = Terrain::flat(5, 5, 1.0, 0);
         let mesh = terrain.chunk_mesh(0, 0);
+        assert!(mesh.indices.len() > mesh.lod2_indices.len());
+        assert!(mesh.lod2_indices.len() > mesh.lod4_indices.len());
         for indices in [&mesh.indices, &mesh.lod2_indices, &mesh.lod4_indices] {
             for tri in indices.chunks_exact(3) {
                 let a = mesh.positions[tri[0] as usize];
