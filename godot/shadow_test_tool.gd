@@ -18,6 +18,8 @@ var preview: MeshInstance3D
 var preview_material: StandardMaterial3D
 var placed_cubes: Array[MeshInstance3D] = []
 
+signal placement_changed(enabled: bool)
+
 func _ready() -> void:
 	bridge = get_node_or_null(bridge_path)
 	cube_mesh = BoxMesh.new()
@@ -31,7 +33,7 @@ func _load_materials() -> void:
 	var neutral := StandardMaterial3D.new()
 	neutral.albedo_color = Color(0.55, 0.55, 0.55, 1.0)
 	neutral.roughness = 0.9
-	materials = [asphalt, concrete, neutral]
+	materials = [asphalt if asphalt != null else neutral, concrete if concrete != null else neutral, neutral]
 	if asphalt == null:
 		push_warning("Shadow test tool could not load the asphalt material.")
 	if concrete == null:
@@ -53,9 +55,12 @@ func _build_preview() -> void:
 	add_child(preview)
 
 func set_active(enabled: bool) -> void:
+	if is_active == enabled:
+		return
 	is_active = enabled
 	if preview != null:
 		preview.visible = false
+	placement_changed.emit(enabled)
 	if enabled:
 		print("Shadow test placement enabled. Left-click to place; Escape to stop.")
 
