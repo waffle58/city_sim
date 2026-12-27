@@ -964,7 +964,7 @@ impl CityBridge {
             for i in 0..boundary.len() {
                 let current = base + 1 + i as i32;
                 let next = base + 1 + ((i + 1) % boundary.len()) as i32;
-                indices.extend_from_slice(&[base, next, current]);
+                indices.extend_from_slice(&[base, current, next]);
             }
         }
 
