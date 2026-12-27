@@ -88,15 +88,15 @@ func _add_metric(parent: VBoxContainer, label: String) -> Label:
 	return value
 
 func _input(event: InputEvent) -> void:
-	if not (event is InputEventKey) or not event.pressed or event.echo:
-		return
-	if event.keycode != KEY_F3:
-		return
-	var focused := get_viewport().gui_get_focus_owner()
-	if focused is LineEdit or focused is TextEdit:
-		return
-	_panel.visible = not _panel.visible
-	get_viewport().set_input_as_handled()
+	if event is InputEventKey:
+		var key_event: InputEventKey = event
+		if not key_event.pressed or key_event.echo or key_event.keycode != KEY_F3:
+			return
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused is LineEdit or focused is TextEdit:
+			return
+		_panel.visible = not _panel.visible
+		get_viewport().set_input_as_handled()
 
 func begin_scope(_scope_name: String) -> int:
 	if not enable_detailed_scopes:
@@ -136,9 +136,18 @@ func _process(delta: float) -> void:
 
 
 	if _elapsed >= report_interval_seconds:
-		_write_report()
+		if enable_detailed_scopes or print_to_console or write_jsonl_log:
+			_write_report()
+		else:
+			_drain_rust_profile_samples()
 		_elapsed = 0.0
 		_scope_stats.clear()
+
+func _drain_rust_profile_samples() -> void:
+	var scene := get_tree().current_scene
+	var bridge := scene.get_node_or_null("CityBridge") if scene != null else null
+	if bridge != null and bridge.has_method("drain_profile_samples"):
+		bridge.drain_profile_samples()
 
 func _update_hud() -> void:
 	var fps := Engine.get_frames_per_second()
