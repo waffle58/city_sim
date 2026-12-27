@@ -14,8 +14,15 @@ var last_chunk_count := Vector2i(-1, -1)
 var chunks: Dictionary = {} # Vector2i -> MeshInstance3D
 var chunk_revisions: Dictionary = {} # Vector2i -> int
 var active_terrain_material: Material
+var lighting_diagnostic_material: StandardMaterial3D
 
 func _ready() -> void:
+	lighting_diagnostic_material = StandardMaterial3D.new()
+	lighting_diagnostic_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	lighting_diagnostic_material.albedo_color = Color(0.72, 0.72, 0.72, 1.0)
+	lighting_diagnostic_material.roughness = 1.0
+	lighting_diagnostic_material.metallic = 0.0
+	lighting_diagnostic_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	active_terrain_material = terrain_material
 	if active_terrain_material == null:
 		var fallback := StandardMaterial3D.new()
@@ -29,6 +36,10 @@ func _ready() -> void:
 			active_terrain_material.resource_path,
 			active_terrain_material.get_class()
 		])
+
+func set_lighting_diagnostic(enabled: bool) -> void:
+	for instance: MeshInstance3D in chunks.values():
+		instance.material_override = lighting_diagnostic_material if enabled else active_terrain_material
 
 func _process(_delta: float) -> void:
 	var profile_started := PerformanceMonitor.begin_scope("Godot/terrain._process")
