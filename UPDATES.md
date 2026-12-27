@@ -1112,3 +1112,16 @@ Directional shadows are the highest-priority visual objective. This milestone co
 - Verify editor interactions at standard and constrained viewport sizes.
 - Run cargo verification/tests, rebuild the GDExtension, and validate Godot 4.7.2 loading.
 - No visual or performance improvement is claimed until runtime validation is complete.
+
+
+### PR 13 (82) — `0.03-13-82-PreAlpha`: Shadow calibration rig and baseline validation
+
+**Status: draft / implementation in progress.**
+
+- Add a temporary shadow calibration layout that can be created at the current camera's ground target.
+- Use an engine-authored BoxMesh ground pad and BoxMesh casters at labelled increasing distances and varied dimensions/heights.
+- Keep calibration geometry temporary and explicitly clearable; it is not part of city saves or simulation state.
+- Keep the existing production road/terrain geometry, triangle winding, surface normals, and culling settings untouched.
+- Use the rig to compare the current two-split PSSM baseline against four-split PSSM and tune shadow distance, cascade splits, fade, bias/normal bias, and supported filtering through controlled captures.
+- Do not select production settings or claim improvements until Godot 4.7.2 runtime captures and performance measurements are reviewed.
+- Validate script parsing, placement/clear lifecycle, camera target lookup, and that the calibration rig does not alter normal editing when absent.
