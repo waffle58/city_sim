@@ -15,6 +15,7 @@ var chunks: Dictionary = {} # Vector2i -> MeshInstance3D
 var chunk_revisions: Dictionary = {} # Vector2i -> int
 var active_terrain_material: Material
 var lighting_diagnostic_material: StandardMaterial3D
+var lighting_diagnostic_enabled := false
 
 func _ready() -> void:
 	lighting_diagnostic_material = StandardMaterial3D.new()
@@ -38,6 +39,7 @@ func _ready() -> void:
 		])
 
 func set_lighting_diagnostic(enabled: bool) -> void:
+	lighting_diagnostic_enabled = enabled
 	for instance: MeshInstance3D in chunks.values():
 		instance.material_override = lighting_diagnostic_material if enabled else active_terrain_material
 
@@ -114,7 +116,7 @@ func _rebuild_changed_chunks_profiled(count: Vector2i) -> void:
 				add_child(instance)
 				chunks[key] = instance
 			instance.mesh = mesh
-			instance.material_override = active_terrain_material
+			instance.material_override = lighting_diagnostic_material if lighting_diagnostic_enabled else active_terrain_material
 			instance.set_surface_override_material(0, active_terrain_material)
 
 			chunk_revisions[key] = revision
