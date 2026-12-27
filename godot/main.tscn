@@ -51,7 +51,7 @@ visible_instance_count = 0
 mesh = SubResource("BoxMesh_ig7tw")
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7mycd"]
-cull_mode = 0
+cull_mode = 1
 albedo_color = Color(0.68, 0.75, 0.63, 1)
 
 [node name="Main" type="Node3D" unique_id=894683745]
