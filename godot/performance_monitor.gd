@@ -36,7 +36,6 @@ var _telemetry_status_label: Label
 
 var _cached_cpu_text := "System: unavailable  |  Process: unavailable"
 var _cached_gpu_text := "Utilization: unavailable  |  GPU frame time: unavailable"
-var _cached_memory_text := "System RAM: unavailable  |  Process resident: unavailable"
 
 func _ready() -> void:
 	_process_mode = Node.PROCESS_MODE_ALWAYS
@@ -93,7 +92,7 @@ func _add_metric(parent: VBoxContainer, label: String) -> Label:
 	return value
 
 func _input(event: InputEvent) -> void:
-	if event is not InputEventKey or not event.pressed or event.echo:
+	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	if event.keycode != KEY_F3:
 		return
@@ -144,7 +143,7 @@ func _process(delta: float) -> void:
 		_refresh_os_telemetry()
 		_telemetry_elapsed = 0.0
 
-	if (write_jsonl_log or enable_detailed_scopes) and _elapsed >= report_interval_seconds:
+	if _elapsed >= report_interval_seconds:
 		_write_report()
 		_elapsed = 0.0
 		_scope_stats.clear()
@@ -155,7 +154,6 @@ func _refresh_os_telemetry() -> void:
 	# Keep these explicit until a supported telemetry backend is selected.
 	_cached_cpu_text = "System: unavailable  |  Process: unavailable"
 	_cached_gpu_text = "Utilization: unavailable  |  GPU frame time: unavailable"
-	_cached_memory_text = "System RAM: unavailable  |  Process resident: unavailable"
 
 func _update_hud() -> void:
 	var fps := Engine.get_frames_per_second()
@@ -226,8 +224,10 @@ func _write_report() -> void:
 	var scene := get_tree().current_scene
 	var bridge := scene.get_node_or_null("CityBridge") if scene != null else null
 	var rust_scopes: Array = []
-	if enable_detailed_scopes and bridge != null and bridge.has_method("drain_profile_samples"):
-		rust_scopes = bridge.drain_profile_samples()
+	if bridge != null and bridge.has_method("drain_profile_samples"):
+		var drained_samples: Array = bridge.drain_profile_samples()
+		if enable_detailed_scopes:
+			rust_scopes = drained_samples
 	var scope_rows: Array[Dictionary] = []
 	var scope_names: Array = _scope_stats.keys()
 	scope_names.sort()
