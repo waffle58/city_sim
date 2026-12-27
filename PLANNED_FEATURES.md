@@ -57,14 +57,14 @@ These are implementation decisions to validate against the project, not dependen
 - Do not add a new profile storage abstraction, database, or custom Resource type for this patch. A small draft/commit boundary plus the existing Rust APIs is enough.
 
 ### PR 7 (61): cross-section geometry
-- Keep the road cross-section and its dimensions authoritative in Rust. Build curb, sidewalk, shoulder, cap, and joint geometry from one ordered cross-section description; avoid separate scripts each inventing lateral offsets.
+- Keep the road cross-section and its dimensions authoritative in Rust. Build curb, sidewalk, shoulder, and cap geometry from one ordered cross-section description; avoid separate scripts each inventing lateral offsets. Sidewalk joints are currently omitted and will be designed as a separate future feature.
 - Generate the visible curb as a swept bevel/profile along the baked centerline. Use the local tangent/side frame already used by road strips; calculate consistent normals and UV distance from the same samples. Handle tight bends with bounded miters/bevel joins rather than allowing spikes or self-intersection.
 - Keep the untextured sidewalk end-cap as a separate geometry surface with its own purpose and material choice (no texture). Do not conflate it with the visible curb or treat it as the permanent road-to-terrain transition.
-- Generate expansion joints from the actual sidewalk boundary/cross-section at each sample so they span the whole sidewalk and follow variable width/curvature. Resolve shoulder/sidewalk ordering once, then derive all mesh surfaces from that shared layout.
+- Do not emit sidewalk expansion-joint geometry in the current renderer. When joints return, design them as a separate feature with a dedicated texture or authored geometry that follows the complete sidewalk boundary.
 - Preserve the current architecture: Rust/bridge emits packed vertex, normal, UV, and index arrays; Godot uploads those arrays as ArrayMesh surfaces. Godot's ArrayMesh API supports indexed surfaces and separate per-surface materials; its documented winding is clockwise. Validate winding, normals, index bounds, UV scale, and surface separation. See https://docs.godotengine.org/en/4.7/classes/class_arraymesh.html and https://docs.godotengine.org/en/4.7/tutorials/3d/procedural_geometry/arraymesh.html.
 - Add focused Rust tests for signed cross-section ordering, zero-width sidewalks, asymmetric shoulders/sidewalks, and one-way profiles. Keep emitted surfaces finite and all indices in bounds.
 - The curb transition must span the configured curb width as a continuous ramp; do not use a tiny chamfer that leaves a predominantly vertical rise. At the default 0.15 m width and 0.15 m height, the intended transition is approximately 45 degrees.
-- Keep sidewalk tops in a dedicated mesh surface/material so texture scale and albedo can be tuned independently of concrete shoulders and curb fascia. Use world-scale texture mapping with a tile size appropriate to the sidewalk width; avoid world-XZ projection on vertical fascia surfaces.
+- Keep sidewalk tops in a dedicated mesh surface batch but share the concrete ShaderMaterial and source maps with curb/shoulder concrete. Use road-aligned metric UVs for directional brushed textures; current concrete tile scale is 2 m × 2 m. Sidewalk brush strokes run across sidewalk width, while curb/shoulder strokes follow the road. Keep vertical end caps untextured.
 - Do not introduce a physics-based curb or per-road MeshInstance3D hierarchy for this geometry. Keep the existing batched mesh path unless profiling demonstrates a need to change it.
 
 #### PR 8 (62): material catalog and surface selection
@@ -130,8 +130,8 @@ These are implementation decisions to validate against the project, not dependen
 - Add the missing solid outer sideline to every one-way road, for both A-to-B and B-to-A travel and for one or multiple lanes.
 - Replace the temporary stretched-texture curb with a real curved/beveled curb profile. Keep curb geometry and material independent from the road and sidewalk surfaces.
 - Add a separate, untextured, near-vertical 90-degree sidewalk end-cap/anti-leak wall at exposed sidewalk ends. It must close the currently floating far-side sidewalk edge and provide a stable future building-foundation alignment boundary; it is not the visible curb.
-- Rebuild sidewalk expansion joints so they span and conform to the full sidewalk shape, including curves, variable widths, and ends.
-- Resolve the shoulder/sidewalk overlap by defining one authoritative cross-section order and computing every surface, joint, curb, and end-cap from it.
+- Sidewalk expansion joints are deferred and should remain absent until a dedicated joint texture or authored geometry treatment is ready.
+- Resolve the shoulder/sidewalk overlap by defining one authoritative cross-section order and computing every surface, curb, and end-cap from it.
 - Preserve one optional sidewalk and shoulder per side and the current asymmetric/one-way profile semantics.
 - Keep future terrain blending and smooth road-end termination out of this geometry-only patch unless the terrain dependency is ready; do not use permanent crude end walls as a substitute for terrain integration.
 - Add regression coverage for one-way edge lines, both sidewalk sides independently, no-sidewalk roads, shoulder combinations, curb dimensions, mesh winding/normals, and segment/junction transitions.
@@ -863,13 +863,13 @@ The PRs should remain coherent and substantial. Do not split each technique into
 - Allow one sidewalk and shoulder per side, independently optional. Pedestrian route sampling uses the preferred traffic-side sidewalk and falls back to the opposite side if that is the only sidewalk present.
 - Make center markings and same-direction lane dividers profile-configurable: none, dashed, solid, or solid double; white or yellow. Keep edge lines solid with an independently selectable white/yellow color.
 - Add profile controls for curb width/height and generate actual raised curb geometry. Keep the cross-section modular so future road surfaces can extend beyond the current ribbon layout.
-- Add shallow transverse sidewalk expansion joints as geometry, reusing the shared concrete albedo, normal, and ORM maps. Keep them subtle rather than introducing a new authored texture.
+- Sidewalk expansion joints are intentionally disabled in the current renderer. Reintroduce them later using a dedicated joint texture or authored geometry, with their own visual tuning and validation.
 - Remove temporary ghost-car blocks and hide yellow road-node markers outside Road mode and debug-path mode.
 - Refine paint integration with asphalt texture grain/roughness and lighten the concrete response toward the attached light poured-concrete reference.
 
 **Validation gates**
 - Run `cargo verify` and the Rust road-profile regression tests.
-- In Godot 4.7.2, verify legacy save loading, 1/2/3-lane one-way profiles, both travel directions, asymmetric two-way roads, one-sided/no sidewalks, curb dimensions, sidewalk joints, each marking style/color, and editor/debug-only arrows and nodes.
+- In Godot 4.7.2, verify legacy save loading, 1/2/3-lane one-way profiles, both travel directions, asymmetric two-way roads, one-sided/no sidewalks, curb dimensions, sidewalk surface orientation/scale, each marking style/color, and editor/debug-only arrows and nodes.
 - Compare close and overview visuals for asphalt paint integration and concrete sidewalk color. Check mesh winding, curb normals, and the transition where sidewalks/curbs meet junction patches.
 
 **Next milestone — proper intersections**
@@ -892,13 +892,13 @@ The PRs should remain coherent and substantial. Do not split each technique into
 
 ### Road geometry and cross-section follow-up
 - PR 62 replaces the narrow 4.5 cm chamfer with a continuous ramp spanning the full configured curb width; default dimensions target a 45-degree road-to-sidewalk transition. Verify the visible slope in Godot rather than assuming the generated mesh is correct.
-- Sidewalk tops use a dedicated lighter material with a tighter world-space texture scale. Verify brightness against the road in neutral daylight and confirm the concrete grain reads as a surface texture rather than a stretched stripe. The material remains independently tunable from shoulders and curb fascia.
+- Sidewalk tops share the exact concrete ShaderMaterial and source maps used by curb/shoulder concrete. The current 2 m × 2 m brushed concrete uses road-aligned metric UVs with no stochastic rotation; sidewalk brush strokes run transversely across the walking direction, while curb/shoulder strokes follow the road.
 - Keep vertical sidewalk end caps untextured/solid to avoid degenerate world-XZ texture projection; these are separate from the visible sloped curb transition.
 - Add a separate, untextured, near-vertical 90-degree sidewalk end-cap/anti-leak wall around exposed sidewalk ends. It must close the currently floating far-side sidewalk edge and provide a stable future building-foundation alignment edge. Keep this separate from the visible textured curb.
 - Future terrain integration: free road edges should blend with terrain (terrain rises to the road or the road is inset); road ends should eventually terminate smoothly. Coordinate this with the terrain-aware cross-section rather than adding permanent crude end walls.
-- Rework sidewalk expansion joints so they span and conform to the complete sidewalk shape, including curves, ends, and variable width. Resolve the current shoulder/sidewalk overlap and define a non-conflicting cross-section order.
-- Sidewalk tops share the exact concrete ShaderMaterial resource used by curb/shoulder concrete. Keep the top as a separate geometry batch, but do not maintain a separate sidewalk texture/material set; replacing the concrete source maps must update both surfaces together. Expansion joints may use a lightly tinted duplicate; vertical end caps remain solid neutral.
-- Revisit sidewalk brightness from source albedo, import color space, material response, and lighting; do not hide a source-map issue with arbitrary tint alone. PR 63 isolates the likely normal-map basis mismatch and ORM AO contribution; inspect the albedo map independently in Godot before further tint changes.
+- Keep sidewalk expansion joints removed for now. Later, reintroduce them as a distinct authored feature using a dedicated joint texture or custom geometry, after the base concrete material and UV orientation are validated.
+- Sidewalk tops share the exact concrete ShaderMaterial resource used by curb/shoulder concrete. Keep the top as a separate geometry batch, but do not maintain a separate sidewalk texture/material set; replacing the concrete source maps updates both. Directional concrete uses road-aligned 2 m × 2 m metric UVs; sidewalk brush strokes run across sidewalk width and curb/shoulder strokes run along the road. Expansion-joint geometry is currently absent; vertical end caps remain solid neutral.
+- Continue checking sidewalk brightness against the source albedo and lighting. The shared concrete material currently disables normal mapping and AO while those map conventions are audited; do not compensate with arbitrary tint alone.
 - Replace the current straight curb ramp with a configurable circular/quarter-round curb profile in a later geometry pass. Define the arc in cross-section space and sweep it along the road frame; keep curb radius, height, and width explicit rather than approximating the curve with a texture or a single flat chamfer.
 - One-way roads must always receive the appropriate outer sideline. Add regression/visual coverage for both A-to-B and B-to-A configurations and for 1+ lane one-way roads.
 
@@ -920,5 +920,5 @@ The PRs should remain coherent and substantial. Do not split each technique into
 
 ### Required catch-up validation / no silent deferrals
 - Before calling the 0.02 road/editor work complete, check every item in this section against implementation and user testing. Mark each as implemented, explicitly deferred with a reason, or still open; do not let an item disappear during PR cleanup.
-- Validate one-way edge markings, curb/end-cap geometry, sidewalk joints and shoulder layout, sidewalk material brightness, material dropdown population, profile duplicate-vs-update behavior, text-field keyboard focus, Home/mode toggle/Escape behavior, node visibility, and hover/debug ghost visibility in Godot 4.7.2.
+- Validate one-way edge markings, curb/end-cap geometry, sidewalk UV orientation/scale and shoulder layout, sidewalk material brightness, material dropdown population, profile duplicate-vs-update behavior, text-field keyboard focus, Home/mode toggle/Escape behavior, node visibility, and hover/debug ghost visibility in Godot 4.7.2.
 - Record visual issues that require a later asset/material pass as explicit deferrals with the exact dependency/reason. Proper intersections remain a separate next milestone and must consume the validated road cross-section, curb returns, materials, and marking data.
