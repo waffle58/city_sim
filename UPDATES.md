@@ -790,3 +790,7 @@ No PR was opened for this non-breaking renderer/material follow-up. PR 63 is alr
 
 **Validation**
 `cargo verify`, Godot project refresh/GDExtension rebuild, and manual visual validation are pending. Inspect straight and curved roads, both sidewalk sides, curb ramps, shoulders, and texture continuity at segment ends/intersections. Confirm the 2 m × 2 m tile scale and brush direction; confirm no sidewalk joint lines remain and road markings are unchanged. No save schema changed; the human-readable version stamp remains `0.02-8-63-PreAlpha` because this was a direct non-PR master update.
+
+## 2026-12-26 — Concrete material resource parse fix
+
+Removed explicit `use_stochastic_tiling = false` and `stochastic_rotation = 0.0` overrides from the concrete `.tres` resource. These match the shader's defaults, so omitting them preserves the intended directional, non-stochastic concrete mapping while avoiding the reported resource parse failure at the material parameter block. The missing texture UIDs are non-fatal: Godot is resolving those textures through their serialized `res://` paths. Godot refresh/reimport and runtime validation are still required.
