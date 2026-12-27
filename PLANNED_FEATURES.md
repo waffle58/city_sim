@@ -6,9 +6,9 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. Active release PR: **PR 4 (72): `0.03-4-72-PreAlpha`**. PRs 1 (69), 2 (70), and 3 (71) are merged; the next planned release PR is **PR 5 (73)**.
+- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. Active release PR: **PR 3 (71): `0.03-3-71-PreAlpha`**. PRs 1 (69) and 2 (70) are merged; the next planned release PR is **PR 4 (72)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-4-72-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.03-3-71-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Completed release: 0.02 — road/editor stabilization
@@ -231,7 +231,7 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 - PR 2 did not fix direct sunlight or establish correct geometric shadow behavior. Those remain open until tested on the actual road and terrain.
 
 #### PR 3 (71): `0.03-3-71-PreAlpha` — Road material maps and geometry integration
-**Status: merged in PR #71.**
+**Status: active implementation.**
 
 **Priority order**
 1. Make the existing albedo, normal, and ORM maps work as one coherent PBR material set on the actual generated road, sidewalk, curb, and marking geometry.
@@ -263,37 +263,6 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 - Texture continuity is checked across long straight segments, curves, segment joins, and junctions.
 - Morning/noon/evening sun positions produce visibly different direct illumination and geometric shadows on road and terrain. Disabling the sun removes direct contribution without erasing sky fill.
 - Compare GPU frame time before/after tangent generation and material sampling on the same scene and camera. Do not add detail-map samples in this PR.
-
-
-#### PR 4 (72): `0.03-4-72-PreAlpha` — Face-culling correction and lighting baseline
-**Status: active implementation.**
-
-**Implementation**
-- Set the terrain material to Godot's default `CULL_BACK`. The Rust terrain chunk indices already use the documented front-face winding, and the supplied normals point upward. The previous `CULL_FRONT` setting discarded the intended top-facing surface.
-- Set the shared opaque road shader to `cull_back`. Road strips and markings use front-facing triangle order and should not render their underside as a second visible surface.
-- Keep the existing DirectionalLight3D and Godot Forward+ PBR path. The slider's local -Z ray direction was checked: negative X rotation points emitted light down toward the ground, while yaw sweeps morning-to-evening. Do not reverse the sign.
-- Keep current light energy, ambient energy, and Filmic tonemapping unchanged until the culling correction is visually tested. Avoid compensating for incorrect normals or face orientation by simply increasing brightness.
-
-**Cross-project comparison**
-- Godot 4.7's official `lights_and_shadows` demo uses a `PhysicalSkyMaterial` and realtime sky processing for a moving sun and corresponding sky radiance.
-- Godot's official `material_testers` demo uses native `StandardMaterial3D` PBR with albedo, normal, and roughness maps under an HDR panorama environment.
-- City Sim's road shader uses `diffuse_burley` and `specular_schlick_ggx`, with no custom `light()` override and no `unshaded` render mode. Godot's built-in PBR lighting is therefore still responsible for direct-light evaluation.
-- These examples are reference baselines, not code to copy blindly. City Sim keeps its custom road UVs, stochastic tiling, and procedural geometry.
-
-**Next lighting decision**
-- First retest direct sunlight on the corrected actual road and terrain.
-- If midday remains dim, compare a PhysicalSkyMaterial with controlled sky-radiance updates and a calibrated ambient/exposure baseline against the current ProceduralSkyMaterial. Change one variable at a time and compare the same scene/camera/material.
-- Do not enable physical light units, invent a custom lighting model, or move per-pixel lighting to Rust without a measured reason.
-
-**Validation gate**
-- `cargo verify`, Rust tests, Godot 4.7.2 project refresh, GDExtension rebuild, and script/shader/resource parsing pass.
-- Terrain top face is visible from above and the underside is culled; terrain normals and face winding remain aligned.
-- Road and marking top faces render normally; their back faces are not visible from below.
-- Sunlight toggle changes actual road and terrain illumination, not only highlights.
-- Morning, noon, and evening produce the expected directional change; noon is visibly brighter on upward-facing ground than low-angle sunrise/sunset.
-- Shadows correspond to the light direction and cast onto actual road and terrain geometry.
-- Material maps remain readable without increasing albedo or normal strength to compensate for lighting errors.
-- Record GPU frame time before/after the culling change; no new lighting samples or expensive sky updates are added in this PR.
 
 
 ### 0.04 — road authoring and editor foundations
