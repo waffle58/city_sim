@@ -26,10 +26,17 @@ sky_material = SubResource("ProceduralSkyMaterial_city")
 [sub_resource type="Environment" id="Environment_city"]
 background_mode = 2
 sky = SubResource("Sky_city")
-ambient_light_source = 2
-ambient_light_color = Color(0.55, 0.58, 0.62, 1)
+ambient_light_source = 3
 ambient_light_energy = 0.8
 tonemap_mode = 2
+ssao_enabled = true
+ssao_radius = 1.0
+ssao_intensity = 1.0
+ssao_power = 1.5
+ssao_detail = 0.2
+fog_enabled = true
+fog_light_color = Color(0.68, 0.75, 0.82, 1)
+fog_density = 0.001
 
 [sub_resource type="BoxMesh" id="BoxMesh_xvvda"]
 
@@ -62,7 +69,10 @@ environment = SubResource("Environment_city")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=551845218]
 transform = Transform3D(0.8660254, 0.35355338, -0.35355338, 0, 0.70710677, 0.70710677, 0.5, -0.6123724, 0.6123724, 0, 0, 0)
-directional_shadow_max_distance = 250.0
+shadow_enabled = true
+directional_shadow_mode = 1
+directional_shadow_max_distance = 150.0
+directional_shadow_fade_start = 0.8
 
 [node name="Cubes" type="MultiMeshInstance3D" parent="." unique_id=1786985458]
 multimesh = SubResource("MultiMesh_t4f5k")
