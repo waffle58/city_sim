@@ -155,7 +155,7 @@ func _update_hud() -> void:
 	]
 	_cpu_label.text = "CPU — System: unavailable  |  Process: unavailable"
 	_gpu_label.text = "GPU — Utilization: unavailable  |  GPU frame time: unavailable"
-	_memory_label.text = "Memory — Engine tracked: %s  |  Video: %s" % [
+	_memory_label.text = "Memory — Engine: %s  |  Video: %s  |  System RAM: N/A  |  Process RSS: N/A" % [
 		_format_bytes(float(Performance.get_monitor(Performance.MEMORY_STATIC))),
 		_format_bytes(float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)))
 	]
