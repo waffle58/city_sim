@@ -151,7 +151,6 @@ func _build_graphics_panel() -> void:
 	_add_graphics_checkbox(box, "Directional shadows", true, _on_graphics_shadows_toggled)
 	_add_graphics_checkbox(box, "Sky ambient", true, _on_graphics_ambient_toggled)
 	_add_graphics_checkbox(box, "SSAO", true, _on_graphics_ssao_toggled)
-	_add_graphics_checkbox(box, "Depth fog", true, _on_graphics_fog_toggled)
 	_add_graphics_checkbox(box, "Tone mapping", true, _on_graphics_tonemap_toggled)
 	box.add_child(HSeparator.new())
 	var sun_title := Label.new()
@@ -202,7 +201,6 @@ func _sync_graphics_controls() -> void:
 	if scene_environment != null:
 		_set_graphics_check("Sky ambient", scene_environment.ambient_light_source == Environment.AMBIENT_SOURCE_SKY)
 		_set_graphics_check("SSAO", scene_environment.ssao_enabled)
-		_set_graphics_check("Depth fog", scene_environment.fog_enabled)
 		_set_graphics_check("Tone mapping", scene_environment.tonemap_mode == Environment.TONE_MAPPER_FILMIC)
 	if sun_light != null:
 		_set_graphics_check("Sunlight", sun_light.visible)
@@ -228,10 +226,6 @@ func _on_graphics_ambient_toggled(enabled: bool) -> void:
 func _on_graphics_ssao_toggled(enabled: bool) -> void:
 	if scene_environment != null:
 		scene_environment.ssao_enabled = enabled
-
-func _on_graphics_fog_toggled(enabled: bool) -> void:
-	if scene_environment != null:
-		scene_environment.fog_enabled = enabled
 
 func _on_graphics_tonemap_toggled(enabled: bool) -> void:
 	if scene_environment != null:

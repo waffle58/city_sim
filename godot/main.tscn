@@ -26,7 +26,7 @@ sky_material = SubResource("ProceduralSkyMaterial_city")
 [sub_resource type="Environment" id="Environment_city"]
 background_mode = 2
 sky = SubResource("Sky_city")
-ambient_light_source = 3
+ambient_light_source = 2
 ambient_light_energy = 0.8
 tonemap_mode = 2
 ssao_enabled = true
@@ -34,9 +34,6 @@ ssao_radius = 1.0
 ssao_intensity = 1.0
 ssao_power = 1.5
 ssao_detail = 0.2
-fog_enabled = true
-fog_light_color = Color(0.68, 0.75, 0.82, 1)
-fog_density = 0.001
 
 [sub_resource type="BoxMesh" id="BoxMesh_xvvda"]
 

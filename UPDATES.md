@@ -832,7 +832,7 @@ Repository inspection confirms the albedo asset exists and the ShaderMaterial no
 The material and project bookkeeping are updated. Godot refresh, material reload, and side-by-side visual inspection remain pending; the neutral multiplier is an initial tuning value and should be judged in the running scene. `cargo verify`, GDExtension rebuild, and manual Godot validation have not been run here.
 
 
-## 2026-12-27 — [PR #67: `0.02-12-67-PreAlpha` — Baseline lighting, PBR calibration, and graphics controls](https://github.com/waffle58/city_sim/pull/67) (in progress)
+## 2026-12-27 — [PR #67: `0.02-12-67-PreAlpha` — Baseline lighting, PBR calibration, and graphics controls](https://github.com/waffle58/city_sim/pull/67) (merged)
 
 **What changed**
 - Switched ambient illumination from a constant color to the procedural sky.
@@ -844,3 +844,15 @@ The material and project bookkeeping are updated. Godot refresh, material reload
 
 **Validation**
 Repository changes are committed on the PR branch. Godot 4.7.2 scene parsing, editor interaction, visual calibration, cargo verify, GDExtension rebuild, and RX 580 performance measurements remain pending.
+
+
+## 2026-12-26 — [PR #68: `0.02-13-68-PreAlpha` — Correct ambient lighting and remove depth fog](https://github.com/waffle58/city_sim/pull/68) (in progress)
+
+**What changed**
+- Corrected the scene's ambient-light source from `AMBIENT_SOURCE_DISABLED` (serialized value 3) to `AMBIENT_SOURCE_SKY` (serialized value 2), so the existing procedural sky contributes ambient illumination.
+- Removed depth fog from the environment and Graphics panel rather than retaining an effect that the user found visually unacceptable.
+- Kept the existing directional light, two-split PSSM shadows, SSAO, tone mapping, blue procedural sky, and daylight slider unchanged. This keeps the correction narrow and avoids introducing new lighting techniques before the baseline is behaving correctly.
+- Added a deferred research note for directional-light and shadow optimization, including GPU-focused benchmarking and a separate look at Rust-side supporting calculations. No custom CPU lighting or software shadow renderer is proposed.
+
+**Validation**
+The change is based on the user's Godot 4.7.2 test feedback and source inspection of the ambient enum value. The follow-up has not yet been tested in Godot. `cargo verify`, GDExtension rebuild, Godot project refresh, and manual visual/performance validation remain pending.
