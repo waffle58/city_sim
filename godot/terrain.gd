@@ -92,9 +92,10 @@ func _update_sunfield(delta: float) -> void:
 		return
 	var toward_sun := sun_light.global_transform.basis.z.normalized()
 	var elevation := asin(clampf(toward_sun.y, 0.0, 1.0))
-	if elevation <= 0.015:
+	if elevation <= 0.015 or Vector2(toward_sun.x, toward_sun.z).length_squared() < 0.0001:
 		sunfield_material.set_shader_parameter("sunfield_enabled", false)
-		sunfield_status = "sun below horizon"
+		sunfield_last_key = Vector4(INF, INF, INF, INF)
+		sunfield_status = "sun below horizon / near zenith"
 		return
 	var key := Vector4(toward_sun.x, toward_sun.z, elevation, 0.0)
 	var terrain_revision: int = bridge.get_terrain_revision()
