@@ -237,9 +237,10 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 1. Make the existing albedo, normal, and ORM maps work as one coherent PBR material set on the actual generated road, sidewalk, curb, and marking geometry.
 2. Correct geometry normals for graded road strips and paint overlays; do not hardcode upward normals where the road surface slopes.
 3. Generate tangent bases from the exact UVs and normals supplied to each generated surface. Tangents must match the texture coordinate system used by the shader.
-4. Preserve continuous asphalt/marking texture placement with world-XZ UVs authored into the mesh; keep directional concrete on road-aligned metric UVs. The shader samples mesh UVs in both cases, so tangent generation and texture projection agree.
-5. Enable concrete's existing normal and AO maps with a restrained normal strength. Preserve the asphalt map set and stochastic tiling, then verify the ORM convention (R=AO, G=roughness, B=metallic) and correct import color spaces (albedo sRGB; normal/ORM linear with normal-map import for the normal texture).
-6. Recheck direct sunlight and geometric shadows on the real road and terrain after material/geometry integration. Do not make a lighting success claim from neutral overrides or shader highlights alone.
+4. Match face culling to generated winding: terrain's verified upward-facing indices use back-face culling, and opaque road surfaces should not render their underside. Treat white back-facing polygons as a winding/culling diagnostic clue, not as proof of the direct-light cause.
+5. Preserve continuous asphalt/marking texture placement with world-XZ UVs authored into the mesh; keep directional concrete on road-aligned metric UVs. The shader samples mesh UVs in both cases, so tangent generation and texture projection agree.
+6. Enable concrete's existing normal and AO maps with a restrained normal strength. Preserve the asphalt map set and stochastic tiling, then verify the ORM convention (R=AO, G=roughness, B=metallic) and correct import color spaces (albedo sRGB; normal/ORM linear with normal-map import for the normal texture).
+7. Recheck direct sunlight and geometric shadows on the real road and terrain after material/geometry integration. Do not make a lighting success claim from neutral overrides or shader highlights alone.
 
 **Explicitly backburnered**
 - Detail albedo and detail normal layers are deferred until the base maps, normals, tangents, and lighting work reliably. They remain a high-priority follow-up, not part of this PR.
@@ -250,6 +251,7 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 - Road asphalt and painted overlays use world-XZ values stored in mesh UVs to preserve continuity across road segments and junctions.
 - Concrete and sidewalk use road-aligned metric UVs. Their normal maps must use tangents generated from those UVs, not a world-XZ tangent basis.
 - Rust remains responsible for authoritative generated road positions and surface normals; Godot's SurfaceTool generates tangents from the received arrays at mesh-build time.
+- Godot's official ArrayMesh guidance confirms clockwise front-face winding; the terrain chunk indices and supplied upward normals already agree with that convention. The scene had been configured to cull front faces, so it was rendering the wrong side. This is corrected without changing terrain vertex positions or normals.
 - Keep Godot Forward+ GPU PBR, DirectionalLight3D, and the existing two-split PSSM baseline. Do not move per-pixel lighting or shadow calculations into Rust.
 - Keep the neutral override only as a secondary diagnostic on actual generated surfaces.
 
