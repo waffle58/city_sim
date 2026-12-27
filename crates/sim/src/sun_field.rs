@@ -450,7 +450,8 @@ mod tests {
         let s = segments[0];
         assert!((s[0] - 11.0).abs() < 1.0e-6);
         assert!((s[2] - 11.0).abs() < 1.0e-6);
-        assert!((s[1] - s[3]).abs() < 1.0e-6);
+        assert!((s[1] - (-4.0)).abs() < 1.0e-6 || (s[3] - (-4.0)).abs() < 1.0e-6);
+        assert!((s[1] - s[3]).abs() > 1.0);
     }
 
     #[test]
