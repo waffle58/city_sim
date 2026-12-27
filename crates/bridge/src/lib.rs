@@ -117,11 +117,20 @@ fn append_marking_pattern(
             let d = d0 + (d1 - d0) * i as f32 / steps as f32;
             let (center, tangent) = roads.centerline_at(seg_id, d);
             let left = [-tangent[1], tangent[0]];
-            let height = roads.height_at_distance(seg_id, d, terrain) + 0.085;
+            let ground_height = roads.height_at_distance(seg_id, d, terrain);
+            let height = ground_height + 0.085;
+            let sample_start = (d - 0.25).max(0.0);
+            let sample_end = (d + 0.25).min(end);
+            let before_h = roads.height_at_distance(seg_id, sample_start, terrain);
+            let after_h = roads.height_at_distance(seg_id, sample_end, terrain);
+            let slope = (after_h - before_h) / (sample_end - sample_start).max(0.001);
+            let normal = Vector3::new(-slope * tangent[0], 1.0, -slope * tangent[1]).normalized();
             for side in [lateral + half_width, lateral - half_width] {
-                positions.push(Vector3::new(center[0] + left[0] * side, height, center[1] + left[1] * side));
-                normals.push(Vector3::new(0.0, 1.0, 0.0));
-                uvs.push(Vector2::new(center[0] + left[0] * side, center[1] + left[1] * side));
+                let x = center[0] + left[0] * side;
+                let z = center[1] + left[1] * side;
+                positions.push(Vector3::new(x, height, z));
+                normals.push(normal);
+                uvs.push(Vector2::new(x, z));
             }
         }
         for i in 0..steps {
