@@ -1030,7 +1030,9 @@ The PRs should remain coherent and substantial. Do not split each technique into
 
 ## Shared subsystem profiler and engine research — PR 30 (51)
 
-**Scope**
+**Status: superseded as the runtime profiler/UI direction by 0.03 PR 8.** Retain useful subsystem timing concepts and research, but do not implement the console-spamming rolling/interval profiler as originally described. The replacement is the compact in-game performance HUD and low-overhead telemetry service defined in 0.03 PR 8; detailed traces remain opt-in and developer-only.
+
+**Historical scope (not the current implementation plan)**
 - Replace automatic spike-triggered flight recording, rolling history, F10 captures, and F6 markers with a shared interval profiler. Keep timing callsites local to each GDScript and Rust subsystem.
 - Instrument per-script callbacks and selected expensive operations. Measure key Godot-to-Rust call wall times separately from Rust internal scopes.
 - Aggregate Rust timings per thread and drain them through the GDExtension bridge. Keep scope names attributable to their owning module/function.
