@@ -81,7 +81,7 @@ func spawn_benchmark_layout() -> void:
 			caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			var x: float = x_positions[column]
 			var z: float = z_positions[row]
-			var ground_y := bridge.get_terrain_height(x, z) if bridge != null else 0.0
+			var ground_y: float = float(bridge.get_terrain_height(x, z)) if bridge != null else 0.0
 			caster.position = Vector3(x, ground_y + height * 0.5, z)
 			add_child(caster)
 			placed_cubes.append(caster)
