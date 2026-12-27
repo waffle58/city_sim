@@ -990,7 +990,19 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 
 ## Pending PR work
 
+### PR #78 — `0.03-9-78-PreAlpha`: Fix performance HUD GDScript parsing
+
+- Set the inherited Node `process_mode` property rather than the nonexistent `_process_mode` identifier.
+- Explicitly type the sampled frame-time value as `float` so strict GDScript warning settings do not reject inference from the typed array's `back()` result.
+- This is a compile-blocker correction only; it does not expand telemetry scope or claim runtime validation.
+
+**Validation pending**
+- Reimport the project in Godot 4.7.2 and confirm the autoload parses and starts.
+- Confirm F3 toggles the HUD and the frame-time value updates.
+
 ### PR #77 — `0.03-8-77-PreAlpha`: In-game performance HUD and measurement foundation
+
+**Status: merged in PR #77.**
 
 **Current implementation**
 - Reworked the existing `PerformanceMonitor` autoload into a compact top-right in-game HUD, toggleable with F3.
