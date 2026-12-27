@@ -192,7 +192,7 @@ These are implementation decisions to validate against the project, not dependen
 - Separate GPU costs for shadow-map generation, lighting evaluation, filtering, and scene/overdraw complexity. Use identical scene, camera, viewport, and workload; measure GPU frame time and frame-time percentiles, not only CPU time or average FPS. Keep 1080p/60 FPS on the RX 580 as a target to measure against, not an assumed result.
 - Explore Rust/math only for supporting data such as city-scale visibility, occlusion, or precomputation if profiling shows a useful opportunity. Godot's GPU renderer remains responsible for per-pixel lighting and shadowing; do not move software shading or per-pixel shadow work onto the CPU or bridge large per-frame lighting buffers.
 
-### PR 14 (69): Topology-aware intersections and live preview
+### Deferred intersection milestone
 **Status: moved to the first implementation PR of update 0.04 so the new 0.03 graphics foundation can be completed first.** See the expanded roadmap below.
 
 ## Later release work — expanded milestone roadmap
