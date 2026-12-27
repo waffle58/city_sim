@@ -34,7 +34,7 @@ var _telemetry_status_label: Label
 
 
 func _ready() -> void:
-	_process_mode = Node.PROCESS_MODE_ALWAYS
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_hud()
 	_panel.visible = hud_enabled_on_start
 	if write_jsonl_log:
@@ -151,7 +151,7 @@ func _drain_rust_profile_samples() -> void:
 
 func _update_hud() -> void:
 	var fps := Engine.get_frames_per_second()
-	var current_frame_ms := _frame_times_ms.back() if not _frame_times_ms.is_empty() else 0.0
+	var current_frame_ms: float = _frame_times_ms.back() if not _frame_times_ms.is_empty() else 0.0
 	_fps_label.text = "FPS: %d" % fps
 	_frame_label.text = "Frame time: %.2f ms" % current_frame_ms
 	_consistency_label.text = "Recent frame p95 / max: %.2f / %.2f ms" % [
