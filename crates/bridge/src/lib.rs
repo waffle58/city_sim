@@ -411,9 +411,34 @@ impl CityBridge {
     fn build_sun_field(&self, sun_x: f32, sun_z: f32, sun_elevation: f32) -> VarDictionary {
         let Some(s) = &self.sim else { return VarDictionary::new(); };
         let terrain = &s.terrain;
-        let heights: Vec<f32> = terrain.heights.iter()
+        let mut heights: Vec<f32> = terrain.heights.iter()
             .map(|h| *h as f32 * sim::HEIGHT_UNIT)
             .collect();
+        // Rasterize the current site/building footprints into the heightfield.
+        // Sites are represented by 3 m footprints and 6 m structures in the
+        // current renderer; complex/overhanging geometry remains PSSM-only.
+        for site in &s.sites {
+            let center_x = ((site.pos[0] - terrain.origin[0]) / terrain.cell_size).round() as i32;
+            let center_z = ((site.pos[1] - terrain.origin[1]) / terrain.cell_size).round() as i32;
+            let ground = terrain.height_at(site.pos[0], site.pos[1]);
+            let top = ground + 6.0;
+            let radius = (1.5 / terrain.cell_size).ceil() as i32;
+            for dz in -radius..=radius {
+                for dx in -radius..=radius {
+                    let x = center_x + dx;
+                    let z = center_z + dz;
+                    if x < 0 || z < 0 || x >= terrain.cols as i32 || z >= terrain.rows as i32 {
+                        continue;
+                    }
+                    let world_x = terrain.origin[0] + x as f32 * terrain.cell_size;
+                    let world_z = terrain.origin[1] + z as f32 * terrain.cell_size;
+                    if (world_x - site.pos[0]).abs() <= 1.5 && (world_z - site.pos[1]).abs() <= 1.5 {
+                        let index = z as usize * terrain.cols as usize + x as usize;
+                        heights[index] = heights[index].max(top);
+                    }
+                }
+            }
+        }
         let Ok(mut field) = sim::SunField::new(
             terrain.cols as usize,
             terrain.rows as usize,
