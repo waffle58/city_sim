@@ -265,6 +265,7 @@ struct SunFieldResult {
     site_count: u32,
     caster_revision: u32,
     ceilings: Vec<f32>,
+    contours: Vec<f32>,
     shadowed_cells: usize,
     max_shadow_depth: f32,
     error: Option<String>,
@@ -302,6 +303,15 @@ fn run_sunfield_worker(
                         }
                         max_shadow_depth = max_shadow_depth.max(depth);
                     }
+                    let loops = field.shadow_contour_loops(0.24);
+                    let mut contours = Vec::new();
+                    for polygon in loops {
+                        contours.push(polygon.len() as f32);
+                        for point in polygon {
+                            contours.push(point[0]);
+                            contours.push(point[1]);
+                        }
+                    }
                     SunFieldResult {
                         request_id: job.request_id,
                         width: job.width,
@@ -312,6 +322,7 @@ fn run_sunfield_worker(
                         site_count: job.site_count,
                         caster_revision: job.caster_revision,
                         ceilings: ceilings.to_vec(),
+                        contours,
                         shadowed_cells,
                         max_shadow_depth,
                         error: None,
@@ -322,7 +333,7 @@ fn run_sunfield_worker(
                     cell_size: job.cell_size, origin: job.origin,
                     terrain_revision: job.terrain_revision, site_count: job.site_count,
                     caster_revision: job.caster_revision,
-                    ceilings: Vec::new(), shadowed_cells: 0, max_shadow_depth: 0.0,
+                    ceilings: Vec::new(), contours: Vec::new(), shadowed_cells: 0, max_shadow_depth: 0.0,
                     error: Some(error.to_string()),
                 },
                 }
@@ -666,6 +677,7 @@ impl CityBridge {
         out.set("max_shadow_depth", result.max_shadow_depth);
         out.set("error", result.error.unwrap_or_default());
         out.set("ceilings", &PackedFloat32Array::from(result.ceilings.as_slice()));
+        out.set("contours", &PackedFloat32Array::from(result.contours.as_slice()));
         out
     }
 
