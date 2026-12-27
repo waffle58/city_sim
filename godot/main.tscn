@@ -12,6 +12,7 @@
 [ext_resource type="Script" uid="uid://8mxo0lqtc3pc" path="res://editor_ui.gd" id="10_4c57u"]
 [ext_resource type="Script" uid="uid://b4i460lb8p36m" path="res://select_editor.gd" id="11_efxa6"]
 [ext_resource type="Script" uid="uid://b0x03rtas6q1t" path="res://destruction_editor.gd" id="12_dg77c"]
+[ext_resource type="Script" path="res://shadow_test_tool.gd" id="13_shadowtest"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_city"]
 sky_top_color = Color(0.22, 0.34, 0.52, 1)
@@ -111,3 +112,6 @@ script = ExtResource("11_efxa6")
 
 [node name="DestructionEditor" type="Node3D" parent="." unique_id=1408456745]
 script = ExtResource("12_dg77c")
+
+[node name="ShadowTestTool" type="Node3D" parent="."]
+script = ExtResource("13_shadowtest")
