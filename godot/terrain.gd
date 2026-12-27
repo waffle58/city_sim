@@ -38,7 +38,10 @@ func _ready() -> void:
 	var sunfield_shader := load("res://sunfield_terrain.gdshader") as Shader
 	sunfield_material = ShaderMaterial.new()
 	sunfield_material.shader = sunfield_shader
-	sunfield_material.set_shader_parameter("terrain_albedo", Color(0.68, 0.75, 0.63, 1.0))
+	var terrain_color := Color(0.68, 0.75, 0.63, 1.0)
+	if terrain_material is StandardMaterial3D:
+		terrain_color = (terrain_material as StandardMaterial3D).albedo_color
+	sunfield_material.set_shader_parameter("terrain_albedo", terrain_color)
 	sunfield_material.set_shader_parameter("sunfield_enabled", false)
 	active_terrain_material = sunfield_material
 	if sunfield_shader == null:
