@@ -170,7 +170,7 @@ These are implementation decisions to validate against the project, not dependen
 **Status: active implementation; high-priority visual foundation.**
 
 - Establish a deliberate baseline environment: world/sky contribution, directional sunlight, ambient/indirect fill, and consistent exposure/tonemapping. Avoid using unlit materials or arbitrary emission as substitutes for a functioning lighting setup.
-- Add a compact Graphics section to the editor toolbar. Include independent debug checkboxes for sunlight, directional shadows, sky ambient, SSAO, and depth fog; all components are enabled by default, and toggles must change the live scene without restarting.
+- Add a compact Graphics section to the editor toolbar. Include independent debug checkboxes for sunlight, directional shadows, sky ambient, SSAO, depth fog, and tone mapping; all components are enabled by default, and toggles must change the live scene without restarting.
 - Add a generic daylight sun-position slider spanning sunrise to sunset. Move the directional light along a simple fixed-tilt sky path, clamp elevation above the horizon, and update the procedural sky sun consistently. Defer latitude/longitude, seasons, time simulation, and night lighting.
 - Add a repeatable neutral-daylight material test scene or test setup with representative road asphalt, brushed concrete sidewalk/curb, markings, and neutral reference surfaces. Keep camera, exposure, and lighting fixed for material comparisons.
 - Calibrate albedo response under that baseline. Compare source textures to rendered surfaces while accounting for sRGB import, albedo tint, roughness, normal response, and ambient occlusion; audit texture channel conventions before enabling normal/AO maps.
