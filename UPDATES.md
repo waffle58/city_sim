@@ -1201,3 +1201,16 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 
 **Validation status**
 - Source changes prepared; Cargo/Godot runtime and target-GPU visual validation remain required. No runtime success or performance improvement is claimed.
+
+
+## 2026-12-27 — PR #90: SunField quality, footprint accuracy, and boundary reconstruction
+
+**Status: implementation in progress.**
+
+- Target the SunField operating range of roughly 100 m to 500 m–1 km, before terrain imposters take over.
+- Decouple SunField sampling resolution from terrain mesh resolution and compare 1 m and 0.5 m grids under explicit memory and upload budgets.
+- Correct box/building caster rasterization so sub-cell footprints are represented without systematic expansion from coarse floor/ceil stamping.
+- Validate the directional sweep independently from rasterization and shader sampling, including diagonal and shallow-sun cases.
+- Prototype optional boundary reconstruction (geometry-aware smoothing and/or contour/polygon conversion) as a separate stage over the field. It must preserve the underlying shadow footprint rather than hide incorrect caster coverage.
+- Compare raw, filtered, and reconstructed outputs on identical deterministic casters; report CPU generation, upload, GPU cost, memory, and visual error separately.
+- Keep PSSM for near and complex geometry and retain the existing hybrid transition until field quality is validated. No performance or quality improvement is claimed before runtime and target-hardware measurements.
