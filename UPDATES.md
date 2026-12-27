@@ -916,9 +916,9 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 **What changed**
 - Terrain now uses Godot's default back-face culling. Its Rust-generated triangle indices already match Godot's documented front-face winding, and its vertex normals point upward; the previous `CULL_FRONT` setting discarded the intended top-facing surface.
 - The shared opaque road shader now uses `cull_back` instead of drawing both front and back faces. This prevents the underside of road surfaces from being rendered as if it were the visible road.
-- The sun rotation was inspected against Godot's DirectionalLight3D convention. The current slider rotates the light's local `-Z) emission direction downward and sweeps azimuth from morning to evening; no sign reversal or arbitrary energy increase was introduced.
+- The sun rotation was inspected against Godot's DirectionalLight3D convention. The current slider rotates the light's local `-Z` emission direction downward and sweeps azimuth from morning to evening; no sign reversal or arbitrary energy increase was introduced.
 - Compared the setup with the official Godot 4.7 `lights_and_shadows` and `material_testers` demos. Those use native PBR materials and a PhysicalSkyMaterial / realtime sky path for dynamic sun and sky radiance. City Sim's custom spatial shader does not override the `light()` function or use `unshaded`, so Godot's built-in Burley PBR lighting remains active.
-- Kept the current `light_energy = 2.0), sky ambient energy `0.55), and Filmic tonemapping unchanged for this correction. Increasing light power before correcting face orientation would risk hiding geometry/normal errors and overexposing the material maps.
+- Kept the current `light_energy = 2.0`, sky ambient energy `0.55`, and Filmic tonemapping unchanged for this correction. Increasing light power before correcting face orientation would risk hiding geometry/normal errors and overexposing the material maps.
 
 **Next lighting decision**
 - Retest direct sun on the actual road and terrain after the culling correction.
