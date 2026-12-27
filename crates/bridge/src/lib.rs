@@ -769,9 +769,11 @@ impl CityBridge {
                 let (center, tangent, left, miter_scale) = road_cross_section_frame(roads, seg_id, d);
                 let h = roads.height_at_distance(seg_id, d, terrain) + height_offset;
                 let slope_step = 0.25_f32;
-                let before_h = roads.height_at_distance(seg_id, (d - slope_step).max(0.0), terrain);
-                let after_h = roads.height_at_distance(seg_id, d + slope_step, terrain);
-                let slope = (after_h - before_h) / (2.0 * slope_step).max(0.001);
+                let sample_start = (d - slope_step).max(start_d);
+                let sample_end = (d + slope_step).min(end_d);
+                let before_h = roads.height_at_distance(seg_id, sample_start, terrain);
+                let after_h = roads.height_at_distance(seg_id, sample_end, terrain);
+                let slope = (after_h - before_h) / (sample_end - sample_start).max(0.001);
                 let normal = Vector3::new(-slope * tangent[0], 1.0, -slope * tangent[1]).normalized();
                 let left_x = center[0] + left[0] * left_offset * miter_scale;
                 let left_z = center[1] + left[1] * left_offset * miter_scale;
