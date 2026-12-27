@@ -98,8 +98,9 @@ func _position_panel() -> void:
 	# Fit the HUD inside the actual viewport. A scroll container preserves every
 	# metric on short windows instead of allowing the panel to run off-screen.
 	var viewport_size := get_viewport().get_visible_rect().size
-	var panel_width := minf(356.0, maxf(180.0, viewport_size.x - 24.0))
-	var panel_height := minf(maxf(270.0, _panel.get_combined_minimum_size().y), maxf(120.0, viewport_size.y - 24.0))
+	var panel_width := minf(356.0, maxf(1.0, viewport_size.x - 24.0))
+	var panel_height := minf(maxf(270.0, _panel.get_combined_minimum_size().y), maxf(1.0, viewport_size.y - 24.0))
+	_panel.custom_minimum_size.x = panel_width
 	_panel.offset_left = 12.0
 	_panel.offset_top = minf(76.0, maxf(12.0, viewport_size.y - panel_height - 12.0))
 	_panel.offset_right = 12.0 + panel_width
