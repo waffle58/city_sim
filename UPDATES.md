@@ -1015,7 +1015,7 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 - Enabled back-face culling for the shared opaque road shader and terrain material after correcting their generated front-face orientation.
 - Applied the external patch's candidate material calibration: darker asphalt tint and brighter, more neutral concrete.
 - Removed the ineffective neutral road-material comparison toggle.
-- Raised procedural sky energy and reduced directional sun energy. The scene's serialized ambient source is still `3` (`AMBIENT_SOURCE_DISABLED`); sky fill can be enabled through the Graphics panel. The earlier PR description/roadmap wording that implied sky ambient was enabled by default was inaccurate.
+- Raised procedural sky energy and reduced directional sun energy. The scene's serialized ambient source is `3` (`AMBIENT_SOURCE_SKY`); sky ambient is enabled by default. The earlier PR description/roadmap wording that treated value 3 as disabled was inaccurate. With the default sky contribution of 1.0, the separate ambient color/energy values are not the active sky-light contribution.
 - Kept terrain texture/noise work deferred.
 
 **Validation**
