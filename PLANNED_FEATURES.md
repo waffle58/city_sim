@@ -6,7 +6,7 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. Active release PR: **PR 7 (76): `0.03-7-76-PreAlpha`**. PRs 1 (69), 2 (70), 3 (71), 4 (72/73), 5 (74), and 6 (75) are merged; the next planned release PR is **PR 8 (77)**.
+- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. PRs 1 (69), 2 (70), 3 (71), 4 (72/73), 5 (74), 6 (75), and 7 (76) are merged; the next planned release PR is **PR 8 (77)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
 - The version stamp represents the latest release update in the active PR chain: `0.03-7-76-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
@@ -82,7 +82,58 @@ These are implementation decisions to validate against the project, not dependen
 - Build a geometry corpus covering acute/tangent approaches, T/cross/multi-arm junctions, unequal widths, one-way/asymmetric approaches, overlapping roads, nearby intersections, and degenerate/near-zero angles. Assert polygon validity, area coverage, no inverted/zero-area triangles, no holes filled accidentally, and deterministic output.
 - Prototype candidate triangulators against that corpus and benchmark only after correctness. Keep the selected implementation behind one internal junction-tessellation interface so it can be replaced without changing road topology.
 
-#### 0.04 terrain milestone: representation and edit pipeline
+#
+
+#### PR 8 (77): `0.03-8-77-PreAlpha` — In-game performance HUD and measurement foundation
+**Status: planned; next release PR.**
+
+Goal: replace the noisy legacy profiler presentation with a compact, always-available in-game performance HUD that reports the measurements needed to make rendering decisions. This is instrumentation and presentation infrastructure, not a visual-polish pass.
+
+**HUD metrics**
+- Display current FPS and frame time (milliseconds) as the primary, immediately readable values.
+- Display simulation/process tick time and physics tick time separately where the engine exposes meaningful measurements. Label exactly what each value measures; do not imply that a callback duration is the entire simulation tick if it is only one measured scope.
+- Show frame-time consistency through a compact frame-time history/graph or percentile/variance indicator that is cheap to maintain. Do not add a complicated or expensive consistency calculation; a small rolling sample/range or p95/p99 updated at a low frequency is sufficient. Keep the graph optional/collapsible if it competes with the world view.
+- Display CPU usage, GPU usage, and memory usage with two clearly distinguished values for each: total system usage and this process's usage.
+- Fetch system and process metrics from appropriate OS/engine APIs where supported. Never fabricate a GPU percentage if the platform/driver does not expose a reliable value; show unavailable/not supported instead. Document platform limitations and units.
+- Memory must distinguish system-wide used/available memory from this process's resident/working-set memory. Do not confuse allocated virtual address space, RSS, VRAM, and engine-reported resource estimates.
+- GPU usage must be sourced from a supported telemetry interface when available. If reliable GPU utilization cannot be obtained cross-platform, keep it explicitly unavailable and retain Godot's GPU frame-time measurement as a separate metric; do not present GPU frame time as GPU utilization.
+- Keep the HUD readable, low-overhead, and toggleable. It should not require opening the console or emit repeated metric lines to the console.
+
+**Profiler replacement and data boundaries**
+- Remove or disable the old automatic/rolling profiler presentation that currently spams the console. Do not delete useful historical profiling notes or subsystem timing callsites merely because the old presentation is retired.
+- Keep detailed subsystem instrumentation opt-in/developer-only and quiet by default. The HUD is a summary surface, not a replacement for Godot's Visual Profiler or a full trace profiler.
+- Separate engine-provided counters, OS-derived system telemetry, and process-specific telemetry in code and in labels. Include availability/error handling for unsupported platforms and permission-restricted counters.
+- Sample expensive OS telemetry at a lower cadence than frame presentation; cache the last valid reading and avoid querying platform APIs every rendered frame.
+- Keep metric collection isolated behind a small service/interface so the HUD does not couple directly to OS-specific implementations or the Rust simulation core.
+- Do not move graphics work into Rust. Keep Godot responsible for rendering metrics and HUD presentation; Rust tick timing may be exposed only where it can be measured accurately and cheaply.
+
+**Validation gate**
+- Confirm the HUD can be toggled and does not intercept editor/game input.
+- Verify FPS and frame time against Godot's own debugger/monitor under a fixed test scene.
+- Verify tick-time labels against the actual measured callback/tick boundaries.
+- Cross-check system and process CPU/memory readings against OS monitoring tools. Check units, update cadence, and process identity.
+- Test GPU telemetry on the supported development machine and document whether it is genuinely available; unsupported readings must display as unavailable rather than zero or a guessed value.
+- Measure HUD/telemetry overhead with it enabled and disabled. No repeated console spam; no per-frame OS telemetry polling.
+- Verify graceful behavior when counters are unavailable or return transient errors.
+
+#### PR 9 (78): `0.03-9-78-PreAlpha` — Graphics performance baseline and renderer diagnostics
+**Status: planned.**
+
+Goal: establish repeatable, representative performance baselines and close the remaining performance-relevant graphics-foundation work for 0.03. This PR contains no advanced visual effects or cosmetic polish.
+
+- Define repeatable benchmark workloads: empty/plane baseline, terrain and roads, camera movement, shadow-probe sweep, and representative editor interaction. Record viewport size, camera, resolution, lighting, and scene state.
+- Record average FPS, frame time, low-percentile FPS or high-percentile frame time, and frame-time spikes. Keep consistency reporting lightweight and sample-based.
+- Separate CPU frame/process time, physics/tick time, rendering CPU submission time, and GPU frame time where available. Never infer GPU execution time from CPU submission duration.
+- Capture draw calls, visible objects, primitives, texture/video-memory estimates, and other useful engine counters where available.
+- Establish a baseline on the current development hardware (RX 580 class target) without promising a fixed FPS independent of scene complexity. Use 100 FPS as a preferred target and 60 FPS as a practical sustained target for representative workloads, while treating edit responsiveness and p95/p99 spikes as equally important.
+- Record road placement/drag latency and other expensive edit operations separately from steady-state FPS. A small local edit must not trigger a synchronous full-network rebuild as a long-term architecture rule.
+- Audit and remove stale graphics diagnostics that are redundant, noisy, or misleading. Retain only controls that support a defined validation task.
+- Keep Godot Forward+ and the conventional directional-shadow/PSSM baseline. No renderer replacement, software ray tracing, hardware-RT dependency, VSM, mesh shaders, Nanite-style virtualized geometry, advanced GI, volumetric clouds, or material frosting in 0.03.
+- Produce a concise baseline report and identify the first measured bottleneck for 0.04. Do not pre-emptively implement every optimization in this PR.
+
+**0.03 completion gate:** the daylight/material and conventional shadow baseline is usable; the in-game HUD reports honest, low-overhead frame/tick/CPU/GPU/memory telemetry with clear system-versus-process distinctions; repeatable performance captures exist; noisy legacy profiler output is retired; and advanced visual-polish work remains deferred.
+
+### 0.04 terrain milestone: representation and edit pipeline
 - Keep the Rust simulation/world layer authoritative for terrain samples and persistence; Godot owns brush interaction, preview, rendering, and collision presentation. Do not store terrain truth in a generated mesh or scene nodes.
 - Use a chunked heightfield as the default representation for the initial editable terrain. The current Rust terrain already has a height-grid foundation; extend it with explicit sample spacing, world origin/extent, chunk coordinates, deterministic shared-edge ownership, revision/dirty-region tracking, and versioned save data. Only choose a voxel/volumetric representation if a concrete overhang/cave requirement appears.
 - Make brush edits transactional: capture the before-state/delta, apply deterministic sample operations, increment affected chunk revisions, rebuild only dirty render/collision chunks, and push one undo record per user stroke/operation. Raise/lower, flatten, smooth, and grade should be separate operations over a shared brush sampler.
@@ -291,7 +342,7 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 - The neutral native-PBR comparison was removed because it did not materially change the user's result.
 
 #### PR 7 (76): `0.03-7-76-PreAlpha` — Shadow test tools and PSSM controls
-**Status: active implementation.**
+**Status: merged.** The probe tool and live PSSM tuning controls are now part of the graphics baseline.
 
 **Implementation**
 - Add a simple 2 m editor-only shadow probe cube accessible from the Editor tools panel in every editor mode. The user selects asphalt, concrete, or neutral grey, enables placement, and left-clicks terrain to place a shadow caster.
@@ -372,6 +423,15 @@ Goal: finish the road-authoring foundation and establish a reusable editor archi
 
 **0.04 visual target:** editor architecture and road authoring should feel coherent and predictable, but the UI may remain visually utilitarian. Establish rendering hooks and shared presentation conventions that later milestones can improve; do not mistake this milestone for the full visual overhaul.
  
+
+**0.04 performance architecture — shared constraints for PRs 1–2**
+- Preserve the current batched road-mesh approach, but move toward spatially bounded batches and dirty-region rebuilds when measurements justify the boundary design. Do not create one scene node per road segment.
+- Keep topology/geometry authoritative in Rust and rendering/upload in Godot. Prepare CPU geometry off the main thread only where data ownership and Godot API constraints permit; stage mesh upload/replacement on the main thread.
+- Keep the previous valid mesh visible until its replacement is ready. A local edit must not synchronously rebuild the entire road network.
+- Define chunk-boundary ownership for intersections and road geometry before implementing spatial batching; a junction crossing a chunk boundary must not crack, duplicate, or disappear.
+- Measure blocking edit latency, frame-time tails, geometry extraction, mesh construction, upload/assignment, draw calls, and memory separately. Async preparation does not guarantee asynchronous GPU upload.
+- Treat this as an implementation constraint, not a new standalone graphics milestone. If PR 1/2 do not contain renderer changes, schedule chunking as a follow-on 0.04 PR based on PR 9's measurements.
+
 ### 0.05 — terrain foundation and terrain authoring
 
 Goal: replace the flat ground placeholder with a real, editable terrain system. This update must deliver both the underlying terrain and a usable in-world terrain tool; a renderer-only terrain pass does not complete the milestone.
