@@ -13,11 +13,9 @@ extends Node
 
 const LOG_DIRECTORY := "user://performance_logs"
 const FRAME_HISTORY_SIZE := 120
-const TELEMETRY_REFRESH_INTERVAL := 1.0
 
 var _elapsed := 0.0
 var _hud_elapsed := 0.0
-var _telemetry_elapsed := 0.0
 var _frame_times_ms: Array[float] = []
 var _scope_stats: Dictionary = {}
 var _log_file: FileAccess
@@ -34,8 +32,6 @@ var _memory_label: Label
 var _render_label: Label
 var _telemetry_status_label: Label
 
-var _cached_cpu_text := "System: unavailable  |  Process: unavailable"
-var _cached_gpu_text := "Utilization: unavailable  |  GPU frame time: unavailable"
 
 func _ready() -> void:
 	_process_mode = Node.PROCESS_MODE_ALWAYS
@@ -132,28 +128,17 @@ func _process(delta: float) -> void:
 		_frame_times_ms.pop_front()
 
 	_hud_elapsed += delta
-	_telemetry_elapsed += delta
 	_elapsed += delta
 
 	if _panel.visible and _hud_elapsed >= hud_refresh_interval:
 		_update_hud()
 		_hud_elapsed = 0.0
 
-	if _telemetry_elapsed >= TELEMETRY_REFRESH_INTERVAL:
-		_refresh_os_telemetry()
-		_telemetry_elapsed = 0.0
 
 	if _elapsed >= report_interval_seconds:
 		_write_report()
 		_elapsed = 0.0
 		_scope_stats.clear()
-
-func _refresh_os_telemetry() -> void:
-	# Godot's portable API does not expose reliable per-process/system CPU
-	# utilization, GPU utilization, or resident-set memory on every platform.
-	# Keep these explicit until a supported telemetry backend is selected.
-	_cached_cpu_text = "System: unavailable  |  Process: unavailable"
-	_cached_gpu_text = "Utilization: unavailable  |  GPU frame time: unavailable"
 
 func _update_hud() -> void:
 	var fps := Engine.get_frames_per_second()
@@ -168,8 +153,8 @@ func _update_hud() -> void:
 		float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0,
 		float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0
 	]
-	_cpu_label.text = "CPU — " + _cached_cpu_text
-	_gpu_label.text = "GPU — " + _cached_gpu_text
+	_cpu_label.text = "CPU — System: unavailable  |  Process: unavailable"
+	_gpu_label.text = "GPU — Utilization: unavailable  |  GPU frame time: unavailable"
 	_memory_label.text = "Memory — Engine tracked: %s  |  Video: %s" % [
 		_format_bytes(float(Performance.get_monitor(Performance.MEMORY_STATIC))),
 		_format_bytes(float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)))
