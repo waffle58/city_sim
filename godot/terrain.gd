@@ -21,6 +21,8 @@ var lighting_diagnostic_material: StandardMaterial3D
 var lighting_diagnostic_enabled := false
 var sunfield_material: ShaderMaterial
 var sunfield_texture: ImageTexture
+var sunfield_vector_instance: MeshInstance3D
+var sunfield_vector_material: ShaderMaterial
 var sunfield_last_key := Vector4(INF, INF, INF, INF)
 var sunfield_last_revision := -1
 var sunfield_last_site_count := -1
@@ -49,6 +51,32 @@ func _ready() -> void:
 	sunfield_material.set_shader_parameter("terrain_albedo", terrain_color)
 	sunfield_material.set_shader_parameter("sunfield_enabled", false)
 	sunfield_material.set_shader_parameter("pssm_enabled", true)
+	sunfield_vector_material = ShaderMaterial.new()
+	var vector_shader := Shader.new()
+	vector_shader.code = """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
+uniform vec4 shadow_tint : source_color = vec4(0.10, 0.15, 0.13, 1.0);
+uniform float shadow_opacity = 0.42;
+uniform float fade_start = 105.0;
+uniform float fade_end = 140.0;
+varying vec3 world_position;
+void vertex() {
+    world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+    float distance_to_camera = distance(CAMERA_POSITION_WORLD, world_position);
+    float far_weight = smoothstep(fade_start, fade_end, distance_to_camera);
+    ALBEDO = shadow_tint.rgb;
+    ALPHA = shadow_opacity * far_weight;
+}
+"""
+	sunfield_vector_material.shader = vector_shader
+	sunfield_vector_instance = MeshInstance3D.new()
+	sunfield_vector_instance.name = "SunFieldVectorShadows"
+	sunfield_vector_instance.material_override = sunfield_vector_material
+	sunfield_vector_instance.visible = false
+	add_child(sunfield_vector_instance)
 	active_terrain_material = sunfield_material
 	if sunfield_shader == null:
 		push_error("SunField terrain shader could not be loaded.")
@@ -87,7 +115,9 @@ func _process_profiled(_delta: float) -> void:
 func set_sunfield_enabled(enabled: bool) -> void:
 	sunfield_enabled = enabled
 	if sunfield_material != null:
-		sunfield_material.set_shader_parameter("sunfield_enabled", enabled and sunfield_texture != null)
+		sunfield_material.set_shader_parameter("sunfield_enabled", enabled and sunfield_texture != null and (sunfield_vector_instance == null or not sunfield_vector_instance.visible))
+	if sunfield_vector_instance != null:
+		sunfield_vector_instance.visible = enabled and sunfield_vector_instance.mesh != null
 	if enabled:
 		sunfield_last_key = Vector4(INF, INF, INF, INF)
 
@@ -181,10 +211,55 @@ func _poll_sunfield_result() -> void:
 	sunfield_material.set_shader_parameter("sunfield_dimensions", Vector2(width, height))
 	sunfield_material.set_shader_parameter("sunfield_cell_size", float(data.cell_size))
 	sunfield_material.set_shader_parameter("sunfield_enabled", sunfield_enabled)
+
+	var contour_data: PackedFloat32Array = data.get("contours", PackedFloat32Array())
+	var vector_loop_count := _rebuild_sunfield_vector_mesh(contour_data)
+	var vector_active := vector_loop_count > 0
+	sunfield_vector_instance.visible = sunfield_enabled and vector_active
+	sunfield_material.set_shader_parameter("sunfield_enabled", sunfield_enabled and not vector_active)
 	var shadowed_cells := int(data.get("shadowed_cells", 0))
 	var max_shadow_depth := float(data.get("max_shadow_depth", 0.0))
 	var shadow_percent := 100.0 * float(shadowed_cells) / float(width * height)
-	sunfield_status = "active · %dx%d · %.1f%% shadowed · max %.2fm · #%d" % [width, height, shadow_percent, max_shadow_depth, result_id]
+	sunfield_status = "active · %dx%d · %.1f%% shadowed · %d vector loops · max %.2fm · #%d" % [width, height, shadow_percent, vector_loop_count, max_shadow_depth, result_id]
+
+
+func _rebuild_sunfield_vector_mesh(encoded: PackedFloat32Array) -> int:
+	var vertices := PackedVector3Array()
+	var indices := PackedInt32Array()
+	var offset := 0
+	var loop_count := 0
+	while offset < encoded.size():
+		var point_count := int(encoded[offset])
+		offset += 1
+		if point_count < 3 or offset + point_count * 2 > encoded.size():
+			break
+		var polygon := PackedVector2Array()
+		for i in range(point_count):
+			polygon.append(Vector2(encoded[offset + i * 2], encoded[offset + i * 2 + 1]))
+		offset += point_count * 2
+		var triangles := Geometry2D.triangulate_polygon(polygon)
+		if triangles.is_empty():
+			continue
+		var base := vertices.size()
+		for point in polygon:
+			var ground_height := float(bridge.get_terrain_height(point.x, point.y))
+			vertices.append(Vector3(point.x, ground_height + 0.035, point.y))
+		for index in triangles:
+			indices.append(base + index)
+		loop_count += 1
+
+	if vertices.is_empty() or indices.is_empty():
+		sunfield_vector_instance.mesh = null
+		return 0
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	sunfield_vector_instance.mesh = mesh
+	return loop_count
 
 func _rebuild_changed_chunks(count: Vector2i) -> void:
 	var profile_started := PerformanceMonitor.begin_scope("Godot/terrain._rebuild_changed_chunks")
