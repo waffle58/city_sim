@@ -7,7 +7,7 @@ uniform vec2 sunfield_origin = vec2(0.0);
 uniform vec2 sunfield_dimensions = vec2(0.0);
 uniform float sunfield_cell_size = 2.0;
 uniform float pssm_fade_start = 120.0;
-uniform float pssm_fade_end = 180.0;
+uniform float pssm_fade_end = 150.0;
 uniform bool sunfield_enabled = false;
 
 varying vec3 world_position;
