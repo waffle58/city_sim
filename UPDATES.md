@@ -915,7 +915,7 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 
 **What changed**
 - Terrain now uses Godot's default back-face culling. Its Rust-generated triangle indices already match Godot's documented front-face winding, and its vertex normals point upward; the previous `CULL_FRONT` setting discarded the intended top-facing surface.
-- The shared opaque road shader now uses `cull_back` instead of drawing both front and back faces. This prevents the underside of road surfaces from being rendered as if it were the visible road.
+- The shared road shader retains `cull_disabled` for now. The first test with `cull_back` made the road disappear except for intermittent bright strips; this shows that generated road winding is not yet proven consistent across all surfaces. Do not re-enable road back-face culling until winding is checked per surface and direction.
 - The sun rotation was inspected against Godot's DirectionalLight3D convention. The current slider rotates the light's local `-Z` emission direction downward and sweeps azimuth from morning to evening; no sign reversal or arbitrary energy increase was introduced.
 - Compared the setup with the official Godot 4.7 `lights_and_shadows` and `material_testers` demos. Those use native PBR materials and a PhysicalSkyMaterial / realtime sky path for dynamic sun and sky radiance. City Sim's custom spatial shader does not override the `light()` function or use `unshaded`, so Godot's built-in Burley PBR lighting remains active.
 - Kept the current `light_energy = 2.0`, sky ambient energy `0.55`, and Filmic tonemapping unchanged for this correction. Increasing light power before correcting face orientation would risk hiding geometry/normal errors and overexposing the material maps.
@@ -927,4 +927,5 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 **Validation**
 - Repository edits are committed on the PR branch.
 - `cargo verify`, Rust tests, Godot 4.7.2 project refresh, GDExtension rebuild, and visual checks are not run here.
+- User's first test of the culling change found the normal materials rendered invisible, while the neutral diagnostic override restored grey surfaces; an intermittent bright road strip was also visible. Road culling has therefore been reverted pending explicit winding validation. Terrain culling remains on the documented back-face setting and needs a separate runtime check.
 - User validation is still required for terrain visibility from above/below, road backface behavior, direct sun at morning/noon/evening, and geometric shadows.
