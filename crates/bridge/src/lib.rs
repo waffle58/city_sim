@@ -550,7 +550,7 @@ impl CityBridge {
         out.set("terrain_revision", result.terrain_revision as i64);
         out.set("site_count", result.site_count as i64);
         out.set("error", result.error.unwrap_or_default());
-        out.set("ceilings", &PackedFloat32Array::from(result.ceilings));
+        out.set("ceilings", &PackedFloat32Array::from(result.ceilings.as_slice()));
         out
     }
 
