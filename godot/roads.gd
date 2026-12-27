@@ -56,6 +56,14 @@ func _make_lighting_diagnostic_material() -> StandardMaterial3D:
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return material
 
+func get_debug_materials() -> Dictionary:
+	return {
+		"Asphalt": asphalt_material,
+		"Concrete": concrete_material,
+		"Markings": marking_material,
+		"Yellow markings": yellow_marking_material
+	}
+
 func set_lighting_diagnostic(enabled: bool) -> void:
 	if mesh_instance != null:
 		mesh_instance.material_override = lighting_diagnostic_material if enabled else null
