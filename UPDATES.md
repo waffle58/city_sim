@@ -1239,9 +1239,8 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 **Status: draft / implementation in progress.**
 
 - Add marching-squares contour extraction over the derived shadow-depth field, with interpolated world-space edge crossings.
+- Resolve ambiguous saddle cells deterministically using the bilinear cell-center value.
 - Keep contour extraction separate from source ceiling data; no raster occlusion values are modified or dilated.
-- Continue with contour stitching, closed-region validation, triangulation, and Godot presentation.
-- Trace and correct leakage across caster footprint rasterization, directional sweep interpolation, texture filtering, and receiver-height thresholding. Do not conceal leakage by globally shrinking shadows.
-- Add interpolated contour extraction and triangulated polygon presentation as an optional path over the raster field; retain raw raster for A/B comparison.
-- Validate polygon area, centroid, and boundary deviation against an independent projected-caster reference. Preserve holes/disconnected regions where present.
-- Keep PSSM and its current transition settings. Treat relative shadow darkness as a separate later calibration.
+- Add tests for sub-cell interpolation, world origin/cell-size mapping, source-field immutability, invalid thresholds, and saddle-cell segment counts.
+- Continue with segment stitching, closed-region validation, triangulation, and Godot presentation.
+- Trace and correct leakage across caster footprint rasterization, directional sweep interpolation, texture filtering, and receiver-height thresholding.
