@@ -1327,7 +1327,7 @@ Implement one integrated hybrid shadow path rather than another research-only mi
 - Update the performance HUD to remain inside constrained viewports and scroll its metrics rather than clipping.
 - CPU sweep now runs on a dedicated Rust worker using owned snapshots; Godot polls completed results and performs Image/ImageTexture creation and upload on the main thread. Only one request is outstanding; results are rejected if the request ID, world revisions, or sun direction are stale, and the previous valid texture remains active while work is pending or fails.
 - Snapshot extraction and terrain/site rasterization still occur on the main thread. Incremental invalidation, multi-resolution rings, and a bounded/partial texture upload strategy remain outstanding.
-- Current field representation includes terrain and site footprints only. Roads, trees, arbitrary mesh casters, overhangs, and layered geometry remain on PSSM.
+- Current field representation includes terrain, site footprints, session-only box casters, and sampled road-surface vertices. Road points are currently stamped at terrain-grid resolution rather than triangle-rasterized. Trees, arbitrary production meshes, overhangs, and layered geometry remain outside the heightfield representation and require a layered/mesh fallback.
 
 **Remaining implementation gates**
 1. Independent Rust ray-march comparison and diagonal/shallow-angle accuracy report for the actual tuned recurrence.
@@ -1346,3 +1346,11 @@ Implement one integrated hybrid shadow path rather than another research-only mi
 - No simulation-thread migration is bundled into shadow work.
 - A single height per XZ cell is not a general 3D occlusion representation. Elevated roads, overhangs, tree canopies, and similar cases need a separate representation or shadow-map fallback.
 - Do not infer RX 580 upload/GPU performance from CPU-only benchmarks.
+
+
+### PR #88 — SunField caster integration and PSSM calibration
+
+- Replace the generic directional-shadow control with a PSSM toggle and fixed two-split settings; remove cascade tuning sliders.
+- Make SunField-only mode bypass the near-camera blend fade, while combined mode transitions from PSSM to SunField across a fixed overlap band.
+- Feed benchmark/placed box casters and sampled road surface geometry into the Rust height snapshot; rebuild when those external caster inputs change.
+- Validate terrain appearance, road and cube occlusion, transition continuity, worker invalidation, and actual GPU upload/runtime behavior before considering this production-ready.
