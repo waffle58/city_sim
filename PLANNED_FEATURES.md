@@ -6,9 +6,9 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. Active release PR: **PR 5 (73): `0.03-5-73-PreAlpha`**. PRs 1 (69), 2 (70), 3 (71), and 4 (72) are merged; the next planned release PR is **PR 6 (74)**.
+- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. Active release PR: **PR 5 (74): `0.03-5-74-PreAlpha`**. PRs 1 (69), 2 (70), 3 (71), and 4 (72/73) are merged; the next planned release PR is **PR 6 (75)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-5-73-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.03-5-74-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Completed release: 0.02 — road/editor stabilization
@@ -266,7 +266,7 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 
 
 #### PR 4 (72): `0.03-4-72-PreAlpha` — Face-culling investigation and lighting baseline
-**Status: merged; the road back-face-culling experiment was rolled back after user testing. Direct lighting remains unresolved.**
+**Status: merged; its culling changes were reverted by corrective PR #73 after user testing. Direct lighting remains unresolved.**
 
 - The shared road shader remains `cull_disabled`; do not enable back-face culling until asphalt, concrete/sidewalk, curb, cap, and marking surface winding has explicit checks and visual verification.
 - Terrain remains on its previously validated material culling setting. Terrain texture maps and terrain material integration stay in the separate terrain PR.
@@ -274,7 +274,7 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 - Keep Godot Forward+ GPU PBR and the current two-split PSSM baseline while diagnosing the direct-light response.
 - The dim/muddy normal-material result remains an open issue. A shader-versus-native-PBR comparison is the next diagnostic, not another speculative lighting adjustment.
 
-#### PR 5 (73): `0.03-5-73-PreAlpha` — Native PBR road-lighting comparison
+#### PR 5 (74): `0.03-5-74-PreAlpha` — Native PBR road-lighting comparison
 **Status: active implementation.**
 
 - Add a clearly named Graphics-panel toggle that applies a neutral native `StandardMaterial3D` override to the existing generated road mesh only.
