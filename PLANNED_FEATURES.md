@@ -1325,13 +1325,14 @@ Implement one integrated hybrid shadow path rather than another research-only mi
 - Add a terrain spatial shader that samples the SunField ceiling texture and blends its broad terrain contribution in beyond the near PSSM region. PSSM remains enabled for close terrain and all other scene geometry.
 - Add a graphics-panel toggle and status readout, plus a deterministic 15-caster benchmark layout for repeatable visual checks.
 - Update the performance HUD to remain inside constrained viewports and scroll its metrics rather than clipping.
-- Current limitation: field rebuild is synchronous on the main thread and refreshes at a throttled interval; worker ownership, stale-result generations, and bounded upload scheduling remain to be implemented before treating this as production-ready.
+- CPU sweep now runs on a dedicated Rust worker using owned snapshots; Godot polls completed results and performs Image/ImageTexture creation and upload on the main thread. Only one request is outstanding, stale request IDs are rejected, and the previous valid texture remains active while work is pending or fails.
+- Snapshot extraction and terrain/site rasterization still occur on the main thread. Incremental invalidation, multi-resolution rings, and a bounded/partial texture upload strategy remain outstanding.
 - Current field representation includes terrain and site footprints only. Roads, trees, arbitrary mesh casters, overhangs, and layered geometry remain on PSSM.
 
 **Remaining implementation gates**
 1. Independent Rust ray-march comparison and diagonal/shallow-angle accuracy report for the actual tuned recurrence.
-2. Move field generation to an owned worker snapshot; reject stale results and upload only completed textures on the main thread.
-3. Incremental terrain/building invalidation and multi-resolution rings with explicit memory budgets.
+2. Move terrain/site snapshot extraction off the main thread only if profiling shows it is material; keep simulation ownership safe and never expose live Sim references to the worker.
+3. Add incremental terrain/building invalidation and multi-resolution rings with explicit memory budgets.
 4. Validate shader PBR/ambient response and hybrid transition on RX 580; test full sun cycle, camera movement, and large-plane/caster cases.
 5. Record matched PSSM-only vs hybrid CPU/GPU/upload/memory/frame percentile results. No performance win is claimed.
 
