@@ -16,6 +16,7 @@ use std::f32::consts::FRAC_PI_2;
 pub enum SunFieldError {
     ZeroDimensions,
     HeightCountMismatch,
+    InvalidOrigin,
     InvalidCellSize,
     InvalidSunDirection,
     InvalidSunElevation,
@@ -26,6 +27,7 @@ impl std::fmt::Display for SunFieldError {
         let message = match self {
             Self::ZeroDimensions => "sun field dimensions must be non-zero",
             Self::HeightCountMismatch => "height count does not match sun field dimensions or contains non-finite values",
+            Self::InvalidOrigin => "sun field origin must be finite",
             Self::InvalidCellSize => "sun field cell size must be finite and positive",
             Self::InvalidSunDirection => "horizontal sun direction must be finite and non-zero",
             Self::InvalidSunElevation => "sun elevation must be finite and in [0, pi/2)",
@@ -63,10 +65,12 @@ impl SunField {
             return Err(SunFieldError::ZeroDimensions);
         }
         if heights.len() != width.saturating_mul(height)
-            || origin.iter().any(|v| !v.is_finite())
             || heights.iter().any(|v| !v.is_finite())
         {
             return Err(SunFieldError::HeightCountMismatch);
+        }
+        if origin.iter().any(|v| !v.is_finite()) {
+            return Err(SunFieldError::InvalidOrigin);
         }
         if !cell_size.is_finite() || cell_size <= 0.0 {
             return Err(SunFieldError::InvalidCellSize);
@@ -293,7 +297,6 @@ mod tests {
         assert!((f.ceilings()[3 * 3 + 1] - (10.0 - 2.0 * drop)).abs() < 1.0e-5);
     }
 
-    #[test]
     #[test]
     fn diagonal_sweep_carries_upstream_height() {
         let mut heights = vec![0.0; 8 * 8];
