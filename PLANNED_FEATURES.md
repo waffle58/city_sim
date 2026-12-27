@@ -6,9 +6,9 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. Active release PR: **PR 5 (74): `0.03-5-74-PreAlpha`**. PRs 1 (69), 2 (70), 3 (71), and 4 (72/73) are merged; the next planned release PR is **PR 6 (75)**.
+- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. Active release PR: **PR 6 (75): `0.03-6-75-PreAlpha`**. PRs 1 (69), 2 (70), 3 (71), 4 (72/73), and 5 (74) are merged; the next planned release PR is **PR 7 (76)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-5-74-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.03-6-75-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Completed release: 0.02 — road/editor stabilization
@@ -274,7 +274,14 @@ Goal: establish a reliable, measurable daylight and shadow baseline before detai
 - Keep Godot Forward+ GPU PBR and the current two-split PSSM baseline while diagnosing the direct-light response.
 - The dim/muddy normal-material result remains an open issue. A shader-versus-native-PBR comparison is the next diagnostic, not another speculative lighting adjustment.
 
-#### PR 5 (74): `0.03-5-74-PreAlpha` — Road winding, culling, and lighting baseline correction
+#### PR 5 (74): `0.03-5-74-PreAlpha` — Native PBR road-lighting comparison
+**Status: merged.** The user tested the toggle; it changed only the road and did not break anything, but produced no meaningful lighting improvement. It was superseded by PR 6.
+
+- The diagnostic applied a neutral native `StandardMaterial3D` override to the generated road mesh only.
+- It did not alter the road geometry, terrain, camera, environment, sun, or shadow settings.
+- Do not retain the comparison as a permanent graphics feature; it did not isolate a useful cause of the dim/muddy result.
+
+#### PR 6 (75): `0.03-6-75-PreAlpha` — Road winding, culling, and lighting baseline correction
 **Status: active implementation.**
 
 **Implementation**
