@@ -458,6 +458,12 @@ func _build_shadow_test_tools() -> void:
 	clear_button.focus_mode = Control.FOCUS_NONE
 	clear_button.pressed.connect(_clear_shadow_test_cubes)
 	context_box.add_child(clear_button)
+	var benchmark_button := Button.new()
+	benchmark_button.text = "Spawn benchmark caster layout"
+	benchmark_button.focus_mode = Control.FOCUS_NONE
+	benchmark_button.tooltip_text = "Replace test cubes with a deterministic 15-caster layout at fixed world positions and heights."
+	benchmark_button.pressed.connect(_spawn_shadow_benchmark_layout)
+	context_box.add_child(benchmark_button)
 	var hint := Label.new()
 	hint.text = "Cubes are temporary and are not saved."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -471,6 +477,10 @@ func _on_shadow_test_placement_toggled(enabled: bool) -> void:
 func _on_shadow_test_placement_state_changed(enabled: bool) -> void:
 	if shadow_place_button != null and is_instance_valid(shadow_place_button):
 		shadow_place_button.set_pressed_no_signal(enabled)
+
+func _spawn_shadow_benchmark_layout() -> void:
+	if shadow_test_tool != null and shadow_test_tool.has_method("spawn_benchmark_layout"):
+		shadow_test_tool.spawn_benchmark_layout()
 
 func _clear_shadow_test_cubes() -> void:
 	if shadow_test_tool != null:
