@@ -6,9 +6,9 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. PRs 1 (69), 2 (70), 3 (71), 4 (72/73), 5 (74), 6 (75), and 7 (76) are merged; the next planned release PR is **PR 8 (77)**.
+- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. PRs 1 (69), 2 (70), 3 (71), 4 (72/73), 5 (74), 6 (75), 7 (76), 8 (77), and 9 (78) are merged; the next planned release PR is **PR 10 (79)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-7-76-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.03-9-78-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Completed release: 0.02 — road/editor stabilization
@@ -116,10 +116,23 @@ Goal: replace the noisy legacy profiler presentation with a compact, always-avai
 - Measure HUD/telemetry overhead with it enabled and disabled. No repeated console spam; no per-frame OS telemetry polling.
 - Verify graceful behavior when counters are unavailable or return transient errors.
 
-#### PR 10 (79): `0.03-10-79-PreAlpha` — Graphics performance baseline and renderer diagnostics
-**Status: planned.**
+#### PR 10 (79): `0.03-10-79-PreAlpha` — Graphics diagnostics and performance baseline
+**Status: in progress.**
 
 Goal: establish repeatable, representative performance baselines and close the remaining performance-relevant graphics-foundation work for 0.03. This PR contains no advanced visual effects or cosmetic polish.
+
+**Current baseline observation (user-reported; conditions not yet standardized)**
+- Frame time: 2.38 ms.
+- Video memory: 311 MB.
+- RAM: 100 MB (the exact source/definition is not yet established).
+- CPU and GPU statistics were unavailable in this capture.
+- Treat these as an initial observation, not a controlled benchmark or a guaranteed target.
+
+**Diagnostics and HUD implementation**
+- Audit the existing Godot telemetry path. Enable `RenderingServer.viewport_set_measure_render_time()` for the main viewport and report measured rendering CPU time, frame-setup CPU time, and GPU render time where the active renderer/driver provides them.
+- Keep total frame time, script/physics callback time, rendering CPU time, and GPU render time as distinct metrics. GPU render time is not GPU utilization; rendering CPU time is not total process CPU time.
+- Keep system/process CPU utilization and OS process/system RAM unavailable unless a reliable platform-specific source is deliberately adopted. Do not relabel engine static memory or video-memory counters as process RSS or total system RAM.
+- Position the F3 diagnostic panel below the editor's top-right toolbar, with a fixed gap and responsive behavior at smaller viewport sizes.
 
 - Define repeatable benchmark workloads: empty/plane baseline, terrain and roads, camera movement, shadow-probe sweep, and representative editor interaction. Record viewport size, camera, resolution, lighting, and scene state.
 - Record average FPS, frame time, low-percentile FPS or high-percentile frame time, and frame-time spikes. Keep consistency reporting lightweight and sample-based.
