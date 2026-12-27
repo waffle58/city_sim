@@ -8,10 +8,33 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
 - Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. PRs 1 (69) through 10 (79) are merged; the next planned release PR is **PR 11 (80)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-10-79-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain. Current merged release update: `0.03-14-84-PreAlpha`; PR 15 (85) is now in progress.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Active release: 0.03 — shadow and graphics overhaul
+
+### PR 15 (85): `0.03-15-85-PreAlpha` — Hybrid SunField and PSSM shadow renderer
+**Status: draft / implementation in progress.**
+
+PR #84's benchmark run was reported clean and broadly consistent with prior measurements. PR 15 moves directly into implementation rather than creating another research-only milestone. The diagonal SunField issue was reported corrected through tuning; retain the corrected settings and verify the actual Rust implementation against the independent reference.
+
+**Implementation sequence**
+1. Reconfirm SunField correctness against the independent ray-march reference across cardinal, diagonal, shallow/high elevation, randomized, and field-edge cases. Preserve the tuned diagonal behavior.
+2. Build terrain-to-SunField sampling from authoritative Rust terrain data. Define field bounds, resolution, origin, revision/invalidation ownership, and memory limits. SunField remains derived render data, not save or simulation state.
+3. Implement hybrid composition: PSSM retains near-field, detailed mesh, and complex casters; SunField handles broad terrain and distant heightfield occlusion. Define overlap, transition, and fallback behavior to prevent seams, light leaks, and double-darkening.
+4. Keep the visible sun transform smooth while updating directional shadow data. Use owned worker inputs/results, stale-result rejection, previous-valid-field retention, and main-thread-only Godot resource/GPU uploads. Do not block simulation ticks or render frames.
+5. Add diagnostics and comparison controls for PSSM-only and hybrid output, field bounds/resolution/revision, worker latency, upload cost, and relevant frame timings.
+6. Include the outstanding editor/performance UI corrections from the preceding graphics work: keep the FPS/performance display visible and correctly positioned within the viewport, without clipping or displacing editor controls.
+7. Calibrate against matched PSSM scenes with large receiver planes and deterministic casters. Measure CPU preparation, worker latency, upload bytes/time, GPU and total frame time, memory, and frame-time percentiles on the RX 580.
+
+**Constraints and completion gate**
+- Rust owns terrain samples and derived CPU field data; Godot owns scene resources, materials, visibility, and GPU presentation.
+- No simulation tick migration. No unmeasured performance claims.
+- Preserve existing road/terrain geometry, material, UV, normal, and tangent contracts.
+- PSSM remains an available fallback and comparison path until the hybrid passes visual and end-to-end performance review.
+- Validate save/load, Cargo tests/build, GDExtension build, Godot 4.7.2 loading, UI fit, sun motion, and failure/stale-result behavior.
+
+
 
 ### PR 12 (81): `0.03-12-81-PreAlpha` — Shadow, graphics, renderer, and editor usability overhaul
 **Status: draft / implementation in progress.**
