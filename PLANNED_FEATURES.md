@@ -1363,3 +1363,30 @@ Implement one integrated hybrid shadow path rather than another research-only mi
 - Report shadowed-cell count, percentage, and maximum shadow depth from the completed Rust field. A texture marked active is not sufficient evidence of meaningful occlusion.
 - Include the external caster revision in worker results and reject results built from obsolete road/debug-caster snapshots.
 - Validate with PSSM disabled and SunField enabled using deterministic benchmark casters; confirm terrain appearance, shadow direction, field bounds, and combined-mode transition in Godot 4.7.2. Then compare PSSM-only and hybrid output on the target RX 580.
+
+
+### PR #90 — SunField quality: resolution, accurate footprints, and boundary reconstruction
+
+**Status: planned implementation.**
+
+Target operating range is approximately 100 m through 500 m–1 km, before terrain imposters take over. The field must retain credible caster dimensions, shadow direction/length, and stable boundaries across this range.
+
+1. Decouple SunField sampling resolution from the terrain mesh grid. Evaluate independent 1 m and 0.5 m grids with explicit bounds and memory budgets; do not assume the finest setting is the default until target-GPU upload cost is measured.
+2. Correct caster coverage. Replace broad floor/ceil stamping with cell-footprint-aware rasterization for box casters and building/site footprints. Preserve sub-cell placement and avoid inflating small objects.
+3. Validate the directional sweep against an independent geometric/ray-march reference at cardinal, diagonal, shallow, and high sun elevations. Separate errors from input rasterization, sweep recurrence, and shader sampling.
+4. Prototype boundary reconstruction as a distinct optional stage. Compare raw field, geometry-aware smoothing, and contour/polygon reconstruction from the shadow mask. Reconstruction must not alter the underlying occlusion data or expand shadow footprints.
+5. Keep the shader cost bounded. Prefer a compact representation and local per-cell/contour processing over per-pixel iteration through a large polygon list. Evaluate GPU upload, memory, worker time, and fragment cost separately.
+6. Validate on deterministic casters at the intended 100 m–1 km range, including the PSSM transition and handoff to terrain imposters.
+
+**Acceptance criteria**
+- Measured shadow footprint agrees with geometric reference within a documented tolerance at tested sun angles.
+- Small casters do not gain a systematic one-cell border or inflated footprint.
+- Resolution and reconstruction modes can be toggled independently for A/B captures.
+- No visible discontinuity or double-darkening across the PSSM overlap.
+- CPU generation, upload bytes/time, GPU frame cost, memory, and visual error are recorded independently on target hardware.
+
+**Constraints**
+- PSSM remains the near-field and complex-geometry path.
+- SunField remains a terrain/distant-heightfield representation; it does not become a general solution for overhangs or layered geometry.
+- No assumption that polygon conversion is cheaper or inherently more accurate. It is an experiment to compare against filtered raster output.
+- No save schema changes are intended; SunField remains derived render data.
