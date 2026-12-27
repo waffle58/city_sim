@@ -24,6 +24,8 @@ var sunfield_texture: ImageTexture
 var sunfield_last_key := Vector4(INF, INF, INF, INF)
 var sunfield_last_revision := -1
 var sunfield_last_site_count := -1
+var sunfield_request_id := 0
+var sunfield_last_result_id := 0
 var sunfield_elapsed := 0.0
 var sunfield_enabled := true
 var sunfield_status := "waiting"
@@ -68,6 +70,7 @@ func _process(_delta: float) -> void:
 func _process_profiled(_delta: float) -> void:
 	if bridge == null:
 		return
+	_poll_sunfield_result()
 	_update_sunfield(_delta)
 	var rev: int = bridge.get_terrain_revision()
 	var count: Vector2i = bridge.get_terrain_chunk_count()
@@ -107,21 +110,41 @@ func _update_sunfield(delta: float) -> void:
 	if not geometry_changed and key.distance_squared_to(sunfield_last_key) < 0.0004:
 		return
 	sunfield_elapsed = 0.0
-	var started_usec := Time.get_ticks_usec()
-	var data: Dictionary = bridge.build_sun_field(toward_sun.x, toward_sun.z, elevation)
+	sunfield_request_id += 1
+	var accepted: bool = bridge.request_sun_field(sunfield_request_id, toward_sun.x, toward_sun.z, elevation)
+	if not accepted:
+		sunfield_status = "worker unavailable; retaining previous field"
+		return
+	sunfield_last_key = key
+	sunfield_last_revision = terrain_revision
+	sunfield_last_site_count = site_count
+	sunfield_status = "building · request %d" % sunfield_request_id
+
+func _poll_sunfield_result() -> void:
+	if bridge == null or sunfield_material == null:
+		return
+	var data: Dictionary = bridge.poll_sun_field()
 	if data.is_empty():
-		sunfield_status = "field build failed; retaining previous field"
+		return
+	var result_id := int(data.get("request_id", 0))
+	if result_id <= sunfield_last_result_id or result_id < sunfield_request_id:
+		return
+	sunfield_last_result_id = result_id
+	var error_text := str(data.get("error", ""))
+	if not error_text.is_empty():
+		sunfield_status = "worker failed: " + error_text
 		return
 	var width := int(data.get("width", 0))
 	var height := int(data.get("height", 0))
 	var values: PackedFloat32Array = data.get("ceilings", PackedFloat32Array())
 	if width <= 1 or height <= 1 or values.size() != width * height:
-		sunfield_status = "invalid field payload; retaining previous field"
+		sunfield_status = "invalid worker payload; retaining previous field"
 		return
 	var image := Image.create_from_data(width, height, false, Image.FORMAT_RF, values.to_byte_array())
 	if image == null or image.is_empty():
 		sunfield_status = "texture creation failed; retaining previous field"
 		return
+	# All Godot resource creation and GPU upload remains on the main thread.
 	if sunfield_texture == null:
 		sunfield_texture = ImageTexture.create_from_image(image)
 	else:
@@ -130,11 +153,8 @@ func _update_sunfield(delta: float) -> void:
 	sunfield_material.set_shader_parameter("sunfield_origin", Vector2(float(data.origin_x), float(data.origin_z)))
 	sunfield_material.set_shader_parameter("sunfield_dimensions", Vector2(width, height))
 	sunfield_material.set_shader_parameter("sunfield_cell_size", float(data.cell_size))
-	sunfield_material.set_shader_parameter("sunfield_enabled", true)
-	sunfield_last_key = key
-	sunfield_last_revision = terrain_revision
-	sunfield_last_site_count = site_count
-	sunfield_status = "active · %dx%d · %.2f ms" % [width, height, float(Time.get_ticks_usec() - started_usec) / 1000.0]
+	sunfield_material.set_shader_parameter("sunfield_enabled", sunfield_enabled)
+	sunfield_status = "active · %dx%d · request %d" % [width, height, result_id]
 
 func _rebuild_changed_chunks(count: Vector2i) -> void:
 	var profile_started := PerformanceMonitor.begin_scope("Godot/terrain._rebuild_changed_chunks")
