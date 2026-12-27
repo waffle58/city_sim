@@ -566,6 +566,25 @@ mod tests {
     }
 
     #[test]
+    fn chunk_mesh_winding_matches_upward_surface_normals() {
+        let terrain = Terrain::flat(2, 2, 1.0, 0);
+        let mesh = terrain.chunk_mesh(0, 0);
+        let a = mesh.indices[0] as usize;
+        let b = mesh.indices[1] as usize;
+        let c = mesh.indices[2] as usize;
+        let sub = |u: [f32; 3], v: [f32; 3]| [u[0] - v[0], u[1] - v[1], u[2] - v[2]];
+        let cross = |u: [f32; 3], v: [f32; 3]| [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
+        let face = cross(sub(mesh.positions[b], mesh.positions[a]), sub(mesh.positions[c], mesh.positions[a]));
+        let normal = mesh.normals[a];
+        let alignment = face[0] * normal[0] + face[1] * normal[1] + face[2] * normal[2];
+        assert!(alignment > 0.99, "terrain triangle winding must agree with its upward vertex normals");
+    }
+
+    #[test]
     fn height_interpolates_and_clamps() {
         let mut t = Terrain::flat(2, 2, 1.0, 0);
         assert!(t.set_raw(1, 1, 200));
