@@ -836,7 +836,7 @@ The PRs should remain coherent and substantial. Do not split each technique into
 - Initial visible marking: one dashed center divider for multi-lane carriageways. Do not emit every internal lane separator in this first pass.
 - Keep side/edge lines available as a disabled geometry option. Implement reusable crosswalk-stripe and lane-arrow geometry generators, but do not place them until the intersection system owns explicit crossing/stop-line/turn-lane placement and direction.
 - Reuse asphalt albedo and ORM maps for painted overlays through a paint-specific shader branch. Start with a restrained muted yellow center divider; later marking categories can use white or yellow tint variants. Avoid a separate paint texture set unless a future marking requires unique authored detail.
-- Apply the tested stochastic anti-tiling method to concrete as well as asphalt so sidewalks, shoulders, and non-asphalt carriageways do not retain obvious repeated tiles. Tune concrete independently from asphalt.
+- Keep stochastic anti-tiling on isotropic asphalt. Directional brushed concrete must use road-aligned metric UVs with stochastic rotation disabled; tune its 2 m × 2 m repeat scale and orientation independently.
 - Adjust concrete toward a lighter, more neutral grey using material response parameters; preserve the source maps so visual tuning remains reversible.
 - Keep a shared dormant wear-mask path for future cracks, patches, and edge damage. Damage must remain a surface cosmetic layer, not road topology or destructive source-texture edits.
 - Proper intersection work follows this marking foundation and is responsible for activating crosswalks, stop bars, lane arrows, and junction-specific markings.
