@@ -5,6 +5,11 @@ use sim::Sim;
 use sim::{CurveType, RoadProfile, RoadDirection};
 
 
+fn road_grade_normal(tangent: [f32; 2], before_height: f32, after_height: f32, sample_distance: f32) -> Vector3 {
+    let slope = (after_height - before_height) / sample_distance.max(0.001);
+    Vector3::new(-slope * tangent[0], 1.0, -slope * tangent[1]).normalized()
+}
+
 fn road_cross_section_frame(
     roads: &sim::Roads, seg_id: u32, distance: f32,
 ) -> ([f32; 2], [f32; 2], [f32; 2], f32) {
@@ -123,8 +128,7 @@ fn append_marking_pattern(
             let sample_end = (d + 0.25).min(end);
             let before_h = roads.height_at_distance(seg_id, sample_start, terrain);
             let after_h = roads.height_at_distance(seg_id, sample_end, terrain);
-            let slope = (after_h - before_h) / (sample_end - sample_start).max(0.001);
-            let normal = Vector3::new(-slope * tangent[0], 1.0, -slope * tangent[1]).normalized();
+            let normal = road_grade_normal(tangent, before_h, after_h, sample_end - sample_start);
             for side in [lateral + half_width, lateral - half_width] {
                 let x = center[0] + left[0] * side;
                 let z = center[1] + left[1] * side;
@@ -782,8 +786,7 @@ impl CityBridge {
                 let sample_end = (d + slope_step).min(end_d);
                 let before_h = roads.height_at_distance(seg_id, sample_start, terrain);
                 let after_h = roads.height_at_distance(seg_id, sample_end, terrain);
-                let slope = (after_h - before_h) / (sample_end - sample_start).max(0.001);
-                let normal = Vector3::new(-slope * tangent[0], 1.0, -slope * tangent[1]).normalized();
+                let normal = road_grade_normal(tangent, before_h, after_h, sample_end - sample_start);
                 let left_x = center[0] + left[0] * left_offset * miter_scale;
                 let left_z = center[1] + left[1] * left_offset * miter_scale;
                 positions.push(Vector3::new(left_x, h, left_z));
@@ -1471,5 +1474,30 @@ impl CityBridge {
         out.set("positions", &PackedVector3Array::from(positions.as_slice()));
         out.set("indices", &PackedInt32Array::from(indices.as_slice()));
         out
+    }
+}
+
+#[cfg(test)]
+mod road_surface_geometry_tests {
+    use super::*;
+
+    #[test]
+    fn flat_road_has_upward_normal() {
+        let normal = road_grade_normal([0.0, 1.0], 4.0, 4.0, 0.5);
+        assert!((normal.x).abs() < 1.0e-6);
+        assert!((normal.y - 1.0).abs() < 1.0e-6);
+        assert!((normal.z).abs() < 1.0e-6);
+    }
+
+    #[test]
+    fn graded_road_normal_is_perpendicular_to_surface_direction() {
+        let tangent = [0.0, 1.0];
+        let rise = 0.5;
+        let run = 5.0;
+        let normal = road_grade_normal(tangent, 0.0, rise, run);
+        let surface_direction = Vector3::new(tangent[0], rise / run, tangent[1]);
+        assert!(normal.dot(surface_direction).abs() < 1.0e-5);
+        assert!(normal.y > 0.0);
+        assert!(normal.z < 0.0);
     }
 }
