@@ -54,8 +54,9 @@ func _ready() -> void:
 	sunfield_material.set_shader_parameter("pssm_enabled", true)
 	sunfield_material.set_shader_parameter("sunfield_vector_mode", false)
 	sunfield_vector_material = StandardMaterial3D.new()
-	sunfield_vector_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sunfield_vector_material.albedo_color = Color(0.10, 0.14, 0.13, 0.42)
+	sunfield_vector_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	sunfield_vector_material.albedo_color = Color(0.10, 0.14, 0.13, 0.48)
+	sunfield_vector_material.roughness = 1.0
 	sunfield_vector_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sunfield_vector_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	sunfield_vector_instance = MeshInstance3D.new()
