@@ -331,6 +331,7 @@ struct CityBridge {
     sunfield_result_rx: std::sync::mpsc::Receiver<SunFieldResult>,
     sunfield_debug_casters: Vec<[f32; 5]>,
     sunfield_road_points: Vec<[f32; 3]>,
+    sunfield_caster_revision: u32,
     base: Base<Node>,
 }
 
@@ -352,6 +353,7 @@ impl INode for CityBridge {
             sunfield_result_rx: result_rx,
             sunfield_debug_casters: Vec::new(),
             sunfield_road_points: Vec::new(),
+            sunfield_caster_revision: 0,
             base,
         }
     }
@@ -503,6 +505,7 @@ impl CityBridge {
                 self.sunfield_debug_casters.push([record[0], record[1], record[2], record[3], record[4]]);
             }
         }
+        self.sunfield_caster_revision = self.sunfield_caster_revision.wrapping_add(1);
     }
 
     /// Replace sampled road-surface points as x/y/z triples. Road geometry is
@@ -515,6 +518,12 @@ impl CityBridge {
                 self.sunfield_road_points.push([point[0], point[1], point[2]]);
             }
         }
+        self.sunfield_caster_revision = self.sunfield_caster_revision.wrapping_add(1);
+    }
+
+    #[func]
+    fn get_sunfield_caster_revision(&self) -> u32 {
+        self.sunfield_caster_revision
     }
 
     /// Snapshot authoritative terrain/building inputs on the main thread and
