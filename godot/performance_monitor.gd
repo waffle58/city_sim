@@ -56,9 +56,7 @@ func _build_hud() -> void:
 	_panel = PanelContainer.new()
 	_panel.name = "PerformanceHud"
 	_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	# Keep the HUD inside the viewport, including on smaller game windows.
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.clip_contents = true
 	add_child(_panel)
 	get_viewport().size_changed.connect(_fit_panel_to_viewport)
 
@@ -84,6 +82,7 @@ func _build_hud() -> void:
 	_telemetry_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_telemetry_status_label.add_theme_font_size_override("font_size", 10)
 	content.add_child(_telemetry_status_label)
+	call_deferred("_fit_panel_to_viewport")
 
 func _fit_panel_to_viewport() -> void:
 	if _panel == null or not is_instance_valid(_panel):
@@ -91,15 +90,13 @@ func _fit_panel_to_viewport() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
 	var margin := 8.0
 	var panel_width := minf(356.0, maxf(0.0, viewport_size.x - margin * 2.0))
-	var preferred_height := maxf(270.0, _panel.get_combined_minimum_size().y)
-	var available_height := maxf(0.0, viewport_size.y - margin * 2.0)
-	var panel_height := minf(preferred_height, available_height)
-	# Prefer the established toolbar clearance, but move upward if necessary.
-	var panel_top := minf(68.0, maxf(margin, viewport_size.y - panel_height - margin))
+	var panel_height := maxf(270.0, _panel.get_combined_minimum_size().y)
+	# Keep a stable top-right position below the toolbar. Do not shrink or clip
+	# the panel vertically; the HUD must retain all of its metrics.
 	_panel.offset_left = -panel_width
 	_panel.offset_right = -margin
-	_panel.offset_top = panel_top
-	_panel.offset_bottom = panel_top + panel_height
+	_panel.offset_top = 68.0
+	_panel.offset_bottom = 68.0 + panel_height
 
 
 func _add_metric(parent: VBoxContainer, label: String) -> Label:
