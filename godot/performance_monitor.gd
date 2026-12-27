@@ -87,7 +87,7 @@ func _add_metric(parent: VBoxContainer, label: String) -> Label:
 	parent.add_child(value)
 	return value
 
-func _input(event: InputEvent) -> void:
+func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key_event: InputEventKey = event
 		if not key_event.pressed or key_event.echo or key_event.keycode != KEY_F3:
