@@ -335,7 +335,7 @@ fn run_sunfield_worker(
                 cell_size: job.cell_size, origin: job.origin,
                 terrain_revision: job.terrain_revision, site_count: job.site_count,
                 caster_revision: job.caster_revision,
-                ceilings: Vec::new(), shadowed_cells: 0, max_shadow_depth: 0.0,
+                ceilings: Vec::new(), contour_segments: Vec::new(), shadowed_cells: 0, max_shadow_depth: 0.0,
                 error: Some(error.to_string()),
             },
         };
