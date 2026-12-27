@@ -294,6 +294,9 @@ fn run_sunfield_worker(
                 let ground_heights = field.heights().to_vec();
                 match field.rebuild(job.sun_direction, job.sun_elevation) {
                 Ok(ceilings) => {
+                    // Own the rebuilt values so the mutable borrow from rebuild ends
+                    // before contour extraction immutably reads the field.
+                    let ceilings = ceilings.to_vec();
                     let contour_segments = field.shadow_contour_segments(0.24);
                     let mut shadowed_cells = 0usize;
                     let mut max_shadow_depth = 0.0f32;
@@ -313,7 +316,7 @@ fn run_sunfield_worker(
                         terrain_revision: job.terrain_revision,
                         site_count: job.site_count,
                         caster_revision: job.caster_revision,
-                        ceilings: ceilings.to_vec(),
+                        ceilings,
                         contour_segments,
                         shadowed_cells,
                         max_shadow_depth,
