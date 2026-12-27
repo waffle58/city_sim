@@ -795,7 +795,7 @@ No PR was opened for this non-breaking renderer/material follow-up. PR 63 is alr
 
 A previous cleanup removed redundant stochastic-tiling overrides, but a later merge left literal Git conflict markers in `material.tres`. Godot cannot parse that resource, which prevents the road material from loading. The next repair is isolated to the material resource and its release bookkeeping; it preserves the directional mesh-UV setup already present in the shader and bridge.
 
-## 2026-12-26 — [PR #64: `0.02-9-64-PreAlpha` — Resolve concrete material merge conflict and parse failure](https://github.com/waffle58/city_sim/pull/64) (in progress)
+## 2026-12-26 — [PR #64: `0.02-9-64-PreAlpha` — Resolve concrete material merge conflict and parse failure](https://github.com/waffle58/city_sim/pull/64) (merged)
 
 **What changed**
 - Replaced the conflicted concrete material resource with a clean, valid ShaderMaterial definition and removed all conflict markers.
@@ -806,3 +806,16 @@ A previous cleanup removed redundant stochastic-tiling overrides, but a later me
 
 **Validation**
 The repository diff is checked for conflict markers and resource-setting consistency. `cargo verify`, Godot project refresh/GDExtension rebuild, scene loading, and manual road-material inspection remain pending user-side validation.
+
+## 2026-12-27 — [PR #65: `0.02-10-65-PreAlpha` — Bind the concrete albedo texture](https://github.com/waffle58/city_sim/pull/65) (in progress)
+
+**Cause**
+The concrete ShaderMaterial defined the shader and bound the ORM and normal maps, but never assigned the shader's `albedo_texture` uniform. That sampler has a white fallback hint, so the shader rendered a solid white surface instead of the brushed-concrete image.
+
+**Fix**
+- Added an explicit external resource reference to `concrete/default/albedo.png`.
+- Bound it to `shader_parameter/albedo_texture`.
+- Preserved the existing metric mesh-UV mapping, 2 m × 2 m tile scale, and normal/AO disablement.
+
+**Validation**
+Repository inspection confirms the albedo asset exists and the ShaderMaterial now binds it explicitly. Godot project refresh, scene/material loading, and visual verification remain pending.
