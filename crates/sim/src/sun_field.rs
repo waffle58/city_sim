@@ -193,17 +193,24 @@ impl SunField {
             let upstream_minor = minor as f32 + minor_per_major;
             let lo = upstream_minor.floor() as isize;
             let hi = lo + 1;
-            let mut upstream_ceiling = f32::NEG_INFINITY;
-            if lo >= 0 && lo < minor_len as isize {
-                upstream_ceiling = upstream_ceiling.max(work[upstream_base + lo as usize]);
-            }
-            if hi >= 0 && hi < minor_len as isize {
-                upstream_ceiling = upstream_ceiling.max(work[upstream_base + hi as usize]);
-            }
-            if upstream_ceiling.is_finite() {
-                let current = current_base + minor;
-                work[current] = work[current].max(upstream_ceiling - vertical_drop);
-            }
+            let fraction = upstream_minor - lo as f32;
+            let current = current_base + minor;
+            let current_height = work[current];
+            // Interpolate between the two adjacent predecessor samples. An
+            // out-of-field predecessor contributes the current height rather
+            // than importing an artificial edge blocker.
+            let lo_height = if lo >= 0 && lo < minor_len as isize {
+                work[upstream_base + lo as usize]
+            } else {
+                current_height
+            };
+            let hi_height = if hi >= 0 && hi < minor_len as isize {
+                work[upstream_base + hi as usize]
+            } else {
+                current_height
+            };
+            let upstream_ceiling = lo_height + (hi_height - lo_height) * fraction;
+            work[current] = current_height.max(upstream_ceiling - vertical_drop);
         }
     }
 
