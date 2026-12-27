@@ -25,6 +25,7 @@ var sunfield_last_key := Vector4(INF, INF, INF, INF)
 var sunfield_last_revision := -1
 var sunfield_last_site_count := -1
 var sunfield_request_id := 0
+var sunfield_in_flight := false
 var sunfield_last_result_id := 0
 var sunfield_elapsed := 0.0
 var sunfield_enabled := true
@@ -94,7 +95,7 @@ func _update_sunfield(delta: float) -> void:
 	if bridge == null or sun_light == null or sunfield_material == null or not sunfield_enabled:
 		return
 	sunfield_elapsed += delta
-	if sunfield_elapsed < sunfield_update_interval:
+	if sunfield_elapsed < sunfield_update_interval or sunfield_in_flight:
 		return
 	var toward_sun := sun_light.global_transform.basis.z.normalized()
 	var elevation := asin(clampf(toward_sun.y, 0.0, 1.0))
@@ -115,6 +116,7 @@ func _update_sunfield(delta: float) -> void:
 	if not accepted:
 		sunfield_status = "worker unavailable; retaining previous field"
 		return
+	sunfield_in_flight = true
 	sunfield_last_key = key
 	sunfield_last_revision = terrain_revision
 	sunfield_last_site_count = site_count
@@ -127,6 +129,7 @@ func _poll_sunfield_result() -> void:
 	if data.is_empty():
 		return
 	var result_id := int(data.get("request_id", 0))
+	sunfield_in_flight = false
 	if result_id <= sunfield_last_result_id or result_id < sunfield_request_id:
 		return
 	sunfield_last_result_id = result_id
