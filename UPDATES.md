@@ -1244,3 +1244,15 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Add tests for sub-cell interpolation, world origin/cell-size mapping, source-field immutability, invalid thresholds, and saddle-cell segment counts.
 - Continue with segment stitching, closed-region validation, triangulation, and Godot presentation.
 - Trace and correct leakage across caster footprint rasterization, directional sweep interpolation, texture filtering, and receiver-height thresholding.
+
+
+## Pending — [PR #94: SunField vector rendering and organic caster support](https://github.com/waffle58/city_sim/pull/94)
+
+**Status: draft / implementation in progress.**
+
+- Pass interpolated marching-squares contour segments from the Rust worker to Godot.
+- Stitch closed contour loops and triangulate them into an optional vector shadow overlay, with a graphics-panel A/B toggle against raster shading.
+- Add ellipsoid debug casters whose actual upper-surface heights and elliptical footprints are rasterized into the SunField input; do not approximate them as rectangular boxes.
+- Add round and elongated organic casters to the deterministic shadow benchmark.
+- Continue leakage validation and correct the underlying footprint/sweep/receiver issue rather than masking it with blur or shadow shrinkage.
+- Validate loop topology, open field-boundary behavior, organic silhouettes, and Godot runtime before treating vector mode as production-ready.
