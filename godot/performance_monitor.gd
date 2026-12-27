@@ -42,6 +42,7 @@ func _ready() -> void:
 		RenderingServer.viewport_set_measure_render_time(_render_viewport.get_viewport_rid(), true)
 		_render_measurements_enabled = true
 	_build_hud()
+	get_viewport().size_changed.connect(_position_panel)
 	_panel.visible = hud_enabled_on_start
 	if write_jsonl_log:
 		_open_log()
@@ -60,9 +61,16 @@ func _build_hud() -> void:
 	_panel.custom_minimum_size.x = 356.0
 	add_child(_panel)
 
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_panel.add_child(scroll)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 4)
-	_panel.add_child(content)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
 
 	var heading := Label.new()
 	heading.text = "PERFORMANCE  ·  F3 to toggle"
@@ -87,13 +95,15 @@ func _build_hud() -> void:
 func _position_panel() -> void:
 	if _panel == null or not is_instance_valid(_panel):
 		return
-	# Keep the HUD anchored to the top-left, below the editor/game toolbar.
-	# Fixed offsets avoid viewport-size calculations collapsing the Control.
-	var panel_height := maxf(270.0, _panel.get_combined_minimum_size().y)
+	# Fit the HUD inside the actual viewport. A scroll container preserves every
+	# metric on short windows instead of allowing the panel to run off-screen.
+	var viewport_size := get_viewport().get_visible_rect().size
+	var panel_width := minf(356.0, maxf(180.0, viewport_size.x - 24.0))
+	var panel_height := minf(maxf(270.0, _panel.get_combined_minimum_size().y), maxf(120.0, viewport_size.y - 24.0))
 	_panel.offset_left = 12.0
-	_panel.offset_top = 76.0
-	_panel.offset_right = 368.0
-	_panel.offset_bottom = 76.0 + panel_height
+	_panel.offset_top = minf(76.0, maxf(12.0, viewport_size.y - panel_height - 12.0))
+	_panel.offset_right = 12.0 + panel_width
+	_panel.offset_bottom = _panel.offset_top + panel_height
 
 
 func _add_metric(parent: VBoxContainer, label: String) -> Label:
