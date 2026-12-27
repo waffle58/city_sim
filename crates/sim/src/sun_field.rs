@@ -218,6 +218,105 @@ impl SunField {
         }
     }
 
+
+    /// Extract straight contour segments from the derived shadow-depth field.
+    ///
+    /// Each returned record is [x0, z0, x1, z1] in world coordinates. Edge
+    /// crossings are linearly interpolated between field samples, so the
+    /// contour is not constrained to cell corners. Segments are intentionally
+    /// returned unstitched: callers can validate topology before constructing
+    /// closed polygons or triangulating regions.
+    ///
+    /// Shadow depth is ceiling - sampled terrain height. Values greater than
+    /// `threshold` are considered shadowed. This does not modify the source
+    /// ceiling field and therefore cannot dilate its occlusion data.
+    pub fn shadow_contour_segments(&self, threshold: f32) -> Vec<[f32; 4]> {
+        if !threshold.is_finite() || self.width < 2 || self.height < 2 {
+            return Vec::new();
+        }
+
+        #[derive(Clone, Copy)]
+        struct Point { x: f32, z: f32, value: f32 }
+
+        fn crossing(a: Point, b: Point, threshold: f32) -> [f32; 2] {
+            let delta = b.value - a.value;
+            let t = if delta.abs() <= f32::EPSILON {
+                0.5
+            } else {
+                ((threshold - a.value) / delta).clamp(0.0, 1.0)
+            };
+            [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t]
+        }
+
+        let mut segments = Vec::new();
+        for z in 0..self.height - 1 {
+            for x in 0..self.width - 1 {
+                let sample = |sx: usize, sz: usize| {
+                    let index = sz * self.width + sx;
+                    Point {
+                        x: self.origin[0] + sx as f32 * self.cell_size,
+                        z: self.origin[1] + sz as f32 * self.cell_size,
+                        value: self.ceiling[index] - self.heights[index],
+                    }
+                };
+                let tl = sample(x, z);
+                let tr = sample(x + 1, z);
+                let br = sample(x + 1, z + 1);
+                let bl = sample(x, z + 1);
+                let corners = [tl, tr, br, bl];
+                let mut case_index = 0u8;
+                for (i, point) in corners.iter().enumerate() {
+                    if point.value > threshold {
+                        case_index |= 1 << i;
+                    }
+                }
+                if case_index == 0 || case_index == 15 {
+                    continue;
+                }
+
+                // Edge order: top, right, bottom, left.
+                let edges = [
+                    crossing(tl, tr, threshold),
+                    crossing(tr, br, threshold),
+                    crossing(bl, br, threshold),
+                    crossing(tl, bl, threshold),
+                ];
+                let pairs: &[(usize, usize)] = match case_index {
+                    1 => &[(3, 2)],
+                    2 => &[(2, 1)],
+                    3 => &[(3, 1)],
+                    4 => &[(0, 1)],
+                    5 => {
+                        // Resolve the saddle by the bilinear cell-center value.
+                        let center = (tl.value + tr.value + br.value + bl.value) * 0.25;
+                        if center > threshold { &[(0, 3), (1, 2)] }
+                        else { &[(3, 2), (0, 1)] }
+                    },
+                    6 => &[(0, 2)],
+                    7 => &[(0, 3)],
+                    8 => &[(0, 3)],
+                    9 => &[(0, 2)],
+                    10 => {
+                        let center = (tl.value + tr.value + br.value + bl.value) * 0.25;
+                        if center > threshold { &[(0, 1), (2, 3)] }
+                        else { &[(0, 3), (1, 2)] }
+                    },
+                    11 => &[(0, 1)],
+                    12 => &[(3, 1)],
+                    13 => &[(2, 1)],
+                    14 => &[(3, 2)],
+                    _ => &[],
+                };
+                for &(a, b) in pairs {
+                    let p0 = edges[a];
+                    let p1 = edges[b];
+                    segments.push([p0[0], p0[1], p1[0], p1[1]]);
+                }
+            }
+        }
+        segments
+    }
+
     /// Bilinearly sample the ceiling map at a world X/Z position.
     /// Returns None outside the field bounds.
     pub fn sample_ceiling(&self, world_x: f32, world_z: f32) -> Option<f32> {
@@ -330,4 +429,43 @@ mod tests {
         assert!(f.sample_ceiling(-2.0, 4.0).is_some());
         assert!(f.sample_ceiling(2.01, 4.0).is_none());
     }
+    #[test]
+    fn contour_crossings_are_interpolated_between_sample_vertices() {
+        let mut f = field(3, 2, vec![0.0; 6]);
+        f.ceiling = vec![0.0, 2.0, 2.0, 0.0, 2.0, 2.0];
+        let segments = f.shadow_contour_segments(1.0);
+        assert_eq!(segments.len(), 1);
+        let segment = segments[0];
+        // The contour crosses the left cell's top and bottom edges at x=0.5.
+        assert!((segment[0] - 0.5).abs() < 1.0e-6 || (segment[2] - 0.5).abs() < 1.0e-6);
+        assert!(segment.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn contour_segments_respect_world_origin_and_cell_size() {
+        let mut f = SunField::new(2, 2, 2.0, [10.0, -4.0], vec![0.0; 4]).unwrap();
+        f.ceiling = vec![2.0, 0.0, 2.0, 0.0];
+        let segments = f.shadow_contour_segments(1.0);
+        assert_eq!(segments.len(), 1);
+        let s = segments[0];
+        assert!((s[0] - 11.0).abs() < 1.0e-6);
+        assert!((s[2] - 11.0).abs() < 1.0e-6);
+        assert!((s[1] - s[3]).abs() < 1.0e-6);
+    }
+
+    #[test]
+    fn contour_extraction_does_not_mutate_shadow_field() {
+        let mut f = field(4, 3, vec![0.0; 12]);
+        f.ceiling[5] = 4.0;
+        let before = f.ceilings().to_vec();
+        let _ = f.shadow_contour_segments(0.5);
+        assert_eq!(f.ceilings(), before.as_slice());
+    }
+
+    #[test]
+    fn contour_extraction_rejects_non_finite_threshold() {
+        let f = field(2, 2, vec![0.0; 4]);
+        assert!(f.shadow_contour_segments(f32::NAN).is_empty());
+    }
+
 }
