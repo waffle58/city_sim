@@ -889,7 +889,7 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 Repository changes are committed on the PR branch. `cargo verify`, GDExtension rebuild, Godot 4.7.2 project refresh, GDScript parsing, material-selector interaction, terrain visibility, test-cube lighting/shadows, and isolation restore behavior were not validated. The user confirmed terrain is visible from above, but the cube did not appear and lighting remained unchanged.
 
 
-## 2026-12-26 — [PR #71: `0.03-3-71-PreAlpha` — Road material maps and geometry integration](https://github.com/waffle58/city_sim/pull/71) (in progress)
+## 2026-12-26 — [PR #71: `0.03-3-71-PreAlpha` — Road material maps and geometry integration](https://github.com/waffle58/city_sim/pull/71) (merged)
 
 **What changed**
 - Removed the primitive developer cube, material selector, and city-isolation controls. The generated road and terrain remain the actual rendering test surfaces.
@@ -909,3 +909,22 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 
 **Validation**
 Repository changes are committed on the PR branch. `cargo verify`, GDExtension rebuild, Godot 4.7.2 project refresh, script/shader parsing, material-map visual checks, graded-road shading, geometric shadows, and GPU frame-time comparisons have not been run here.
+
+
+## 2026-12-26 — PR #72: `0.03-4-72-PreAlpha` — Face-culling correction and lighting baseline
+
+**What changed**
+- Terrain now uses Godot's default back-face culling. Its Rust-generated triangle indices already match Godot's documented front-face winding, and its vertex normals point upward; the previous `CULL_FRONT` setting discarded the intended top-facing surface.
+- The shared opaque road shader now uses `cull_back` instead of drawing both front and back faces. This prevents the underside of road surfaces from being rendered as if it were the visible road.
+- The sun rotation was inspected against Godot's DirectionalLight3D convention. The current slider rotates the light's local `-Z) emission direction downward and sweeps azimuth from morning to evening; no sign reversal or arbitrary energy increase was introduced.
+- Compared the setup with the official Godot 4.7 `lights_and_shadows` and `material_testers` demos. Those use native PBR materials and a PhysicalSkyMaterial / realtime sky path for dynamic sun and sky radiance. City Sim's custom spatial shader does not override the `light()` function or use `unshaded`, so Godot's built-in Burley PBR lighting remains active.
+- Kept the current `light_energy = 2.0), sky ambient energy `0.55), and Filmic tonemapping unchanged for this correction. Increasing light power before correcting face orientation would risk hiding geometry/normal errors and overexposing the material maps.
+
+**Next lighting decision**
+- Retest direct sun on the actual road and terrain after the culling correction.
+- If midday remains dim, the next change should compare a PhysicalSkyMaterial with controlled sky-radiance updates and a calibrated ambient/exposure baseline against the current ProceduralSkyMaterial. Do not switch to physical light units or add a custom Rust lighting path without measured evidence.
+
+**Validation**
+- Repository edits are committed on the PR branch.
+- `cargo verify), Rust tests, Godot 4.7.2 project refresh, GDExtension rebuild, and visual checks are not run here.
+- User validation is still required for terrain visibility from above/below, road backface behavior, direct sun at morning/noon/evening, and geometric shadows.
