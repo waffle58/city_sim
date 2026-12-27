@@ -872,15 +872,12 @@ The change is based on the user's Godot 4.7.2 test feedback and source inspectio
 Repository changes are committed on the PR branch. `cargo verify`, GDExtension rebuild, Godot 4.7.2 project refresh, scene/script parsing, neutral-material visual diagnosis, sun-position testing, geometric shadow inspection, and RX 580 performance captures have not been run here. These remain required before merge.
 
 
-## 2026-12-26 — [PR #70: `0.03-2-70-PreAlpha` — Rendering test rig and terrain visibility correction](https://github.com/waffle58/city_sim/pull/70) (in progress)
+## 2026-12-26 — [PR #70: `0.03-2-70-PreAlpha` — Terrain visibility correction and lighting diagnostics](https://github.com/waffle58/city_sim/pull/70) (merged)
 
 **What changed**
 - Restored the terrain material's previously validated back-face culling setting so terrain renders from above.
 - Replaced the misleading terrain winding assertion with a focused test that flat terrain vertex normals point upward.
-- Added a developer test rig centered on the initial camera's ground-view center, containing a large BoxMesh test cube and a neutral ground plane for shadow reception.
-- Added a Graphics-panel selector that swaps the cube between the actual loaded asphalt, concrete, marking, yellow marking, terrain, and neutral materials.
-- Added optional city isolation. It hides configured renderer/debug nodes without removing them and restores each node's previous visibility state when isolation ends.
-- Exposed existing road and terrain material references to the test rig rather than loading duplicate copies.
+- Added a primitive BoxMesh test rig, material selector, and optional city isolation. User testing found that the cube did not appear and did not provide a useful road-surface lighting test; PR #71 removes the rig and returns the road/terrain to the center of material validation.
 
 **Code-audit findings**
 - Road bridge strip geometry currently hardcodes upward normals even when the road follows a grade.
@@ -889,4 +886,26 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 - These are recorded as the next geometry/material integration work; the test rig provides a stable way to distinguish primitive/material behavior from generated road and terrain behavior.
 
 **Validation**
-Repository changes are committed on the PR branch. `cargo verify`, GDExtension rebuild, Godot 4.7.2 project refresh, GDScript parsing, material-selector interaction, terrain visibility, test-cube lighting/shadows, and isolation restore behavior have not been run here.
+Repository changes are committed on the PR branch. `cargo verify`, GDExtension rebuild, Godot 4.7.2 project refresh, GDScript parsing, material-selector interaction, terrain visibility, test-cube lighting/shadows, and isolation restore behavior were not validated. The user confirmed terrain is visible from above, but the cube did not appear and lighting remained unchanged.
+
+
+## 2026-12-26 — [PR #71: `0.03-3-71-PreAlpha` — Road material maps and geometry integration](https://github.com/waffle58/city_sim/pull/71) (in progress)
+
+**What changed**
+- Removed the primitive developer cube, material selector, and city-isolation controls. The generated road and terrain remain the actual rendering test surfaces.
+- Kept the small reversible neutral-material override only as a secondary diagnostic on generated road and terrain.
+- Corrected road-strip vertex normals using the grade along the road centerline instead of assigning a flat upward normal to every vertex.
+- Applied matching graded normals to generated road-marking strips.
+- Authored asphalt UVs in world-XZ coordinates and kept concrete/sidewalk UVs road-aligned and metric. The shared road shader now samples the mesh UVs so the material's projection and generated tangent basis use the same coordinate system.
+- Generate tangent bases with Godot's SurfaceTool from each generated surface's actual normals and UVs. Surfaces with missing/mismatched attributes fall back to ordinary mesh construction with a warning.
+- Enabled the existing concrete normal and AO maps with a restrained normal strength. Asphalt and marking material resources explicitly select mesh UVs; the existing albedo, normal, and ORM maps remain the base material set.
+
+**Material map contract**
+- Albedo is sampled as color data (sRGB via the shader's `source_color` hint).
+- Normal maps use Godot's normal-map hint and tangent-space sampling.
+- ORM remains linear data with R=ambient occlusion, G=roughness, and B=metallic.
+- Asphalt/markings use world-XZ UVs for continuity. Concrete uses road-aligned metric UVs for directional brushing.
+- Detail albedo and detail normal layers are deferred to a high-priority follow-up. Height/displacement/parallax and extra wear textures remain out of scope until the base material path works.
+
+**Validation**
+Repository changes are committed on the PR branch. `cargo verify`, GDExtension rebuild, Godot 4.7.2 project refresh, script/shader parsing, material-map visual checks, graded-road shading, geometric shadows, and GPU frame-time comparisons have not been run here.
