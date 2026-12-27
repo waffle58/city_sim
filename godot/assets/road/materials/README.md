@@ -48,9 +48,9 @@ Road paint is a separate geometry batch using the asphalt albedo/ORM maps and th
 
 The shared shader also exposes an optional grayscale wear-mask texture and wear strength/tint controls. They are dormant by default and provide a future mask-driven path for cracks, patches, and edge wear without baking those effects into the base asphalt/concrete maps.
 
-## Dedicated sidewalk material
+## Sidewalk and curb material sharing
 
-The sidewalk top has its own material resource, reusing the concrete source maps but with a shorter 2 m world-space tile, reduced normal strength, lower stochastic contrast, and a brighter neutral albedo tint. This avoids stretching a small fraction of a large world-space tile across narrow sidewalks and lets the sidewalk remain lighter than shoulders without changing curb/shoulder response. Vertical end caps intentionally use a solid neutral material because the shared road shader's world-XZ projection is unsuitable for vertical faces.
+Sidewalk tops and curb/shoulder concrete use the same concrete ShaderMaterial resource and the same source maps and material parameters. This keeps the sidewalk visually continuous with the curb and means replacing the concrete source textures updates both surfaces together. Sidewalk expansion joints use a lightly tinted duplicate of that material; vertical sidewalk end caps use a solid neutral material because world-XZ projection is unsuitable for vertical faces. The sidewalk's generated top mesh remains a separate surface batch for geometry and future independent profile selection, not a separate texture set.
 
 ## Sidewalk lighting isolation (PR 63)
 
