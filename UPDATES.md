@@ -838,7 +838,7 @@ The material and project bookkeeping are updated. Godot refresh, material reload
 - Switched ambient illumination from a constant color to the procedural sky.
 - Enabled one directional sun with two-split PSSM shadows and a 150 m initial shadow distance.
 - Enabled conservative SSAO and subtle depth fog as independently toggleable scene effects.
-- Added a compact Graphics toolbar panel with independent live checkboxes for sunlight, shadows, sky ambient, SSAO, and fog. All are enabled by default.
+- Added a compact Graphics toolbar panel with independent live checkboxes for sunlight, shadows, sky ambient, SSAO, fog, and tone mapping. All are enabled by default.
 - Added a sunrise-to-sunset sun slider using a generic fixed-tilt path; the sun remains above the horizon. Geographic sun positioning and night lighting remain deferred.
 - Updated the roadmap to include the toolbar debugging controls and sun path in this lighting milestone.
 
