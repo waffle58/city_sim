@@ -133,6 +133,18 @@ func _poll_sunfield_result() -> void:
 	if result_id <= sunfield_last_result_id or result_id < sunfield_request_id:
 		return
 	sunfield_last_result_id = result_id
+	var result_revision := int(data.get("terrain_revision", -1))
+	var result_site_count := int(data.get("site_count", -1))
+	var current_revision: int = bridge.get_terrain_revision()
+	var current_site_count: int = bridge.get_site_count()
+	var current_sun := sun_light.global_transform.basis.z.normalized() if sun_light != null else Vector3.ZERO
+	var current_elevation := asin(clampf(current_sun.y, 0.0, 1.0))
+	var current_key := Vector4(current_sun.x, current_sun.z, current_elevation, 0.0)
+	var geometry_stale := result_revision != current_revision or result_site_count != current_site_count
+	var sun_stale := current_key.distance_squared_to(sunfield_last_key) >= 0.0004
+	if geometry_stale or sun_stale:
+		sunfield_status = "discarded stale result; waiting for latest snapshot"
+		return
 	var error_text := str(data.get("error", ""))
 	if not error_text.is_empty():
 		sunfield_status = "worker failed: " + error_text
