@@ -969,7 +969,7 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 - Local `cargo verify`, Rust tests, Godot project refresh, GDExtension rebuild, and engine-side parsing were not run as part of the repository change.
 
 
-## 2026-12-26 — [PR #76: `0.03-7-76-PreAlpha` — Shadow test tools and PSSM controls](https://github.com/waffle58/city_sim/pull/76) (in progress)
+## 2026-12-26 — [PR #76: `0.03-7-76-PreAlpha` — Shadow test tools and PSSM controls](https://github.com/waffle58/city_sim/pull/76) (merged)
 
 **What changed**
 - Added a small editor-only shadow probe tool with a 2 m cube that can be placed on terrain from the Editor tools panel.
@@ -986,3 +986,27 @@ Repository changes are committed on the PR branch. `cargo verify`, GDExtension r
 **Validation**
 - Not run here: `cargo verify`, Rust tests, Godot 4.7.2 project refresh, GDExtension rebuild, GDScript/resource parsing, or in-engine placement/shadow tests.
 - User testing should place several probes at increasing camera distances, inspect shadow sharpness and fade/cutoff while changing max distance and the near split, and repeat at morning/noon/evening. Also verify the preview never casts a shadow, placed probes do, UI clicks do not place cubes, Escape exits placement, and Clear removes all probes.
+
+
+## Pending PR work
+
+### PR #77 — `0.03-8-77-PreAlpha`: In-game performance HUD and measurement foundation
+
+**Current implementation**
+- Reworked the existing `PerformanceMonitor` autoload into a compact top-right in-game HUD, toggleable with F3.
+- Added FPS, sampled frame time, rolling frame-time p95/max, process/physics callback timings, draw calls, visible render objects, primitives, engine-tracked memory, and Godot-reported video memory.
+- Retained detailed GDScript/Rust scope aggregation and JSONL reports as opt-in developer diagnostics. Console reporting and file logging are disabled by default.
+- Explicitly labels system/process CPU, GPU utilization, GPU frame time, system RAM, and process resident memory unavailable until a reliable telemetry backend is selected. These values are not inferred from engine counters.
+- Drains the Rust profiling sample queue at the report cadence even when detailed reporting is disabled, preventing dormant samples from accumulating.
+
+**Audit findings**
+- The project already had a Godot autoload, frame-time percentile calculation, engine render counters, per-script scope callsites, Rust bridge scope samples, and road rebuild event metrics.
+- The previous monitor printed detailed reports every five seconds and enabled JSONL logging by default.
+- Godot's current portable project API does not provide the requested cross-platform CPU utilization, GPU utilization, or process resident-set readings. This PR does not add a platform-specific telemetry dependency; the HUD marks those readings unavailable rather than presenting guesses.
+- Engine static memory and video-memory counters are retained with their actual meanings and are not relabeled as process RSS or GPU utilization.
+
+**Validation pending**
+- Run the project in Godot 4.7.2 and check script parsing, HUD placement, F3 toggle behavior, and focus/input interaction.
+- Compare FPS/frame time and callback counters against the Godot debugger.
+- Measure HUD overhead enabled versus hidden and verify default startup produces no profiler console spam or JSONL file.
+- Verify opt-in detailed scopes and JSONL logging separately.

@@ -85,7 +85,7 @@ These are implementation decisions to validate against the project, not dependen
 #
 
 #### PR 8 (77): `0.03-8-77-PreAlpha` — In-game performance HUD and measurement foundation
-**Status: planned; next release PR.**
+**Status: in progress on PR #77.**
 
 Goal: replace the noisy legacy profiler presentation with a compact, always-available in-game performance HUD that reports the measurements needed to make rendering decisions. This is instrumentation and presentation infrastructure, not a visual-polish pass.
 
