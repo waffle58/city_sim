@@ -1676,7 +1676,7 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 
 ### PR 116 (planned/in review): `0.04-10-116-PreAlpha` — Restore junction rendering and intersection-aware debug paths
 - Build junction surface and corner geometry before trimming approach meshes; never remove approach geometry unless the replacement layer exists.
-- Normalize patch triangle winding for upward-facing rendering and retain seam samples with a strict convex hull plus ordered boundary-point reinsertion.
+- Normalize patch triangle and flat corner-quad winding for upward-facing rendering; retain seam samples with a strict convex hull plus ordered boundary-point reinsertion.
 - Stop debug lane/sidewalk vectors at solved junction mouths, draw explicit lane connectors and curved sidewalk returns, and keep one-way arrows outside the junction footprint.
 - Validate road/sidewalk continuity, surface visibility with project materials, acute and tight-angle corners, lane connector direction, Cargo workspace tests/build, GDExtension build, and Godot 4.7.2 runtime behavior.
 - Follow-up: detect sidewalk-return self-intersection/extreme crowding and reduce corner reach/trim sidewalks further when required; do not hide invalid geometry by silently overlapping returns.
