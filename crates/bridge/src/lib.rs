@@ -181,6 +181,13 @@ fn append_marking_pattern(
     }
 }
 
+fn curb_profile_point(t: f32) -> (f32, f32) {
+    // Rounded curb face: move outward early, then rise into the sidewalk.
+    // This is shared by approach curbs and junction returns.
+    let angle = t.clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2;
+    (angle.sin(), 1.0 - angle.cos())
+}
+
 fn append_curb_strip(
     roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32,
     start: f32, end: f32, inner_offset: f32, outer_offset: f32,
@@ -191,48 +198,41 @@ fn append_curb_strip(
     let width = (outer_offset - inner_offset).abs();
     if end <= start || width <= 0.001 || height <= 0.001 { return; }
 
-    // The curb is a continuous ramp across its configured width, not a tiny
-    // chamfer followed by an almost-vertical face. At default dimensions this
-    // produces a 45-degree transition from shoulder height to sidewalk height.
-    let steps = (((end - start) / 0.5).ceil() as usize).max(1);
+    const PROFILE_STEPS: usize = 8;
+    let longitudinal_steps = (((end - start) / 0.5).ceil() as usize).max(1);
+    let profile_count = PROFILE_STEPS + 1;
     let base = positions.len() as i32;
-    let normal_len = (height * height + width * width).sqrt().max(1e-5);
-    let slope_normal = Vector3::new(
-        -side_sign * height / normal_len,
-        width / normal_len,
-        0.0,
-    );
-    for i in 0..=steps {
-        let d = start + (end - start) * i as f32 / steps as f32;
+    for i in 0..=longitudinal_steps {
+        let d = start + (end - start) * i as f32 / longitudinal_steps as f32;
         let (center, _tangent, left, miter_scale) = road_cross_section_frame(roads, seg_id, d);
         let ground = roads.height_at_distance(seg_id, d, terrain) + 0.055;
-        for (lateral, y) in [(inner_offset, ground), (outer_offset, ground + height)] {
-            positions.push(Vector3::new(
+        for j in 0..=PROFILE_STEPS {
+            let (x, y) = curb_profile_point(j as f32 / PROFILE_STEPS as f32);
+            let lateral = inner_offset + (outer_offset - inner_offset) * x;
+            let p = Vector3::new(
                 center[0] + left[0] * lateral * miter_scale,
-                y,
+                ground + height * y,
                 center[1] + left[1] * lateral * miter_scale,
-            ));
-            normals.push(Vector3::new(
-                slope_normal.x * left[0],
-                slope_normal.y,
-                slope_normal.x * left[1],
-            ));
-            // World-projected shader uses world XZ; these UVs remain useful to
-            // fallback materials and diagnostics.
+            );
+            positions.push(p);
+            let slope = height / width;
+            let normal = Vector3::new(-side_sign * slope * left[0], 1.0, -side_sign * slope * left[1]).normalized();
+            normals.push(normal);
             uvs.push(Vector2::new(d, lateral));
         }
     }
-    for i in 0..steps {
-        let a = base + i as i32 * 2;
-        let b = a + 2;
-        if side_sign > 0.0 {
-            indices.extend_from_slice(&[a, b + 1, a + 1, a, b, b + 1]);
-        } else {
-            indices.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
+    for i in 0..longitudinal_steps {
+        for j in 0..PROFILE_STEPS {
+            let a = base + (i * profile_count + j) as i32;
+            let b = a + profile_count as i32;
+            if side_sign > 0.0 {
+                indices.extend_from_slice(&[a, b + 1, a + 1, a, b, b + 1]);
+            } else {
+                indices.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
+            }
         }
     }
 }
-
 fn append_sidewalk_end_cap(
     roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32, distance: f32,
     section: sim::RoadSideCrossSection, curb_height: f32, is_end: bool,
@@ -1293,21 +1293,25 @@ impl CityBridge {
                         let c0=curb_base(r0,a0); let c1=curb_base(r1,a1);
                         // Asphalt owns the apron up to the curb's road-side foot;
                         // it must not continue underneath the bevel or sidewalk.
-                        let bevel_start=corner.curb_height*0.78;
-                        let bevel_inset=corner.curb_width*0.18;
-                        let bevel_point=|base:[f32;3],top:[f32;3]| {
-                            let dx=base[0]-top[0]; let dz=base[2]-top[2];
-                            let distance=(dx*dx+dz*dz).sqrt();
-                            let scale=if distance>1e-5 {(bevel_inset.min(distance)/distance)}else{0.0};
-                            [top[0]+dx*scale,top[1],top[2]+dz*scale]
-                        };
-                        let m0=bevel_point(c0,a0); let m1=bevel_point(c1,a1);
                         push_quad(&mut asphalt_positions,&mut asphalt_normals,&mut asphalt_uvs,&mut asphalt_indices,
                             [v(r0,0.002),v(r1,0.002),v(c1,0.002),v(c0,0.002)]);
-                        push_quad(&mut concrete_positions,&mut concrete_normals,&mut concrete_uvs,&mut concrete_indices,
-                            [v(c0,0.0),v(c1,0.0),v(m1,bevel_start),v(m0,bevel_start)]);
-                        push_quad(&mut concrete_positions,&mut concrete_normals,&mut concrete_uvs,&mut concrete_indices,
-                            [v(m0,bevel_start),v(m1,bevel_start),v(a1,corner.curb_height),v(a0,corner.curb_height)]);
+                        // Use the same rounded cross-section as straight-road curbs.
+                        // The arc bulges toward the sidewalk before rising to its top.
+                        const PROFILE_STEPS: usize = 8;
+                        for step in 0..PROFILE_STEPS {
+                            let (x0,y0)=curb_profile_point(step as f32/PROFILE_STEPS as f32);
+                            let (x1,y1)=curb_profile_point((step+1) as f32/PROFILE_STEPS as f32);
+                            let point=|base:[f32;3],top:[f32;3],x:f32| [
+                                base[0]+(top[0]-base[0])*x,
+                                base[1],
+                                base[2]+(top[2]-base[2])*x,
+                            ];
+                            let p00=point(c0,a0,x0); let p01=point(c1,a1,x0);
+                            let p10=point(c0,a0,x1); let p11=point(c1,a1,x1);
+                            push_quad(&mut concrete_positions,&mut concrete_normals,&mut concrete_uvs,&mut concrete_indices,
+                                [v(p00,corner.curb_height*y0),v(p01,corner.curb_height*y0),
+                                 v(p11,corner.curb_height*y1),v(p10,corner.curb_height*y1)]);
+                        }
                         push_quad(&mut sidewalk_positions,&mut sidewalk_normals,&mut sidewalk_uvs,&mut sidewalk_indices,
                             [v(a0,corner.curb_height),v(a1,corner.curb_height),v(b1,corner.curb_height),v(b0,corner.curb_height)]);
                     }
