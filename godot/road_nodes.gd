@@ -21,6 +21,7 @@ func _ready() -> void:
 
 func _make_mm(sphere: SphereMesh, radius: float, color: Color) -> MultiMeshInstance3D:
 	var mi := MultiMeshInstance3D.new()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	sphere.radius = radius
