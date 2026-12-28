@@ -218,11 +218,18 @@ impl Roads{
    let j=(i+1)%arms.len();
    let angle=dot(arms[i].dir,arms[j].dir).clamp(-1.0,1.0).acos().to_degrees();
    if angle<30.0{
-    let extra=CORNER_RADIUS*(30.0-angle)/30.0;
-    let max_a=self.get_segment(arms[i].seg)?.length*0.80;
-    let max_b=self.get_segment(arms[j].seg)?.length*0.80;
-    arms[i].walk_plus_trim=(arms[i].trim+extra).min(max_a);
-    arms[j].walk_minus_trim=(arms[j].trim+extra).min(max_b);
+    let width_a=(arms[i].walk_plus.1-arms[i].walk_plus.0).abs();
+    let width_b=(arms[j].walk_minus.1-arms[j].walk_minus.0).abs();
+    let half_angle=(angle.to_radians()*0.5).tan().max(0.05);
+    // A shallow approach needs a longer run-out to open the inside corner.
+    // Cap each side independently so short approaches cannot be consumed.
+    let requested_extra=(width_a.max(width_b)*0.5/half_angle).max(CORNER_RADIUS);
+    let len_a=self.get_segment(arms[i].seg)?.length;
+    let len_b=self.get_segment(arms[j].seg)?.length;
+    let extra_a=requested_extra.min(len_a*0.35);
+    let extra_b=requested_extra.min(len_b*0.35);
+    arms[i].walk_plus_trim=(arms[i].trim+extra_a).min(len_a*0.80);
+    arms[j].walk_minus_trim=(arms[j].trim+extra_b).min(len_b*0.80);
    }
   }
   let mut center=0.0;
