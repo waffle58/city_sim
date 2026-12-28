@@ -1229,20 +1229,34 @@ impl Roads {
         }
         if arms.len() < 2 || outline.len() < 3 { return None; }
 
-        // Assign every hull vertex to its outward-facing approach. The same
-        // association drives both boundary elevation and material partitioning.
+        // Material regions follow the angular approach sectors, while vertex
+        // elevations follow the nearest physical carriageway edge. Keeping
+        // these associations separate avoids assigning an edge height from a
+        // perpendicular arm merely because its material sector faces that way.
         let mut boundary_arm_indices = Vec::with_capacity(outline.len());
         let mut boundary_heights = Vec::with_capacity(outline.len());
         for point in &outline {
             let offset = [point[0] - node.pos[0], point[1] - node.pos[1]];
-            let (arm_index, arm) = arms.iter().enumerate().max_by(|(_, left), (_, right)| {
+            let (arm_index, _) = arms.iter().enumerate().max_by(|(_, left), (_, right)| {
                 let ld = left.0[0] * offset[0] + left.0[1] * offset[1];
                 let rd = right.0[0] * offset[0] + right.0[1] * offset[1];
                 ld.partial_cmp(&rd).unwrap_or(std::cmp::Ordering::Equal)
             })?;
-            if !arm.3.is_finite() { return None; }
+            let height = arms.iter().map(|(_, edge_a, edge_b, height, _)| {
+                let dx = edge_b[0] - edge_a[0];
+                let dz = edge_b[1] - edge_a[1];
+                let denom = dx * dx + dz * dz;
+                let t = if denom > 1e-8 {
+                    (((point[0] - edge_a[0]) * dx + (point[1] - edge_a[1]) * dz) / denom).clamp(0.0, 1.0)
+                } else { 0.0 };
+                let ex = point[0] - (edge_a[0] + dx * t);
+                let ez = point[1] - (edge_a[1] + dz * t);
+                (ex * ex + ez * ez, *height)
+            }).min_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
+                .map(|(_, height)| height)?;
+            if !height.is_finite() { return None; }
             boundary_arm_indices.push(arm_index);
-            boundary_heights.push(arm.3);
+            boundary_heights.push(height);
         }
         let center_height = boundary_heights.iter().sum::<f32>() / boundary_heights.len() as f32;
         if !center_height.is_finite() { return None; }
