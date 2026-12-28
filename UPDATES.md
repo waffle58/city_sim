@@ -4,7 +4,7 @@
 
 **What changed**
 - Generate junction surfaces and curb/sidewalk returns before deciding whether approach meshes should be trimmed; only trim a layer when its replacement junction geometry was successfully produced.
-- Normalize junction triangle winding to upward-facing normals so patches are visible with back-face culling.
+- Normalize junction triangle and flat corner-quad winding to upward-facing normals so patches and sidewalks remain visible with back-face culling.
 - Preserve the strict convex-hull algorithm and reinsert collinear boundary seam samples in edge order, without duplicating shared hull corners.
 - Clip debug lane and sidewalk vectors at their junction mouths, draw solved lane-to-lane connectors and curved sidewalk returns, and keep one-way arrows outside junction footprints.
 
