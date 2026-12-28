@@ -1,0 +1,219 @@
+//! Shared at-grade junction and road-bend geometry.
+use crate::roads::{JunctionTriangle, RoadDirection, RoadProfile, Roads};
+use crate::terrain::Terrain;
+
+const CORNER_RADIUS: f32 = 3.0;
+const MAX_TRIM_SHARE: f32 = 0.45;
+const BEND_MIN_DEGREES: f32 = 5.0;
+const CORNER_STEPS: usize = 8;
+const LANE_STEPS: usize = 12;
+type P = [f32; 2];
+fn add(a:P,b:P)->P{[a[0]+b[0],a[1]+b[1]]}
+fn sub(a:P,b:P)->P{[a[0]-b[0],a[1]-b[1]]}
+fn mul(a:P,s:f32)->P{[a[0]*s,a[1]*s]}
+fn dot(a:P,b:P)->f32{a[0]*b[0]+a[1]*b[1]}
+fn cross(a:P,b:P)->f32{a[0]*b[1]-a[1]*b[0]}
+fn normal(d:P)->P{[-d[1],d[0]]}
+fn meet(p:P,d:P,q:P,e:P)->Option<(f32,f32)>{
+ let den=cross(d,e); if den.abs()<0.05{return None;} let r=sub(q,p);
+ Some((cross(r,e)/den,cross(r,d)/den))
+}
+#[derive(Clone)]
+struct Arm{
+ seg:u32, dir:P, plus:f32, minus:f32, walk_plus:(f32,f32), walk_minus:(f32,f32),
+ trim:f32, mouth:P, mouth_dir:P, height:f32,
+}
+impl Arm{fn point(&self,o:f32)->P{add(self.mouth,mul(normal(self.mouth_dir),o))}}
+#[derive(Clone,Debug,PartialEq)]
+pub struct JunctionCorner{
+ pub road:Vec<[f32;3]>, pub walk_inner:Vec<[f32;3]>, pub walk_outer:Vec<[f32;3]>,
+ pub curb_height:f32,
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum Turn{Left,Through,Right}
+#[derive(Clone,Debug,PartialEq)]
+pub struct LaneConnection{
+ pub from_segment:u32,pub from_lane:u8,pub to_segment:u32,pub to_lane:u8,pub turn:Turn,
+ pub points:Vec<[f32;3]>,
+}
+fn bezier(a:P,c:P,b:P,u:f32)->P{
+ let v=1.0-u; add(add(mul(a,v*v),mul(c,2.0*v*u)),mul(b,u*u))
+}
+fn corner_curve(a:&Arm,ao:f32,b:&Arm,bo:f32)->Vec<[f32;3]>{
+ let p0=a.point(ao); let p2=b.point(-bo);
+ let chord=sub(p2,p0);
+ let limit=2.0*(dot(chord,chord).sqrt()+a.trim+b.trim);
+ let control=match meet(p0,mul(a.mouth_dir,-1.0),p2,mul(b.mouth_dir,-1.0)){
+  Some((t,_s)) if t>0.0&&t<limit=>sub(p0,mul(a.mouth_dir,t)),
+  _=>mul(add(p0,p2),0.5),
+ };
+ (0..=CORNER_STEPS).map(|i|{
+  let u=i as f32/CORNER_STEPS as f32; let p=bezier(p0,control,p2,u);
+  [p[0],a.height*(1.0-u)+b.height*u,p[1]]
+ }).collect()
+}
+fn convex_hull(mut pts:Vec<([f32;3],usize)>)->Vec<([f32;3],usize)>{
+ pts.sort_by(|a,b|a.0[0].total_cmp(&b.0[0]).then(a.0[2].total_cmp(&b.0[2])));
+ pts.dedup_by(|a,b|(a.0[0]-b.0[0]).abs()<1e-5&&(a.0[2]-b.0[2]).abs()<1e-5);
+ if pts.len()<3{return Vec::new();}
+ let xy=|p:&([f32;3],usize)|[p.0[0],p.0[2]];
+ let mut h:Vec<([f32;3],usize)>=Vec::new();
+ for p in pts.iter().chain(pts.iter().rev()){
+  while h.len()>=2{
+   let n=h.len(); if cross(sub(xy(&h[n-1]),xy(&h[n-2])),sub(xy(p),xy(&h[n-1])))>1e-6{break;} h.pop();
+  }
+  h.push(*p);
+ }
+ h.pop(); h
+}
+impl Roads{
+ fn solve_junction(&self,node_id:u32,terrain:Option<&Terrain>)->Option<(Vec<Arm>,f32)>{
+  let node=self.get_node(node_id)?.pos; let neighbors=self.neighbors(node_id);
+  if neighbors.len()<2{return None;}
+  let mut arms=Vec::with_capacity(neighbors.len()); let mut node_heights=Vec::new();
+  for (_,sid) in neighbors{
+   let seg=self.get_segment(sid)?; let profile=self.get_profile(seg.profile_id)?;
+   if seg.length<=1e-3{return None;}
+   let at_a=seg.a==node_id;
+   let (_,t)=self.centerline_at(sid,if at_a{0.0}else{seg.length});
+   let dir=if at_a{t}else{mul(t,-1.0)};
+   let side=|s:u8|{
+    let cs=profile.cross_section_on(s);
+    let w=if s==0{profile.left_carriageway_width()}else{profile.right_carriageway_width()};
+    (w,(cs.sidewalk_inner.abs(),cs.sidewalk_outer.abs()))
+   };
+   let (plus,minus)=if at_a{(side(0),side(1))}else{(side(1),side(0))};
+   arms.push(Arm{seg:sid,dir,plus:plus.0,minus:minus.0,walk_plus:plus.1,walk_minus:minus.1,
+    trim:0.0,mouth:node,mouth_dir:dir,height:0.0});
+   if let Some(tr)=terrain{node_heights.push(self.height_at_distance(sid,if at_a{0.0}else{seg.length},tr));}
+  }
+  arms.sort_by(|a,b|a.dir[1].atan2(a.dir[0]).total_cmp(&b.dir[1].atan2(b.dir[0])));
+  if arms.len()==2{
+   let angle=(-dot(arms[0].dir,arms[1].dir)).clamp(-1.0,1.0).acos().to_degrees();
+   if angle<BEND_MIN_DEGREES{return None;}
+  }
+  let mut reaches=vec![0.0f32;arms.len()];
+  for i in 0..arms.len(){
+   let j=(i+1)%arms.len(); let a=&arms[i]; let b=&arms[j];
+   if let Some((t,s))=meet(mul(normal(a.dir),a.plus),a.dir,mul(normal(b.dir),-b.minus),b.dir){
+    if t.is_finite()&&s.is_finite(){reaches[i]=reaches[i].max(t.max(0.0));reaches[j]=reaches[j].max(s.max(0.0));}
+   }
+  }
+  for (i,a) in arms.iter_mut().enumerate(){
+   let seg=self.get_segment(a.seg)?; let at_a=seg.a==node_id;
+   a.trim=(reaches[i]+CORNER_RADIUS).min(seg.length*MAX_TRIM_SHARE);
+   let d=if at_a{a.trim}else{seg.length-a.trim};
+   let (p,t)=self.centerline_at(a.seg,d); a.mouth=p;a.mouth_dir=if at_a{t}else{mul(t,-1.0)};
+   if let Some(tr)=terrain{a.height=self.height_at_distance(a.seg,d,tr);if !a.height.is_finite(){return None;}}
+  }
+  let mut center=0.0;
+  if !node_heights.is_empty(){
+   let lo=node_heights.iter().copied().fold(f32::INFINITY,f32::min);
+   let hi=node_heights.iter().copied().fold(f32::NEG_INFINITY,f32::max);
+   if !lo.is_finite()||!hi.is_finite()||hi-lo>0.05{return None;}
+   center=node_heights.iter().sum::<f32>()/node_heights.len() as f32;
+  }
+  Some((arms,center))
+ }
+ fn boundary(&self,arms:&[Arm])->Vec<([f32;3],usize)>{
+  let mut p=Vec::new();
+  for (i,a) in arms.iter().enumerate(){
+   p.push(([a.point(-a.minus)[0],a.height,a.point(-a.minus)[1]],i));
+   let b=&arms[(i+1)%arms.len()];
+   for q in corner_curve(a,a.plus,b,b.minus).into_iter().take(CORNER_STEPS){
+    p.push((q,i));
+   }
+  }
+  // Convex hull is a conservative fallback for crowded/acute configurations.
+  let hull=convex_hull(p.clone());
+  if hull.len()>=3 {hull}else{p}
+ }
+ pub fn junction_outline(&self,node_id:u32)->Option<(Vec<[f32;2]>,u32)>{
+  let (arms,_)=self.solve_junction(node_id,None)?;
+  let dominant=arms.iter().filter_map(|a|self.get_segment(a.seg).and_then(|s|self.get_profile(s.profile_id)))
+   .max_by(|a,b|a.width.total_cmp(&b.width))?.id;
+  let boundary=self.boundary(&arms);
+  Some((boundary.into_iter().map(|(p,_)|[p[0],p[2]]).collect(),dominant))
+ }
+ pub fn junction_trim_distance(&self,node_id:u32,seg_id:u32)->Option<f32>{
+  self.solve_junction(node_id,None)?.0.iter().find(|a|a.seg==seg_id).map(|a|a.trim)
+ }
+ pub fn junction_triangles(&self,node_id:u32,terrain:&Terrain)->Option<Vec<JunctionTriangle>>{
+  let (arms,center_h)=self.solve_junction(node_id,Some(terrain))?;
+  let boundary=self.boundary(&arms); if boundary.len()<3{return None;}
+  // Use the boundary centroid, not the graph node, so the fan center is inside
+  // the convex perimeter even for asymmetric cross-sections.
+  let n=boundary.len() as f32;
+  let center=[boundary.iter().map(|p|p.0[0]).sum::<f32>()/n,center_h,
+   boundary.iter().map(|p|p.0[2]).sum::<f32>()/n];
+  if !center.iter().all(|v|v.is_finite()){return None;}
+  let mut out=Vec::new();
+  for i in 0..boundary.len(){
+   let (a,arm)=boundary[i];let b=boundary[(i+1)%boundary.len()].0;
+   if [a[0],a[1],a[2],b[0],b[1],b[2]].iter().any(|v|!v.is_finite()){return None;}
+   let area=cross(sub([b[0],b[2]],[a[0],a[2]]),sub([center[0],center[2]],[a[0],a[2]]));
+   if area.abs()<=1e-4{continue;}
+   let seg=self.get_segment(arms[arm].seg)?;let surface=self.get_profile(seg.profile_id)?.surface.clone();
+   // Boundary order is counter-clockwise; this order faces upward in XZ.
+   out.push(JunctionTriangle{positions:[center,b,a],surface});
+  }
+  if out.is_empty(){None}else{Some(out)}
+ }
+ pub fn junction_corners(&self,node_id:u32,terrain:&Terrain)->Option<Vec<JunctionCorner>>{
+  let (arms,_)=self.solve_junction(node_id,Some(terrain))?;let mut out=Vec::new();
+  for i in 0..arms.len(){
+   let a=&arms[i];let b=&arms[(i+1)%arms.len()];
+   let pa=self.get_segment(a.seg).and_then(|s|self.get_profile(s.profile_id))?;
+   let pb=self.get_segment(b.seg).and_then(|s|self.get_profile(s.profile_id))?;
+   // Do not conceal incompatible curb profiles by taking their maximum.
+   if (pa.curb_height-pb.curb_height).abs()>0.02 || (pa.curb_width-pb.curb_width).abs()>0.02{return None;}
+   if a.walk_plus.1-a.walk_plus.0<=1e-3||b.walk_minus.1-b.walk_minus.0<=1e-3{continue;}
+   out.push(JunctionCorner{
+    road:corner_curve(a,a.plus,b,b.minus),
+    walk_inner:corner_curve(a,a.walk_plus.0,b,b.walk_minus.0),
+    walk_outer:corner_curve(a,a.walk_plus.1,b,b.walk_minus.1),
+    curb_height:pa.curb_height,
+   });
+  }
+  Some(out)
+ }
+ pub fn lane_connections(&self,node_id:u32,terrain:&Terrain)->Vec<LaneConnection>{
+  let Some((arms,_))=self.solve_junction(node_id,Some(terrain))else{return Vec::new()};
+  let lanes=|a:&Arm,incoming:bool|->Vec<(u8,[f32;3])>{
+   let Some(seg)=self.get_segment(a.seg)else{return Vec::new()};let Some(p)=self.get_profile(seg.profile_id)else{return Vec::new()};
+   let at_a=seg.a==node_id;
+   // Right-hand traffic: A->B uses geometric right lanes, B->A uses left.
+   let travel_a_to_b=if incoming{at_a}else{!at_a};
+   let side=if travel_a_to_b{1}else{0};let count=p.lane_count_on(side);
+   (0..count).map(|i|{
+    let lane=if side==0{i}else{p.lane_count_on(0)+i};
+    let d=if at_a{a.trim}else{seg.length-a.trim};let q=self.lane_point(a.seg,lane,d);
+    (lane,[q[0],a.height,q[1]])
+   }).collect()
+  };
+  let mut out=Vec::new();
+  for from in &arms{
+   let ins=lanes(from,true);if ins.is_empty(){continue;}
+   let heading=mul(from.mouth_dir,-1.0);
+   for to in &arms{
+    if from.seg==to.seg{continue;}let outs=lanes(to,false);if outs.is_empty(){continue;}
+    let side=dot(to.dir,normal(heading));
+    let turn=if dot(to.dir,heading)>0.5&&side.abs()<0.5{Turn::Through}else if side>0.0{Turn::Right}else{Turn::Left};
+    for (rank,&(from_lane,p0)) in ins.iter().enumerate(){
+     // One connector per incoming lane/exit in this data-only foundation.
+     let index=match turn{Turn::Left=>outs.len().saturating_sub(1),Turn::Right=>0,Turn::Through=>rank.min(outs.len()-1)};
+     let (to_lane,p3)=outs[index];let a=[p0[0],p0[2]];let d=[p3[0],p3[2]];
+     let h=(dot(sub(d,a),sub(d,a)).sqrt()*0.4).max(1.0);
+     let c1=add(a,mul(heading,h));let c2=sub(d,mul(to.mouth_dir,h));
+     let points=(0..=LANE_STEPS).map(|k|{
+      let u=k as f32/LANE_STEPS as f32;let v=1.0-u;
+      let p=add(add(mul(a,v*v*v),mul(c1,3.0*v*v*u)),add(mul(c2,3.0*v*u*u),mul(d,u*u*u)));
+      [p[0],p0[1]*v+p3[1]*u,p[1]]
+     }).collect();
+     out.push(LaneConnection{from_segment:from.seg,from_lane,to_segment:to.seg,to_lane,turn,points});
+    }
+   }
+  }
+  out
+ }
+}
