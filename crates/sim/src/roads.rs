@@ -1248,7 +1248,7 @@ impl Roads {
     pub fn junction_triangles(&self, node_id: u32, terrain: &Terrain) -> Option<Vec<JunctionTriangle>> {
         let (outline, _) = self.junction_outline(node_id)?;
         let node = self.get_node(node_id)?;
-        let mut arms: Vec<([f32; 2], [f32; 2], [f32; 2], f32, String)> = Vec::new();
+        let mut arms: Vec<([f32; 2], [f32; 2], [f32; 2], f32, f32, String)> = Vec::new();
         for (_, seg_id) in self.neighbors(node_id) {
             let seg = self.get_segment(seg_id)?;
             let profile = self.get_profile(seg.profile_id)?;
@@ -1269,10 +1269,17 @@ impl Roads {
             let right_edge = [center[0] - left[0] * right_width, center[1] - left[1] * right_width];
             let height = self.height_at_distance(seg.id, distance, terrain);
             let length = (tangent[0] * tangent[0] + tangent[1] * tangent[1]).sqrt();
-            if !height.is_finite() || length <= 1e-6 { return None; }
+            if !height.is_finite() || length <= 1e-6 || seg.length <= 1e-6 { return None; }
+            // Convert the segment's A-to-B vertical change into an outward grade
+            // measured from this junction endpoint. For a B endpoint, outward
+            // points toward A, so the sign is reversed by this endpoint sample.
+            let other_distance = if seg.a == node_id { seg.length } else { 0.0 };
+            let other_height = self.height_at_distance(seg.id, other_distance, terrain);
+            let outward_grade = (other_height - height) / seg.length;
+            if !outward_grade.is_finite() { return None; }
             tangent[0] /= length;
             tangent[1] /= length;
-            arms.push((tangent, left_edge, right_edge, height, profile.surface.clone()));
+            arms.push((tangent, left_edge, right_edge, height, outward_grade, profile.surface.clone()));
         }
         if arms.len() < 3 || outline.len() < 3 { return None; }
 
@@ -1298,7 +1305,7 @@ impl Roads {
                 let rd = right.0[0] * offset[0] + right.0[1] * offset[1];
                 ld.partial_cmp(&rd).unwrap_or(std::cmp::Ordering::Equal)
             })?;
-            let height = arms.iter().map(|(_, edge_a, edge_b, height, _)| {
+            let height = arms.iter().enumerate().map(|(arm_index, (_, edge_a, edge_b, height, grade, _))| {
                 let dx = edge_b[0] - edge_a[0];
                 let dz = edge_b[1] - edge_a[1];
                 let denom = dx * dx + dz * dz;
@@ -1307,14 +1314,21 @@ impl Roads {
                 } else { 0.0 };
                 let ex = point[0] - (edge_a[0] + dx * t);
                 let ez = point[1] - (edge_a[1] + dz * t);
-                (ex * ex + ez * ez, *height)
+                // Extend the approach's linear vertical profile into the
+                // junction along its outward centerline direction.
+                let offset_x = point[0] - node.pos[0];
+                let offset_z = point[1] - node.pos[1];
+                let along = offset_x * arms[arm_index].0[0] + offset_z * arms[arm_index].0[1];
+                (ex * ex + ez * ez, *height + *grade * along)
             }).min_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
                 .map(|(_, height)| height)?;
             if !height.is_finite() { return None; }
             boundary_arm_indices.push(arm_index);
             boundary_heights.push(height);
         }
-        let center_height = boundary_heights.iter().sum::<f32>() / boundary_heights.len() as f32;
+        // The patch center must remain on the shared graph node elevation. The
+        // approach grades change the perimeter, not the common connection point.
+        let center_height = arms.iter().map(|arm| arm.3).sum::<f32>() / arms.len() as f32;
         if !center_height.is_finite() { return None; }
 
         let center = [node.pos[0], center_height, node.pos[1]];
@@ -1340,8 +1354,8 @@ impl Roads {
                 let first = [center, b3, midpoint];
                 let second = [center, midpoint, a3];
                 if first.iter().chain(second.iter()).flatten().any(|v| !v.is_finite()) { return None; }
-                triangles.push(JunctionTriangle { positions: first, surface: arms[arm_b].4.clone() });
-                triangles.push(JunctionTriangle { positions: second, surface: arms[arm_a].4.clone() });
+                triangles.push(JunctionTriangle { positions: first, surface: arms[arm_b].5.clone() });
+                triangles.push(JunctionTriangle { positions: second, surface: arms[arm_a].5.clone() });
             } else {
                 let positions = [center, b3, a3];
                 if positions.iter().flatten().any(|v| !v.is_finite()) { return None; }
