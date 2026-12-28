@@ -1529,3 +1529,11 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - No polygon topology, scalar interpolation, threshold, smoothing, or raster path changes in this isolated fix.
 - Validate in Godot 4.7.2 with flat terrain, slopes, box/sphere/ellipsoid casters, camera angle changes, and foreground occlusion. If holes remain, capture a depth diagnostic before changing polygon mathematics.
 - References: https://docs.godotengine.org/en/4.7/tutorials/shaders/shader_reference/spatial_shader.html and https://docs.godotengine.org/en/4.7/engine_details/architecture/internal_rendering_architecture.html.
+
+
+## PR 30 (101): `0.03-30-101-PreAlpha` — Terrain triangle test expected-height correction
+**Status: draft / awaiting validation.**
+
+- The second-half sample uses triangle [b,d,c] at (tx,tz)=(0.75,0.75), giving barycentric weights 0.25, 0.50, 0.25.
+- Vertex heights are 5, 15, and 10, so the expected rendered height is 11.25, not 10.0.
+- Only the test expectation changes; production interpolation remains untouched. Validate with `cargo test --workspace`.

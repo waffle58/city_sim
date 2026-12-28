@@ -645,7 +645,7 @@ mod tests {
             terrain.origin[1] + 0.75 * terrain.cell_size,
         );
         assert!(close(a, 3.75));
-        assert!(close(b, 10.0));
+        assert!(close(b, 11.25));
     }
 
     #[test]
