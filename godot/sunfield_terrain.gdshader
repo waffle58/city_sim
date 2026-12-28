@@ -28,8 +28,7 @@ void fragment() {
             all(lessThanEqual(grid, sunfield_dimensions - vec2(1.0)));
         if (inside) {
             vec2 uv = (grid + vec2(0.5)) / sunfield_dimensions;
-            float ceiling = texture(sunfield_texture, uv).r;
-            float shadow_depth = ceiling - world_position.y;
+            float shadow_depth = texture(sunfield_texture, uv).r;
             // Linear reconstruction places the threshold between texel centers;
             // keep the transition narrow so this is sub-cell edge placement,
             // not a broad blur or shadow dilation.
