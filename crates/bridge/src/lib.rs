@@ -17,11 +17,16 @@ fn push_quad(positions:&mut Vec<Vector3>,normals:&mut Vec<Vector3>,uvs:&mut Vec<
  if !n.is_finite()||n.length_squared()<=1e-10{return;}
  // Flat road/sidewalk quads must face upward. Vertical curb faces retain
  // their horizontal outward normal and are not affected by this correction.
- if n.y < -1e-5 {
+ // Godot ArrayMesh front faces use clockwise screen-space winding.
+ // For a top-facing XZ quad this corresponds to a negative Y geometric cross.
+ if n.y > 1e-5 {
   q.swap(1,3);
   n=-n;
  }
- let base=positions.len() as i32;let n=n.normalized();
+ let base=positions.len() as i32;
+ // Keep lighting normals upward even though Godot's front-face winding has
+ // the opposite cross-product sign in the XZ plane.
+ let n=if n.y.abs()>1e-5 { Vector3::new(0.0,1.0,0.0) } else { n.normalized() };
  for p in q{positions.push(p);normals.push(n);uvs.push(Vector2::new(p.x,p.z));}
  indices.extend_from_slice(&[base,base+1,base+2,base,base+2,base+3]);
 }
@@ -1290,13 +1295,15 @@ impl CityBridge {
                 // every patch triangle to an upward-facing normal for Godot's
                 // back-face culling and consistent tangent generation.
                 let mut computed_normal = (b - a).cross(c - a);
-                if computed_normal.y < 0.0 {
+                // Godot's ArrayMesh front-face convention is clockwise.
+                // With the XZ projection used here, top-facing triangles have
+                // a negative Y cross-product. Keep normals upward separately.
+                if computed_normal.y > 0.0 {
                     std::mem::swap(&mut b, &mut c);
                     computed_normal = -computed_normal;
                 }
-                computed_normal = computed_normal.normalized();
                 let normal = if computed_normal.length_squared() > 1e-8 {
-                    computed_normal
+                    Vector3::new(0.0, 1.0, 0.0)
                 } else {
                     Vector3::new(0.0, 1.0, 0.0)
                 };
