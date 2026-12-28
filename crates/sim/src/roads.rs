@@ -1196,6 +1196,51 @@ impl Roads {
         Some((hull, dominant?.1))
     }
 
+    /// Distance from a connected segment endpoint to the junction footprint boundary.
+    /// Returns None when the endpoint is not a full (3+ arm) junction.
+    pub fn junction_trim_distance(&self, node_id: u32, seg_id: u32) -> Option<f32> {
+        let seg = self.get_segment(seg_id)?;
+        if seg.a != node_id && seg.b != node_id { return None; }
+        let (outline, _) = self.junction_outline(node_id)?;
+        let node = self.get_node(node_id)?;
+        let inside = |p: [f32; 2]| -> bool {
+            let mut sign = 0i8;
+            for i in 0..outline.len() {
+                let a = outline[i];
+                let b = outline[(i + 1) % outline.len()];
+                let cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+                if cross.abs() <= 1e-4 { continue; }
+                let current = if cross > 0.0 { 1 } else { -1 };
+                if sign != 0 && sign != current { return false; }
+                sign = current;
+            }
+            true
+        };
+        let max_distance = seg.length.max(0.0);
+        if max_distance <= 1e-4 { return None; }
+        let mut previous = 0.0_f32;
+        let mut distance = 0.25_f32.min(max_distance);
+        while distance <= max_distance {
+            let sample_d = if seg.a == node_id { distance } else { seg.length - distance };
+            let point = self.centerline_at(seg_id, sample_d).0;
+            if !inside(point) {
+                let mut lo = previous;
+                let mut hi = distance;
+                for _ in 0..12 {
+                    let mid = (lo + hi) * 0.5;
+                    let d = if seg.a == node_id { mid } else { seg.length - mid };
+                    if inside(self.centerline_at(seg_id, d).0) { lo = mid; } else { hi = mid; }
+                }
+                return Some(hi);
+            }
+            if distance >= max_distance { break; }
+            previous = distance;
+            distance = (distance + 0.25).min(max_distance);
+        }
+        // The entire short segment lies inside the junction footprint.
+        Some(max_distance)
+    }
+
     /// Build a material-aware, height-aware triangle representation of a junction.
     /// The legacy convex-hull footprint is retained during this migration step;
     /// the fill is split at approach-sector boundaries to preserve every arm's
@@ -2480,5 +2525,29 @@ mod tests {
         if let Some(segment) = roads.get_segment_mut(s2) { segment.elevation = ElevationMode::Fixed { a: 0.0, b: 0.0 }; }
         roads.rebuild_adjacency();
         assert!(roads.junction_triangles(center, &Terrain::flat(4, 4, 1.0, 0)).is_none());
+    }
+
+    #[test]
+    fn junction_trim_distance_finds_boundary_and_ignores_non_junctions() {
+        let mut roads = Roads::default();
+        let center = roads.add_node([0.0, 0.0]);
+        let west = roads.add_node([-30.0, 0.0]);
+        let east = roads.add_node([30.0, 0.0]);
+        let north = roads.add_node([0.0, 30.0]);
+        let west_seg = roads.add_segment(west, center, 0).unwrap();
+        roads.add_segment(center, east, 0).unwrap();
+        roads.add_segment(center, north, 0).unwrap();
+        roads.rebuild_adjacency();
+        let trim = roads.junction_trim_distance(center, west_seg).unwrap();
+        assert!(trim > 0.0 && trim < 5.0, "expected trim at carriageway footprint, got {trim}");
+
+        let mut bend = Roads::default();
+        let a = bend.add_node([-20.0, 0.0]);
+        let corner = bend.add_node([0.0, 0.0]);
+        let b = bend.add_node([0.0, 20.0]);
+        let segment = bend.add_segment(a, corner, 0).unwrap();
+        bend.add_segment(corner, b, 0).unwrap();
+        bend.rebuild_adjacency();
+        assert!(bend.junction_trim_distance(corner, segment).is_none());
     }
 }
