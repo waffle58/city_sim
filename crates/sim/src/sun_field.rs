@@ -529,6 +529,40 @@ mod tests {
     }
 
     #[test]
+    fn directional_projection_matches_analytic_displacement_in_all_octants() {
+        let elevation = 0.35f32;
+        let expected_cases = [
+            (1isize, 0isize),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (1, 1),
+            (1, -1),
+            (-1, 1),
+            (-1, -1),
+        ];
+
+        for (dx, dz) in expected_cases {
+            let mut heights = vec![0.0; 7 * 7];
+            let receiver_x = 3usize;
+            let receiver_z = 3usize;
+            let caster_x = (receiver_x as isize + dx) as usize;
+            let caster_z = (receiver_z as isize + dz) as usize;
+            heights[caster_z * 7 + caster_x] = 12.0;
+
+            let mut f = field(7, 7, heights);
+            let ceiling = f.rebuild([dx as f32, dz as f32], elevation).unwrap();
+            let horizontal_distance = ((dx * dx + dz * dz) as f32).sqrt();
+            let expected = 12.0 - horizontal_distance * elevation.tan();
+            let actual = ceiling[receiver_z * 7 + receiver_x];
+            assert!(
+                (actual - expected).abs() < 1.0e-4,
+                "direction ({dx}, {dz}) projected {actual}, expected {expected}"
+            );
+        }
+    }
+
+    #[test]
     fn z_major_layout_projects_shadow_along_z_axis() {
         let mut heights = vec![0.0; 3 * 7];
         heights[5 * 3 + 1] = 10.0;
