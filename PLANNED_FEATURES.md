@@ -1641,3 +1641,10 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Full intersection patch generation is restricted to nodes with three or more connected approaches. A two-segment bend is not a junction.
 - Connected approaches must agree on the shared endpoint elevation within 0.05 m; incompatible fixed endpoint heights cause explicit generation failure rather than averaging the conflict.
 - Follow-up validation still needs to confirm boundary continuity, triangle winding/area, road-strip overlap, and visual behavior in Godot. The convex-hull footprint remains a temporary limitation.
+
+
+### PR 111 — Road segment termination at junctions
+- The junction footprint owns its carriageway surface. Approach road meshes terminate where the actual sampled centerline exits the junction footprint, rather than continuing underneath the junction fan.
+- Apply the same endpoint trim interval to carriageway, shoulders, curbs, sidewalks, sidewalk caps, and markings so no road layer is left projecting through the patch.
+- Two-arm bends remain ordinary roads and are not trimmed as full intersections.
+- Validate acute/skewed approaches, curved approaches, unequal widths, short links, mild grades, all material batches, and endpoint continuity in Godot. Curved sidewalk returns and the longer-term non-convex footprint remain separate follow-up work.

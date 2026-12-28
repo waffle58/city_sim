@@ -1,6 +1,6 @@
 # Project Updates
 
-## 2026-12-28 — PR 110: Junction generation correctness corrections (in progress)
+## 2026-12-28 — PR 110: Junction generation correctness corrections (merged)
 
 **What changed**
 - Restricted full junction outlines and triangle patches to graph nodes with at least three connected approaches. Two-arm nodes remain ordinary road bends rather than receiving an intersection fill.
