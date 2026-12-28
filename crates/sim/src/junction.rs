@@ -21,7 +21,7 @@ fn meet(p:P,d:P,q:P,e:P)->Option<(f32,f32)>{
 #[derive(Clone)]
 struct Arm{
  seg:u32, dir:P, plus:f32, minus:f32, walk_plus:(f32,f32), walk_minus:(f32,f32),
- trim:f32, mouth:P, mouth_dir:P, height:f32,
+ trim:f32, walk_plus_trim:f32, walk_minus_trim:f32, mouth:P, mouth_dir:P, height:f32,
 }
 impl Arm{fn point(&self,o:f32)->P{add(self.mouth,mul(normal(self.mouth_dir),o))}}
 #[derive(Clone,Debug,PartialEq)]
@@ -173,7 +173,7 @@ impl Roads{
    };
    let (plus,minus)=if at_a{(side(0),side(1))}else{(side(1),side(0))};
    arms.push(Arm{seg:sid,dir,plus:plus.0,minus:minus.0,walk_plus:plus.1,walk_minus:minus.1,
-    trim:0.0,mouth:node,mouth_dir:dir,height:0.0});
+    trim:0.0,walk_plus_trim:0.0,walk_minus_trim:0.0,mouth:node,mouth_dir:dir,height:0.0});
    if let Some(tr)=terrain{node_heights.push(self.height_at_distance(sid,if at_a{0.0}else{seg.length},tr));}
   }
   arms.sort_by(|a,b|a.dir[1].atan2(a.dir[0]).total_cmp(&b.dir[1].atan2(b.dir[0])));
