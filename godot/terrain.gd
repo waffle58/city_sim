@@ -221,17 +221,18 @@ func _build_sunfield_vector_mesh(segments: PackedFloat32Array) -> void:
 	if sunfield_vector_instance == null:
 		return
 
-	# Render every contour segment independently as a narrow world-space ribbon.
-	# This deliberately avoids requiring closed loops: contours that reach the
-	# field boundary or split around complex casters remain visible.
+	# Each marching-squares edge becomes a ribbon. Round joins at unique
+	# endpoints close the wedges left by independently-built segments.
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
+	var endpoint_points: Dictionary = {}
 	var segment_count := int(segments.size() / 4)
 	if segments.size() % 4 != 0:
 		segment_count = 0
 
-	const HALF_WIDTH := 0.10
+	const HALF_WIDTH := 0.075
+	const JOIN_STEPS := 8
 	for i in range(segment_count):
 		var offset := i * 4
 		var a := Vector2(segments[offset], segments[offset + 1])
@@ -240,16 +241,31 @@ func _build_sunfield_vector_mesh(segments: PackedFloat32Array) -> void:
 		if direction.length_squared() < 0.000001:
 			continue
 		var side := Vector2(-direction.y, direction.x).normalized() * HALF_WIDTH
-		var a_left := a + side
-		var a_right := a - side
-		var b_left := b + side
-		var b_right := b - side
 		var base := vertices.size()
-		for point in [a_left, a_right, b_right, b_left]:
+		for point in [a + side, a - side, b - side, b + side]:
 			var ground_y := float(bridge.get_terrain_height(point.x, point.y))
-			vertices.append(Vector3(point.x, ground_y + 0.075, point.y))
+			vertices.append(Vector3(point.x, ground_y + 0.09, point.y))
 			normals.append(Vector3.UP)
 		indices.append_array(PackedInt32Array([base, base + 1, base + 2, base, base + 2, base + 3]))
+		endpoint_points["%d:%d" % [roundi(a.x * 10000.0), roundi(a.y * 10000.0)]] = a
+		endpoint_points["%d:%d" % [roundi(b.x * 10000.0), roundi(b.y * 10000.0)]] = b
+
+	# Round caps and joins fill gaps between adjacent marching-squares edges.
+	for endpoint in endpoint_points.values():
+		var center: Vector2 = endpoint
+		var center_y := float(bridge.get_terrain_height(center.x, center.y)) + 0.09
+		var base := vertices.size()
+		vertices.append(Vector3(center.x, center_y, center.y))
+		normals.append(Vector3.UP)
+		for step in range(JOIN_STEPS):
+			var angle := TAU * float(step) / float(JOIN_STEPS)
+			var point := center + Vector2(cos(angle), sin(angle)) * HALF_WIDTH
+			var ground_y := float(bridge.get_terrain_height(point.x, point.y))
+			vertices.append(Vector3(point.x, ground_y + 0.09, point.y))
+			normals.append(Vector3.UP)
+		for step in range(JOIN_STEPS):
+			var next_step := (step + 1) % JOIN_STEPS
+			indices.append_array(PackedInt32Array([base, base + 1 + step, base + 1 + next_step]))
 
 	if indices.is_empty():
 		sunfield_vector_instance.mesh = null
@@ -266,7 +282,7 @@ func _build_sunfield_vector_mesh(segments: PackedFloat32Array) -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	sunfield_vector_instance.mesh = mesh
 	sunfield_vector_instance.visible = sunfield_enabled and sunfield_vector_mode
-	sunfield_vector_status = "%d contour segments · %d triangles" % [segment_count, indices.size() / 3]
+	sunfield_vector_status = "%d contour segments · %d triangles · %d joins" % [segment_count, indices.size() / 3, endpoint_points.size()]
 
 
 func _rebuild_changed_chunks(count: Vector2i) -> void:
