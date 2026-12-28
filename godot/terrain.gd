@@ -224,7 +224,6 @@ func _build_sunfield_vector_mesh(triangles: PackedFloat32Array) -> void:
 	# Filled, ground-conforming triangles are generated from the raw shadow-depth
 	# field. There is no stroke width, contour stitching, or polygon loop closure.
 	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
 	if triangles.size() % 9 != 0:
 		sunfield_vector_instance.mesh = null
 		sunfield_vector_instance.visible = false
@@ -237,7 +236,6 @@ func _build_sunfield_vector_mesh(triangles: PackedFloat32Array) -> void:
 			triangles[i + 1] + 0.035,
 			triangles[i + 2]
 		))
-		normals.append(Vector3.UP)
 
 	if vertices.is_empty():
 		sunfield_vector_instance.mesh = null
@@ -248,7 +246,6 @@ func _build_sunfield_vector_mesh(triangles: PackedFloat32Array) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	sunfield_vector_instance.mesh = mesh
