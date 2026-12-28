@@ -312,7 +312,7 @@ fn run_sunfield_worker(
                         terrain_revision: job.terrain_revision,
                         site_count: job.site_count,
                         caster_revision: job.caster_revision,
-                        ceilings,
+                        shadow_depths,
                         shadowed_cells,
                         max_shadow_depth,
                         error: None,
