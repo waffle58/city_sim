@@ -496,18 +496,17 @@ mod tests {
     }
 
     #[test]
-    fn polygon_saddle_uses_asymptotic_decider_for_connectivity() {
-        // Strong positive diagonal: the two shadowed corners connect across
-        // the TL-BR diagonal, so both source triangles are clipped into quads.
-        let mut connected = field(2, 2, vec![0.0; 4]);
-        connected.ceiling = vec![10.0, 0.0, 0.0, 10.0];
-        assert_eq!(connected.shadow_polygon_triangles(1.0).len(), 4);
+    fn polygon_saddle_respects_fixed_receiver_mesh_diagonal() {
+        // Both scalar configurations must use the same receiver triangulation.
+        // The overlay must not change its geometric diagonal based on a
+        // bilinear asymptotic decider when the terrain mesh is piecewise linear.
+        let mut strong = field(2, 2, vec![0.0; 4]);
+        strong.ceiling = vec![10.0, 0.0, 0.0, 10.0];
+        assert_eq!(strong.shadow_polygon_triangles(1.0).len(), 2);
 
-        // Weak positive diagonal: the negative corners connect instead and
-        // the two shadowed corners remain separate triangles.
-        let mut disconnected = field(2, 2, vec![0.0; 4]);
-        disconnected.ceiling = vec![1.1, 0.0, 0.0, 1.1];
-        assert_eq!(disconnected.shadow_polygon_triangles(1.0).len(), 2);
+        let mut weak = field(2, 2, vec![0.0; 4]);
+        weak.ceiling = vec![1.1, 0.0, 0.0, 1.1];
+        assert_eq!(weak.shadow_polygon_triangles(1.0).len(), 2);
     }
 
     #[test]
