@@ -1272,7 +1272,7 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 
 ## Pending — [PR #96: Filled SunField shadow polygons](https://github.com/waffle58/city_sim/pull/96)
 
-**Status: draft / implementation in progress.**
+**Status: superseded by PR #104.**
 
 - Replace the thick independent contour ribbons with filled, ground-conforming shadow triangles generated directly from the raw shadow-depth field.
 - Clip four center-fan triangles per partially covered cell against a consistent 0.045m depth threshold; fully shadowed cells use two triangles. This avoids global contour stitching, loop closure, holes, and field-edge topology failures.
@@ -1284,7 +1284,7 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 
 ## Pending — [PR #97: SunField vector geometry correctness](https://github.com/waffle58/city_sim/pull/97)
 
-**Status: draft / implementation in progress.**
+**Status: superseded by PR #104.**
 
 - Establish the Rust-to-Godot polygon payload as world-space XYZ triangles and explicitly transform vertices into the MeshInstance3D local coordinate system.
 - Reject non-finite and zero-area triangles at the rendering boundary and report invalid/degenerate counts plus generated world-space Y bounds.
@@ -1318,7 +1318,7 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 
 ## Pending — [PR #100: SunField vector depth-overlap correction](https://github.com/waffle58/city_sim/pull/100)
 
-**Status: draft / awaiting Godot runtime validation.**
+**Status: superseded by PR #104.**
 
 - Confirmed the vector overlay is an alpha-blended transparent spatial shader while its triangles are coplanar with the opaque terrain. Godot 4.7 Forward+ rejects fragments at exactly equal depth; this can create missing patches even when polygon geometry is valid.
 - Added a reverse-Z depth tie-break that advances the fragment depth by exactly one representable 32-bit float step toward the camera. World-space vertices remain unchanged, and the normal depth test remains enabled so foreground casters still occlude the overlay.
@@ -1338,7 +1338,7 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 
 ## Pending — [PR #102: SunField vector receiver-triangle alignment](https://github.com/waffle58/city_sim/pull/102)
 
-**Status: draft / awaiting validation.**
+**Status: superseded by PR #104.**
 
 - Confirmed the rendered terrain mesh uses the fixed cell split `[a,b,c]` and `[b,d,c]`.
 - SunField polygon extraction was instead using the opposite diagonal by default and could switch diagonals again in saddle cells using a bilinear asymptotic decider. This makes vector receiver geometry inconsistent with the actual terrain surface and can create mismatched interpolation/coverage.
@@ -1348,9 +1348,22 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 
 ## Pending — [PR #103: Fixed-triangle polygon coverage test correction](https://github.com/waffle58/city_sim/pull/103)
 
-**Status: draft / awaiting validation.**
+**Status: superseded by PR #104.**
 
 - Updated the single-corner polygon coverage reference to match the terrain's fixed receiver diagonal.
 - Only one of the two source triangles contains the nonzero top-left corner, so clipping produces one triangle, not two.
 - At threshold 1 for a corner value of 2, the clipped triangle area is 0.125 world-cell², not 0.25. No production geometry code changed.
 - Version: `0.03-32-103-PreAlpha`.
+
+
+## Pending — [PR #104: Retire SunField vectorization and isolate raster bleed](https://github.com/waffle58/city_sim/pull/104)
+
+**Status: draft / implementation in progress.**
+
+- Remove the experimental contour and filled-polygon extraction paths from the Rust SunField, bridge payload, Godot terrain renderer, vector shader, and graphics-panel toggle.
+- Keep the raster SunField texture as the sole broad-shadow presentation path; preserve the existing sweep, caster inputs, PSSM configuration, terrain PBR lighting, and raster filtering while isolating this cleanup.
+- Replace the raster payload's absolute ceiling heights with per-sample nonnegative shadow depth (`max(ceiling - sampled_ground_height, 0)`). This prevents texture interpolation of absolute heights from being compared against a differently interpolated terrain surface.
+- Add Rust regression tests for zero depth on uneven unshadowed terrain and exact per-sample ceiling-minus-ground conversion. Keep linear filtering and the existing threshold unchanged so any remaining edge bleed can be isolated separately.
+- Continue checking world-to-grid and texel-center mapping; this first correction does not claim to eliminate filtering-related edge spread.
+- Validate Rust tests/build, GDExtension build, Godot 4.7.2 parse/scene load, and deterministic flat-ground/sloped-ground caster cases. Runtime visual validation remains pending until performed.
+- Version: `0.03-33-104-PreAlpha`.

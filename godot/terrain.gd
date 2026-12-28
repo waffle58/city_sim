@@ -21,10 +21,6 @@ var lighting_diagnostic_material: StandardMaterial3D
 var lighting_diagnostic_enabled := false
 var sunfield_material: ShaderMaterial
 var sunfield_texture: ImageTexture
-var sunfield_vector_instance: MeshInstance3D
-var sunfield_vector_material: ShaderMaterial
-var sunfield_vector_mode := false
-var sunfield_vector_status := "vectors waiting"
 var sunfield_last_key := Vector4(INF, INF, INF, INF)
 var sunfield_last_revision := -1
 var sunfield_last_site_count := -1
@@ -55,20 +51,8 @@ func _ready() -> void:
 	sunfield_material.set_shader_parameter("terrain_albedo", terrain_color)
 	sunfield_material.set_shader_parameter("sunfield_enabled", false)
 	sunfield_material.set_shader_parameter("pssm_enabled", true)
-	sunfield_material.set_shader_parameter("sunfield_vector_mode", false)
 	sunfield_material.set_shader_parameter("pssm_fade_start", PSSM_FADE_START)
 	sunfield_material.set_shader_parameter("pssm_fade_end", PSSM_FADE_END)
-	sunfield_vector_material = ShaderMaterial.new()
-	sunfield_vector_material.shader = load("res://sunfield_vector.gdshader") as Shader
-	sunfield_vector_material.set_shader_parameter("pssm_enabled", pssm_enabled)
-	sunfield_vector_material.set_shader_parameter("pssm_fade_start", PSSM_FADE_START)
-	sunfield_vector_material.set_shader_parameter("pssm_fade_end", PSSM_FADE_END)
-	sunfield_vector_instance = MeshInstance3D.new()
-	sunfield_vector_instance.name = "SunFieldVectorContours"
-	sunfield_vector_instance.material_override = sunfield_vector_material
-	sunfield_vector_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sunfield_vector_instance.visible = false
-	add_child(sunfield_vector_instance)
 	active_terrain_material = sunfield_material
 	if sunfield_shader == null:
 		push_error("SunField terrain shader could not be loaded.")
@@ -108,24 +92,13 @@ func set_sunfield_enabled(enabled: bool) -> void:
 	sunfield_enabled = enabled
 	if sunfield_material != null:
 		sunfield_material.set_shader_parameter("sunfield_enabled", enabled and sunfield_texture != null)
-	if sunfield_vector_instance != null:
-		sunfield_vector_instance.visible = enabled and sunfield_vector_mode and sunfield_vector_instance.mesh != null
 	if enabled:
 		sunfield_last_key = Vector4(INF, INF, INF, INF)
-
-func set_sunfield_vector_mode(enabled: bool) -> void:
-	sunfield_vector_mode = enabled
-	if sunfield_material != null:
-		sunfield_material.set_shader_parameter("sunfield_vector_mode", enabled)
-	if sunfield_vector_instance != null:
-		sunfield_vector_instance.visible = enabled and sunfield_enabled and sunfield_vector_instance.mesh != null
 
 func set_pssm_enabled(enabled: bool) -> void:
 	pssm_enabled = enabled
 	if sunfield_material != null:
 		sunfield_material.set_shader_parameter("pssm_enabled", enabled)
-	if sunfield_vector_material != null:
-		sunfield_vector_material.set_shader_parameter("pssm_enabled", enabled)
 
 func get_sunfield_status() -> String:
 	return sunfield_status
@@ -140,8 +113,6 @@ func _update_sunfield(delta: float) -> void:
 	var elevation := asin(clampf(toward_sun.y, 0.0, 1.0))
 	if elevation <= 0.015 or Vector2(toward_sun.x, toward_sun.z).length_squared() < 0.0001:
 		sunfield_material.set_shader_parameter("sunfield_enabled", false)
-		if sunfield_vector_instance != null:
-			sunfield_vector_instance.visible = false
 		sunfield_last_key = Vector4(INF, INF, INF, INF)
 		sunfield_status = "sun below horizon / near zenith"
 		return
@@ -196,7 +167,7 @@ func _poll_sunfield_result() -> void:
 		return
 	var width := int(data.get("width", 0))
 	var height := int(data.get("height", 0))
-	var values: PackedFloat32Array = data.get("ceilings", PackedFloat32Array())
+	var values: PackedFloat32Array = data.get("shadow_depths", PackedFloat32Array())
 	if width <= 1 or height <= 1 or values.size() != width * height:
 		sunfield_status = "invalid worker payload; retaining previous field"
 		return
@@ -214,64 +185,10 @@ func _poll_sunfield_result() -> void:
 	sunfield_material.set_shader_parameter("sunfield_dimensions", Vector2(width, height))
 	sunfield_material.set_shader_parameter("sunfield_cell_size", float(data.cell_size))
 	sunfield_material.set_shader_parameter("sunfield_enabled", sunfield_enabled)
-	var polygon_triangles: PackedFloat32Array = data.get("polygon_triangles", PackedFloat32Array())
-	_build_sunfield_vector_mesh(polygon_triangles)
 	var shadowed_cells := int(data.get("shadowed_cells", 0))
 	var max_shadow_depth := float(data.get("max_shadow_depth", 0.0))
 	var shadow_percent := 100.0 * float(shadowed_cells) / float(width * height)
-	sunfield_status = "active · %dx%d · %.1f%% shadowed · max %.2fm · %s · #%d" % [width, height, shadow_percent, max_shadow_depth, sunfield_vector_status, result_id]
-
-
-func _build_sunfield_vector_mesh(triangles: PackedFloat32Array) -> void:
-	if sunfield_vector_instance == null:
-		return
-
-	# Rust payload contract: every 9 floats are three WORLD-SPACE XYZ vertices.
-	# Convert at the scene boundary; ArrayMesh vertices are local to this node.
-	if triangles.size() % 9 != 0:
-		sunfield_vector_instance.mesh = null
-		sunfield_vector_instance.visible = false
-		sunfield_vector_status = "invalid polygon payload · %d floats" % triangles.size()
-		return
-
-	var vertices := PackedVector3Array()
-	var min_world := Vector3(INF, INF, INF)
-	var max_world := Vector3(-INF, -INF, -INF)
-	var invalid_vertices := 0
-	var degenerate_triangles := 0
-	for i in range(0, triangles.size(), 9):
-		var world_a := Vector3(triangles[i], triangles[i + 1], triangles[i + 2])
-		var world_b := Vector3(triangles[i + 3], triangles[i + 4], triangles[i + 5])
-		var world_c := Vector3(triangles[i + 6], triangles[i + 7], triangles[i + 8])
-		if not world_a.is_finite() or not world_b.is_finite() or not world_c.is_finite():
-			invalid_vertices += 1
-			continue
-		var twice_area := (world_b - world_a).cross(world_c - world_a).length()
-		if twice_area <= 1.0e-8:
-			degenerate_triangles += 1
-			continue
-		min_world = min_world.min(world_a).min(world_b).min(world_c)
-		max_world = max_world.max(world_a).max(world_b).max(world_c)
-		vertices.append(sunfield_vector_instance.to_local(world_a))
-		vertices.append(sunfield_vector_instance.to_local(world_b))
-		vertices.append(sunfield_vector_instance.to_local(world_c))
-
-	if vertices.is_empty():
-		sunfield_vector_instance.mesh = null
-		sunfield_vector_instance.visible = false
-		sunfield_vector_status = "no valid triangles · invalid %d · degenerate %d" % [invalid_vertices, degenerate_triangles]
-		return
-
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	sunfield_vector_instance.mesh = mesh
-	sunfield_vector_instance.visible = sunfield_enabled and sunfield_vector_mode
-	sunfield_vector_status = "filled · %d tris · invalid %d · degenerate %d · Y %.3f..%.3f" % [
-		vertices.size() / 3, invalid_vertices, degenerate_triangles, min_world.y, max_world.y
-	]
+	sunfield_status = "active · %dx%d · %.1f%% shadowed · max %.2fm · #%d" % [width, height, shadow_percent, max_shadow_depth, result_id]
 
 
 func _rebuild_changed_chunks(count: Vector2i) -> void:

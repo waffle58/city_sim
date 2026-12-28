@@ -107,6 +107,19 @@ impl SunField {
         &self.ceiling
     }
 
+    /// Per-sample shadow depth (ceiling minus the sampled receiver height).
+    ///
+    /// Store this derived quantity in the raster texture rather than absolute
+    /// ceiling heights. Interpolating absolute heights and then subtracting
+    /// the rendered terrain height mixes bilinear texture interpolation with
+    /// the terrain mesh's triangle interpolation, which can create false
+    /// positive shadow depth on otherwise unshadowed slopes.
+    pub fn shadow_depths(&self) -> Vec<f32> {
+        self.ceiling.iter().zip(self.heights.iter())
+            .map(|(ceiling, ground)| (ceiling - ground).max(0.0))
+            .collect()
+    }
+
     /// Rebuild the shadow ceiling field for a horizontal direction toward the sun.
     ///
     /// The horizontal direction is normalized internally. Elevation is in
@@ -227,101 +240,6 @@ impl SunField {
     /// Clipping is performed against the same piecewise-linear scalar field,
     /// so neighboring cells calculate identical intersections on shared edges.
     ///
-    /// Each output record contains three world-space XYZ vertices (9 floats).
-    pub fn shadow_polygon_triangles(&self, threshold: f32) -> Vec<[f32; 9]> {
-        if !threshold.is_finite() || self.width < 2 || self.height < 2 {
-            return Vec::new();
-        }
-
-        #[derive(Clone, Copy)]
-        struct Sample {
-            x: f32,
-            z: f32,
-            y: f32,
-            depth: f32,
-        }
-
-        fn crossing(a: Sample, b: Sample, threshold: f32) -> Sample {
-            let t = ((threshold - a.depth) / (b.depth - a.depth))
-                .clamp(0.0, 1.0);
-            Sample {
-                x: a.x + (b.x - a.x) * t,
-                z: a.z + (b.z - a.z) * t,
-                y: a.y + (b.y - a.y) * t,
-                depth: threshold,
-            }
-        }
-
-        fn clip_triangle(triangle: [Sample; 3], threshold: f32) -> ([Sample; 4], usize) {
-            let mut output = [triangle[0]; 4];
-            let mut count = 0usize;
-            let mut previous = triangle[2];
-            let mut previous_inside = previous.depth > threshold;
-            for current in triangle {
-                let current_inside = current.depth > threshold;
-                if current_inside != previous_inside {
-                    output[count] = crossing(previous, current, threshold);
-                    count += 1;
-                }
-                if current_inside {
-                    output[count] = current;
-                    count += 1;
-                }
-                previous = current;
-                previous_inside = current_inside;
-            }
-            (output, count)
-        }
-
-        let mut triangles = Vec::new();
-        for z in 0..self.height - 1 {
-            for x in 0..self.width - 1 {
-                let sample = |sx: usize, sz: usize| {
-                    let index = sz * self.width + sx;
-                    let ground = self.heights[index];
-                    Sample {
-                        x: self.origin[0] + sx as f32 * self.cell_size,
-                        z: self.origin[1] + sz as f32 * self.cell_size,
-                        y: ground,
-                        depth: self.ceiling[index] - ground,
-                    }
-                };
-                let tl = sample(x, z);
-                let tr = sample(x + 1, z);
-                let br = sample(x + 1, z + 1);
-                let bl = sample(x, z + 1);
-                if ![tl.depth, tr.depth, br.depth, bl.depth]
-                    .iter()
-                    .any(|depth| *depth > threshold)
-                {
-                    continue;
-                }
-
-                // The receiver mesh has a fixed diagonal: [a,b,c] and
-                // [b,d,c], which maps to [tl,tr,bl] and [tr,br,bl].
-                // Keep the vector overlay on that exact piecewise-linear
-                // surface. A per-cell asymptotic-decider diagonal may improve
-                // a bilinear scalar contour, but it changes the receiver
-                // surface interpolation and can lift/sink overlay triangles
-                // relative to the rendered terrain.
-                let cell_triangles = [[tl, tr, bl], [tr, br, bl]];
-
-                for triangle in cell_triangles {
-                    let (clipped, count) = clip_triangle(triangle, threshold);
-                    if count < 3 {
-                        continue;
-                    }
-                    for i in 1..count - 1 {
-                        let a = clipped[0];
-                        let b = clipped[i];
-                        let c = clipped[i + 1];
-                        triangles.push([a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z]);
-                    }
-                }
-            }
-        }
-        triangles
-    }
 
     /// Extract straight contour segments from the derived shadow-depth field.
     ///
@@ -333,93 +251,6 @@ impl SunField {
     ///
     /// Shadow depth is ceiling - sampled terrain height. Values greater than
     /// `threshold` are considered shadowed. This does not modify the source
-    /// ceiling field and therefore cannot dilate its occlusion data.
-    pub fn shadow_contour_segments(&self, threshold: f32) -> Vec<[f32; 4]> {
-        if !threshold.is_finite() || self.width < 2 || self.height < 2 {
-            return Vec::new();
-        }
-
-        #[derive(Clone, Copy)]
-        struct Point { x: f32, z: f32, value: f32 }
-
-        fn crossing(a: Point, b: Point, threshold: f32) -> [f32; 2] {
-            let delta = b.value - a.value;
-            let t = if delta.abs() <= f32::EPSILON {
-                0.5
-            } else {
-                ((threshold - a.value) / delta).clamp(0.0, 1.0)
-            };
-            [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t]
-        }
-
-        let mut segments = Vec::new();
-        for z in 0..self.height - 1 {
-            for x in 0..self.width - 1 {
-                let sample = |sx: usize, sz: usize| {
-                    let index = sz * self.width + sx;
-                    Point {
-                        x: self.origin[0] + sx as f32 * self.cell_size,
-                        z: self.origin[1] + sz as f32 * self.cell_size,
-                        value: self.ceiling[index] - self.heights[index],
-                    }
-                };
-                let tl = sample(x, z);
-                let tr = sample(x + 1, z);
-                let br = sample(x + 1, z + 1);
-                let bl = sample(x, z + 1);
-                let corners = [tl, tr, br, bl];
-                let mut case_index = 0u8;
-                for (i, point) in corners.iter().enumerate() {
-                    if point.value > threshold {
-                        case_index |= 1 << i;
-                    }
-                }
-                if case_index == 0 || case_index == 15 {
-                    continue;
-                }
-
-                // Edge order: top, right, bottom, left.
-                let edges = [
-                    crossing(tl, tr, threshold),
-                    crossing(tr, br, threshold),
-                    crossing(bl, br, threshold),
-                    crossing(tl, bl, threshold),
-                ];
-                let pairs: &[(usize, usize)] = match case_index {
-                    1 => &[(3, 2)],
-                    2 => &[(2, 1)],
-                    3 => &[(3, 1)],
-                    4 => &[(0, 1)],
-                    5 => {
-                        // Resolve the saddle by the bilinear cell-center value.
-                        let center = (tl.value + tr.value + br.value + bl.value) * 0.25;
-                        if center > threshold { &[(0, 1), (2, 3)] }
-                        else { &[(0, 3), (1, 2)] }
-                    },
-                    6 => &[(0, 2)],
-                    7 => &[(0, 3)],
-                    8 => &[(0, 3)],
-                    9 => &[(0, 2)],
-                    10 => {
-                        let center = (tl.value + tr.value + br.value + bl.value) * 0.25;
-                        if center > threshold { &[(0, 3), (1, 2)] }
-                        else { &[(0, 1), (2, 3)] }
-                    },
-                    11 => &[(0, 1)],
-                    12 => &[(3, 1)],
-                    13 => &[(2, 1)],
-                    14 => &[(3, 2)],
-                    _ => &[],
-                };
-                for &(a, b) in pairs {
-                    let p0 = edges[a];
-                    let p1 = edges[b];
-                    segments.push([p0[0], p0[1], p1[0], p1[1]]);
-                }
-            }
-        }
-        segments
-    }
 
     /// Bilinearly sample the ceiling map at a world X/Z position.
     /// Returns None outside the field bounds.
@@ -460,70 +291,18 @@ mod tests {
     }
 
     #[test]
-    fn polygon_mesh_is_empty_for_unshadowed_field() {
-        let mut f = field(4, 4, vec![0.0; 16]);
-        f.rebuild([1.0, 0.0], 0.5).unwrap();
-        assert!(f.shadow_polygon_triangles(0.01).is_empty());
+    fn shadow_depths_are_zero_for_unshadowed_uneven_ground() {
+        let heights = vec![0.0, 0.1, 0.2, 0.05, 0.15, 0.25];
+        let mut field = SunField::new(3, 2, 1.0, [0.0, 0.0], heights).unwrap();
+        field.rebuild([1.0, 0.0], 0.5).unwrap();
+        assert_eq!(field.shadow_depths(), vec![0.0; 6]);
     }
 
     #[test]
-    fn polygon_coverage_matches_single_corner_linear_reference() {
-        let mut f = field(2, 2, vec![0.0; 4]);
-        f.ceiling = vec![2.0, 0.0, 0.0, 0.0];
-        let triangles = f.shadow_polygon_triangles(1.0);
-        assert_eq!(triangles.len(), 1);
-
-        let mut covered_area = 0.0f32;
-        for triangle in triangles {
-            let ax = triangle[0];
-            let az = triangle[2];
-            let bx = triangle[3];
-            let bz = triangle[5];
-            let cx = triangle[6];
-            let cz = triangle[8];
-            let twice_area = ((bx - ax) * (cz - az) - (bz - az) * (cx - ax)).abs();
-            covered_area += twice_area * 0.5;
-            for vertex in triangle.chunks_exact(3) {
-                assert!((0.0..=1.0).contains(&vertex[0]));
-                assert!((0.0..=1.0).contains(&vertex[2]));
-            }
-        }
-
-        // The fixed receiver diagonal places the nonzero corner only in
-        // triangle [tl,tr,bl]. Threshold 1 halfway between depth 2 and 0
-        // leaves one clipped triangle with half-edge lengths, area 0.125.
-        assert!((covered_area - 0.125).abs() < 1.0e-6);
-    }
-
-    #[test]
-    fn polygon_saddle_respects_fixed_receiver_mesh_diagonal() {
-        // Both scalar configurations must use the same receiver triangulation.
-        // The overlay must not change its geometric diagonal based on a
-        // bilinear asymptotic decider when the terrain mesh is piecewise linear.
-        let mut strong = field(2, 2, vec![0.0; 4]);
-        strong.ceiling = vec![10.0, 0.0, 0.0, 10.0];
-        assert_eq!(strong.shadow_polygon_triangles(1.0).len(), 2);
-
-        let mut weak = field(2, 2, vec![0.0; 4]);
-        weak.ceiling = vec![1.1, 0.0, 0.0, 1.1];
-        assert_eq!(weak.shadow_polygon_triangles(1.0).len(), 2);
-    }
-
-    #[test]
-    fn polygon_mesh_covers_shadowed_samples_and_stays_inside_field() {
-        let mut heights = vec![0.0; 5 * 5];
-        heights[2 * 5 + 2] = 10.0;
-        let mut f = field(5, 5, heights);
-        f.rebuild([1.0, 0.0], 0.5).unwrap();
-        let triangles = f.shadow_polygon_triangles(0.1);
-        assert!(!triangles.is_empty());
-        for triangle in triangles {
-            for vertex in triangle.chunks_exact(3) {
-                assert!(vertex[0] >= 0.0 && vertex[0] <= 4.0);
-                assert!(vertex[2] >= 0.0 && vertex[2] <= 4.0);
-                assert!(vertex[1].is_finite());
-            }
-        }
+    fn shadow_depths_subtract_the_matching_receiver_samples() {
+        let mut field = SunField::new(2, 2, 1.0, [0.0, 0.0], vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+        field.ceiling = vec![1.0, 5.0, 6.0, 9.0];
+        assert_eq!(field.shadow_depths(), vec![0.0, 3.0, 3.0, 5.0]);
     }
 
     #[test]
@@ -634,55 +413,9 @@ mod tests {
         assert!(f.sample_ceiling(-2.0, 4.0).is_some());
         assert!(f.sample_ceiling(2.01, 4.0).is_none());
     }
-    #[test]
-    fn contour_crossings_are_interpolated_between_sample_vertices() {
-        let mut f = field(3, 2, vec![0.0; 6]);
-        f.ceiling = vec![0.0, 2.0, 2.0, 0.0, 2.0, 2.0];
-        let segments = f.shadow_contour_segments(1.0);
-        assert_eq!(segments.len(), 1);
-        let segment = segments[0];
-        // The contour crosses the left cell's top and bottom edges at x=0.5.
-        assert!((segment[0] - 0.5).abs() < 1.0e-6 || (segment[2] - 0.5).abs() < 1.0e-6);
-        assert!(segment.iter().all(|v| v.is_finite()));
-    }
 
-    #[test]
-    fn contour_segments_respect_world_origin_and_cell_size() {
-        let mut f = SunField::new(2, 2, 2.0, [10.0, -4.0], vec![0.0; 4]).unwrap();
-        f.ceiling = vec![2.0, 0.0, 2.0, 0.0];
-        let segments = f.shadow_contour_segments(1.0);
-        assert_eq!(segments.len(), 1);
-        let s = segments[0];
-        assert!((s[0] - 11.0).abs() < 1.0e-6);
-        assert!((s[2] - 11.0).abs() < 1.0e-6);
-        assert!((s[1] - (-4.0)).abs() < 1.0e-6 || (s[3] - (-4.0)).abs() < 1.0e-6);
-        assert!((s[1] - s[3]).abs() > 1.0);
-    }
 
-    #[test]
-    fn contour_extraction_does_not_mutate_shadow_field() {
-        let mut f = field(4, 3, vec![0.0; 12]);
-        f.ceiling[5] = 4.0;
-        let before = f.ceilings().to_vec();
-        let _ = f.shadow_contour_segments(0.5);
-        assert_eq!(f.ceilings(), before.as_slice());
-    }
 
-    #[test]
-    fn contour_extraction_rejects_non_finite_threshold() {
-        let f = field(2, 2, vec![0.0; 4]);
-        assert!(f.shadow_contour_segments(f32::NAN).is_empty());
-    }
 
-    #[test]
-    fn saddle_cells_emit_two_separate_contour_segments() {
-        let mut case_five = field(2, 2, vec![0.0; 4]);
-        case_five.ceiling = vec![2.0, 0.0, 0.0, 2.0];
-        assert_eq!(case_five.shadow_contour_segments(1.0).len(), 2);
-
-        let mut case_ten = field(2, 2, vec![0.0; 4]);
-        case_ten.ceiling = vec![0.0, 2.0, 2.0, 0.0];
-        assert_eq!(case_ten.shadow_contour_segments(1.0).len(), 2);
-    }
 
 }

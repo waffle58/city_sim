@@ -165,7 +165,6 @@ func _build_graphics_panel() -> void:
 	_add_graphics_checkbox(box, "Sunlight", true, _on_graphics_sun_toggled)
 	_add_graphics_checkbox(box, "PSSM", true, _on_graphics_shadows_toggled)
 	_add_graphics_checkbox(box, "SunField terrain shadows", true, _on_sunfield_toggled)
-	_add_graphics_checkbox(box, "SunField vector contours", false, _on_sunfield_vector_toggled)
 	sunfield_status_label = Label.new()
 	sunfield_status_label.text = "SunField: waiting"
 	sunfield_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -236,10 +235,6 @@ func _set_graphics_check(label: String, value: bool) -> void:
 func _on_sunfield_toggled(enabled: bool) -> void:
 	if terrain_renderer != null and terrain_renderer.has_method("set_sunfield_enabled"):
 		terrain_renderer.set_sunfield_enabled(enabled)
-
-func _on_sunfield_vector_toggled(enabled: bool) -> void:
-	if terrain_renderer != null and terrain_renderer.has_method("set_sunfield_vector_mode"):
-		terrain_renderer.set_sunfield_vector_mode(enabled)
 
 func _on_graphics_sun_toggled(enabled: bool) -> void:
 	if sun_light != null:
