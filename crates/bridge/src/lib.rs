@@ -264,7 +264,7 @@ struct SunFieldResult {
     terrain_revision: u32,
     site_count: u32,
     caster_revision: u32,
-    ceilings: Vec<f32>,
+    shadow_depths: Vec<f32>,
     shadowed_cells: usize,
     max_shadow_depth: f32,
     error: Option<String>,
@@ -290,20 +290,18 @@ fn run_sunfield_worker(
         ) {
             Ok(mut field) => {
                 // Snapshot receiver heights before rebuild mutably borrows the field.
-                let ground_heights = field.heights().to_vec();
                 match field.rebuild(job.sun_direction, job.sun_elevation) {
-                Ok(ceilings) => {
-                    // Own the rebuilt values so the mutable borrow from rebuild ends
-                    // before contour extraction immutably reads the field.
-                    let ceilings = ceilings.to_vec();
+                Ok(_ceilings) => {
+                    // Export receiver-relative depth to avoid mixing texture
+                    // interpolation with the terrain mesh's interpolation.
+                    let shadow_depths = field.shadow_depths();
                     let mut shadowed_cells = 0usize;
                     let mut max_shadow_depth = 0.0f32;
-                    for (ceiling, ground) in ceilings.iter().zip(ground_heights.iter()) {
-                        let depth = (*ceiling - *ground).max(0.0);
-                        if depth > 0.24 {
+                    for depth in &shadow_depths {
+                        if *depth > 0.24 {
                             shadowed_cells += 1;
                         }
-                        max_shadow_depth = max_shadow_depth.max(depth);
+                        max_shadow_depth = max_shadow_depth.max(*depth);
                     }
                     SunFieldResult {
                         request_id: job.request_id,
@@ -325,7 +323,7 @@ fn run_sunfield_worker(
                     cell_size: job.cell_size, origin: job.origin,
                     terrain_revision: job.terrain_revision, site_count: job.site_count,
                     caster_revision: job.caster_revision,
-                    ceilings: Vec::new(), shadowed_cells: 0, max_shadow_depth: 0.0,
+                    shadow_depths: Vec::new(), shadowed_cells: 0, max_shadow_depth: 0.0,
                     error: Some(error.to_string()),
                 },
                 }
@@ -335,7 +333,7 @@ fn run_sunfield_worker(
                 cell_size: job.cell_size, origin: job.origin,
                 terrain_revision: job.terrain_revision, site_count: job.site_count,
                 caster_revision: job.caster_revision,
-                ceilings: Vec::new(), shadowed_cells: 0, max_shadow_depth: 0.0,
+                shadow_depths: Vec::new(), shadowed_cells: 0, max_shadow_depth: 0.0,
                 error: Some(error.to_string()),
             },
         };
@@ -678,7 +676,7 @@ impl CityBridge {
         out.set("shadowed_cells", result.shadowed_cells as i64);
         out.set("max_shadow_depth", result.max_shadow_depth);
         out.set("error", result.error.unwrap_or_default());
-        out.set("ceilings", &PackedFloat32Array::from(result.ceilings.as_slice()));
+        out.set("shadow_depths", &PackedFloat32Array::from(result.shadow_depths.as_slice()));
         out
     }
 
