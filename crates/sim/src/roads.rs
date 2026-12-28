@@ -2272,6 +2272,18 @@ mod tests {
         }
         let terrain=Terrain::default_world();let mesh=roads.junction_triangles(center,&terrain).unwrap();
         assert!(mesh.iter().all(|t|t.positions.iter().flatten().all(|v|v.is_finite())));
+        // The junction perimeter must meet each trimmed carriageway edge at
+        // the same horizontal position and interpolated road elevation.
+        for &seg in &segments {
+            let trim=roads.junction_trim_distance(center,seg).unwrap();
+            let height=roads.height_at_distance(seg,trim,&terrain);
+            let (mid,tangent)=roads.centerline_at(seg,trim);
+            let half=roads.profiles[0].left_carriageway_width();
+            let edge=[mid[0]-tangent[1]*half,mid[1]+tangent[0]*half];
+            assert!(mesh.iter().flat_map(|t|t.positions).any(|p|
+                (p[0]-edge[0]).abs()<1e-3 && (p[2]-edge[1]).abs()<1e-3 && (p[1]-height).abs()<1e-3),
+                "junction boundary must match road {seg} at its mouth");
+        }
         let lanes=roads.lane_connections(center,&terrain);
         for &from in &segments{for &to in segments.iter().filter(|&&s|s!=from){
             assert!(lanes.iter().any(|c|c.from_segment==from&&c.to_segment==to));
