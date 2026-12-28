@@ -1476,3 +1476,12 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Report supplied segment count and generated triangle count in runtime diagnostics.
 - Keep vector extraction independent from raster texture filtering. Confirm contour threshold against the raster's 0.015–0.075m transition.
 - Validate visible alignment and leakage on boxes, spheres, ellipsoids, and clustered organic casters.
+
+
+### PR 25 (96): `0.03-25-96-PreAlpha` — SunField contour joins and threshold correction
+**Status: draft / implementation in progress.**
+
+- Fix contour threshold mismatch: vector contours use 0.045m shadow depth, matching the midpoint of raster's 0.015–0.075m transition.
+- Add endpoint round joins/caps to ribbon geometry so adjacent marching-squares segments connect cleanly, including open contours.
+- Preserve raster reference shading and avoid changing the raw field or raster reconstruction in this visual-only correction.
+- Re-test box and organic casters; track raster leakage as a separate issue rather than masking it with vector width or smoothing.
