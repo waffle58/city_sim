@@ -57,17 +57,56 @@ fn convex_hull(mut pts:Vec<([f32;3],usize)>)->Vec<([f32;3],usize)>{
  pts.dedup_by(|a,b|(a.0[0]-b.0[0]).abs()<1e-5&&(a.0[2]-b.0[2]).abs()<1e-5);
  if pts.len()<3{return Vec::new();}
  let xy=|p:&([f32;3],usize)|[p.0[0],p.0[2]];
- let mut h:Vec<([f32;3],usize)>=Vec::new();
- for p in pts.iter().chain(pts.iter().rev()){
-  while h.len()>=2{
-   let n=h.len(); // Keep collinear points that lie on the hull boundary. Junction mouth
-   // vertices can be required road/patch seam points even when they are not
-   // extreme corners of the convex hull.
-   if cross(sub(xy(&h[n-1]),xy(&h[n-2])),sub(xy(p),xy(&h[n-1])))>=-1e-6{break;} h.pop();
+ // First calculate a conventional strict convex hull. Reinsert boundary
+ // samples afterward; changing the monotonic-chain turn rule directly can
+ // duplicate shared corners where the lower and upper chains meet.
+ let mut lower:Vec<([f32;3],usize)>=Vec::new();
+ for p in &pts{
+  while lower.len()>=2{
+   let n=lower.len();
+   if cross(sub(xy(&lower[n-1]),xy(&lower[n-2])),sub(xy(p),xy(&lower[n-1])))>1e-6{break;}
+   lower.pop();
   }
-  h.push(*p);
+  lower.push(*p);
  }
- h.pop(); h
+ let mut upper:Vec<([f32;3],usize)>=Vec::new();
+ for p in pts.iter().rev(){
+  while upper.len()>=2{
+   let n=upper.len();
+   if cross(sub(xy(&upper[n-1]),xy(&upper[n-2])),sub(xy(p),xy(&upper[n-1])))>1e-6{break;}
+   upper.pop();
+  }
+  upper.push(*p);
+ }
+ if lower.len()<2||upper.len()<2{return Vec::new();}
+ lower.pop();upper.pop();
+ let mut corners=lower;
+ corners.extend(upper);
+ if corners.len()<3{return Vec::new();}
+
+ let mut perimeter=Vec::new();
+ for i in 0..corners.len(){
+  let a=xy(&corners[i]);
+  let b=xy(&corners[(i+1)%corners.len()]);
+  let edge=sub(b,a);
+  let edge_len2=dot(edge,edge);
+  if edge_len2<=1e-10{continue;}
+  let mut edge_points:Vec<(f32,([f32;3],usize))>=pts.iter().filter_map(|p|{
+   let offset=sub(xy(p),a);
+   let t=dot(offset,edge)/edge_len2;
+   let distance=cross(edge,offset).abs()/edge_len2.sqrt();
+   if t>=-1e-5&&t<1.0-1e-5&&distance<=1e-4{
+    Some((t,*p))
+   }else{None}
+  }).collect();
+  edge_points.sort_by(|x,y|x.0.total_cmp(&y.0));
+  for (_,p) in edge_points{
+   if perimeter.last().is_some_and(|last:&([f32;3],usize)|
+    (last.0[0]-p.0[0]).abs()<1e-5&&(last.0[2]-p.0[2]).abs()<1e-5){continue;}
+   perimeter.push(p);
+  }
+ }
+ perimeter
 }
 
 #[cfg(test)]
@@ -75,20 +114,44 @@ mod boundary_tests {
     use super::*;
 
     #[test]
-    fn convex_hull_preserves_collinear_boundary_points() {
+    fn convex_hull_preserves_collinear_points_on_multiple_edges_once() {
         let points = vec![
             ([0.0, 0.0, 0.0], 0),
             ([1.0, 0.0, 0.0], 1),
             ([2.0, 0.0, 0.0], 2),
-            ([2.0, 0.0, 2.0], 3),
-            ([0.0, 0.0, 2.0], 4),
-            ([1.0, 0.0, 1.0], 5),
+            ([2.0, 0.0, 1.0], 3),
+            ([2.0, 0.0, 2.0], 4),
+            ([1.0, 0.0, 2.0], 5),
+            ([0.0, 0.0, 2.0], 6),
+            ([0.0, 0.0, 1.0], 7),
+            ([1.0, 0.0, 1.0], 8),
+            ([1.0, 0.0, 0.0], 9),
         ];
         let hull = convex_hull(points);
-        assert!(hull.iter().any(|(p, owner)| *owner == 1 && p[0] == 1.0 && p[2] == 0.0),
-            "collinear boundary mouth point must remain in the hull");
-        assert!(!hull.iter().any(|(_, owner)| *owner == 5),
+        for owner in [1usize, 3, 5, 7] {
+            assert_eq!(hull.iter().filter(|(_, id)| *id == owner).count(), 1,
+                "boundary sample {owner} must appear exactly once");
+        }
+        assert!(!hull.iter().any(|(_, owner)| *owner == 8),
             "interior points must not be promoted to the hull");
+        assert_eq!(hull.iter().filter(|(p, _)| p[0] == 2.0 && p[2] == 2.0).count(), 1,
+            "shared hull corners must not be duplicated");
+        let area2:f32=(0..hull.len()).map(|i|{
+            let a=xy_test(hull[i].0);
+            let b=xy_test(hull[(i+1)%hull.len()].0);
+            a[0]*b[1]-a[1]*b[0]
+        }).sum();
+        assert!(area2>0.0,"hull perimeter must retain counter-clockwise ordering");
+    }
+
+    fn xy_test(p:[f32;3])->[f32;2]{[p[0],p[2]]}
+
+    #[test]
+    fn convex_hull_rejects_fully_collinear_points() {
+        let points=vec![
+            ([0.0,0.0,0.0],0),([1.0,0.0,0.0],1),([2.0,0.0,0.0],2),
+        ];
+        assert!(convex_hull(points).is_empty());
     }
 }
 

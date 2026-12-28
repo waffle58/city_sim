@@ -3,6 +3,7 @@ use godot::prelude::*;
 use godot::classes::Node;
 use sim::Sim;
 use sim::{CurveType, RoadProfile, RoadDirection};
+use std::collections::HashSet;
 
 
 fn road_grade_normal(tangent: [f32; 2], before_height: f32, after_height: f32, sample_distance: f32) -> Vector3 {
@@ -11,8 +12,15 @@ fn road_grade_normal(tangent: [f32; 2], before_height: f32, after_height: f32, s
 }
 
 /// Emit a quad only when it has a finite, non-degenerate normal.
-fn push_quad(positions:&mut Vec<Vector3>,normals:&mut Vec<Vector3>,uvs:&mut Vec<Vector2>,indices:&mut Vec<i32>,q:[Vector3;4]){
- let n=(q[2]-q[0]).cross(q[3]-q[1]);if !n.is_finite()||n.length_squared()<=1e-10{return;}
+fn push_quad(positions:&mut Vec<Vector3>,normals:&mut Vec<Vector3>,uvs:&mut Vec<Vector2>,indices:&mut Vec<i32>,mut q:[Vector3;4]){
+ let mut n=(q[2]-q[0]).cross(q[3]-q[1]);
+ if !n.is_finite()||n.length_squared()<=1e-10{return;}
+ // Flat road/sidewalk quads must face upward. Vertical curb faces retain
+ // their horizontal outward normal and are not affected by this correction.
+ if n.y < -1e-5 {
+  q.swap(1,3);
+  n=-n;
+ }
  let base=positions.len() as i32;let n=n.normalized();
  for p in q{positions.push(p);normals.push(n);uvs.push(Vector2::new(p.x,p.z));}
  indices.extend_from_slice(&[base,base+1,base+2,base,base+2,base+3]);
@@ -1043,6 +1051,25 @@ impl CityBridge {
         let mut sidewalk_cap_uvs: Vec<Vector2> = Vec::new();
         let mut sidewalk_cap_indices: Vec<i32> = Vec::new();
 
+        // Build junction geometry before trimming approach segments. A segment may
+        // only be shortened when its replacement surface was successfully built.
+        let mut junction_triangles = Vec::new();
+        let mut junction_corners = Vec::new();
+        let mut road_trim_nodes = HashSet::new();
+        let mut sidewalk_trim_nodes = HashSet::new();
+        for node in &roads.nodes {
+            if let Some(triangles) = roads.junction_triangles(node.id, terrain) {
+                if !triangles.is_empty() {
+                    road_trim_nodes.insert(node.id);
+                    junction_triangles.extend(triangles);
+                }
+            }
+            if let Some(corners) = roads.junction_corners(node.id, terrain) {
+                sidewalk_trim_nodes.insert(node.id);
+                junction_corners.extend(corners);
+            }
+        }
+
         const STEP: f32 = 0.5;
         const ROAD_OFFSET_Y: f32 = 0.055;
 
@@ -1097,10 +1124,22 @@ impl CityBridge {
             // Full junction patches own their footprint. Trim every road layer
             // at the actual centerline/convex-footprint exit, independently at
             // each endpoint; two-arm bends return zero trim.
-            let start_trim = roads.junction_trim_distance(seg.a, seg.id).unwrap_or(0.0);
-            let end_trim = roads.junction_trim_distance(seg.b, seg.id).unwrap_or(0.0);
+            let start_trim = if road_trim_nodes.contains(&seg.a) {
+                roads.junction_trim_distance(seg.a, seg.id).unwrap_or(0.0)
+            } else { 0.0 };
+            let end_trim = if road_trim_nodes.contains(&seg.b) {
+                roads.junction_trim_distance(seg.b, seg.id).unwrap_or(0.0)
+            } else { 0.0 };
             let geometry_start = start_trim.min(seg.length);
             let geometry_end = (seg.length - end_trim).max(geometry_start);
+            let sidewalk_start_trim = if sidewalk_trim_nodes.contains(&seg.a) {
+                roads.junction_trim_distance(seg.a, seg.id).unwrap_or(0.0)
+            } else { 0.0 };
+            let sidewalk_end_trim = if sidewalk_trim_nodes.contains(&seg.b) {
+                roads.junction_trim_distance(seg.b, seg.id).unwrap_or(0.0)
+            } else { 0.0 };
+            let sidewalk_geometry_start = sidewalk_start_trim.min(seg.length);
+            let sidewalk_geometry_end = (seg.length - sidewalk_end_trim).max(sidewalk_geometry_start);
             let Some(profile) = roads.get_profile(seg.profile_id) else { continue; };
             if seg.length <= 0.0 { continue; }
             let left_lanes = profile.lane_count_on(0);
@@ -1148,24 +1187,24 @@ impl CityBridge {
             let left_walk_outer = left_section.sidewalk_outer;
             if (left_walk_outer - left_walk_inner).abs() > 0.001 {
                 append_strip(&mut sidewalk_positions, &mut sidewalk_normals, &mut sidewalk_uvs,
-                    &mut sidewalk_indices, seg.id, geometry_start, geometry_end,
+                    &mut sidewalk_indices, seg.id, sidewalk_geometry_start, sidewalk_geometry_end,
                     left_walk_outer, left_walk_inner, ROAD_OFFSET_Y + profile.curb_height, true, false);
             }
             let right_walk_inner = right_section.sidewalk_inner;
             let right_walk_outer = right_section.sidewalk_outer;
             if (right_walk_outer - right_walk_inner).abs() > 0.001 {
                 append_strip(&mut sidewalk_positions, &mut sidewalk_normals, &mut sidewalk_uvs,
-                    &mut sidewalk_indices, seg.id, geometry_start, geometry_end,
+                    &mut sidewalk_indices, seg.id, sidewalk_geometry_start, sidewalk_geometry_end,
                     right_walk_inner, right_walk_outer, ROAD_OFFSET_Y + profile.curb_height, true, false);
             }
 
-            if left_sidewalk > 0.001 && start_trim == 0.0 && end_trim == 0.0 {
+            if left_sidewalk > 0.001 && sidewalk_start_trim == 0.0 && sidewalk_end_trim == 0.0 {
                 append_sidewalk_end_cap(roads, terrain, seg.id, geometry_start, left_section, profile.curb_height, false,
                     &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
                 append_sidewalk_end_cap(roads, terrain, seg.id, geometry_end, left_section, profile.curb_height, true,
                     &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
             }
-            if right_sidewalk > 0.001 && start_trim == 0.0 && end_trim == 0.0 {
+            if right_sidewalk > 0.001 && sidewalk_start_trim == 0.0 && sidewalk_end_trim == 0.0 {
                 append_sidewalk_end_cap(roads, terrain, seg.id, geometry_start, right_section, profile.curb_height, false,
                     &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
                 append_sidewalk_end_cap(roads, terrain, seg.id, geometry_end, right_section, profile.curb_height, true,
@@ -1220,10 +1259,9 @@ impl CityBridge {
         // Rust supplies material-owned, graded triangles. Existing material
         // batches remain unchanged; future surface IDs remain data-driven in sim.
         // Until a renderer material is registered, unknown IDs display as asphalt.
-        for node in &roads.nodes {
-            // Curved curb returns join matching sidewalk profiles at the junction.
-            if let Some(corners)=roads.junction_corners(node.id,terrain){
-                for corner in corners{
+        // Render the same junction geometry whose successful construction enabled
+        // the approach trims above. This keeps the road/patch handoff atomic.
+        for corner in junction_corners {
                     let v=|p:[f32;3],lift:f32|Vector3::new(p[0],p[1]+ROAD_OFFSET_Y+lift,p[2]);
                     for i in 1..corner.road.len(){
                         let (r0,r1)=(corner.road[i-1],corner.road[i]);
@@ -1236,10 +1274,8 @@ impl CityBridge {
                         push_quad(&mut sidewalk_positions,&mut sidewalk_normals,&mut sidewalk_uvs,&mut sidewalk_indices,
                             [v(a0,corner.curb_height),v(a1,corner.curb_height),v(b1,corner.curb_height),v(b0,corner.curb_height)]);
                     }
-                }
-            }
-            let Some(triangles) = roads.junction_triangles(node.id, terrain) else { continue; };
-            for triangle in triangles {
+        }
+        for triangle in junction_triangles {
                 let (positions, normals, uvs, indices) = if triangle.surface == "concrete" {
                     (&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs, &mut concrete_indices)
                 } else {
@@ -1248,9 +1284,17 @@ impl CityBridge {
                 let base = positions.len() as i32;
                 let points = triangle.positions;
                 let a = Vector3::new(points[0][0], points[0][1] + ROAD_OFFSET_Y, points[0][2]);
-                let b = Vector3::new(points[1][0], points[1][1] + ROAD_OFFSET_Y, points[1][2]);
-                let c = Vector3::new(points[2][0], points[2][1] + ROAD_OFFSET_Y, points[2][2]);
-                let computed_normal = (b - a).cross(c - a).normalized();
+                let mut b = Vector3::new(points[1][0], points[1][1] + ROAD_OFFSET_Y, points[1][2]);
+                let mut c = Vector3::new(points[2][0], points[2][1] + ROAD_OFFSET_Y, points[2][2]);
+                // The XZ hull's winding is not a rendering contract. Normalize
+                // every patch triangle to an upward-facing normal for Godot's
+                // back-face culling and consistent tangent generation.
+                let mut computed_normal = (b - a).cross(c - a);
+                if computed_normal.y < 0.0 {
+                    std::mem::swap(&mut b, &mut c);
+                    computed_normal = -computed_normal;
+                }
+                computed_normal = computed_normal.normalized();
                 let normal = if computed_normal.length_squared() > 1e-8 {
                     computed_normal
                 } else {
@@ -1262,7 +1306,6 @@ impl CityBridge {
                     uvs.push(Vector2::new(point.x, point.z));
                 }
                 indices.extend_from_slice(&[base, base + 1, base + 2]);
-            }
         }
 
         let mut out = VarDictionary::new();
@@ -1428,20 +1471,52 @@ impl CityBridge {
         let mut lane_lines: Vec<Vector3> = Vec::new();
         let mut sidewalk_lines: Vec<Vector3> = Vec::new();
         let mut one_way_arrows: Vec<Vector3> = Vec::new();
+        let mut road_trim_nodes = HashSet::new();
+        let mut sidewalk_trim_nodes = HashSet::new();
+        let mut lane_connections = Vec::new();
+        let mut sidewalk_corners = Vec::new();
         const STEP: f32 = 4.0;
         const H_OFF: f32 = 0.15;
+
+        // Debug geometry follows the same successfully-built junctions as the
+        // road renderer: stop approach vectors at the mouth, then draw explicit
+        // lane and sidewalk connections through the junction.
+        for node in &roads.nodes {
+            if let Some(triangles) = roads.junction_triangles(node.id, terrain) {
+                if !triangles.is_empty() {
+                    road_trim_nodes.insert(node.id);
+                    lane_connections.extend(roads.lane_connections(node.id, terrain));
+                }
+            }
+            if let Some(corners) = roads.junction_corners(node.id, terrain) {
+                sidewalk_trim_nodes.insert(node.id);
+                sidewalk_corners.extend(corners);
+            }
+        }
 
         for seg in &roads.segments {
             let Some(profile) = roads.get_profile(seg.profile_id) else { continue; };
             let length = seg.length;
             if length <= 0.0 { continue; }
-            let n = ((length / STEP).ceil() as usize).max(1);
+            let road_start = if road_trim_nodes.contains(&seg.a) {
+                roads.junction_trim_distance(seg.a, seg.id).unwrap_or(0.0)
+            } else { 0.0 };
+            let road_end = if road_trim_nodes.contains(&seg.b) {
+                (length - roads.junction_trim_distance(seg.b, seg.id).unwrap_or(0.0)).max(road_start)
+            } else { length };
+            let sidewalk_start = if sidewalk_trim_nodes.contains(&seg.a) {
+                roads.junction_trim_distance(seg.a, seg.id).unwrap_or(0.0)
+            } else { 0.0 };
+            let sidewalk_end = if sidewalk_trim_nodes.contains(&seg.b) {
+                (length - roads.junction_trim_distance(seg.b, seg.id).unwrap_or(0.0)).max(sidewalk_start)
+            } else { length };
+            let n = (((road_end - road_start) / STEP).ceil() as usize).max(1);
             for side in 0..2u8 {
                 let lane_count = profile.lane_count_on(side);
                 for lane in 0..lane_count {
                     let mut prev: Option<Vector3> = None;
                     for i in 0..=n {
-                        let d = length * i as f32 / n as f32;
+                        let d = road_start + (road_end - road_start) * i as f32 / n as f32;
                         let p = roads.lane_point_on_side(seg.id, side, lane, d);
                         let h = roads.height_at_distance(seg.id, d, terrain) + H_OFF;
                         let point = Vector3::new(p[0], h, p[1]);
@@ -1450,9 +1525,10 @@ impl CityBridge {
                     }
                 }
                 if profile.sidewalk_width_on(side) > 0.01 {
+                    let sidewalk_steps = (((sidewalk_end - sidewalk_start) / STEP).ceil() as usize).max(1);
                     let mut prev: Option<Vector3> = None;
-                    for i in 0..=n {
-                        let d = length * i as f32 / n as f32;
+                    for i in 0..=sidewalk_steps {
+                        let d = sidewalk_start + (sidewalk_end - sidewalk_start) * i as f32 / sidewalk_steps as f32;
                         let p = roads.sidewalk_point(seg.id, side, d);
                         let h = roads.height_at_distance(seg.id, d, terrain) + H_OFF;
                         let point = Vector3::new(p[0], h, p[1]);
@@ -1462,23 +1538,22 @@ impl CityBridge {
                 }
             }
 
-            // Only one-way roads receive direction arrows. The segment's A->B
-            // creation orientation defines the left/right basis permanently.
+            // Only one-way roads receive direction arrows. Keep arrows outside
+            // the trimmed junction footprint as well.
             let arrow_side = match profile.effective_direction() {
                 RoadDirection::OneWayAToB => Some((1u8, 1.0f32)),
                 RoadDirection::OneWayBToA => Some((0u8, -1.0f32)),
                 RoadDirection::TwoWay => None,
             };
             if let Some((side, direction_sign)) = arrow_side {
-                let lane_count = profile.lane_count_on(side);
-                if lane_count > 0 {
+                if profile.lane_count_on(side) > 0 {
                     let lateral = if side == 0 {
                         profile.left_carriageway_width() * 0.5
                     } else {
                         -profile.right_carriageway_width() * 0.5
                     };
-                    let mut d = 10.0;
-                    while d < length - 4.0 {
+                    let mut d = (road_start + 10.0).max(10.0);
+                    while d < road_end - 4.0 {
                         let (center, tangent) = roads.centerline_at(seg.id, d);
                         let dir = [tangent[0] * direction_sign, tangent[1] * direction_sign];
                         let road_left = [-tangent[1], tangent[0]];
@@ -1502,6 +1577,28 @@ impl CityBridge {
                 }
             }
         }
+
+        // Lane connectors are real solver output, not straight extensions of
+        // the approach lanes. Keep each connector as a separate line segment.
+        for connection in lane_connections {
+            for pair in connection.points.windows(2) {
+                let a = pair[0];
+                let b = pair[1];
+                lane_lines.push(Vector3::new(a[0], a[1] + H_OFF, a[2]));
+                lane_lines.push(Vector3::new(b[0], b[1] + H_OFF, b[2]));
+            }
+        }
+        for corner in sidewalk_corners {
+            for curve in [&corner.walk_inner, &corner.walk_outer] {
+                for pair in curve.windows(2) {
+                    let a = pair[0];
+                    let b = pair[1];
+                    sidewalk_lines.push(Vector3::new(a[0], a[1] + H_OFF, a[2]));
+                    sidewalk_lines.push(Vector3::new(b[0], b[1] + H_OFF, b[2]));
+                }
+            }
+        }
+
         let mut out = VarDictionary::new();
         out.set("lane_lines", &PackedVector3Array::from(lane_lines.as_slice()));
         out.set("sidewalk_lines", &PackedVector3Array::from(sidewalk_lines.as_slice()));
