@@ -27,7 +27,7 @@ impl Arm{fn point(&self,o:f32)->P{add(self.mouth,mul(normal(self.mouth_dir),o))}
 #[derive(Clone,Debug,PartialEq)]
 pub struct JunctionCorner{
  pub road:Vec<[f32;3]>, pub walk_inner:Vec<[f32;3]>, pub walk_outer:Vec<[f32;3]>,
- pub curb_height:f32,
+ pub curb_height:f32, pub curb_width:f32,
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Turn{Left,Through,Right}
@@ -196,6 +196,23 @@ mod boundary_tests {
     }
 
     #[test]
+    fn elongated_skew_x_returns_remain_finite_and_bounded(){
+        // A skew X has four arms but its adjacent corner angles are not all
+        // right angles. Exercise the long-sidewalk return independently of
+        // the solver's compact-corner assumptions.
+        let angles=[0.0f32,165.0,90.0,345.0];
+        let arms:Vec<Arm>=angles.iter().map(|degrees|{
+            let radians=degrees.to_radians();
+            test_arm([0.0,0.0],[radians.cos(),radians.sin()])
+        }).collect();
+        for i in 0..arms.len(){
+            let curve=sidewalk_curve(&arms[i],3.0,&arms[(i+1)%arms.len()],3.0);
+            assert!(curve.iter().flatten().all(|value|value.is_finite()));
+            assert_eq!(curve.len(),CORNER_STEPS+1);
+        }
+    }
+
+    #[test]
     fn sidewalk_trim_shift_does_not_move_road_arm(){
         let arm=test_arm([4.0,5.0],[1.0,0.0]);
         let shifted=shifted_arm(&arm,12.0);
@@ -352,7 +369,7 @@ pub fn junction_triangles(&self,node_id:u32,terrain:&Terrain)->Option<Vec<Juncti
     road:corner_curve(a,a.plus,b,b.minus),
     walk_inner:sidewalk_curve(&a_walk,a.walk_plus.0,&b_walk,b.walk_minus.0),
     walk_outer:sidewalk_curve(&a_walk,a.walk_plus.1,&b_walk,b.walk_minus.1),
-    curb_height:pa.curb_height,
+    curb_height:pa.curb_height,curb_width:pa.curb_width,
    });
   }
   Some(out)

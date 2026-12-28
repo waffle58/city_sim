@@ -1690,6 +1690,14 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Run focused junction tests, `cargo test --workspace`, GDExtension build, and Godot 4.7.2 runtime/visual inspection before merge.
 
 
+### PR 119 (planned/in review): `0.04-13-119-PreAlpha` — Shaped curbs and skew-X intersection groundwork
+- Replace the flat junction curb wall with a configurable profile: lower face inset toward the road, followed by an upper bevel into the sidewalk. Keep curb dimensions consistent between approach strips and junction returns.
+- Treat elongated skew X-intersections as a named four-arm case: support long footprints, broad/pulled-back sidewalk corners, nearly straight sidewalk runs, and independent corner geometry rather than forcing symmetric compact returns.
+- Add explicit crossing-region metadata before generating curb ramps. Each crosswalk needs a defined width, orientation, ramp run, gutter landing, and road-level endpoint; ramp geometry must meet the road flush and must interrupt the curb rather than pass beneath it.
+- Ensure curb geometry is trimmed with its owning sidewalk side so extreme returns cannot leave hidden/back-face curb strips in the roadway. Road markings may still extend past the trim for now; track and test that separately.
+- Validate ordinary flat intersections, 10-degree approaches, elongated skew X layouts, asymmetric corners, short links, and multi-arm cases. Check UV continuity through bends, cross-section endpoint continuity, finite geometry, and no curb/sidewalk overlap.
+- Run focused junction tests, `cargo test --workspace`, GDExtension build, and Godot 4.7.2 runtime/visual inspection before merge.
+
 ### PR 118 (planned/in review): `0.04-12-118-PreAlpha` — Sidewalk debug centerline and junction cross-section alignment
 - Debug sidewalk connectors must represent the pedestrian centerline (midpoint between inner and outer boundaries), not render both sidewalk edges as a path.
 - Keep the transition between the road patch and independently trimmed curb edge road-colored; concrete belongs to the curb face and sidewalk surface, not a wide wedge across asphalt.

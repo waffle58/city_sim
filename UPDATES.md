@@ -1,5 +1,20 @@
 # Project Updates
 
+## 2026-12-28 — PR 119: Shaped junction curbs and skew-X groundwork
+
+**What changed**
+- Replace the junction's flat vertical curb slab with a configured-width lower curb face and an upper bevel that transitions into the sidewalk surface.
+- Carry curb width alongside curb height in the shared junction-corner data so the renderer uses the road profile's dimensions.
+- Add a geometry test for finite sidewalk returns around a four-arm skew-X layout.
+
+**Known scope limits**
+- Crosswalk ramp placement still needs explicit crossing metadata; no generic corner-wide slope is applied because that would distort ordinary sidewalk returns.
+- Elongated skew-X footprint/pullback behavior is covered as a named geometry case, but full footprint tuning and visual validation remain pending.
+- Road-line clipping beyond extreme sidewalk trims remains a known follow-up.
+
+**Validation**
+- Source changes committed for review. Cargo tests/build, GDExtension build, and Godot 4.7.2 visual validation remain pending.
+
 ## 2026-12-28 — PR 118: Align junction sidewalk debug and cross-section materials (in review)
 
 **What changed**
