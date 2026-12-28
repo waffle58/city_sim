@@ -1127,244 +1127,6 @@ impl Roads {
         preferred
     }
 
-    /// Ordered carriageway boundary around a connected junction.
-    /// The widest connected approach selects the patch material profile.
-    pub fn junction_outline(&self, node_id: u32) -> Option<(Vec<[f32; 2]>, u32)> {
-        self.get_node(node_id)?;
-        let arms = self.neighbors(node_id);
-        // Two connected segments form a bend, not an intersection. Keep the
-        // junction patch reserved for nodes with three or more approaches.
-        if arms.len() < 3 { return None; }
-        let mut boundary: Vec<[f32; 2]> = Vec::with_capacity(arms.len() * 2);
-        let mut dominant: Option<(f32, u32)> = None;
-        for (_, seg_id) in arms {
-            let seg = self.get_segment(seg_id)?;
-            let profile = self.get_profile(seg.profile_id)?;
-            let (center, mut tangent) = if seg.a == node_id {
-                self.centerline_at(seg.id, 0.0)
-            } else {
-                self.centerline_at(seg.id, seg.length)
-            };
-            if seg.b == node_id { tangent = [-tangent[0], -tangent[1]]; }
-            let left = [-tangent[1], tangent[0]];
-            // At endpoint B the outward-facing tangent is reversed, so the
-            // profile's A-to-B left/right extents must swap with it.
-            let (left_edge, right_edge) = if seg.a == node_id {
-                (profile.left_carriageway_width(), profile.right_carriageway_width())
-            } else {
-                (profile.right_carriageway_width(), profile.left_carriageway_width())
-            };
-            boundary.push([center[0] + left[0] * left_edge, center[1] + left[1] * left_edge]);
-            boundary.push([center[0] - left[0] * right_edge, center[1] - left[1] * right_edge]);
-            if dominant.map_or(true, |(width, _)| profile.width > width) {
-                dominant = Some((profile.width, profile.id));
-            }
-        }
-        if boundary.len() < 3 { return None; }
-        boundary.sort_by(|a, b| {
-            a[0].partial_cmp(&b[0]).unwrap_or(std::cmp::Ordering::Equal)
-                .then_with(|| a[1].partial_cmp(&b[1]).unwrap_or(std::cmp::Ordering::Equal))
-        });
-        boundary.dedup_by(|a, b| {
-            let dx = a[0] - b[0];
-            let dz = a[1] - b[1];
-            dx * dx + dz * dz < 1e-6
-        });
-        if boundary.len() < 3 { return None; }
-
-        // A convex hull removes interior boundary samples and guarantees a
-        // simple polygon for fan triangulation, including acute/skewed arms.
-        let cross = |o: [f32; 2], a: [f32; 2], b: [f32; 2]| {
-            (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-        };
-        let mut hull: Vec<[f32; 2]> = Vec::with_capacity(boundary.len() * 2);
-        for &point in &boundary {
-            while hull.len() >= 2 && cross(hull[hull.len() - 2], hull[hull.len() - 1], point) <= 1e-6 {
-                hull.pop();
-            }
-            hull.push(point);
-        }
-        let lower_len = hull.len();
-        for &point in boundary.iter().rev().skip(1) {
-            while hull.len() > lower_len && cross(hull[hull.len() - 2], hull[hull.len() - 1], point) <= 1e-6 {
-                hull.pop();
-            }
-            hull.push(point);
-        }
-        if hull.len() > 1 { hull.pop(); }
-        if hull.len() < 3 { return None; }
-        Some((hull, dominant?.1))
-    }
-
-    /// Distance from a connected segment endpoint to the junction footprint boundary.
-    /// Returns None when the endpoint is not a full (3+ arm) junction.
-    pub fn junction_trim_distance(&self, node_id: u32, seg_id: u32) -> Option<f32> {
-        let seg = self.get_segment(seg_id)?;
-        if seg.a != node_id && seg.b != node_id { return None; }
-        let (outline, _) = self.junction_outline(node_id)?;
-        self.get_node(node_id)?;
-        let inside = |p: [f32; 2]| -> bool {
-            let mut sign = 0i8;
-            for i in 0..outline.len() {
-                let a = outline[i];
-                let b = outline[(i + 1) % outline.len()];
-                let cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
-                if cross.abs() <= 1e-4 { continue; }
-                let current = if cross > 0.0 { 1 } else { -1 };
-                if sign != 0 && sign != current { return false; }
-                sign = current;
-            }
-            true
-        };
-        let max_distance = seg.length.max(0.0);
-        if max_distance <= 1e-4 { return None; }
-        let mut previous = 0.0_f32;
-        let mut distance = 0.25_f32.min(max_distance);
-        while distance <= max_distance {
-            let sample_d = if seg.a == node_id { distance } else { seg.length - distance };
-            let point = self.centerline_at(seg_id, sample_d).0;
-            if !inside(point) {
-                let mut lo = previous;
-                let mut hi = distance;
-                for _ in 0..12 {
-                    let mid = (lo + hi) * 0.5;
-                    let d = if seg.a == node_id { mid } else { seg.length - mid };
-                    if inside(self.centerline_at(seg_id, d).0) { lo = mid; } else { hi = mid; }
-                }
-                return Some(hi);
-            }
-            if distance >= max_distance { break; }
-            previous = distance;
-            distance = (distance + 0.25).min(max_distance);
-        }
-        // The entire short segment lies inside the junction footprint.
-        Some(max_distance)
-    }
-
-    /// Build a material-aware, height-aware triangle representation of a junction.
-    /// The legacy convex-hull footprint is retained during this migration step;
-    /// the fill is split at approach-sector boundaries to preserve every arm's
-    /// surface identity instead of choosing one dominant approach per fan wedge.
-    pub fn junction_triangles(&self, node_id: u32, terrain: &Terrain) -> Option<Vec<JunctionTriangle>> {
-        let (outline, _) = self.junction_outline(node_id)?;
-        let node = self.get_node(node_id)?;
-        let mut arms: Vec<([f32; 2], [f32; 2], [f32; 2], f32, f32, String)> = Vec::new();
-        for (_, seg_id) in self.neighbors(node_id) {
-            let seg = self.get_segment(seg_id)?;
-            let profile = self.get_profile(seg.profile_id)?;
-            let (center, mut tangent, distance) = if seg.a == node_id {
-                let (p, t) = self.centerline_at(seg.id, 0.0);
-                (p, t, 0.0)
-            } else {
-                let (p, t) = self.centerline_at(seg.id, seg.length);
-                (p, [-t[0], -t[1]], seg.length)
-            };
-            let left = [-tangent[1], tangent[0]];
-            let (left_width, right_width) = if seg.a == node_id {
-                (profile.left_carriageway_width(), profile.right_carriageway_width())
-            } else {
-                (profile.right_carriageway_width(), profile.left_carriageway_width())
-            };
-            let left_edge = [center[0] + left[0] * left_width, center[1] + left[1] * left_width];
-            let right_edge = [center[0] - left[0] * right_width, center[1] - left[1] * right_width];
-            let height = self.height_at_distance(seg.id, distance, terrain);
-            let length = (tangent[0] * tangent[0] + tangent[1] * tangent[1]).sqrt();
-            if !height.is_finite() || length <= 1e-6 || seg.length <= 1e-6 { return None; }
-            // Convert the segment's A-to-B vertical change into an outward grade
-            // measured from this junction endpoint. For a B endpoint, outward
-            // points toward A, so the sign is reversed by this endpoint sample.
-            let other_distance = if seg.a == node_id { seg.length } else { 0.0 };
-            let other_height = self.height_at_distance(seg.id, other_distance, terrain);
-            let outward_grade = (other_height - height) / seg.length;
-            if !outward_grade.is_finite() { return None; }
-            tangent[0] /= length;
-            tangent[1] /= length;
-            arms.push((tangent, left_edge, right_edge, height, outward_grade, profile.surface.clone()));
-        }
-        if arms.len() < 3 || outline.len() < 3 { return None; }
-
-        // Every segment sharing a graph node must agree on that node's
-        // elevation. Blending incompatible fixed endpoint heights would hide
-        // a broken graph/elevation contract and create a seam at the roads.
-        let min_height = arms.iter().map(|arm| arm.3).fold(f32::INFINITY, f32::min);
-        let max_height = arms.iter().map(|arm| arm.3).fold(f32::NEG_INFINITY, f32::max);
-        if !min_height.is_finite() || !max_height.is_finite() || max_height - min_height > 0.05 {
-            return None;
-        }
-
-        // Material regions follow the angular approach sectors, while vertex
-        // elevations follow the nearest physical carriageway edge. Keeping
-        // these associations separate avoids assigning an edge height from a
-        // perpendicular arm merely because its material sector faces that way.
-        let mut boundary_arm_indices = Vec::with_capacity(outline.len());
-        let mut boundary_heights = Vec::with_capacity(outline.len());
-        for point in &outline {
-            let offset = [point[0] - node.pos[0], point[1] - node.pos[1]];
-            let (arm_index, _) = arms.iter().enumerate().max_by(|(_, left), (_, right)| {
-                let ld = left.0[0] * offset[0] + left.0[1] * offset[1];
-                let rd = right.0[0] * offset[0] + right.0[1] * offset[1];
-                ld.partial_cmp(&rd).unwrap_or(std::cmp::Ordering::Equal)
-            })?;
-            let height = arms.iter().enumerate().map(|(arm_index, (_, edge_a, edge_b, height, grade, _))| {
-                let dx = edge_b[0] - edge_a[0];
-                let dz = edge_b[1] - edge_a[1];
-                let denom = dx * dx + dz * dz;
-                let t = if denom > 1e-8 {
-                    (((point[0] - edge_a[0]) * dx + (point[1] - edge_a[1]) * dz) / denom).clamp(0.0, 1.0)
-                } else { 0.0 };
-                let ex = point[0] - (edge_a[0] + dx * t);
-                let ez = point[1] - (edge_a[1] + dz * t);
-                // Extend the approach's linear vertical profile into the
-                // junction along its outward centerline direction.
-                let offset_x = point[0] - node.pos[0];
-                let offset_z = point[1] - node.pos[1];
-                let along = offset_x * arms[arm_index].0[0] + offset_z * arms[arm_index].0[1];
-                (ex * ex + ez * ez, *height + *grade * along)
-            }).min_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
-                .map(|(_, height)| height)?;
-            if !height.is_finite() { return None; }
-            boundary_arm_indices.push(arm_index);
-            boundary_heights.push(height);
-        }
-        // The patch center must remain on the shared graph node elevation. The
-        // approach grades change the perimeter, not the common connection point.
-        let center_height = arms.iter().map(|arm| arm.3).sum::<f32>() / arms.len() as f32;
-        if !center_height.is_finite() { return None; }
-
-        let center = [node.pos[0], center_height, node.pos[1]];
-        let mut triangles = Vec::with_capacity(outline.len() * 2);
-        for i in 0..outline.len() {
-            let next = (i + 1) % outline.len();
-            let a = outline[i];
-            let b = outline[next];
-            let a3 = [a[0], boundary_heights[i], a[1]];
-            let b3 = [b[0], boundary_heights[next], b[1]];
-            let arm_a = boundary_arm_indices[i];
-            let arm_b = boundary_arm_indices[next];
-
-            // Hull vertices can belong to different approaches. Split their
-            // fan wedge at the shared edge midpoint so both materials own a
-            // real region and share an identical, watertight dividing edge.
-            if arm_a != arm_b {
-                let midpoint = [
-                    (a3[0] + b3[0]) * 0.5,
-                    (a3[1] + b3[1]) * 0.5,
-                    (a3[2] + b3[2]) * 0.5,
-                ];
-                let first = [center, b3, midpoint];
-                let second = [center, midpoint, a3];
-                if first.iter().chain(second.iter()).flatten().any(|v| !v.is_finite()) { return None; }
-                triangles.push(JunctionTriangle { positions: first, surface: arms[arm_b].5.clone() });
-                triangles.push(JunctionTriangle { positions: second, surface: arms[arm_a].5.clone() });
-            } else {
-                let positions = [center, b3, a3];
-                if positions.iter().flatten().any(|v| !v.is_finite()) { return None; }
-                triangles.push(JunctionTriangle { positions, surface: arms[arm_a].5.clone() });
-            }
-        }
-        Some(triangles)
-    }
-
     pub fn distance_along(&self, seg_id: u32, pos: [f32; 2]) -> f32 {
         let Some(seg) = self.get_segment(seg_id) else { return 0.0; };
         closest_point_on_polyline(&seg.samples, &seg.sample_dist, pos)
@@ -2500,6 +2262,34 @@ mod tests {
         }
     }
 
+
+    #[test]
+    fn junction_mouths_match_road_heights_and_lane_connectors_exist() {
+        let mut roads=Roads::default();let center=roads.add_node([0.0,0.0]);let mut segments=Vec::new();
+        for (pos,end) in [([30.0,0.0],1.5),([0.0,30.0],-1.0),([-30.0,0.0],0.5),([0.0,-30.0],0.0)]{
+            let node=roads.add_node(pos);let seg=roads.add_segment(center,node,0).unwrap();
+            roads.get_segment_mut(seg).unwrap().elevation=ElevationMode::Fixed{a:0.0,b:end};segments.push(seg);
+        }
+        let terrain=Terrain::default_world();let mesh=roads.junction_triangles(center,&terrain).unwrap();
+        assert!(mesh.iter().all(|t|t.positions.iter().flatten().all(|v|v.is_finite())));
+        // The junction perimeter must meet each trimmed carriageway edge at
+        // the same horizontal position and interpolated road elevation.
+        for &seg in &segments {
+            let trim=roads.junction_trim_distance(center,seg).unwrap();
+            let height=roads.height_at_distance(seg,trim,&terrain);
+            let (mid,tangent)=roads.centerline_at(seg,trim);
+            let half=roads.profiles[0].left_carriageway_width();
+            let edge=[mid[0]-tangent[1]*half,mid[1]+tangent[0]*half];
+            assert!(mesh.iter().flat_map(|t|t.positions).any(|p|
+                (p[0]-edge[0]).abs()<1e-3 && (p[2]-edge[1]).abs()<1e-3 && (p[1]-height).abs()<1e-3),
+                "junction boundary must match road {seg} at its mouth");
+        }
+        let lanes=roads.lane_connections(center,&terrain);
+        for &from in &segments{for &to in segments.iter().filter(|&&s|s!=from){
+            assert!(lanes.iter().any(|c|c.from_segment==from&&c.to_segment==to));
+        }}
+    }
+
     #[test]
     fn distance_along_projects_and_clamps() {
         let mut r = Roads::default();
@@ -2513,17 +2303,13 @@ mod tests {
     }
 
     #[test]
-    fn two_arm_bend_does_not_generate_intersection_patch() {
-        let mut roads = Roads::default();
-        let a = roads.add_node([-20.0, 0.0]);
-        let bend = roads.add_node([0.0, 0.0]);
-        let b = roads.add_node([0.0, 20.0]);
-        roads.add_segment(a, bend, 0).unwrap();
-        roads.add_segment(bend, b, 0).unwrap();
-        roads.rebuild_adjacency();
-        assert_eq!(roads.neighbors(bend).len(), 2);
-        assert!(roads.junction_outline(bend).is_none());
-        assert!(roads.junction_triangles(bend, &Terrain::flat(4, 4, 1.0, 0)).is_none());
+    fn two_arm_bend_gets_patch_but_straight_join_does_not() {
+        let mut roads=Roads::default();let a=roads.add_node([-20.0,0.0]);let bend=roads.add_node([0.0,0.0]);let b=roads.add_node([0.0,20.0]);
+        roads.add_segment(a,bend,0).unwrap();roads.add_segment(bend,b,0).unwrap();roads.rebuild_adjacency();
+        assert!(roads.junction_triangles(bend,&Terrain::flat(4,4,1.0,0)).is_some());
+        let mut straight=Roads::default();let a=straight.add_node([-20.0,0.0]);let mid=straight.add_node([0.0,0.0]);let b=straight.add_node([20.0,0.0]);
+        straight.add_segment(a,mid,0).unwrap();straight.add_segment(mid,b,0).unwrap();
+        assert!(straight.junction_outline(mid).is_none());
     }
 
     #[test]
@@ -2555,7 +2341,7 @@ mod tests {
         roads.add_segment(center, north, 0).unwrap();
         roads.rebuild_adjacency();
         let trim = roads.junction_trim_distance(center, west_seg).unwrap();
-        assert!(trim > 0.0 && trim < 5.0, "expected trim at carriageway footprint, got {trim}");
+        assert!(trim > 0.0 && trim < 12.0, "expected trim at carriageway footprint, got {trim}");
 
         let mut bend = Roads::default();
         let a = bend.add_node([-20.0, 0.0]);
@@ -2564,6 +2350,6 @@ mod tests {
         let segment = bend.add_segment(a, corner, 0).unwrap();
         bend.add_segment(corner, b, 0).unwrap();
         bend.rebuild_adjacency();
-        assert!(bend.junction_trim_distance(corner, segment).is_none());
+        assert!(bend.junction_trim_distance(corner, segment).is_some());
     }
 }

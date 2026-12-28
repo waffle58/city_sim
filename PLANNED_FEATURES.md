@@ -7,7 +7,7 @@ This is the authoritative forward plan. Historical release notes remain archived
 - Release identifier format: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`.
 - The release-PR counter resets for a new game version; GitHub PR numbers never reset.
 - Version 0.03 graphics closeout ended at `0.03-35-106-PreAlpha`. Version 0.04 began with PR #107.
-- PRs #107–#112 are merged, ending at `0.04-6-112-PreAlpha`. PR #113 is the current junction grade-propagation change (`0.04-7-113-PreAlpha`).
+- PRs #107–#112 are merged, ending at `0.04-6-112-PreAlpha`. PR #113 remains the current grade-propagation baseline (`0.04-7-113-PreAlpha`); PR #114 develops the shared junction solver (`0.04-8-114-PreAlpha`).
 - Every release PR updates `UPDATES.md`, this roadmap when scope/status changes, and the human-readable version comment immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Do not change the numeric save-format version unless the serialized format changes.
 - `UPDATES.md` records merged work only after GitHub confirms the merge.
 
@@ -1658,3 +1658,11 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Apply the same endpoint trim interval to carriageway, shoulders, curbs, sidewalks, sidewalk caps, and markings so no road layer is left projecting through the patch.
 - Two-arm bends remain ordinary roads and are not trimmed as full intersections.
 - Validate acute/skewed approaches, curved approaches, unequal widths, short links, mild grades, all material batches, and endpoint continuity in Godot. Curved sidewalk returns and the longer-term non-convex footprint remain separate follow-up work.
+
+
+### PR 114 (planned/in review): `0.04-8-114-PreAlpha` — Shared junction solver foundation
+- Replace the legacy convex-hull-only footprint with a shared solver for approach mouths, trim distances, graded surface triangles, curved curb/sidewalk returns, and lane-connector data.
+- Keep material identity attached to approach sectors; reject incompatible endpoint heights and curb profiles rather than blending or selecting a maximum.
+- Include two-arm bends except near-straight joins; preserve RHT lane direction conventions.
+- Lane connectors are geometric data only in this PR; traffic routing integration is future work.
+- Validation still required: acute/obtuse/near-parallel arms, 3–8 approaches, asymmetric widths and lanes, one-way roads, short/curved links, mild grades, material seams, winding/area/finite checks, Cargo workspace tests/build, and Godot 4.7.2 runtime inspection.
