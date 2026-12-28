@@ -219,6 +219,106 @@ impl SunField {
     }
 
 
+    /// Build a filled triangle mesh for the shadowed portion of the field.
+    ///
+    /// The scalar field is clipped independently inside each grid cell. Each cell
+    /// is split into four triangles around a shared center sample, then each
+    /// triangle is clipped against the shadow-depth threshold. This avoids fragile
+    /// global contour stitching, handles disconnected regions and field edges,
+    /// and preserves linearly interpolated boundaries without dilating the mask.
+    ///
+    /// Each output record contains three world-space XYZ vertices (9 floats).
+    pub fn shadow_polygon_triangles(&self, threshold: f32) -> Vec<[f32; 9]> {
+        if !threshold.is_finite() || self.width < 2 || self.height < 2 {
+            return Vec::new();
+        }
+
+        #[derive(Clone, Copy)]
+        struct Sample {
+            x: f32,
+            z: f32,
+            y: f32,
+            depth: f32,
+        }
+
+        fn crossing(a: Sample, b: Sample, threshold: f32) -> Sample {
+            let delta = b.depth - a.depth;
+            let t = if delta.abs() <= f32::EPSILON {
+                0.5
+            } else {
+                ((threshold - a.depth) / delta).clamp(0.0, 1.0)
+            };
+            Sample {
+                x: a.x + (b.x - a.x) * t,
+                z: a.z + (b.z - a.z) * t,
+                y: a.y + (b.y - a.y) * t,
+                depth: threshold,
+            }
+        }
+
+        fn clip_triangle(triangle: [Sample; 3], threshold: f32) -> Vec<Sample> {
+            let mut polygon = Vec::with_capacity(4);
+            let mut previous = triangle[2];
+            let mut previous_inside = previous.depth > threshold;
+            for current in triangle {
+                let current_inside = current.depth > threshold;
+                if current_inside != previous_inside {
+                    polygon.push(crossing(previous, current, threshold));
+                }
+                if current_inside {
+                    polygon.push(current);
+                }
+                previous = current;
+                previous_inside = current_inside;
+            }
+            polygon
+        }
+
+        let mut triangles = Vec::new();
+        for z in 0..self.height - 1 {
+            for x in 0..self.width - 1 {
+                let sample = |sx: usize, sz: usize| {
+                    let index = sz * self.width + sx;
+                    let ground = self.heights[index];
+                    Sample {
+                        x: self.origin[0] + sx as f32 * self.cell_size,
+                        z: self.origin[1] + sz as f32 * self.cell_size,
+                        y: ground,
+                        depth: self.ceiling[index] - ground,
+                    }
+                };
+                let tl = sample(x, z);
+                let tr = sample(x + 1, z);
+                let br = sample(x + 1, z + 1);
+                let bl = sample(x, z + 1);
+                let center = Sample {
+                    x: (tl.x + tr.x + br.x + bl.x) * 0.25,
+                    z: (tl.z + tr.z + br.z + bl.z) * 0.25,
+                    y: (tl.y + tr.y + br.y + bl.y) * 0.25,
+                    depth: (tl.depth + tr.depth + br.depth + bl.depth) * 0.25,
+                };
+
+                for clipped in [
+                    clip_triangle([tl, tr, center], threshold),
+                    clip_triangle([tr, br, center], threshold),
+                    clip_triangle([br, bl, center], threshold),
+                    clip_triangle([bl, tl, center], threshold),
+                ] {
+                    if clipped.len() < 3 {
+                        continue;
+                    }
+                    for i in 1..clipped.len() - 1 {
+                        let a = clipped[0];
+                        let b = clipped[i];
+                        let c = clipped[i + 1];
+                        triangles.push([a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z]);
+                    }
+                }
+            }
+        }
+        triangles
+    }
+
     /// Extract straight contour segments from the derived shadow-depth field.
     ///
     /// Each returned record is [x0, z0, x1, z1] in world coordinates. Edge
@@ -353,6 +453,30 @@ mod tests {
 
     fn field(width: usize, height: usize, heights: Vec<f32>) -> SunField {
         SunField::new(width, height, 1.0, [0.0, 0.0], heights).unwrap()
+    }
+
+    #[test]
+    fn polygon_mesh_is_empty_for_unshadowed_field() {
+        let mut f = field(4, 4, vec![0.0; 16]);
+        f.rebuild([1.0, 0.0], 0.5).unwrap();
+        assert!(f.shadow_polygon_triangles(0.01).is_empty());
+    }
+
+    #[test]
+    fn polygon_mesh_covers_shadowed_samples_and_stays_inside_field() {
+        let mut heights = vec![0.0; 5 * 5];
+        heights[2 * 5 + 2] = 10.0;
+        let mut f = field(5, 5, heights);
+        f.rebuild([1.0, 0.0], 0.5).unwrap();
+        let triangles = f.shadow_polygon_triangles(0.1);
+        assert!(!triangles.is_empty());
+        for triangle in triangles {
+            for vertex in triangle.chunks_exact(3) {
+                assert!(vertex[0] >= 0.0 && vertex[0] <= 4.0);
+                assert!(vertex[2] >= 0.0 && vertex[2] <= 4.0);
+                assert!(vertex[1].is_finite());
+            }
+        }
     }
 
     #[test]
