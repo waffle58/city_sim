@@ -7,7 +7,7 @@ This is the authoritative forward plan. Historical release notes remain archived
 - Release identifier format: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`.
 - The release-PR counter resets for a new game version; GitHub PR numbers never reset.
 - Version 0.03 graphics closeout ended at `0.03-35-106-PreAlpha`. Version 0.04 began with PR #107.
-- PRs #107–#112 are merged, ending at `0.04-6-112-PreAlpha`. PR #113 remains the current grade-propagation baseline (`0.04-7-113-PreAlpha`); PR #114 develops the shared junction solver (`0.04-8-114-PreAlpha`).
+- PRs #107–#112 are merged, ending at `0.04-6-112-PreAlpha`. PR #113 remains the current grade-propagation baseline (`0.04-7-113-PreAlpha`); PR #114 develops the shared junction solver (`0.04-8-114-PreAlpha`); PR #115 preserves approach-mouth boundary vertices (`0.04-9-115-PreAlpha`).
 - Every release PR updates `UPDATES.md`, this roadmap when scope/status changes, and the human-readable version comment immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Do not change the numeric save-format version unless the serialized format changes.
 - `UPDATES.md` records merged work only after GitHub confirms the merge.
 
@@ -1666,3 +1666,9 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Include two-arm bends except near-straight joins; preserve RHT lane direction conventions.
 - Lane connectors are geometric data only in this PR; traffic routing integration is future work.
 - Validation still required: acute/obtuse/near-parallel arms, 3–8 approaches, asymmetric widths and lanes, one-way roads, short/curved links, mild grades, material seams, winding/area/finite checks, Cargo workspace tests/build, and Godot 4.7.2 runtime inspection.
+
+
+### PR 115 (planned/in review): `0.04-9-115-PreAlpha` — Preserve junction mouth boundary vertices
+- Keep collinear convex-perimeter vertices so sampled approach-mouth points remain explicit in the junction triangulation boundary.
+- Verify exact mouth-to-road seam continuity, hull ordering, and exclusion of interior points.
+- Run the focused regression, Cargo workspace tests/build, and Godot 4.7.2 visual validation.
