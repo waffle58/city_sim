@@ -1690,6 +1690,12 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Run focused junction tests, `cargo test --workspace`, GDExtension build, and Godot 4.7.2 runtime/visual inspection before merge.
 
 
+### PR 120 (planned/in review): `0.04-14-120-PreAlpha` — Shared rounded curb profile and stronger shallow-angle trim
+- Use the same sampled rounded curb cross-section on straight approaches and junction returns; verify the curve bulges in the intended outward direction and matches exactly at junction mouths.
+- Validate curb profile continuity, normals, winding, UVs, road/sidewalk material boundaries, and width/height behavior for both sides and curved approaches.
+- Increase shallow-angle sidewalk run-out to a full-width tangent-based request while retaining a per-end segment cap; verify 10-degree and tighter approaches, short links, two junctions sharing one segment, and independent sidewalk-side trimming.
+- Inspect the extreme-angle case in Godot for remaining protrusions, self-intersections, road-marking overrun, and hidden curb remnants. Run focused junction tests, `cargo test --workspace`, GDExtension build, and Godot 4.7.2 visual validation before merge.
+
 ### PR 119 (planned/in review): `0.04-13-119-PreAlpha` — Shaped curbs and skew-X intersection groundwork
 - Replace the flat junction curb wall with a configurable profile: lower face inset toward the road, followed by an upper bevel into the sidewalk. Keep curb dimensions consistent between approach strips and junction returns.
 - Treat elongated skew X-intersections as a named four-arm case: support long footprints, broad/pulled-back sidewalk corners, nearly straight sidewalk runs, and independent corner geometry rather than forcing symmetric compact returns.
