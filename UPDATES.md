@@ -1268,3 +1268,13 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Preserve the raster's linear reconstruction independently of raw contour extraction; align contour threshold to the raster transition.
 - Validate that contour geometry appears for deterministic box and ellipsoid casters and remains aligned to terrain.
 - Post-merge compiler fix: copy the rebuilt ceiling buffer into owned storage before extracting contours, ending the mutable borrow from `SunField::rebuild`.
+
+
+## Pending — [PR #96: SunField contour joins and threshold correction](https://github.com/waffle58/city_sim/pull/96)
+
+**Status: draft / implementation in progress.**
+
+- Correct the bridge contour extraction threshold from 0.24m to 0.045m, matching the midpoint of the raster edge transition.
+- Add round joins/caps at unique marching-squares endpoints to close visible gaps between independently rendered segment ribbons.
+- Keep raster shadows enabled underneath the vector overlay; do not change raster filtering or the SunField ceiling computation in this change.
+- Validate contour continuity and compare leakage separately; this does not claim to solve the raster shadow-bleeding issue.
