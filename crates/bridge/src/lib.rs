@@ -1086,6 +1086,13 @@ impl CityBridge {
         };
 
         for seg in &roads.segments {
+            // Full junction patches own their footprint. Trim every road layer
+            // at the actual centerline/convex-footprint exit, independently at
+            // each endpoint; two-arm bends return zero trim.
+            let start_trim = roads.junction_trim_distance(seg.a, seg.id).unwrap_or(0.0);
+            let end_trim = roads.junction_trim_distance(seg.b, seg.id).unwrap_or(0.0);
+            let geometry_start = start_trim.min(seg.length);
+            let geometry_end = (seg.length - end_trim).max(geometry_start);
             let Some(profile) = roads.get_profile(seg.profile_id) else { continue; };
             if seg.length <= 0.0 { continue; }
             let left_lanes = profile.lane_count_on(0);
@@ -1101,7 +1108,7 @@ impl CityBridge {
 
             if profile.surface == "concrete" {
                 append_strip(&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs,
-                    &mut concrete_indices, seg.id, 0.0, seg.length, left_carriageway,
+                    &mut concrete_indices, seg.id, geometry_start, geometry_end, left_carriageway,
                     -right_carriageway, ROAD_OFFSET_Y, false, false);
             } else {
                 append_strip(&mut asphalt_positions, &mut asphalt_normals, &mut asphalt_uvs,
@@ -1119,7 +1126,7 @@ impl CityBridge {
                 right_section.shoulder_inner, right_section.shoulder_outer, ROAD_OFFSET_Y + 0.002, false, false);
 
             if left_curb_width > 0.0 && profile.curb_height > 0.0 {
-                append_curb_strip(roads, terrain, seg.id, 0.0, seg.length,
+                append_curb_strip(roads, terrain, seg.id, geometry_start, geometry_end,
                     left_section.curb_inner, left_section.curb_outer, 1.0, profile.curb_height,
                     &mut concrete_positions, &mut concrete_normals, &mut concrete_uvs, &mut concrete_indices);
             }
@@ -1147,13 +1154,13 @@ impl CityBridge {
             if left_sidewalk > 0.001 {
                 append_sidewalk_end_cap(roads, terrain, seg.id, 0.0, left_section, profile.curb_height, false,
                     &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
-                append_sidewalk_end_cap(roads, terrain, seg.id, seg.length, left_section, profile.curb_height, true,
+                append_sidewalk_end_cap(roads, terrain, seg.id, geometry_end, left_section, profile.curb_height, true,
                     &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
             }
             if right_sidewalk > 0.001 {
                 append_sidewalk_end_cap(roads, terrain, seg.id, 0.0, right_section, profile.curb_height, false,
                     &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
-                append_sidewalk_end_cap(roads, terrain, seg.id, seg.length, right_section, profile.curb_height, true,
+                append_sidewalk_end_cap(roads, terrain, seg.id, geometry_end, right_section, profile.curb_height, true,
                     &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
             }
 
