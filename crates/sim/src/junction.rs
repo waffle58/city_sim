@@ -170,6 +170,38 @@ mod boundary_tests {
         ];
         assert!(convex_hull(points).is_empty());
     }
+
+    fn test_arm(mouth:P,dir:P)->Arm{
+        Arm{seg:0,dir,plus:2.0,minus:2.0,walk_plus:(2.0,4.0),walk_minus:(2.0,4.0),
+            trim:3.0,walk_plus_trim:3.0,walk_minus_trim:3.0,mouth,mouth_dir:dir,height:0.0}
+    }
+
+    #[test]
+    fn shallow_sidewalk_return_stays_near_straight_and_finite(){
+        let angle=10.0f32.to_radians();
+        let a=test_arm([0.0,0.0],[1.0,0.0]);
+        let b=test_arm([0.0,30.0],[angle.cos(),angle.sin()]);
+        let curve=sidewalk_curve(&a,3.0,&b,3.0);
+        assert_eq!(curve.len(),CORNER_STEPS+1);
+        assert!(curve.iter().flatten().all(|v|v.is_finite()));
+        let chord={
+            let first=curve[0];let last=curve[curve.len()-1];
+            ((last[0]-first[0]).powi(2)+(last[2]-first[2]).powi(2)).sqrt()
+        };
+        let length:f32=curve.windows(2).map(|pair|{
+            ((pair[1][0]-pair[0][0]).powi(2)+(pair[1][2]-pair[0][2]).powi(2)).sqrt()
+        }).sum();
+        assert!(chord>1.0);
+        assert!(length/chord<1.10,"shallow return should remain close to a straight connector");
+    }
+
+    #[test]
+    fn sidewalk_trim_shift_does_not_move_road_arm(){
+        let arm=test_arm([4.0,5.0],[1.0,0.0]);
+        let shifted=shifted_arm(&arm,12.0);
+        assert_eq!(arm.mouth,[4.0,5.0]);
+        assert_eq!(shifted.mouth,[16.0,5.0]);
+    }
 }
 
 impl Roads{
