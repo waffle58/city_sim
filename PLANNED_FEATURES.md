@@ -7,7 +7,7 @@ This is the authoritative forward plan. Historical release notes remain archived
 - Release identifier format: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`.
 - The release-PR counter resets for a new game version; GitHub PR numbers never reset.
 - Version 0.03 graphics closeout ended at `0.03-35-106-PreAlpha`. Version 0.04 began with PR #107.
-- PRs #107–#111 are merged, ending at `0.04-5-111-PreAlpha`. PR #112 is the current corrective test-fixture change (`0.04-6-112-PreAlpha`).
+- PRs #107–#112 are merged, ending at `0.04-6-112-PreAlpha`. PR #113 is the current junction grade-propagation change (`0.04-7-113-PreAlpha`).
 - Every release PR updates `UPDATES.md`, this roadmap when scope/status changes, and the human-readable version comment immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Do not change the numeric save-format version unless the serialized format changes.
 - `UPDATES.md` records merged work only after GitHub confirms the merge.
 
@@ -56,13 +56,21 @@ Keep horizontal alignment, vertical profile, graph topology, lane/cross-section 
 - Keep ordinary two-arm bends untrimmed. The convex-hull footprint remains; curved sidewalk returns and robust treatment of very short links remain follow-up work.
 
 ### PR 6 (112): `0.04-6-112-PreAlpha` — Correct graded junction test fixture
-**Status: current corrective change.**
+**Status: merged; the fixture now respects the shared-node elevation contract. The first rerun exposed missing grade propagation in the mesh generator.**
 
 - Keep the shared center-node elevation identical across all four test approaches.
 - Put grade variation at each approach's far endpoint so the test exercises valid non-flat junction geometry.
 - Preserve the runtime 0.05 m shared-node consistency guard; do not weaken production validation.
 
-### PR 7 (113): `0.04-7-113-PreAlpha` — Non-flat terrain sources and persistence
+### PR 7 (113): `0.04-7-113-PreAlpha` — Propagate approach grades into junction surfaces
+**Status: current corrective change.**
+
+- Derive each approach's outward vertical grade from its endpoint elevations and segment length.
+- Extrapolate that grade from the shared node to junction boundary vertices using their longitudinal projection along the approach.
+- Retain nearest-carriageway-edge ownership for boundary height selection and preserve material-sector assignment.
+- Validate graded three-/four-arm meshes, flat approaches, reverse-oriented segments, and deterministic output.
+
+### PR 8 (114): `0.04-8-114-PreAlpha` — Non-flat terrain sources and persistence
 **Status: planned; follows the intersection/interchange foundations.**
 
 - Extend the existing flat-only terrain source to deterministic non-flat input, beginning with bounded test terrain and heightmap/procedural source support.
@@ -71,8 +79,8 @@ Keep horizontal alignment, vertical profile, graph topology, lane/cross-section 
 - Implement terrain edit operations and road cut/fill requests only after surface ownership and road profile contracts are established.
 - Validate interpolation, rendered-triangle sampling, chunk seams, edit/revert behavior, save/load, and road/terrain transitions.
 
-### PR 8 (114): `0.04-8-114-PreAlpha` — Terrain/interchange integration and representative layout
-**Status: planned; depends on PRs 3–7.**
+### PR 9 (115): `0.04-9-115-PreAlpha` — Terrain/interchange integration and representative layout
+**Status: planned; depends on PRs 3–8.**
 
 - Integrate terrain slopes, cuts/fills, embankments, bridge decks, and underpasses without allowing road meshes to overwrite authoritative terrain samples.
 - Build a deterministic test layout containing a mild terrain slope, curved approaches, at-grade intersections, an overpass, ramps, and an underpass.
