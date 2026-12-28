@@ -2462,7 +2462,7 @@ mod tests {
         roads.rebuild_adjacency();
         assert_eq!(roads.neighbors(bend).len(), 2);
         assert!(roads.junction_outline(bend).is_none());
-        assert!(roads.junction_triangles(bend, &Terrain::flat()).is_none());
+        assert!(roads.junction_triangles(bend, &Terrain::flat(4, 4, 1.0, 0)).is_none());
     }
 
     #[test]
@@ -2479,6 +2479,6 @@ mod tests {
         if let Some(segment) = roads.get_segment_mut(s1) { segment.elevation = ElevationMode::Fixed { a: 2.0, b: 2.0 }; }
         if let Some(segment) = roads.get_segment_mut(s2) { segment.elevation = ElevationMode::Fixed { a: 0.0, b: 0.0 }; }
         roads.rebuild_adjacency();
-        assert!(roads.junction_triangles(center, &Terrain::flat()).is_none());
+        assert!(roads.junction_triangles(center, &Terrain::flat(4, 4, 1.0, 0)).is_none());
     }
 }
