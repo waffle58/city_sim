@@ -1519,12 +1519,6 @@ impl CityBridge {
             let road_end = if road_trim_nodes.contains(&seg.b) {
                 (length - roads.junction_trim_distance(seg.b, seg.id).unwrap_or(0.0)).max(road_start)
             } else { length };
-            let sidewalk_start = if sidewalk_trim_nodes.contains(&seg.a) {
-                roads.junction_trim_distance(seg.a, seg.id).unwrap_or(0.0)
-            } else { 0.0 };
-            let sidewalk_end = if sidewalk_trim_nodes.contains(&seg.b) {
-                (length - roads.junction_trim_distance(seg.b, seg.id).unwrap_or(0.0)).max(sidewalk_start)
-            } else { length };
             let n = (((road_end - road_start) / STEP).ceil() as usize).max(1);
             for side in 0..2u8 {
                 let lane_count = profile.lane_count_on(side);
@@ -1540,6 +1534,12 @@ impl CityBridge {
                     }
                 }
                 if profile.sidewalk_width_on(side) > 0.01 {
+                    let sidewalk_start = if sidewalk_trim_nodes.contains(&seg.a) {
+                        roads.junction_sidewalk_trim_distance(seg.a, seg.id, side).unwrap_or(0.0)
+                    } else { 0.0 };
+                    let sidewalk_end = if sidewalk_trim_nodes.contains(&seg.b) {
+                        (length - roads.junction_sidewalk_trim_distance(seg.b, seg.id, side).unwrap_or(0.0)).max(sidewalk_start)
+                    } else { length };
                     let sidewalk_steps = (((sidewalk_end - sidewalk_start) / STEP).ceil() as usize).max(1);
                     let mut prev: Option<Vector3> = None;
                     for i in 0..=sidewalk_steps {
