@@ -1246,9 +1246,9 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Trace and correct leakage across caster footprint rasterization, directional sweep interpolation, texture filtering, and receiver-height thresholding.
 
 
-## Pending — [PR #94: SunField vector rendering and organic caster support](https://github.com/waffle58/city_sim/pull/94)
+## 2026-12-27 — [PR #94: SunField vector rendering and organic caster support](https://github.com/waffle58/city_sim/pull/94)
 
-**Status: draft / implementation in progress.**
+**Status: merged.**
 
 - Pass interpolated marching-squares contour segments from the Rust worker to Godot.
 - Stitch closed contour loops and triangulate them into an optional vector shadow overlay, with a graphics-panel A/B toggle against raster shading.
@@ -1267,3 +1267,4 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Expose contour segment and generated triangle counts in the SunField status.
 - Preserve the raster's linear reconstruction independently of raw contour extraction; align contour threshold to the raster transition.
 - Validate that contour geometry appears for deterministic box and ellipsoid casters and remains aligned to terrain.
+- Post-merge compiler fix: copy the rebuilt ceiling buffer into owned storage before extracting contours, ending the mutable borrow from `SunField::rebuild`.
