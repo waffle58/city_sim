@@ -1258,9 +1258,9 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Validate loop topology, open field-boundary behavior, organic silhouettes, and Godot runtime before treating vector mode as production-ready.
 
 
-## Pending — [PR #95: Make SunField vector contours visible](https://github.com/waffle58/city_sim/pull/95)
+## 2026-12-27 — [PR #95: Make SunField vector contours visible](https://github.com/waffle58/city_sim/pull/95)
 
-**Status: draft / implementation in progress.**
+**Status: merged.**
 
 - Keep raster SunField shading active in vector mode; render vectors as an overlay rather than replacing the reliable raster path.
 - Replace closed-loop-only polygon reconstruction with independent segment ribbons so open contours, field-boundary contours, and disconnected segments remain visible.
@@ -1268,3 +1268,15 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Preserve the raster's linear reconstruction independently of raw contour extraction; align contour threshold to the raster transition.
 - Validate that contour geometry appears for deterministic box and ellipsoid casters and remains aligned to terrain.
 - Post-merge compiler fix: copy the rebuilt ceiling buffer into owned storage before extracting contours, ending the mutable borrow from `SunField::rebuild`.
+
+
+## Pending — [PR #96: Filled SunField shadow polygons](https://github.com/waffle58/city_sim/pull/96)
+
+**Status: draft / implementation in progress.**
+
+- Replace the thick independent contour ribbons with filled, ground-conforming shadow triangles generated directly from the raw shadow-depth field.
+- Clip four center-fan triangles per partially covered cell against a consistent 0.045m depth threshold; fully shadowed cells use two triangles. This avoids global contour stitching, loop closure, holes, and field-edge topology failures.
+- Preserve the raster shader as the reference/fallback and display filled polygons as an optional overlay.
+- Remove obsolete contour-ribbon payload transfer. Add Rust tests for empty and bounded non-empty polygon output.
+- Keep anti-bleed correction separate; no claim that polygon rendering fixes raster leakage.
+- Update version to `0.03-25-96-PreAlpha`.
