@@ -49,6 +49,9 @@ pub struct SunField {
     height: usize,
     cell_size: f32,
     origin: [f32; 2],
+    /// Receiver surface heights used for polygon placement and shadow depth.
+    ground_heights: Vec<f32>,
+    /// Occluder top-height field propagated by the directional sweep.
     heights: Vec<f32>,
     ceiling: Vec<f32>,
 }
@@ -64,8 +67,30 @@ impl SunField {
         if width == 0 || height == 0 {
             return Err(SunFieldError::ZeroDimensions);
         }
-        if heights.len() != width.saturating_mul(height)
-            || heights.iter().any(|v| !v.is_finite())
+        Self::new_with_occluders(
+            width, height, cell_size, origin, heights.clone(), heights,
+        )
+    }
+
+    /// Construct a SunField with independent receiver terrain and caster top heights.
+    ///
+    /// Both buffers are row-major (z * width + x). The directional sweep uses
+    /// occluder_heights; polygon depth and vertex Y use ground_heights.
+    pub fn new_with_occluders(
+        width: usize,
+        height: usize,
+        cell_size: f32,
+        origin: [f32; 2],
+        ground_heights: Vec<f32>,
+        occluder_heights: Vec<f32>,
+    ) -> Result<Self, SunFieldError> {
+        if width == 0 || height == 0 {
+            return Err(SunFieldError::ZeroDimensions);
+        }
+        let expected = width.saturating_mul(height);
+        if ground_heights.len() != expected
+            || occluder_heights.len() != expected
+            || ground_heights.iter().chain(occluder_heights.iter()).any(|v| !v.is_finite())
         {
             return Err(SunFieldError::HeightCountMismatch);
         }
@@ -80,8 +105,9 @@ impl SunField {
             height,
             cell_size,
             origin,
-            ceiling: heights.clone(),
-            heights,
+            ceiling: occluder_heights.clone(),
+            ground_heights,
+            heights: occluder_heights,
         })
     }
 
@@ -284,7 +310,7 @@ impl SunField {
             for x in 0..self.width - 1 {
                 let sample = |sx: usize, sz: usize| {
                     let index = sz * self.width + sx;
-                    let ground = self.heights[index];
+                    let ground = self.ground_heights[index];
                     Sample {
                         x: self.origin[0] + sx as f32 * self.cell_size,
                         z: self.origin[1] + sz as f32 * self.cell_size,
@@ -472,6 +498,23 @@ mod tests {
 
     fn field(width: usize, height: usize, heights: Vec<f32>) -> SunField {
         SunField::new(width, height, 1.0, [0.0, 0.0], heights).unwrap()
+    }
+
+    #[test]
+    fn polygon_vertices_use_receiver_ground_not_caster_top_heights() {
+        let ground = vec![2.0; 5 * 3];
+        let mut occluders = ground.clone();
+        occluders[1 * 5 + 3] = 12.0;
+        let mut f = SunField::new_with_occluders(
+            5, 3, 1.0, [0.0, 0.0], ground, occluders,
+        ).unwrap();
+        f.rebuild([1.0, 0.0], 0.5).unwrap();
+        let triangles = f.shadow_polygon_triangles(0.1);
+        assert!(!triangles.is_empty());
+        for vertex in triangles.iter().flat_map(|triangle| triangle.chunks_exact(3)) {
+            assert!((vertex[1] - 2.0).abs() < 1.0e-6,
+                "polygon vertex escaped receiver surface: {vertex:?}");
+        }
     }
 
     #[test]
