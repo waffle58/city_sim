@@ -10,6 +10,14 @@ fn road_grade_normal(tangent: [f32; 2], before_height: f32, after_height: f32, s
     Vector3::new(-slope * tangent[0], 1.0, -slope * tangent[1]).normalized()
 }
 
+/// Emit a quad only when it has a finite, non-degenerate normal.
+fn push_quad(positions:&mut Vec<Vector3>,normals:&mut Vec<Vector3>,uvs:&mut Vec<Vector2>,indices:&mut Vec<i32>,q:[Vector3;4]){
+ let n=(q[2]-q[0]).cross(q[3]-q[1]);if !n.is_finite()||n.length_squared()<=1e-10{return;}
+ let base=positions.len() as i32;let n=n.normalized();
+ for p in q{positions.push(p);normals.push(n);uvs.push(Vector2::new(p.x,p.z));}
+ indices.extend_from_slice(&[base,base+1,base+2,base,base+2,base+3]);
+}
+
 fn road_cross_section_frame(
     roads: &sim::Roads, seg_id: u32, distance: f32,
 ) -> ([f32; 2], [f32; 2], [f32; 2], f32) {
@@ -1151,13 +1159,13 @@ impl CityBridge {
                     right_walk_inner, right_walk_outer, ROAD_OFFSET_Y + profile.curb_height, true, false);
             }
 
-            if left_sidewalk > 0.001 {
+            if left_sidewalk > 0.001 && start_trim == 0.0 && end_trim == 0.0 {
                 append_sidewalk_end_cap(roads, terrain, seg.id, geometry_start, left_section, profile.curb_height, false,
                     &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
                 append_sidewalk_end_cap(roads, terrain, seg.id, geometry_end, left_section, profile.curb_height, true,
                     &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
             }
-            if right_sidewalk > 0.001 {
+            if right_sidewalk > 0.001 && start_trim == 0.0 && end_trim == 0.0 {
                 append_sidewalk_end_cap(roads, terrain, seg.id, geometry_start, right_section, profile.curb_height, false,
                     &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
                 append_sidewalk_end_cap(roads, terrain, seg.id, geometry_end, right_section, profile.curb_height, true,
@@ -1213,6 +1221,23 @@ impl CityBridge {
         // batches remain unchanged; future surface IDs remain data-driven in sim.
         // Until a renderer material is registered, unknown IDs display as asphalt.
         for node in &roads.nodes {
+            // Curved curb returns join matching sidewalk profiles at the junction.
+            if let Some(corners)=roads.junction_corners(node.id,terrain){
+                for corner in corners{
+                    let v=|p:[f32;3],lift:f32|Vector3::new(p[0],p[1]+ROAD_OFFSET_Y+lift,p[2]);
+                    for i in 1..corner.road.len(){
+                        let (r0,r1)=(corner.road[i-1],corner.road[i]);
+                        let (a0,a1)=(corner.walk_inner[i-1],corner.walk_inner[i]);
+                        let (b0,b1)=(corner.walk_outer[i-1],corner.walk_outer[i]);
+                        push_quad(&mut concrete_positions,&mut concrete_normals,&mut concrete_uvs,&mut concrete_indices,
+                            [v(r0,0.002),v(r1,0.002),v(a1,0.002),v(a0,0.002)]);
+                        push_quad(&mut concrete_positions,&mut concrete_normals,&mut concrete_uvs,&mut concrete_indices,
+                            [v(a0,0.0),v(a1,0.0),v(a1,corner.curb_height),v(a0,corner.curb_height)]);
+                        push_quad(&mut sidewalk_positions,&mut sidewalk_normals,&mut sidewalk_uvs,&mut sidewalk_indices,
+                            [v(a0,corner.curb_height),v(a1,corner.curb_height),v(b1,corner.curb_height),v(b0,corner.curb_height)]);
+                    }
+                }
+            }
             let Some(triangles) = roads.junction_triangles(node.id, terrain) else { continue; };
             for triangle in triangles {
                 let (positions, normals, uvs, indices) = if triangle.surface == "concrete" {
