@@ -1305,7 +1305,7 @@ impl Roads {
                 let rd = right.0[0] * offset[0] + right.0[1] * offset[1];
                 ld.partial_cmp(&rd).unwrap_or(std::cmp::Ordering::Equal)
             })?;
-            let (height_arm, height) = arms.iter().enumerate().map(|(arm_index, (_, edge_a, edge_b, height, grade, _))| {
+            let height = arms.iter().enumerate().map(|(arm_index, (_, edge_a, edge_b, height, grade, _))| {
                 let dx = edge_b[0] - edge_a[0];
                 let dz = edge_b[1] - edge_a[1];
                 let denom = dx * dx + dz * dz;
@@ -1319,14 +1319,16 @@ impl Roads {
                 let offset_x = point[0] - node.pos[0];
                 let offset_z = point[1] - node.pos[1];
                 let along = offset_x * arms[arm_index].0[0] + offset_z * arms[arm_index].0[1];
-                (ex * ex + ez * ez, arm_index, *height + *grade * along)
+                (ex * ex + ez * ez, *height + *grade * along)
             }).min_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
-                .map(|(_, arm_index, height)| (arm_index, height))?;
+                .map(|(_, height)| height)?;
             if !height.is_finite() { return None; }
             boundary_arm_indices.push(arm_index);
             boundary_heights.push(height);
         }
-        let center_height = boundary_heights.iter().sum::<f32>() / boundary_heights.len() as f32;
+        // The patch center must remain on the shared graph node elevation. The
+        // approach grades change the perimeter, not the common connection point.
+        let center_height = arms.iter().map(|arm| arm.3).sum::<f32>() / arms.len() as f32;
         if !center_height.is_finite() { return None; }
 
         let center = [node.pos[0], center_height, node.pos[1]];
