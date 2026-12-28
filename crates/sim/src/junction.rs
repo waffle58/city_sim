@@ -52,6 +52,23 @@ fn corner_curve(a:&Arm,ao:f32,b:&Arm,bo:f32)->Vec<[f32;3]>{
   [p[0],a.height*(1.0-u)+b.height*u,p[1]]
  }).collect()
 }
+// Sidewalk returns use bounded cubic handles so shallow-angle connectors
+// become nearly straight instead of following a distant tangent intersection.
+fn sidewalk_curve(a:&Arm,ao:f32,b:&Arm,bo:f32)->Vec<[f32;3]>{
+ let p0=a.point(ao); let p3=b.point(-bo);
+ let chord=sub(p3,p0); let chord_len=dot(chord,chord).sqrt();
+ let handle=(chord_len*0.32).min(CORNER_RADIUS*1.5).max(0.05);
+ let p1=add(p0,mul(a.mouth_dir,-handle));
+ let p2=add(p3,mul(b.mouth_dir,-handle));
+ (0..=CORNER_STEPS).map(|i|{
+  let u=i as f32/CORNER_STEPS as f32; let v=1.0-u;
+  let p=add(add(mul(p0,v*v*v),mul(p1,3.0*v*v*u)),add(mul(p2,3.0*v*u*u),mul(p3,u*u*u)));
+  [p[0],a.height*(1.0-u)+b.height*u,p[1]]
+ }).collect()
+}
+fn shifted_arm(a:&Arm,extra:f32)->Arm{
+ let mut out=a.clone(); out.mouth=add(a.mouth,mul(a.mouth_dir,extra)); out
+}
 fn convex_hull(mut pts:Vec<([f32;3],usize)>)->Vec<([f32;3],usize)>{
  pts.sort_by(|a,b|a.0[0].total_cmp(&b.0[0]).then(a.0[2].total_cmp(&b.0[2])));
  pts.dedup_by(|a,b|(a.0[0]-b.0[0]).abs()<1e-5&&(a.0[2]-b.0[2]).abs()<1e-5);
