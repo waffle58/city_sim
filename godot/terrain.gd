@@ -167,7 +167,7 @@ func _poll_sunfield_result() -> void:
 		return
 	var width := int(data.get("width", 0))
 	var height := int(data.get("height", 0))
-	var values: PackedFloat32Array = data.get("ceilings", PackedFloat32Array())
+	var values: PackedFloat32Array = data.get("shadow_depths", PackedFloat32Array())
 	if width <= 1 or height <= 1 or values.size() != width * height:
 		sunfield_status = "invalid worker payload; retaining previous field"
 		return
