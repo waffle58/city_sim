@@ -22,7 +22,7 @@ var lighting_diagnostic_enabled := false
 var sunfield_material: ShaderMaterial
 var sunfield_texture: ImageTexture
 var sunfield_vector_instance: MeshInstance3D
-var sunfield_vector_material: StandardMaterial3D
+var sunfield_vector_material: ShaderMaterial
 var sunfield_vector_mode := false
 var sunfield_vector_status := "vectors waiting"
 var sunfield_last_key := Vector4(INF, INF, INF, INF)
@@ -35,6 +35,8 @@ var sunfield_last_result_id := 0
 var sunfield_elapsed := 0.0
 var sunfield_enabled := true
 var pssm_enabled := true
+const PSSM_FADE_START := 105.0
+const PSSM_FADE_END := 140.0
 var sunfield_status := "waiting"
 
 func _ready() -> void:
@@ -54,12 +56,13 @@ func _ready() -> void:
 	sunfield_material.set_shader_parameter("sunfield_enabled", false)
 	sunfield_material.set_shader_parameter("pssm_enabled", true)
 	sunfield_material.set_shader_parameter("sunfield_vector_mode", false)
-	sunfield_vector_material = StandardMaterial3D.new()
-	sunfield_vector_material.albedo_color = Color(0.10, 0.14, 0.12, 0.42)
-	sunfield_vector_material.roughness = 1.0
-	sunfield_vector_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sunfield_vector_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sunfield_vector_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sunfield_material.set_shader_parameter("pssm_fade_start", PSSM_FADE_START)
+	sunfield_material.set_shader_parameter("pssm_fade_end", PSSM_FADE_END)
+	sunfield_vector_material = ShaderMaterial.new()
+	sunfield_vector_material.shader = load("res://sunfield_vector.gdshader") as Shader
+	sunfield_vector_material.set_shader_parameter("pssm_enabled", pssm_enabled)
+	sunfield_vector_material.set_shader_parameter("pssm_fade_start", PSSM_FADE_START)
+	sunfield_vector_material.set_shader_parameter("pssm_fade_end", PSSM_FADE_END)
 	sunfield_vector_instance = MeshInstance3D.new()
 	sunfield_vector_instance.name = "SunFieldVectorContours"
 	sunfield_vector_instance.material_override = sunfield_vector_material
@@ -121,6 +124,8 @@ func set_pssm_enabled(enabled: bool) -> void:
 	pssm_enabled = enabled
 	if sunfield_material != null:
 		sunfield_material.set_shader_parameter("pssm_enabled", enabled)
+	if sunfield_vector_material != null:
+		sunfield_vector_material.set_shader_parameter("pssm_enabled", enabled)
 
 func get_sunfield_status() -> String:
 	return sunfield_status
