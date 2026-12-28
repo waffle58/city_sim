@@ -291,7 +291,7 @@ fn run_sunfield_worker(
             Ok(mut field) => {
                 // Snapshot receiver heights before rebuild mutably borrows the field.
                 match field.rebuild(job.sun_direction, job.sun_elevation) {
-                Ok(_ceilings) => {
+                Ok(_) => {
                     // Export receiver-relative depth to avoid mixing texture
                     // interpolation with the terrain mesh's interpolation.
                     let shadow_depths = field.shadow_depths();
