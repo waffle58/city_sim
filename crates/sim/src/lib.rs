@@ -6,6 +6,7 @@ mod sim;
 mod tunables;
 mod names;
 mod terrain;
+mod junction;
 mod roads;
 mod spatial;
 mod pathfinding;
@@ -24,6 +25,7 @@ pub use self::sim::{
     Sim
 };
 pub use self::terrain::{Terrain, TerrainSource, EditSource, CellEdit, TerrainEditBatch, ChunkMesh};
+pub use self::junction::{JunctionCorner, LaneConnection, Turn};
 pub use self::roads::{RoadNode, RoadSegment, RoadProfile, RoadSideCrossSection, RoadDirection, CurveType, ElevationMode, Roads, TerrainRequest, JunctionTriangle};
 pub use self::spatial::SpatialGrid;
 pub use self::pathfinding::{find_path, segment_cost};
