@@ -1,5 +1,15 @@
 # Project Updates
 
+## 2026-12-28 — PR 115: Preserve junction mouth boundary vertices (in review)
+
+**What changed**
+- Retain collinear vertices that lie along the convex junction perimeter instead of removing them as redundant hull points.
+- Preserve approach-mouth seam vertices so the junction surface can meet trimmed carriageway edges at their exact sampled positions.
+- Add a focused convex-hull regression test for collinear perimeter points while ensuring interior points remain excluded.
+
+**Validation**
+- The user's workspace test output identified a mouth-boundary continuity failure after PR #114. This patch addresses the hull's collinear-point removal; Cargo tests/build and Godot runtime validation are pending.
+
 ## 2026-12-28 — PR 114: Shared junction solver foundation (in review)
 
 **What changed**
