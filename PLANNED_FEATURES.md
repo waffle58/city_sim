@@ -7,7 +7,7 @@ This is the authoritative forward plan. Historical release notes remain archived
 - Release identifier format: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`.
 - The release-PR counter resets for a new game version; GitHub PR numbers never reset.
 - Version 0.03 graphics closeout ended at `0.03-35-106-PreAlpha`. Version 0.04 began with PR #107.
-- PRs #107–#112 are merged, ending at `0.04-6-112-PreAlpha`. PR #113 remains the current grade-propagation baseline (`0.04-7-113-PreAlpha`); PR #114 develops the shared junction solver (`0.04-8-114-PreAlpha`); PR #115 preserves approach-mouth boundary vertices (`0.04-9-115-PreAlpha`).
+- PRs #107–#112 are merged, ending at `0.04-6-112-PreAlpha`. PR #113 established the grade-propagation baseline (`0.04-7-113-PreAlpha`); PR #114 added the shared junction solver (`0.04-8-114-PreAlpha`); PR #115 preserved approach-mouth boundary vertices (`0.04-9-115-PreAlpha`). PR #116 addresses junction rendering and intersection-aware debug paths (`0.04-10-116-PreAlpha`).
 - Every release PR updates `UPDATES.md`, this roadmap when scope/status changes, and the human-readable version comment immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Do not change the numeric save-format version unless the serialized format changes.
 - `UPDATES.md` records merged work only after GitHub confirms the merge.
 
@@ -1660,7 +1660,7 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Validate acute/skewed approaches, curved approaches, unequal widths, short links, mild grades, all material batches, and endpoint continuity in Godot. Curved sidewalk returns and the longer-term non-convex footprint remain separate follow-up work.
 
 
-### PR 114 (planned/in review): `0.04-8-114-PreAlpha` — Shared junction solver foundation
+### PR 114 (merged): `0.04-8-114-PreAlpha` — Shared junction solver foundation
 - Replace the legacy convex-hull-only footprint with a shared solver for approach mouths, trim distances, graded surface triangles, curved curb/sidewalk returns, and lane-connector data.
 - Keep material identity attached to approach sectors; reject incompatible endpoint heights and curb profiles rather than blending or selecting a maximum.
 - Include two-arm bends except near-straight joins; preserve RHT lane direction conventions.
@@ -1668,7 +1668,15 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Validation still required: acute/obtuse/near-parallel arms, 3–8 approaches, asymmetric widths and lanes, one-way roads, short/curved links, mild grades, material seams, winding/area/finite checks, Cargo workspace tests/build, and Godot 4.7.2 runtime inspection.
 
 
-### PR 115 (planned/in review): `0.04-9-115-PreAlpha` — Preserve junction mouth boundary vertices
+### PR 115 (merged): `0.04-9-115-PreAlpha` — Preserve junction mouth boundary vertices
 - Keep collinear convex-perimeter vertices so sampled approach-mouth points remain explicit in the junction triangulation boundary.
 - Verify exact mouth-to-road seam continuity, hull ordering, and exclusion of interior points.
 - Run the focused regression, Cargo workspace tests/build, and Godot 4.7.2 visual validation.
+
+
+### PR 116 (planned/in review): `0.04-10-116-PreAlpha` — Restore junction rendering and intersection-aware debug paths
+- Build junction surface and corner geometry before trimming approach meshes; never remove approach geometry unless the replacement layer exists.
+- Normalize patch triangle winding for upward-facing rendering and retain seam samples with a strict convex hull plus ordered boundary-point reinsertion.
+- Stop debug lane/sidewalk vectors at solved junction mouths, draw explicit lane connectors and curved sidewalk returns, and keep one-way arrows outside the junction footprint.
+- Validate road/sidewalk continuity, surface visibility with project materials, acute and tight-angle corners, lane connector direction, Cargo workspace tests/build, GDExtension build, and Godot 4.7.2 runtime behavior.
+- Follow-up: detect sidewalk-return self-intersection/extreme crowding and reduce corner reach/trim sidewalks further when required; do not hide invalid geometry by silently overlapping returns.
