@@ -55,7 +55,7 @@ func _ready() -> void:
 	sunfield_material.set_shader_parameter("pssm_enabled", true)
 	sunfield_material.set_shader_parameter("sunfield_vector_mode", false)
 	sunfield_vector_material = StandardMaterial3D.new()
-	sunfield_vector_material.albedo_color = Color(0.025, 0.035, 0.03, 0.82)
+	sunfield_vector_material.albedo_color = Color(0.10, 0.14, 0.12, 0.42)
 	sunfield_vector_material.roughness = 1.0
 	sunfield_vector_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sunfield_vector_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -209,64 +209,48 @@ func _poll_sunfield_result() -> void:
 	sunfield_material.set_shader_parameter("sunfield_dimensions", Vector2(width, height))
 	sunfield_material.set_shader_parameter("sunfield_cell_size", float(data.cell_size))
 	sunfield_material.set_shader_parameter("sunfield_enabled", sunfield_enabled)
-	var contour_segments: PackedFloat32Array = data.get("contour_segments", PackedFloat32Array())
-	_build_sunfield_vector_mesh(contour_segments)
+	var polygon_triangles: PackedFloat32Array = data.get("polygon_triangles", PackedFloat32Array())
+	_build_sunfield_vector_mesh(polygon_triangles)
 	var shadowed_cells := int(data.get("shadowed_cells", 0))
 	var max_shadow_depth := float(data.get("max_shadow_depth", 0.0))
 	var shadow_percent := 100.0 * float(shadowed_cells) / float(width * height)
 	sunfield_status = "active · %dx%d · %.1f%% shadowed · max %.2fm · %s · #%d" % [width, height, shadow_percent, max_shadow_depth, sunfield_vector_status, result_id]
 
 
-func _build_sunfield_vector_mesh(segments: PackedFloat32Array) -> void:
+func _build_sunfield_vector_mesh(triangles: PackedFloat32Array) -> void:
 	if sunfield_vector_instance == null:
 		return
 
-	# Render every contour segment independently as a narrow world-space ribbon.
-	# This deliberately avoids requiring closed loops: contours that reach the
-	# field boundary or split around complex casters remain visible.
+	# Filled, ground-conforming triangles are generated from the raw shadow-depth
+	# field. There is no stroke width, contour stitching, or polygon loop closure.
 	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var indices := PackedInt32Array()
-	var segment_count := int(segments.size() / 4)
-	if segments.size() % 4 != 0:
-		segment_count = 0
-
-	const HALF_WIDTH := 0.10
-	for i in range(segment_count):
-		var offset := i * 4
-		var a := Vector2(segments[offset], segments[offset + 1])
-		var b := Vector2(segments[offset + 2], segments[offset + 3])
-		var direction := b - a
-		if direction.length_squared() < 0.000001:
-			continue
-		var side := Vector2(-direction.y, direction.x).normalized() * HALF_WIDTH
-		var a_left := a + side
-		var a_right := a - side
-		var b_left := b + side
-		var b_right := b - side
-		var base := vertices.size()
-		for point in [a_left, a_right, b_right, b_left]:
-			var ground_y := float(bridge.get_terrain_height(point.x, point.y))
-			vertices.append(Vector3(point.x, ground_y + 0.075, point.y))
-			normals.append(Vector3.UP)
-		indices.append_array(PackedInt32Array([base, base + 1, base + 2, base, base + 2, base + 3]))
-
-	if indices.is_empty():
+	if triangles.size() % 9 != 0:
 		sunfield_vector_instance.mesh = null
 		sunfield_vector_instance.visible = false
-		sunfield_vector_status = "no segments · %d supplied" % segment_count
+		sunfield_vector_status = "invalid polygon payload · %d floats" % triangles.size()
+		return
+
+	for i in range(0, triangles.size(), 3):
+		vertices.append(Vector3(
+			triangles[i],
+			triangles[i + 1] + 0.035,
+			triangles[i + 2]
+		))
+
+	if vertices.is_empty():
+		sunfield_vector_instance.mesh = null
+		sunfield_vector_instance.visible = false
+		sunfield_vector_status = "no filled polygons · 0 triangles"
 		return
 
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	sunfield_vector_instance.mesh = mesh
 	sunfield_vector_instance.visible = sunfield_enabled and sunfield_vector_mode
-	sunfield_vector_status = "%d contour segments · %d triangles" % [segment_count, indices.size() / 3]
+	sunfield_vector_status = "filled polygons · %d triangles" % (vertices.size() / 3)
 
 
 func _rebuild_changed_chunks(count: Vector2i) -> void:
