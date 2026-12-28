@@ -1,99 +1,83 @@
 # Planned Features — PR execution roadmap
 
-This is the authoritative forward plan. Every outstanding feature from the previous plan is assigned below to a coherent PR. Historical design notes are retained in the archive at the end of this document; if an archived note conflicts with the assignments below, this roadmap wins.
+This is the authoritative forward plan. Historical release notes remain archived below; the active 0.04 sequence takes precedence where older notes conflict.
 
-## Release numbering and update bookkeeping
+## Release numbering and bookkeeping
 
-- Formal release identifier: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`, for example `0.02-4-58-PreAlpha`.
-- The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
-- Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. The graphics closeout is complete through **PR 35 (106): `0.03-35-106-PreAlpha`**. Version **0.04** restarts release numbering at **PR 1 (107)**.
-- Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-35-106-PreAlpha`. Version 0.04 restarts the release counter at 1; update the stamp with every subsequent PR.
-- `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
+- Release identifier format: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`.
+- The release-PR counter resets for a new game version; GitHub PR numbers never reset.
+- Version 0.03 graphics closeout ended at `0.03-35-106-PreAlpha`. Version 0.04 began with PR #107.
+- PR #107 (`0.04-1-107-PreAlpha`) is merged. The next release update is PR #108 (`0.04-2-108-PreAlpha`).
+- Every release PR updates `UPDATES.md`, this roadmap when scope/status changes, and the human-readable version comment immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Do not change the numeric save-format version unless the serialized format changes.
+- `UPDATES.md` records merged work only after GitHub confirms the merge.
 
-## Active release: 0.03 — shadow and graphics overhaul
+## Active release: 0.04 — intersections before full terrain development
 
-### PR 34 (105): `0.03-34-105-PreAlpha` — PSSM-only runtime; SunField retained as legacy
-**Status: draft / implementation in progress.**
+The immediate priority is reliable at-grade road intersections and the geometry around them. Intersections must tolerate modest approach curvature and inclination from the beginning. This does not require a fully editable hilly heightmap system.
 
-- Use the scene's standard Godot PBR terrain material and native DirectionalLight3D PSSM as the only active terrain shadow path.
-- Preserve the calibrated two-split setup: 140m maximum distance, 12% first split, 80% fade start. Do not retune it as part of this rollback.
-- Remove SunField scheduling, result polling, texture creation/upload, terrain shader assignment, graphics-panel toggle/status, and other normal-runtime calls.
-- Keep the Rust SunField algorithm, bridge worker/request implementation, and SunField shader source as legacy code. Do not start the worker thread in normal CityBridge initialization; legacy requests fail closed.
-- Keep the benchmark/caster tooling available. Do not delete SunField code or claim it is production-ready.
-- Validate standard PBR material assignment, native PSSM shadows, save/load, Cargo workspace tests/build, GDExtension build, and Godot 4.7.2 parse/runtime.
+Keep horizontal alignment, vertical profile, graph topology, lane/cross-section geometry, junction surface generation, and terrain modification as separate concerns. The current terrain renderer, chunking, and terrain ray-picking already exist; do not schedule a duplicate renderer/picking rewrite. Full non-flat terrain sources, editing, and persistence follow the intersection and interchange foundations.
 
 ### PR 1 (107): `0.04-1-107-PreAlpha` — Editor road-node shadow cleanup
-**Status: draft / awaiting validation.**
+**Status: merged on 2026-12-28; runtime validation not performed.**
 
-- Disable shadow casting on the road-node marker MultiMesh. These markers are editor/debug visualization, not world geometry.
-- Preserve marker appearance, size, placement, visibility rules, and editor/debug behavior.
-- Do not change road mesh shadows, terrain shadows, or the calibrated native PSSM setup.
-- Validation: Godot 4.7.2 parse/scene-load; confirm markers remain visible but cast no shadows; confirm road and terrain PSSM shadows are unchanged.
+- Disable shadow casting on the road-node marker MultiMesh only.
+- Preserve marker appearance, placement, visibility, and editor/debug behavior.
+- No road geometry, terrain, material, shader, UV, normal, tangent, or PSSM changes.
 
-### PR 2 (108): `0.04-2-108-PreAlpha` — Terrain data/chunk contracts and live-source audit
-**Status: next; audit and implementation scope to be finalized before code changes.**
+### PR 2 (108): `0.04-2-108-PreAlpha` — Road intersection audit and geometry contracts
+**Status: audit and roadmap update in progress.**
 
-**Live-source audit**
-1. Trace terrain ownership from Rust state through bridge accessors into Godot mesh generation, collision/picking, and citizen/road height placement.
-2. Record terrain dimensions, world origin, sample spacing, interpolation contracts, mesh triangle layout, revision tracking, chunking, and LOD behavior as they actually exist.
-3. Trace road graph topology, stable IDs, adjacency, curve baking, cross-section generation, and current elevation/profile support.
-4. Trace road-terrain synchronization and save/load reconstruction. Identify whether road cuts/fills are authoritative data, derived geometry, or not implemented.
-5. Run existing Rust tests/build and Godot 4.7.2 parse/scene-load checks. Record failures without silently folding unrelated repairs into the audit.
+- Record the live-source road graph, curve, elevation, auto-intersection, junction-surface, terrain, bridge, renderer, and save/load behavior.
+- Preserve the existing stable-ID graph, baked curve representation, atomic auto-intersection staging, and current road materials.
+- Establish explicit contracts for connected at-grade junctions versus plan-view crossings, approach boundary ownership, junction surface height continuity, deterministic geometry, and modest slopes/curves.
+- Add no speculative renderer or terrain rewrite. Identify missing regression tests before implementation begins.
 
-**Implementation and acceptance gates**
-- Define authoritative terrain sample storage, world origin/extent, sample spacing, boundary ownership, and coordinate conversion based on the audit.
-- Establish deterministic chunk coordinates, shared-edge rules, revisions, and dirty-region propagation only where the current implementation needs them.
-- Keep height queries consistent with the rendered triangle surface; distinguish bilinear simulation sampling from mesh-surface sampling if both remain necessary.
-- Add tests for boundaries, negative/world-edge coordinates, interpolation, chunk seams, revision changes, and deterministic rebuild inputs.
-- Deliver a source-backed inventory of implemented capabilities, missing capabilities, and known limitations, plus the dependency graph for subsequent terrain and interchange work.
-- Do not introduce a voxel system, broad LOD redesign, or renderer rewrite without a demonstrated requirement.
-
-### PR 3 (109): `0.04-3-109-PreAlpha` — Terrain rendering and terrain-aware picking
+### PR 3 (109): `0.04-3-109-PreAlpha` — Continuous at-grade junction geometry
 **Status: planned; depends on PR 2.**
 
-- Render terrain from authoritative Rust terrain data using bounded chunks and local rebuilds, guided by the PR 2 audit.
-- Establish one terrain ray-picking contract shared by road placement, selection, and future terrain tools.
-- Ensure citizen placement and road height queries use the intended terrain sampling contract.
-- Validate slopes, chunk edges/corners, camera picking, and road/terrain alignment in a deterministic scene.
-- Preserve the existing Godot PBR material and native PSSM configuration.
+- Replace the single flat, averaged-height junction fan with a deterministic surface generated from the actual approach cross-sections and their endpoint elevations.
+- Support three- and four-arm junctions, skewed/unequal road profiles, and curved approaches.
+- Preserve positional continuity between each road strip and the junction boundary; avoid gaps, overlaps, degenerate triangles, and inconsistent winding.
+- Support modest approach grades and gentle terrain inclination without requiring full terrain editing or grade-separated roads.
+- Add deterministic geometry tests and a small Godot inspection layout. Preserve existing road materials and PSSM.
 
-### PR 4 (110): `0.04-4-110-PreAlpha` — Terrain persistence and transactional edits
-**Status: planned; final save representation depends on PR 2.**
+### PR 4 (110): `0.04-4-110-PreAlpha` — Road vertical profiles and crossing topology
+**Status: planned; depends on PR 3.**
 
-- Choose and document whether saves store full edited height data or source terrain plus deterministic edit deltas.
-- Add versioned terrain save/load and rebuild derived chunk/mesh/collision data after loading.
-- Add deterministic terrain edit operations with affected-region revisions and bounded rebuilds.
-- Keep undo records at the operation/stroke boundary; do not store generated meshes as terrain truth.
-- Validate save/load round trips, edit determinism, edge edits, and recovery from invalid terrain data.
+- Make vertical profiles an explicit, independently sampled input alongside horizontal Bézier alignment.
+- Distinguish a connected at-grade junction from a geometric crossing at different elevations; automatic 2D crossing detection must not silently connect a future overpass.
+- Define grade continuity, junction elevation compatibility, and explicit connection/transition rules.
+- Keep the initial supported grade envelope modest and measurable; defer extreme grades and full road-elevation editing UX.
+- Add profile, grade, crossing, connectivity, and save/load tests.
 
-### PR 5 (111): `0.04-5-111-PreAlpha` — Road elevation profiles and grade-separated topology
-**Status: planned; depends on terrain and road contracts established in PRs 2–4.**
+### PR 5 (111): `0.04-5-111-PreAlpha` — Interchange geometry foundations
+**Status: planned; depends on PR 4.**
 
-- Separate horizontal road curve geometry from vertical elevation profiles.
-- Define explicit at-grade, elevated/bridge, and below-grade/tunnel relationships without encoding them as special curve shapes.
-- Preserve stable road IDs and deterministic graph connectivity; distinguish geometric crossings from connected junctions.
-- Add grade, clearance, and connectivity tests before generating interchange meshes.
-- Keep road profile/cross-section data authoritative and data-driven.
+- Generate ramps, merges/diverges, bridge decks, and underpasses from explicit topology and vertical profiles.
+- Keep ramp alignment, grade, lane/cross-section allocation, and junction connectivity separate.
+- Define deterministic joins and surface ownership at ramp/mainline transitions.
+- Validate clearance, continuity, winding/normals, cross-section transitions, graph connectivity, and invalid/degenerate geometry.
 
-### PR 6 (112): `0.04-6-112-PreAlpha` — Interchange geometry foundations
-**Status: planned; depends on PR 5.**
+### PR 6 (112): `0.04-6-112-PreAlpha` — Non-flat terrain sources and persistence
+**Status: planned; follows the intersection/interchange foundations.**
 
-- Generate ramps, merges/diverges, bridge decks, and underpasses from explicit topology and elevation inputs.
-- Keep horizontal alignment, vertical grade, lane/cross-section allocation, and junction topology as separate inputs.
-- Define surface ownership and deterministic joins at ramp/mainline transitions; avoid mesh-only connections that are not represented in the road graph.
-- Validate clearance, continuity, winding/normals, cross-section transitions, and invalid/degenerate geometry with a deterministic geometry corpus.
+- Extend the existing flat-only terrain source to deterministic non-flat input, beginning with bounded test terrain and heightmap/procedural source support.
+- Preserve the existing Rust-owned height grid, chunk mesh generation, per-chunk revisions, exact terrain raycast, and Godot PBR/PSSM renderer.
+- Choose a versioned save representation for terrain source plus edits (or another explicitly justified representation); rebuild derived chunks after load.
+- Implement terrain edit operations and road cut/fill requests only after surface ownership and road profile contracts are established.
+- Validate interpolation, rendered-triangle sampling, chunk seams, edit/revert behavior, save/load, and road/terrain transitions.
 
 ### PR 7 (113): `0.04-7-113-PreAlpha` — Terrain/interchange integration and representative layout
-**Status: planned; depends on PRs 2–6.**
+**Status: planned; depends on PRs 3–6.**
 
-- Integrate terrain cuts/fills, embankments, bridge decks, and underpasses without allowing road geometry to overwrite authoritative terrain samples.
-- Build one deterministic layout containing sloped terrain, an at-grade junction, an overpass, ramps, and an underpass.
-- Validate terrain-road seams, vertical clearance, graph connectivity, save/load, local rebuild behavior, and failure recovery.
-- Profile Rust generation, bridge transfer, Godot mesh rebuild, draw calls, and frame-time percentiles on the same representative layout.
-- Only address graphics issues that demonstrably prevent geometry inspection or functional validation.
+- Integrate terrain slopes, cuts/fills, embankments, bridge decks, and underpasses without allowing road meshes to overwrite authoritative terrain samples.
+- Build a deterministic test layout containing a mild terrain slope, curved approaches, at-grade intersections, an overpass, ramps, and an underpass.
+- Validate road/junction/terrain seams, vertical clearance, graph connectivity, save/load, local rebuild behavior, and failure recovery.
+- Profile Rust generation, bridge transfer, Godot mesh rebuild, draw calls, and frame-time percentiles on the same layout.
+- Only address graphics issues that demonstrably block geometry inspection or functional validation.
 
-**Road-following movement remains a subsequent milestone.** It should consume the validated graph and lane/elevation geometry rather than being mixed into the initial terrain/interchange foundation.
+**Road-following movement remains a later milestone.** It should consume the validated graph, junction connectivity, lane geometry, and elevation profiles rather than being mixed into initial intersection generation.
+
 
 
 ### PR 33 (104): `0.03-33-104-PreAlpha` — Raster-only SunField and bleed correction
