@@ -26,7 +26,7 @@ fn push_quad(positions:&mut Vec<Vector3>,normals:&mut Vec<Vector3>,uvs:&mut Vec<
  let base=positions.len() as i32;
  // Keep lighting normals upward even though Godot's front-face winding has
  // the opposite cross-product sign in the XZ plane.
- let n=if n.y.abs()>1e-5 { Vector3::new(0.0,1.0,0.0) } else { n.normalized() };
+ let n=if n.y < -1e-5 { -n.normalized() } else { n.normalized() };
  for p in q{positions.push(p);normals.push(n);uvs.push(Vector2::new(p.x,p.z));}
  indices.extend_from_slice(&[base,base+1,base+2,base,base+2,base+3]);
 }
@@ -1311,7 +1311,7 @@ impl CityBridge {
                     computed_normal = -computed_normal;
                 }
                 let normal = if computed_normal.length_squared() > 1e-8 {
-                    Vector3::new(0.0, 1.0, 0.0)
+                    -computed_normal.normalized()
                 } else {
                     Vector3::new(0.0, 1.0, 0.0)
                 };
