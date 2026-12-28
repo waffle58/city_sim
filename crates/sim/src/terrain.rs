@@ -275,6 +275,36 @@ impl Terrain {
         (top + (bottom - top) * ty) * HEIGHT_UNIT
     }
 
+    /// Height on the exact base-LOD triangle surface emitted by `chunk_mesh`.
+    ///
+    /// Each terrain cell is triangulated as [a,b,c] and [b,d,c], where
+    /// a=(0,0), b=(1,0), c=(0,1), d=(1,1). This deliberately differs from
+    /// `height_at`, which returns a bilinear patch and is retained for callers
+    /// that need smooth bilinear interpolation rather than rendered-mesh height.
+    pub fn height_at_mesh_surface(&self, wx: f32, wz: f32) -> f32 {
+        if self.cols < 2 || self.rows < 2 {
+            return 0.0;
+        }
+        let fx = ((wx - self.origin[0]) / self.cell_size)
+            .clamp(0.0, (self.cols - 1) as f32);
+        let fz = ((wz - self.origin[1]) / self.cell_size)
+            .clamp(0.0, (self.rows - 1) as f32);
+        let x0 = (fx.floor() as i32).min(self.cols as i32 - 2);
+        let z0 = (fz.floor() as i32).min(self.rows as i32 - 2);
+        let tx = fx - x0 as f32;
+        let tz = fz - z0 as f32;
+        let a = self.raw_at(x0, z0) as f32 * HEIGHT_UNIT;
+        let b = self.raw_at(x0 + 1, z0) as f32 * HEIGHT_UNIT;
+        let c = self.raw_at(x0, z0 + 1) as f32 * HEIGHT_UNIT;
+        let d = self.raw_at(x0 + 1, z0 + 1) as f32 * HEIGHT_UNIT;
+
+        if tx + tz <= 1.0 {
+            a + tx * (b - a) + tz * (c - a)
+        } else {
+            (1.0 - tz) * b + (tx + tz - 1.0) * d + (1.0 - tx) * c
+        }
+    }
+
     /// Raw slope gradient (raw height units per cell) at a vertex.
     pub fn raw_slope_at(&self, x: i32, y: i32) -> (i32, i32) {
         let x = x.clamp(1, self.cols as i32 - 2);
@@ -583,6 +613,31 @@ mod tests {
         assert!(close(t.height_at(-0.5, 0.0), 5.0));
         assert!(close(t.height_at(-100.0, -100.0), 0.0));
         assert!(close(t.height_at(100.0, 100.0), 0.0));
+    }
+
+    #[test]
+    fn mesh_surface_height_matches_chunk_triangle_interpolation_not_bilinear_patch() {
+        let mut terrain = Terrain::flat(1, 1, 1.0, 0);
+        terrain.set_raw(1, 0, 100);
+        terrain.set_raw(0, 1, 200);
+        terrain.set_raw(1, 1, 0);
+
+        // The rendered mesh uses triangle [b,d,c] for this point.
+        let expected = 0.25 * 5.0 + 0.5 * 0.0 + 0.25 * 10.0;
+        assert!(close(terrain.height_at_mesh_surface(0.75, 0.75), expected));
+        assert!(!close(terrain.height_at(0.75, 0.75), expected));
+    }
+
+    #[test]
+    fn mesh_surface_height_matches_rendered_triangle_on_both_halves() {
+        let mut terrain = Terrain::flat(1, 1, 2.0, 0);
+        terrain.set_raw(1, 0, 100);
+        terrain.set_raw(0, 1, 200);
+        terrain.set_raw(1, 1, 300);
+        let a = terrain.height_at_mesh_surface(0.5, 0.5);
+        let b = terrain.height_at_mesh_surface(1.5, 1.5);
+        assert!(close(a, 3.75));
+        assert!(close(b, 11.25));
     }
 
     #[test]

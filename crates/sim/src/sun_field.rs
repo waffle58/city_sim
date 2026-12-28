@@ -221,11 +221,11 @@ impl SunField {
 
     /// Build a filled triangle mesh for the shadowed portion of the field.
     ///
-    /// The scalar field is clipped independently inside each grid cell. Each cell
-    /// is split into four triangles around a shared center sample, then each
-    /// triangle is clipped against the shadow-depth threshold. This avoids fragile
-    /// global contour stitching, handles disconnected regions and field edges,
-    /// and preserves linearly interpolated boundaries without dilating the mask.
+    /// Each cell is represented by two consistently shared-edge triangles.
+    /// Ambiguous saddle cells choose their diagonal using the bilinear
+    /// asymptotic-decider determinant, avoiding an invented center sample.
+    /// Clipping is performed against the same piecewise-linear scalar field,
+    /// so neighboring cells calculate identical intersections on shared edges.
     ///
     /// Each output record contains three world-space XYZ vertices (9 floats).
     pub fn shadow_polygon_triangles(&self, threshold: f32) -> Vec<[f32; 9]> {
@@ -242,12 +242,8 @@ impl SunField {
         }
 
         fn crossing(a: Sample, b: Sample, threshold: f32) -> Sample {
-            let delta = b.depth - a.depth;
-            let t = if delta.abs() <= f32::EPSILON {
-                0.5
-            } else {
-                ((threshold - a.depth) / delta).clamp(0.0, 1.0)
-            };
+            let t = ((threshold - a.depth) / (b.depth - a.depth))
+                .clamp(0.0, 1.0);
             Sample {
                 x: a.x + (b.x - a.x) * t,
                 z: a.z + (b.z - a.z) * t,
@@ -256,8 +252,6 @@ impl SunField {
             }
         }
 
-        // Fixed-size stack buffer: this runs once or more per grid cell and
-        // must not allocate a temporary Vec for every clipped triangle.
         fn clip_triangle(triangle: [Sample; 3], threshold: f32) -> ([Sample; 4], usize) {
             let mut output = [triangle[0]; 4];
             let mut count = 0usize;
@@ -296,32 +290,39 @@ impl SunField {
                 let tr = sample(x + 1, z);
                 let br = sample(x + 1, z + 1);
                 let bl = sample(x, z + 1);
-                let center = Sample {
-                    x: (tl.x + tr.x + br.x + bl.x) * 0.25,
-                    z: (tl.z + tr.z + br.z + bl.z) * 0.25,
-                    y: (tl.y + tr.y + br.y + bl.y) * 0.25,
-                    depth: (tl.depth + tr.depth + br.depth + bl.depth) * 0.25,
+                let values = [
+                    tl.depth - threshold,
+                    tr.depth - threshold,
+                    br.depth - threshold,
+                    bl.depth - threshold,
+                ];
+                let case_index = (if values[0] > 0.0 { 1 } else { 0 })
+                    | ((if values[1] > 0.0 { 1 } else { 0 }) << 1)
+                    | ((if values[2] > 0.0 { 1 } else { 0 }) << 2)
+                    | ((if values[3] > 0.0 { 1 } else { 0 }) << 3);
+                if case_index == 0 {
+                    continue;
+                }
+
+                // Default diagonal matches the terrain mesh's [a,b,c]/[b,d,c]
+                // cell split. For saddle cases 5 and 10, select the diagonal
+                // that connects the sign selected by the bilinear asymptotic
+                // decider. Q == 0 is an exact saddle; use the default diagonal
+                // as a deterministic tie-break.
+                let q = values[0] * values[2] - values[1] * values[3];
+                let use_tl_br = match case_index {
+                    5 | 10 if q > 0.0 => true,
+                    5 | 10 if q < 0.0 => false,
+                    5 | 10 => true,
+                    _ => true,
+                };
+                let cell_triangles = if use_tl_br {
+                    [[tl, tr, br], [tl, br, bl]]
+                } else {
+                    [[tl, tr, bl], [tr, br, bl]]
                 };
 
-                let all_inside = tl.depth > threshold && tr.depth > threshold
-                    && br.depth > threshold && bl.depth > threshold;
-                let all_outside = tl.depth <= threshold && tr.depth <= threshold
-                    && br.depth <= threshold && bl.depth <= threshold;
-                if all_inside {
-                    triangles.push([tl.x, tl.y, tl.z, tr.x, tr.y, tr.z, br.x, br.y, br.z]);
-                    triangles.push([tl.x, tl.y, tl.z, br.x, br.y, br.z, bl.x, bl.y, bl.z]);
-                    continue;
-                }
-                if all_outside && center.depth <= threshold {
-                    continue;
-                }
-
-                for triangle in [
-                    [tl, tr, center],
-                    [tr, br, center],
-                    [br, bl, center],
-                    [bl, tl, center],
-                ] {
+                for triangle in cell_triangles {
                     let (clipped, count) = clip_triangle(triangle, threshold);
                     if count < 3 {
                         continue;
@@ -482,6 +483,50 @@ mod tests {
     }
 
     #[test]
+    fn polygon_coverage_matches_single_corner_linear_reference() {
+        let mut f = field(2, 2, vec![0.0; 4]);
+        f.ceiling = vec![2.0, 0.0, 0.0, 0.0];
+        let triangles = f.shadow_polygon_triangles(1.0);
+        assert_eq!(triangles.len(), 2);
+
+        let mut covered_area = 0.0f32;
+        for triangle in triangles {
+            let ax = triangle[0];
+            let az = triangle[2];
+            let bx = triangle[3];
+            let bz = triangle[5];
+            let cx = triangle[6];
+            let cz = triangle[8];
+            let twice_area = ((bx - ax) * (cz - az) - (bz - az) * (cx - ax)).abs();
+            covered_area += twice_area * 0.5;
+            for vertex in triangle.chunks_exact(3) {
+                assert!((0.0..=1.0).contains(&vertex[0]));
+                assert!((0.0..=1.0).contains(&vertex[2]));
+            }
+        }
+
+        // The scalar field is linear on each source triangle. With one corner
+        // at depth 2 and the other three at 0, threshold 1 cuts each half-cell
+        // to a triangle with half the original edge lengths: total area 0.25.
+        assert!((covered_area - 0.25).abs() < 1.0e-6);
+    }
+
+    #[test]
+    fn polygon_saddle_uses_asymptotic_decider_for_connectivity() {
+        // Strong positive diagonal: the two shadowed corners connect across
+        // the TL-BR diagonal, so both source triangles are clipped into quads.
+        let mut connected = field(2, 2, vec![0.0; 4]);
+        connected.ceiling = vec![10.0, 0.0, 0.0, 10.0];
+        assert_eq!(connected.shadow_polygon_triangles(1.0).len(), 4);
+
+        // Weak positive diagonal: the negative corners connect instead and
+        // the two shadowed corners remain separate triangles.
+        let mut disconnected = field(2, 2, vec![0.0; 4]);
+        disconnected.ceiling = vec![1.1, 0.0, 0.0, 1.1];
+        assert_eq!(disconnected.shadow_polygon_triangles(1.0).len(), 2);
+    }
+
+    #[test]
     fn polygon_mesh_covers_shadowed_samples_and_stays_inside_field() {
         let mut heights = vec![0.0; 5 * 5];
         heights[2 * 5 + 2] = 10.0;
@@ -526,6 +571,40 @@ mod tests {
         assert_eq!(f.ceilings()[1 * 7 + 0], 0.0);
         assert_eq!(f.ceilings()[1 * 7 + 1], 10.0);
         assert!(f.ceilings()[1 * 7 + 2] > 9.0);
+    }
+
+    #[test]
+    fn directional_projection_matches_analytic_displacement_in_all_octants() {
+        let elevation = 0.35f32;
+        let expected_cases = [
+            (1isize, 0isize),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (1, 1),
+            (1, -1),
+            (-1, 1),
+            (-1, -1),
+        ];
+
+        for (dx, dz) in expected_cases {
+            let mut heights = vec![0.0; 7 * 7];
+            let receiver_x = 3usize;
+            let receiver_z = 3usize;
+            let caster_x = (receiver_x as isize + dx) as usize;
+            let caster_z = (receiver_z as isize + dz) as usize;
+            heights[caster_z * 7 + caster_x] = 12.0;
+
+            let mut f = field(7, 7, heights);
+            let ceiling = f.rebuild([dx as f32, dz as f32], elevation).unwrap();
+            let horizontal_distance = ((dx * dx + dz * dz) as f32).sqrt();
+            let expected = 12.0 - horizontal_distance * elevation.tan();
+            let actual = ceiling[receiver_z * 7 + receiver_x];
+            assert!(
+                (actual - expected).abs() < 1.0e-4,
+                "direction ({dx}, {dz}) projected {actual}, expected {expected}"
+            );
+        }
     }
 
     #[test]

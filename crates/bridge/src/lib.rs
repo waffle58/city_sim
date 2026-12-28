@@ -579,14 +579,14 @@ impl CityBridge {
             let world_z = origin[1] + z as f32 * cell_size;
             for x in 0..width {
                 let world_x = origin[0] + x as f32 * cell_size;
-                heights.push(terrain.height_at(world_x, world_z));
+                heights.push(terrain.height_at_mesh_surface(world_x, world_z));
             }
         }
 
         // Stamp site footprints by testing cell centers against the actual
         // footprint. This avoids floor/ceil expansion at every edge.
         for site in &s.sites {
-            let top = terrain.height_at(site.pos[0], site.pos[1]) + 6.0;
+            let top = terrain.height_at_mesh_surface(site.pos[0], site.pos[1]) + 6.0;
             let min_x = (((site.pos[0] - 1.5 - origin[0]) / cell_size).floor() as i32).max(0);
             let max_x = (((site.pos[0] + 1.5 - origin[0]) / cell_size).ceil() as i32).min(width as i32 - 1);
             let min_z = (((site.pos[1] - 1.5 - origin[1]) / cell_size).floor() as i32).max(0);
@@ -682,9 +682,26 @@ impl CityBridge {
         out.set("max_shadow_depth", result.max_shadow_depth);
         out.set("error", result.error.unwrap_or_default());
         out.set("ceilings", &PackedFloat32Array::from(result.ceilings.as_slice()));
-        let polygon_values: Vec<f32> = result.polygon_triangles.iter()
+        // Polygon X/Z intersections come from the worker's scalar field.
+        // Re-evaluate their Y coordinates against the exact base-LOD terrain
+        // triangles before upload; interpolating the 1m field samples can put
+        // vertices off the rendered terrain plane.
+        let mut polygon_values: Vec<f32> = result.polygon_triangles.iter()
             .flat_map(|triangle| triangle.iter().copied())
             .collect();
+        if let Some(sim) = &self.sim {
+            if sim.terrain.revision == result.terrain_revision {
+                for triangle in polygon_values.chunks_exact_mut(9) {
+                    for vertex in 0..3 {
+                        let offset = vertex * 3;
+                        triangle[offset + 1] = sim.terrain.height_at_mesh_surface(
+                            triangle[offset],
+                            triangle[offset + 2],
+                        );
+                    }
+                }
+            }
+        }
         out.set("polygon_triangles", &PackedFloat32Array::from(polygon_values.as_slice()));
         out
     }
