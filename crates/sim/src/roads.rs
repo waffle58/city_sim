@@ -2430,7 +2430,9 @@ mod tests {
             let end = roads.add_node(*position);
             let segment = roads.add_segment(center, end, profile_id).unwrap();
             roads.get_segment_mut(segment).unwrap().elevation =
-                ElevationMode::Fixed { a: *grade, b: *grade + 0.1 };
+                // All four segments share this node at their A endpoint, so its height must agree.
+                // Put the varying grade at each far endpoint instead.
+                ElevationMode::Fixed { a: 0.0, b: *grade + 0.1 };
         }
         let terrain = Terrain::default_world();
         let first = roads.junction_triangles(center, &terrain).unwrap();
