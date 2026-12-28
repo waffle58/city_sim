@@ -1280,12 +1280,6 @@ impl CityBridge {
                         let (r0,r1)=(corner.road[i-1],corner.road[i]);
                         let (a0,a1)=(corner.walk_inner[i-1],corner.walk_inner[i]);
                         let (b0,b1)=(corner.walk_outer[i-1],corner.walk_outer[i]);
-                        // The area between the carriageway patch and the
-                        // independently trimmed sidewalk is still roadway, not
-                        // a broad concrete slab. Keep it asphalt; the curb face
-                        // itself remains concrete and follows the sidewalk edge.
-                        push_quad(&mut asphalt_positions,&mut asphalt_normals,&mut asphalt_uvs,&mut asphalt_indices,
-                            [v(r0,0.002),v(r1,0.002),v(a1,0.002),v(a0,0.002)]);
                         // Build a shaped curb profile instead of a flat vertical slab.
                         // The lower edge is pulled toward the roadway by the configured
                         // curb width; the upper bevel rounds into the sidewalk surface.
@@ -1297,6 +1291,8 @@ impl CityBridge {
                             [inner[0]+dx*scale,inner[1],inner[2]+dz*scale]
                         };
                         let c0=curb_base(r0,a0); let c1=curb_base(r1,a1);
+                        // Asphalt owns the apron up to the curb's road-side foot;
+                        // it must not continue underneath the bevel or sidewalk.
                         let bevel_start=corner.curb_height*0.78;
                         let bevel_inset=corner.curb_width*0.18;
                         let bevel_point=|base:[f32;3],top:[f32;3]| {
@@ -1306,6 +1302,8 @@ impl CityBridge {
                             [top[0]+dx*scale,top[1],top[2]+dz*scale]
                         };
                         let m0=bevel_point(c0,a0); let m1=bevel_point(c1,a1);
+                        push_quad(&mut asphalt_positions,&mut asphalt_normals,&mut asphalt_uvs,&mut asphalt_indices,
+                            [v(r0,0.002),v(r1,0.002),v(c1,0.002),v(c0,0.002)]);
                         push_quad(&mut concrete_positions,&mut concrete_normals,&mut concrete_uvs,&mut concrete_indices,
                             [v(c0,0.0),v(c1,0.0),v(m1,bevel_start),v(m0,bevel_start)]);
                         push_quad(&mut concrete_positions,&mut concrete_normals,&mut concrete_uvs,&mut concrete_indices,
