@@ -1501,7 +1501,7 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 
 
 ## PR 27 (98): `0.03-27-98-PreAlpha` — SunField projection and receiver correctness
-**Status: draft / implementation in progress.**
+**Status: merged.**
 
 - Use `Terrain::height_at_mesh_surface` for SunField height snapshots. The function exactly interpolates the base terrain mesh's documented triangle split; keep the existing bilinear `height_at` unchanged for other callers.
 - Test directional projection against analytic geometry in all eight horizontal octants. Do not change sweep direction signs absent a demonstrated mismatch.
@@ -1514,8 +1514,18 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 
 
 ## PR 28 (99): `0.03-28-99-PreAlpha` — Terrain mesh sampling test correction
-**Status: draft / awaiting validation.**
+**Status: merged.**
 
 - `Terrain::flat()` centers its world extent around the origin. Tests must translate local cell coordinates by `terrain.origin` before calling world-space height samplers.
 - The one-cell test previously queried outside the terrain, triggering intentional edge clamping. The two-half-cell test also had an incorrect second-triangle expected height; corrected to 10.0.
 - Production interpolation code is unchanged. Validate with `cargo test --workspace`.
+
+
+## PR 29 (100): `0.03-29-100-PreAlpha` — SunField vector depth-overlap correction
+**Status: draft / awaiting Godot runtime validation.**
+
+- Godot 4.7 Forward+ uses reverse-Z. Its default depth test rejects a fragment at exactly the same depth as an existing opaque fragment. The vector overlay is alpha blended and deliberately coplanar with terrain, making this a direct candidate for the observed holes/fragments.
+- The vector fragment shader now advances its output depth by exactly one representable float32 step toward the camera. This avoids an arbitrary world-space mesh lift and preserves depth testing against foreground casters.
+- No polygon topology, scalar interpolation, threshold, smoothing, or raster path changes in this isolated fix.
+- Validate in Godot 4.7.2 with flat terrain, slopes, box/sphere/ellipsoid casters, camera angle changes, and foreground occlusion. If holes remain, capture a depth diagnostic before changing polygon mathematics.
+- References: https://docs.godotengine.org/en/4.7/tutorials/shaders/shader_reference/spatial_shader.html and https://docs.godotengine.org/en/4.7/engine_details/architecture/internal_rendering_architecture.html.
