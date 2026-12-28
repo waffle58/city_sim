@@ -12,8 +12,15 @@ fn road_grade_normal(tangent: [f32; 2], before_height: f32, after_height: f32, s
 }
 
 /// Emit a quad only when it has a finite, non-degenerate normal.
-fn push_quad(positions:&mut Vec<Vector3>,normals:&mut Vec<Vector3>,uvs:&mut Vec<Vector2>,indices:&mut Vec<i32>,q:[Vector3;4]){
- let n=(q[2]-q[0]).cross(q[3]-q[1]);if !n.is_finite()||n.length_squared()<=1e-10{return;}
+fn push_quad(positions:&mut Vec<Vector3>,normals:&mut Vec<Vector3>,uvs:&mut Vec<Vector2>,indices:&mut Vec<i32>,mut q:[Vector3;4]){
+ let mut n=(q[2]-q[0]).cross(q[3]-q[1]);
+ if !n.is_finite()||n.length_squared()<=1e-10{return;}
+ // Flat road/sidewalk quads must face upward. Vertical curb faces retain
+ // their horizontal outward normal and are not affected by this correction.
+ if n.y < -1e-5 {
+  q.swap(1,3);
+  n=-n;
+ }
  let base=positions.len() as i32;let n=n.normalized();
  for p in q{positions.push(p);normals.push(n);uvs.push(Vector2::new(p.x,p.z));}
  indices.extend_from_slice(&[base,base+1,base+2,base,base+2,base+3]);
