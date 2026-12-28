@@ -1,5 +1,15 @@
 # Project Updates
 
+## 2026-12-28 — PR 118: Align junction sidewalk debug and cross-section materials (in review)
+
+**What changed**
+- Draw one sidewalk debug centerline halfway between the generated inner and outer sidewalk return curves instead of outlining both boundaries.
+- Render the widened transition between the carriageway junction patch and the independently trimmed curb edge as asphalt, not a broad concrete slab. Keep the curb face concrete and the sidewalk surface separate.
+- This is a material/cross-section alignment correction; curb slope/profile geometry and robust crowded-return collision handling remain follow-ups.
+
+**Validation**
+- Source changes committed for review. Cargo tests/build, GDExtension build, and Godot 4.7.2 visual validation remain pending.
+
 ## 2026-12-28 — PR 117: Correct junction winding and adaptive sidewalk returns (in review)
 
 **What changed**

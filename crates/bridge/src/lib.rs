@@ -1280,7 +1280,11 @@ impl CityBridge {
                         let (r0,r1)=(corner.road[i-1],corner.road[i]);
                         let (a0,a1)=(corner.walk_inner[i-1],corner.walk_inner[i]);
                         let (b0,b1)=(corner.walk_outer[i-1],corner.walk_outer[i]);
-                        push_quad(&mut concrete_positions,&mut concrete_normals,&mut concrete_uvs,&mut concrete_indices,
+                        // The area between the carriageway patch and the
+                        // independently trimmed sidewalk is still roadway, not
+                        // a broad concrete slab. Keep it asphalt; the curb face
+                        // itself remains concrete and follows the sidewalk edge.
+                        push_quad(&mut asphalt_positions,&mut asphalt_normals,&mut asphalt_uvs,&mut asphalt_indices,
                             [v(r0,0.002),v(r1,0.002),v(a1,0.002),v(a0,0.002)]);
                         push_quad(&mut concrete_positions,&mut concrete_normals,&mut concrete_uvs,&mut concrete_indices,
                             [v(a0,0.0),v(a1,0.0),v(a1,corner.curb_height),v(a0,corner.curb_height)]);
@@ -1604,13 +1608,20 @@ impl CityBridge {
             }
         }
         for corner in sidewalk_corners {
-            for curve in [&corner.walk_inner, &corner.walk_outer] {
-                for pair in curve.windows(2) {
-                    let a = pair[0];
-                    let b = pair[1];
-                    sidewalk_lines.push(Vector3::new(a[0], a[1] + H_OFF, a[2]));
-                    sidewalk_lines.push(Vector3::new(b[0], b[1] + H_OFF, b[2]));
-                }
+            // The sidewalk debug path represents the pedestrian centerline,
+            // not both edges of the paved strip.
+            let centerline: Vec<[f32; 3]> = corner.walk_inner.iter()
+                .zip(corner.walk_outer.iter())
+                .map(|(inner, outer)| [
+                    (inner[0] + outer[0]) * 0.5,
+                    (inner[1] + outer[1]) * 0.5,
+                    (inner[2] + outer[2]) * 0.5,
+                ]).collect();
+            for pair in centerline.windows(2) {
+                let a = pair[0];
+                let b = pair[1];
+                sidewalk_lines.push(Vector3::new(a[0], a[1] + H_OFF, a[2]));
+                sidewalk_lines.push(Vector3::new(b[0], b[1] + H_OFF, b[2]));
             }
         }
 

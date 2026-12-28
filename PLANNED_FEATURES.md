@@ -1688,3 +1688,10 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Validate 3-, 4-, 5-, 6-, and 8-arm junctions; 10-degree and other acute approaches; asymmetric sidewalk widths; curved and short approaches; and combinations of crowded arms. Check that sidewalk curves do not cross or fold, road surfaces remain unchanged, and debug paths match rendered trims.
 - Add filler-zone geometry (hatching/road markings) as a later presentation layer after the sidewalk/road trim boundaries are stable; filler must not overlap sidewalks or replace surface ownership.
 - Run focused junction tests, `cargo test --workspace`, GDExtension build, and Godot 4.7.2 runtime/visual inspection before merge.
+
+
+### PR 118 (planned/in review): `0.04-12-118-PreAlpha` — Sidewalk debug centerline and junction cross-section alignment
+- Debug sidewalk connectors must represent the pedestrian centerline (midpoint between inner and outer boundaries), not render both sidewalk edges as a path.
+- Keep the transition between the road patch and independently trimmed curb edge road-colored; concrete belongs to the curb face and sidewalk surface, not a wide wedge across asphalt.
+- Follow-up: implement explicit curb profile transitions with a sloped/beveled face and validate that curb, sidewalk inner edge, and approach-side cross-sections meet at identical endpoints/heights. Stress 10-degree approaches, opposite-side asymmetry, short links, and multi-arm intersections. Add filler markings only after these ownership boundaries are stable.
+- Run focused junction tests, `cargo test --workspace`, GDExtension build, and Godot 4.7.2 runtime inspection before merge.
