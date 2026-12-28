@@ -266,6 +266,7 @@ struct SunFieldResult {
     caster_revision: u32,
     ceilings: Vec<f32>,
     contour_segments: Vec<[f32; 4]>,
+    polygon_triangles: Vec<[f32; 9]>,
     shadowed_cells: usize,
     max_shadow_depth: f32,
     error: Option<String>,
@@ -298,6 +299,7 @@ fn run_sunfield_worker(
                     // before contour extraction immutably reads the field.
                     let ceilings = ceilings.to_vec();
                     let contour_segments = field.shadow_contour_segments(0.24);
+                    let polygon_triangles = field.shadow_polygon_triangles(0.045);
                     let mut shadowed_cells = 0usize;
                     let mut max_shadow_depth = 0.0f32;
                     for (ceiling, ground) in ceilings.iter().zip(ground_heights.iter()) {
@@ -318,6 +320,7 @@ fn run_sunfield_worker(
                         caster_revision: job.caster_revision,
                         ceilings,
                         contour_segments,
+                        polygon_triangles,
                         shadowed_cells,
                         max_shadow_depth,
                         error: None,
@@ -686,6 +689,10 @@ impl CityBridge {
             .flat_map(|segment| segment.iter().copied())
             .collect();
         out.set("contour_segments", &PackedFloat32Array::from(contour_values.as_slice()));
+        let polygon_values: Vec<f32> = result.polygon_triangles.iter()
+            .flat_map(|triangle| triangle.iter().copied())
+            .collect();
+        out.set("polygon_triangles", &PackedFloat32Array::from(polygon_values.as_slice()));
         out
     }
 
