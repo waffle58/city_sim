@@ -1380,3 +1380,15 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Keep subsequent graphics work minimal. The next implementation priority is terrain and road interchanges, which have been deferred too long. Graphics changes should be limited to concrete blockers for those systems; no broad material/texture overhaul or new renderer work. Keep SunField legacy unless PSSM's range or cost becomes a demonstrated limitation.
 - Version: `0.03-34-105-PreAlpha`.
 - Validation required: Cargo workspace tests/build, GDExtension build, Godot 4.7.2 parse/scene load, and runtime confirmation that terrain receives standard PBR plus native PSSM with no SunField requests or uploads.
+
+
+## Pending — PR #106: Safe road-material compatibility and graphics closeout
+
+**Status: draft / awaiting validation.**
+
+- Keep the existing asphalt, concrete, marking, and sidewalk material resources unchanged; no shader, texture, UV, normal, or color changes are included.
+- Preserve the existing guarded tangent-generation path: tangents are generated only when normals and UVs match the vertex count; otherwise the renderer warns and uses the original arrays.
+- Remove the obsolete road-to-SunField caster submission from the road rebuild path. It is not part of active PSSM rendering and must not be called while SunField is legacy.
+- Align the scene's serialized DirectionalLight3D shadow distance with the existing UI/runtime PSSM baseline at 140m (two splits, 12% first split, 80% fade start).
+- No material assets or road geometry are altered. Version: `0.03-35-106-PreAlpha`.
+- Validation: inspect material resource references; run Godot 4.7.2 parse/scene load and road rebuild; visually compare asphalt/concrete/markings/sidewalks before and after; confirm PSSM remains enabled and no SunField road submission occurs.
