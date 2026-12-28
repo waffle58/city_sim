@@ -7,7 +7,7 @@ This is the authoritative forward plan. Historical release notes remain archived
 - Release identifier format: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`.
 - The release-PR counter resets for a new game version; GitHub PR numbers never reset.
 - Version 0.03 graphics closeout ended at `0.03-35-106-PreAlpha`. Version 0.04 began with PR #107.
-- PR #107 (`0.04-1-107-PreAlpha`) is merged. The next release update is PR #108 (`0.04-2-108-PreAlpha`).
+- PR #107 (`0.04-1-107-PreAlpha`) and PR #108 (`0.04-2-108-PreAlpha`) are merged. PR #109 is the current `0.04-3-109-PreAlpha` implementation.
 - Every release PR updates `UPDATES.md`, this roadmap when scope/status changes, and the human-readable version comment immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Do not change the numeric save-format version unless the serialized format changes.
 - `UPDATES.md` records merged work only after GitHub confirms the merge.
 
@@ -25,7 +25,7 @@ Keep horizontal alignment, vertical profile, graph topology, lane/cross-section 
 - No road geometry, terrain, material, shader, UV, normal, tangent, or PSSM changes.
 
 ### PR 2 (108): `0.04-2-108-PreAlpha` — Road intersection audit and geometry contracts
-**Status: audit and roadmap update in progress.**
+**Status: merged on 2026-12-28.**
 
 - Record the live-source road graph, curve, elevation, auto-intersection, junction-surface, terrain, bridge, renderer, and save/load behavior.
 - Preserve the existing stable-ID graph, baked curve representation, atomic auto-intersection staging, and current road materials.
@@ -33,7 +33,7 @@ Keep horizontal alignment, vertical profile, graph topology, lane/cross-section 
 - Add no speculative renderer or terrain rewrite. Identify missing regression tests before implementation begins.
 
 ### PR 3 (109): `0.04-3-109-PreAlpha` — Continuous at-grade junction geometry
-**Status: implementation in progress on `pr-109-continuous-junction-geometry`.**
+**Status: draft implementation on `pr-109-continuous-junction-geometry`; validation pending.**
 
 - Add a material-aware junction triangle representation. Every triangle carries a surface identifier string; junction topology is not limited to the renderer's current asphalt/concrete catalogue.
 - Replace the bridge's single dominant-material, averaged-height fan with per-triangle surface ownership and per-vertex elevation.
