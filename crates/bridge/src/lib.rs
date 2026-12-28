@@ -1466,20 +1466,52 @@ impl CityBridge {
         let mut lane_lines: Vec<Vector3> = Vec::new();
         let mut sidewalk_lines: Vec<Vector3> = Vec::new();
         let mut one_way_arrows: Vec<Vector3> = Vec::new();
+        let mut road_trim_nodes = HashSet::new();
+        let mut sidewalk_trim_nodes = HashSet::new();
+        let mut lane_connections = Vec::new();
+        let mut sidewalk_corners = Vec::new();
         const STEP: f32 = 4.0;
         const H_OFF: f32 = 0.15;
+
+        // Debug geometry follows the same successfully-built junctions as the
+        // road renderer: stop approach vectors at the mouth, then draw explicit
+        // lane and sidewalk connections through the junction.
+        for node in &roads.nodes {
+            if let Some(triangles) = roads.junction_triangles(node.id, terrain) {
+                if !triangles.is_empty() {
+                    road_trim_nodes.insert(node.id);
+                    lane_connections.extend(roads.lane_connections(node.id, terrain));
+                }
+            }
+            if let Some(corners) = roads.junction_corners(node.id, terrain) {
+                sidewalk_trim_nodes.insert(node.id);
+                sidewalk_corners.extend(corners);
+            }
+        }
 
         for seg in &roads.segments {
             let Some(profile) = roads.get_profile(seg.profile_id) else { continue; };
             let length = seg.length;
             if length <= 0.0 { continue; }
-            let n = ((length / STEP).ceil() as usize).max(1);
+            let road_start = if road_trim_nodes.contains(&seg.a) {
+                roads.junction_trim_distance(seg.a, seg.id).unwrap_or(0.0)
+            } else { 0.0 };
+            let road_end = if road_trim_nodes.contains(&seg.b) {
+                (length - roads.junction_trim_distance(seg.b, seg.id).unwrap_or(0.0)).max(road_start)
+            } else { length };
+            let sidewalk_start = if sidewalk_trim_nodes.contains(&seg.a) {
+                roads.junction_trim_distance(seg.a, seg.id).unwrap_or(0.0)
+            } else { 0.0 };
+            let sidewalk_end = if sidewalk_trim_nodes.contains(&seg.b) {
+                (length - roads.junction_trim_distance(seg.b, seg.id).unwrap_or(0.0)).max(sidewalk_start)
+            } else { length };
+            let n = (((road_end - road_start) / STEP).ceil() as usize).max(1);
             for side in 0..2u8 {
                 let lane_count = profile.lane_count_on(side);
                 for lane in 0..lane_count {
                     let mut prev: Option<Vector3> = None;
                     for i in 0..=n {
-                        let d = length * i as f32 / n as f32;
+                        let d = road_start + (road_end - road_start) * i as f32 / n as f32;
                         let p = roads.lane_point_on_side(seg.id, side, lane, d);
                         let h = roads.height_at_distance(seg.id, d, terrain) + H_OFF;
                         let point = Vector3::new(p[0], h, p[1]);
@@ -1488,9 +1520,10 @@ impl CityBridge {
                     }
                 }
                 if profile.sidewalk_width_on(side) > 0.01 {
+                    let sidewalk_steps = (((sidewalk_end - sidewalk_start) / STEP).ceil() as usize).max(1);
                     let mut prev: Option<Vector3> = None;
-                    for i in 0..=n {
-                        let d = length * i as f32 / n as f32;
+                    for i in 0..=sidewalk_steps {
+                        let d = sidewalk_start + (sidewalk_end - sidewalk_start) * i as f32 / sidewalk_steps as f32;
                         let p = roads.sidewalk_point(seg.id, side, d);
                         let h = roads.height_at_distance(seg.id, d, terrain) + H_OFF;
                         let point = Vector3::new(p[0], h, p[1]);
@@ -1500,23 +1533,22 @@ impl CityBridge {
                 }
             }
 
-            // Only one-way roads receive direction arrows. The segment's A->B
-            // creation orientation defines the left/right basis permanently.
+            // Only one-way roads receive direction arrows. Keep arrows outside
+            // the trimmed junction footprint as well.
             let arrow_side = match profile.effective_direction() {
                 RoadDirection::OneWayAToB => Some((1u8, 1.0f32)),
                 RoadDirection::OneWayBToA => Some((0u8, -1.0f32)),
                 RoadDirection::TwoWay => None,
             };
             if let Some((side, direction_sign)) = arrow_side {
-                let lane_count = profile.lane_count_on(side);
-                if lane_count > 0 {
+                if profile.lane_count_on(side) > 0 {
                     let lateral = if side == 0 {
                         profile.left_carriageway_width() * 0.5
                     } else {
                         -profile.right_carriageway_width() * 0.5
                     };
-                    let mut d = 10.0;
-                    while d < length - 4.0 {
+                    let mut d = (road_start + 10.0).max(10.0);
+                    while d < road_end - 4.0 {
                         let (center, tangent) = roads.centerline_at(seg.id, d);
                         let dir = [tangent[0] * direction_sign, tangent[1] * direction_sign];
                         let road_left = [-tangent[1], tangent[0]];
@@ -1540,6 +1572,28 @@ impl CityBridge {
                 }
             }
         }
+
+        // Lane connectors are real solver output, not straight extensions of
+        // the approach lanes. Keep each connector as a separate line segment.
+        for connection in lane_connections {
+            for pair in connection.points.windows(2) {
+                let a = pair[0];
+                let b = pair[1];
+                lane_lines.push(Vector3::new(a[0], a[1] + H_OFF, a[2]));
+                lane_lines.push(Vector3::new(b[0], b[1] + H_OFF, b[2]));
+            }
+        }
+        for corner in sidewalk_corners {
+            for curve in [&corner.walk_inner, &corner.walk_outer] {
+                for pair in curve.windows(2) {
+                    let a = pair[0];
+                    let b = pair[1];
+                    sidewalk_lines.push(Vector3::new(a[0], a[1] + H_OFF, a[2]));
+                    sidewalk_lines.push(Vector3::new(b[0], b[1] + H_OFF, b[2]));
+                }
+            }
+        }
+
         let mut out = VarDictionary::new();
         out.set("lane_lines", &PackedVector3Array::from(lane_lines.as_slice()));
         out.set("sidewalk_lines", &PackedVector3Array::from(sidewalk_lines.as_slice()));
