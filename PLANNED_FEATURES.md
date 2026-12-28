@@ -1466,3 +1466,13 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 2. Add analytic projected-footprint and leakage regressions for boxes and ellipsoids, including sub-cell offsets and diagonal sun directions.
 3. Diagnose and correct leakage without widening, shrinking, or globally blurring the valid footprint.
 4. Run Cargo tests/build, Godot 4.7.2 parse/runtime, visual A/B at 100m/200m/500m, and target RX 580 profiling where available. No runtime or performance result is claimed until run.
+
+
+### PR 24 (95): `0.03-24-95-PreAlpha` — Make SunField vector contours visible
+**Status: draft / implementation in progress.**
+
+- Raster SunField remains enabled in vector mode; vector geometry is an additive overlay.
+- Render every marching-squares segment as a narrow world-space ribbon. This removes the closed-loop requirement that previously discarded open contours and field-edge intersections.
+- Report supplied segment count and generated triangle count in runtime diagnostics.
+- Keep vector extraction independent from raster texture filtering. Confirm contour threshold against the raster's 0.015–0.075m transition.
+- Validate visible alignment and leakage on boxes, spheres, ellipsoids, and clustered organic casters.
