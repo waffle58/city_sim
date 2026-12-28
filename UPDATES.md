@@ -1,5 +1,17 @@
 # Project Updates
 
+## 2026-12-28 — PR 117: Correct junction winding and adaptive sidewalk returns (in review)
+
+**What changed**
+- Correct junction asphalt/concrete and flat quad triangle winding for Godot's clockwise front-face convention while keeping top-surface lighting normals upward.
+- Give each sidewalk approach side an independent trim, separate from carriageway trim and the opposite sidewalk.
+- Use bounded cubic sidewalk returns so long shallow-angle connections become nearly straight instead of being pulled into extreme curves.
+- Increase trim on shallow adjacent arms, capped to a fraction of the approach length; align sidewalk debug paths with the side-specific trim.
+- Keep the existing shared solver and arbitrary arm-count model; multi-arm stress validation remains required.
+
+**Validation**
+- Source changes committed for review. Cargo tests/build, GDExtension build, and Godot 4.7.2 visual validation remain pending.
+
 ## 2026-12-28 — PR 116: Restore junction rendering and intersection-aware debug paths (in review)
 
 **What changed**
