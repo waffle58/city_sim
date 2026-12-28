@@ -1196,7 +1196,8 @@ impl Roads {
 
     /// Build a material-aware, height-aware triangle representation of a junction.
     /// The legacy convex-hull footprint is retained during this migration step;
-    /// only its flat, dominant-material fill is replaced.
+    /// the fill is split at approach-sector boundaries to preserve every arm's
+    /// surface identity instead of choosing one dominant approach per fan wedge.
     pub fn junction_triangles(&self, node_id: u32, terrain: &Terrain) -> Option<Vec<JunctionTriangle>> {
         let (outline, _) = self.junction_outline(node_id)?;
         let node = self.get_node(node_id)?;
@@ -1228,51 +1229,54 @@ impl Roads {
         }
         if arms.len() < 2 || outline.len() < 3 { return None; }
 
-        let closest_edge_height = |point: [f32; 2]| -> Option<f32> {
-            arms.iter().map(|(_, a, b, height, _)| {
-                let dx = b[0] - a[0];
-                let dz = b[1] - a[1];
-                let denom = dx * dx + dz * dz;
-                let t = if denom > 1e-8 {
-                    (((point[0] - a[0]) * dx + (point[1] - a[1]) * dz) / denom).clamp(0.0, 1.0)
-                } else { 0.0 };
-                let ex = point[0] - (a[0] + dx * t);
-                let ez = point[1] - (a[1] + dz * t);
-                (ex * ex + ez * ez, *height)
-            }).min_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
-                .map(|(_, height)| height)
-        };
-
+        // Assign every hull vertex to its outward-facing approach. The same
+        // association drives both boundary elevation and material partitioning.
+        let mut boundary_arm_indices = Vec::with_capacity(outline.len());
         let mut boundary_heights = Vec::with_capacity(outline.len());
         for point in &outline {
-            let height = closest_edge_height(*point)?;
-            if !height.is_finite() { return None; }
-            boundary_heights.push(height);
+            let offset = [point[0] - node.pos[0], point[1] - node.pos[1]];
+            let (arm_index, arm) = arms.iter().enumerate().max_by(|(_, left), (_, right)| {
+                let ld = left.0[0] * offset[0] + left.0[1] * offset[1];
+                let rd = right.0[0] * offset[0] + right.0[1] * offset[1];
+                ld.partial_cmp(&rd).unwrap_or(std::cmp::Ordering::Equal)
+            })?;
+            if !arm.3.is_finite() { return None; }
+            boundary_arm_indices.push(arm_index);
+            boundary_heights.push(arm.3);
         }
         let center_height = boundary_heights.iter().sum::<f32>() / boundary_heights.len() as f32;
         if !center_height.is_finite() { return None; }
 
-        let mut triangles = Vec::with_capacity(outline.len());
+        let center = [node.pos[0], center_height, node.pos[1]];
+        let mut triangles = Vec::with_capacity(outline.len() * 2);
         for i in 0..outline.len() {
+            let next = (i + 1) % outline.len();
             let a = outline[i];
-            let b = outline[(i + 1) % outline.len()];
-            let centroid = [
-                (a[0] + b[0] - 2.0 * node.pos[0]) / 3.0,
-                (a[1] + b[1] - 2.0 * node.pos[1]) / 3.0,
-            ];
-            let arm = arms.iter().max_by(|left, right| {
-                let ld = left.0[0] * centroid[0] + left.0[1] * centroid[1];
-                let rd = right.0[0] * centroid[0] + right.0[1] * centroid[1];
-                ld.partial_cmp(&rd).unwrap_or(std::cmp::Ordering::Equal)
-            })?;
-            // Reverse the XZ counter-clockwise fan order for upward 3D winding.
-            let positions = [
-                [node.pos[0], center_height, node.pos[1]],
-                [b[0], boundary_heights[(i + 1) % outline.len()], b[1]],
-                [a[0], boundary_heights[i], a[1]],
-            ];
-            if positions.iter().flatten().any(|value| !value.is_finite()) { return None; }
-            triangles.push(JunctionTriangle { positions, surface: arm.4.clone() });
+            let b = outline[next];
+            let a3 = [a[0], boundary_heights[i], a[1]];
+            let b3 = [b[0], boundary_heights[next], b[1]];
+            let arm_a = boundary_arm_indices[i];
+            let arm_b = boundary_arm_indices[next];
+
+            // Hull vertices can belong to different approaches. Split their
+            // fan wedge at the shared edge midpoint so both materials own a
+            // real region and share an identical, watertight dividing edge.
+            if arm_a != arm_b {
+                let midpoint = [
+                    (a3[0] + b3[0]) * 0.5,
+                    (a3[1] + b3[1]) * 0.5,
+                    (a3[2] + b3[2]) * 0.5,
+                ];
+                let first = [center, b3, midpoint];
+                let second = [center, midpoint, a3];
+                if first.iter().chain(second.iter()).flatten().any(|v| !v.is_finite()) { return None; }
+                triangles.push(JunctionTriangle { positions: first, surface: arms[arm_b].4.clone() });
+                triangles.push(JunctionTriangle { positions: second, surface: arms[arm_a].4.clone() });
+            } else {
+                let positions = [center, b3, a3];
+                if positions.iter().flatten().any(|v| !v.is_finite()) { return None; }
+                triangles.push(JunctionTriangle { positions, surface: arms[arm_a].4.clone() });
+            }
         }
         Some(triangles)
     }
