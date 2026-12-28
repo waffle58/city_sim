@@ -60,12 +60,38 @@ fn convex_hull(mut pts:Vec<([f32;3],usize)>)->Vec<([f32;3],usize)>{
  let mut h:Vec<([f32;3],usize)>=Vec::new();
  for p in pts.iter().chain(pts.iter().rev()){
   while h.len()>=2{
-   let n=h.len(); if cross(sub(xy(&h[n-1]),xy(&h[n-2])),sub(xy(p),xy(&h[n-1])))>1e-6{break;} h.pop();
+   let n=h.len(); // Keep collinear points that lie on the hull boundary. Junction mouth
+   // vertices can be required road/patch seam points even when they are not
+   // extreme corners of the convex hull.
+   if cross(sub(xy(&h[n-1]),xy(&h[n-2])),sub(xy(p),xy(&h[n-1])))>=-1e-6{break;} h.pop();
   }
   h.push(*p);
  }
  h.pop(); h
 }
+
+#[cfg(test)]
+mod boundary_tests {
+    use super::*;
+
+    #[test]
+    fn convex_hull_preserves_collinear_boundary_points() {
+        let points = vec![
+            ([0.0, 0.0, 0.0], 0),
+            ([1.0, 0.0, 0.0], 1),
+            ([2.0, 0.0, 0.0], 2),
+            ([2.0, 0.0, 2.0], 3),
+            ([0.0, 0.0, 2.0], 4),
+            ([1.0, 0.0, 1.0], 5),
+        ];
+        let hull = convex_hull(points);
+        assert!(hull.iter().any(|(p, owner)| *owner == 1 && p[0] == 1.0 && p[2] == 0.0),
+            "collinear boundary mouth point must remain in the hull");
+        assert!(!hull.iter().any(|(_, owner)| *owner == 5),
+            "interior points must not be promoted to the hull");
+    }
+}
+
 impl Roads{
  fn solve_junction(&self,node_id:u32,terrain:Option<&Terrain>)->Option<(Vec<Arm>,f32)>{
   let node=self.get_node(node_id)?.pos; let neighbors=self.neighbors(node_id);
