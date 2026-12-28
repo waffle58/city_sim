@@ -367,9 +367,11 @@ impl INode for CityBridge {
     fn init(base: Base<Node>) -> Self {
         let (request_tx, request_rx) = std::sync::mpsc::channel::<SunFieldJob>();
         let (result_tx, result_rx) = std::sync::mpsc::channel::<SunFieldResult>();
-        let _worker = std::thread::Builder::new()
-            .name("city-sunfield".to_string())
-            .spawn(move || run_sunfield_worker(request_rx, result_tx));
+        // Legacy SunField worker intentionally not started. Keep its worker,
+        // channels, and request API in source for a future deliberate reactivation.
+        // Dropping the unused endpoints makes legacy requests fail closed.
+        drop(request_rx);
+        drop(result_tx);
         Self {
             sim: None,
             accumulator: 0.0,
