@@ -296,10 +296,10 @@ impl SunField {
                     br.depth - threshold,
                     bl.depth - threshold,
                 ];
-                let case_index = (usize::from(values[0] > 0.0))
-                    | (usize::from(values[1] > 0.0) << 1)
-                    | (usize::from(values[2] > 0.0) << 2)
-                    | (usize::from(values[3] > 0.0) << 3);
+                let case_index = (if values[0] > 0.0 { 1 } else { 0 })
+                    | ((if values[1] > 0.0 { 1 } else { 0 }) << 1)
+                    | ((if values[2] > 0.0 { 1 } else { 0 }) << 2)
+                    | ((if values[3] > 0.0 { 1 } else { 0 }) << 3);
                 if case_index == 0 {
                     continue;
                 }
@@ -493,7 +493,7 @@ mod tests {
         // Weak positive diagonal: the negative corners connect instead and
         // the two shadowed corners remain separate triangles.
         let mut disconnected = field(2, 2, vec![0.0; 4]);
-        disconnected.ceiling = vec![2.0, 0.0, 0.0, 2.0];
+        disconnected.ceiling = vec![1.1, 0.0, 0.0, 1.1];
         assert_eq!(disconnected.shadow_polygon_triangles(1.0).len(), 2);
     }
 
