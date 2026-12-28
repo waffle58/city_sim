@@ -1,5 +1,16 @@
 # Project Updates
 
+## 2026-12-28 — PR 120: Shared rounded curb profile and stronger shallow-angle trim
+
+**What changed**
+- Use one rounded curb cross-section for straight approaches and junction returns. The profile moves outward through a smooth arc before rising to sidewalk height, replacing the straight-road ramp and the junction's mismatched two-face bevel.
+- Increase shallow-angle sidewalk run-out from a half-width to a full-width tangent-based request, with a 55% per-end segment cap to preserve a minimum approach length.
+- Add a focused regression for the shallow-angle run-out calculation and cap.
+
+**Validation**
+- Source and project tracking updated. Cargo tests/build, GDExtension build, and Godot 4.7.2 runtime/visual validation have not been run here.
+
+
 ## 2026-12-28 — PR 119: Shaped junction curbs and skew-X groundwork
 
 **What changed**

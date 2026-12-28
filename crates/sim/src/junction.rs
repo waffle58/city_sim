@@ -3,7 +3,7 @@ use crate::roads::{JunctionTriangle, Roads};
 use crate::terrain::Terrain;
 
 const CORNER_RADIUS: f32 = 3.0;
-const MAX_TRIM_SHARE: f32 = 0.45;
+const MAX_TRIM_SHARE: f32 = 0.55;
 const BEND_MIN_DEGREES: f32 = 5.0;
 const CORNER_STEPS: usize = 8;
 const LANE_STEPS: usize = 12;
@@ -65,6 +65,10 @@ fn sidewalk_curve(a:&Arm,ao:f32,b:&Arm,bo:f32)->Vec<[f32;3]>{
   let p=add(add(mul(p0,v*v*v),mul(p1,3.0*v*v*u)),add(mul(p2,3.0*v*u*u),mul(p3,u*u*u)));
   [p[0],a.height*(1.0-u)+b.height*u,p[1]]
  }).collect()
+}
+fn shallow_sidewalk_extra(width_a:f32,width_b:f32,angle_degrees:f32)->f32{
+ let half_angle=(angle_degrees.to_radians()*0.5).tan().max(0.05);
+ (width_a.max(width_b)/half_angle).max(CORNER_RADIUS)
 }
 fn shifted_arm(a:&Arm,extra:f32)->Arm{
  let mut out=a.clone(); out.mouth=add(a.mouth,mul(a.mouth_dir,extra)); out
@@ -213,6 +217,16 @@ mod boundary_tests {
     }
 
     #[test]
+    fn shallow_angle_trim_uses_full_width_runout_but_respects_segment_cap(){
+        let requested=shallow_sidewalk_extra(3.5,3.0,10.0);
+        let expected=3.5/(10.0f32.to_radians()*0.5).tan();
+        assert!((requested-expected).abs()<1e-4);
+        assert!(requested>30.0);
+        assert!(MAX_TRIM_SHARE>0.5 && MAX_TRIM_SHARE<0.6);
+        assert!(shallow_sidewalk_extra(3.5,3.0,25.0)<requested);
+    }
+
+    #[test]
     fn sidewalk_trim_shift_does_not_move_road_arm(){
         let arm=test_arm([4.0,5.0],[1.0,0.0]);
         let shifted=shifted_arm(&arm,12.0);
@@ -269,10 +283,9 @@ impl Roads{
    let width_a=(arms[i].walk_plus.1-arms[i].walk_plus.0).abs();
    let width_b=(arms[j].walk_minus.1-arms[j].walk_minus.0).abs();
    if angle<30.0 && width_a>1e-3 && width_b>1e-3{
-    let half_angle=(angle.to_radians()*0.5).tan().max(0.05);
-    // A shallow approach needs a longer run-out to open the inside corner.
+    // A shallow approach needs a full-width tangent-based run-out to open the inside corner.
     // Cap each side independently so short approaches cannot be consumed.
-    let requested_extra=(width_a.max(width_b)*0.5/half_angle).max(CORNER_RADIUS);
+    let requested_extra=shallow_sidewalk_extra(width_a,width_b,angle);
     let len_a=self.get_segment(arms[i].seg)?.length;
     let len_b=self.get_segment(arms[j].seg)?.length;
     // Preserve room for the opposite endpoint on short links: each junction
