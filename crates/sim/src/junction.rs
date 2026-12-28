@@ -21,7 +21,7 @@ fn meet(p:P,d:P,q:P,e:P)->Option<(f32,f32)>{
 #[derive(Clone)]
 struct Arm{
  seg:u32, dir:P, plus:f32, minus:f32, walk_plus:(f32,f32), walk_minus:(f32,f32),
- trim:f32, mouth:P, mouth_dir:P, height:f32,
+ trim:f32, walk_plus_trim:f32, walk_minus_trim:f32, mouth:P, mouth_dir:P, height:f32,
 }
 impl Arm{fn point(&self,o:f32)->P{add(self.mouth,mul(normal(self.mouth_dir),o))}}
 #[derive(Clone,Debug,PartialEq)]
@@ -51,6 +51,23 @@ fn corner_curve(a:&Arm,ao:f32,b:&Arm,bo:f32)->Vec<[f32;3]>{
   let u=i as f32/CORNER_STEPS as f32; let p=bezier(p0,control,p2,u);
   [p[0],a.height*(1.0-u)+b.height*u,p[1]]
  }).collect()
+}
+// Sidewalk returns use bounded cubic handles so shallow-angle connectors
+// become nearly straight instead of following a distant tangent intersection.
+fn sidewalk_curve(a:&Arm,ao:f32,b:&Arm,bo:f32)->Vec<[f32;3]>{
+ let p0=a.point(ao); let p3=b.point(-bo);
+ let chord=sub(p3,p0); let chord_len=dot(chord,chord).sqrt();
+ let handle=(chord_len*0.32).min(CORNER_RADIUS*1.5).max(0.05);
+ let p1=add(p0,mul(a.mouth_dir,-handle));
+ let p2=add(p3,mul(b.mouth_dir,-handle));
+ (0..=CORNER_STEPS).map(|i|{
+  let u=i as f32/CORNER_STEPS as f32; let v=1.0-u;
+  let p=add(add(mul(p0,v*v*v),mul(p1,3.0*v*v*u)),add(mul(p2,3.0*v*u*u),mul(p3,u*u*u)));
+  [p[0],a.height*(1.0-u)+b.height*u,p[1]]
+ }).collect()
+}
+fn shifted_arm(a:&Arm,extra:f32)->Arm{
+ let mut out=a.clone(); out.mouth=add(a.mouth,mul(a.mouth_dir,extra)); out
 }
 fn convex_hull(mut pts:Vec<([f32;3],usize)>)->Vec<([f32;3],usize)>{
  pts.sort_by(|a,b|a.0[0].total_cmp(&b.0[0]).then(a.0[2].total_cmp(&b.0[2])));
@@ -153,6 +170,38 @@ mod boundary_tests {
         ];
         assert!(convex_hull(points).is_empty());
     }
+
+    fn test_arm(mouth:P,dir:P)->Arm{
+        Arm{seg:0,dir,plus:2.0,minus:2.0,walk_plus:(2.0,4.0),walk_minus:(2.0,4.0),
+            trim:3.0,walk_plus_trim:3.0,walk_minus_trim:3.0,mouth,mouth_dir:dir,height:0.0}
+    }
+
+    #[test]
+    fn shallow_sidewalk_return_stays_near_straight_and_finite(){
+        let angle=10.0f32.to_radians();
+        let a=test_arm([0.0,0.0],[1.0,0.0]);
+        let b=test_arm([0.0,30.0],[angle.cos(),angle.sin()]);
+        let curve=sidewalk_curve(&a,3.0,&b,3.0);
+        assert_eq!(curve.len(),CORNER_STEPS+1);
+        assert!(curve.iter().flatten().all(|v|v.is_finite()));
+        let chord={
+            let first=curve[0];let last=curve[curve.len()-1];
+            ((last[0]-first[0]).powi(2)+(last[2]-first[2]).powi(2)).sqrt()
+        };
+        let length:f32=curve.windows(2).map(|pair|{
+            ((pair[1][0]-pair[0][0]).powi(2)+(pair[1][2]-pair[0][2]).powi(2)).sqrt()
+        }).sum();
+        assert!(chord>1.0);
+        assert!(length/chord<1.10,"shallow return should remain close to a straight connector");
+    }
+
+    #[test]
+    fn sidewalk_trim_shift_does_not_move_road_arm(){
+        let arm=test_arm([4.0,5.0],[1.0,0.0]);
+        let shifted=shifted_arm(&arm,12.0);
+        assert_eq!(arm.mouth,[4.0,5.0]);
+        assert_eq!(shifted.mouth,[16.0,5.0]);
+    }
 }
 
 impl Roads{
@@ -173,7 +222,7 @@ impl Roads{
    };
    let (plus,minus)=if at_a{(side(0),side(1))}else{(side(1),side(0))};
    arms.push(Arm{seg:sid,dir,plus:plus.0,minus:minus.0,walk_plus:plus.1,walk_minus:minus.1,
-    trim:0.0,mouth:node,mouth_dir:dir,height:0.0});
+    trim:0.0,walk_plus_trim:0.0,walk_minus_trim:0.0,mouth:node,mouth_dir:dir,height:0.0});
    if let Some(tr)=terrain{node_heights.push(self.height_at_distance(sid,if at_a{0.0}else{seg.length},tr));}
   }
   arms.sort_by(|a,b|a.dir[1].atan2(a.dir[0]).total_cmp(&b.dir[1].atan2(b.dir[0])));
@@ -194,6 +243,28 @@ impl Roads{
    let d=if at_a{a.trim}else{seg.length-a.trim};
    let (p,t)=self.centerline_at(a.seg,d); a.mouth=p;a.mouth_dir=if at_a{t}else{mul(t,-1.0)};
    if let Some(tr)=terrain{a.height=self.height_at_distance(a.seg,d,tr);if !a.height.is_finite(){return None;}}
+  }
+  // Each sidewalk side is independent of the carriageway and opposite side.
+  for a in arms.iter_mut(){a.walk_plus_trim=a.trim;a.walk_minus_trim=a.trim;}
+  for i in 0..arms.len(){
+   let j=(i+1)%arms.len();
+   let angle=dot(arms[i].dir,arms[j].dir).clamp(-1.0,1.0).acos().to_degrees();
+   let width_a=(arms[i].walk_plus.1-arms[i].walk_plus.0).abs();
+   let width_b=(arms[j].walk_minus.1-arms[j].walk_minus.0).abs();
+   if angle<30.0 && width_a>1e-3 && width_b>1e-3{
+    let half_angle=(angle.to_radians()*0.5).tan().max(0.05);
+    // A shallow approach needs a longer run-out to open the inside corner.
+    // Cap each side independently so short approaches cannot be consumed.
+    let requested_extra=(width_a.max(width_b)*0.5/half_angle).max(CORNER_RADIUS);
+    let len_a=self.get_segment(arms[i].seg)?.length;
+    let len_b=self.get_segment(arms[j].seg)?.length;
+    // Preserve room for the opposite endpoint on short links: each junction
+    // can consume at most MAX_TRIM_SHARE of a segment's length.
+    let extra_a=requested_extra.min((len_a*MAX_TRIM_SHARE-arms[i].trim).max(0.0));
+    let extra_b=requested_extra.min((len_b*MAX_TRIM_SHARE-arms[j].trim).max(0.0));
+    arms[i].walk_plus_trim=arms[i].trim+extra_a;
+    arms[j].walk_minus_trim=arms[j].trim+extra_b;
+   }
   }
   let mut center=0.0;
   if !node_heights.is_empty(){
@@ -227,7 +298,16 @@ impl Roads{
  pub fn junction_trim_distance(&self,node_id:u32,seg_id:u32)->Option<f32>{
   self.solve_junction(node_id,None)?.0.iter().find(|a|a.seg==seg_id).map(|a|a.trim)
  }
- pub fn junction_triangles(&self,node_id:u32,terrain:&Terrain)->Option<Vec<JunctionTriangle>>{
+   /// Side-specific sidewalk trim; side matches RoadProfile cross-section side 0/1.
+  pub fn junction_sidewalk_trim_distance(&self,node_id:u32,seg_id:u32,side:u8)->Option<f32>{
+   if side>1{return None;}
+   let arms=self.solve_junction(node_id,None)?.0;
+   let arm=arms.iter().find(|a|a.seg==seg_id)?;
+   let at_a=self.get_segment(seg_id)?.a==node_id;
+   let is_plus=if at_a{side==0}else{side==1};
+   Some(if is_plus{arm.walk_plus_trim}else{arm.walk_minus_trim})
+  }
+pub fn junction_triangles(&self,node_id:u32,terrain:&Terrain)->Option<Vec<JunctionTriangle>>{
   let (arms,center_h)=self.solve_junction(node_id,Some(terrain))?;
   let boundary=self.boundary(&arms); if boundary.len()<3{return None;}
   // Use the boundary centroid, not the graph node, so the fan center is inside
@@ -266,10 +346,12 @@ impl Roads{
    // Do not conceal incompatible curb profiles by taking their maximum.
    if (pa.curb_height-pb.curb_height).abs()>0.02 || (pa.curb_width-pb.curb_width).abs()>0.02{return None;}
    if a.walk_plus.1-a.walk_plus.0<=1e-3||b.walk_minus.1-b.walk_minus.0<=1e-3{continue;}
+   let a_walk=shifted_arm(a,(a.walk_plus_trim-a.trim).max(0.0));
+   let b_walk=shifted_arm(b,(b.walk_minus_trim-b.trim).max(0.0));
    out.push(JunctionCorner{
     road:corner_curve(a,a.plus,b,b.minus),
-    walk_inner:corner_curve(a,a.walk_plus.0,b,b.walk_minus.0),
-    walk_outer:corner_curve(a,a.walk_plus.1,b,b.walk_minus.1),
+    walk_inner:sidewalk_curve(&a_walk,a.walk_plus.0,&b_walk,b.walk_minus.0),
+    walk_outer:sidewalk_curve(&a_walk,a.walk_plus.1,&b_walk,b.walk_minus.1),
     curb_height:pa.curb_height,
    });
   }

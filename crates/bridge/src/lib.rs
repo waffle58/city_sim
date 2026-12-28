@@ -17,11 +17,16 @@ fn push_quad(positions:&mut Vec<Vector3>,normals:&mut Vec<Vector3>,uvs:&mut Vec<
  if !n.is_finite()||n.length_squared()<=1e-10{return;}
  // Flat road/sidewalk quads must face upward. Vertical curb faces retain
  // their horizontal outward normal and are not affected by this correction.
- if n.y < -1e-5 {
+ // Godot ArrayMesh front faces use clockwise screen-space winding.
+ // For a top-facing XZ quad this corresponds to a negative Y geometric cross.
+ if n.y > 1e-5 {
   q.swap(1,3);
   n=-n;
  }
- let base=positions.len() as i32;let n=n.normalized();
+ let base=positions.len() as i32;
+ // Keep lighting normals upward even though Godot's front-face winding has
+ // the opposite cross-product sign in the XZ plane.
+ let n=if n.y < -1e-5 { -n.normalized() } else { n.normalized() };
  for p in q{positions.push(p);normals.push(n);uvs.push(Vector2::new(p.x,p.z));}
  indices.extend_from_slice(&[base,base+1,base+2,base,base+2,base+3]);
 }
@@ -1132,14 +1137,22 @@ impl CityBridge {
             } else { 0.0 };
             let geometry_start = start_trim.min(seg.length);
             let geometry_end = (seg.length - end_trim).max(geometry_start);
-            let sidewalk_start_trim = if sidewalk_trim_nodes.contains(&seg.a) {
-                roads.junction_trim_distance(seg.a, seg.id).unwrap_or(0.0)
+            let sidewalk_start_trim_left = if sidewalk_trim_nodes.contains(&seg.a) {
+                roads.junction_sidewalk_trim_distance(seg.a, seg.id, 0).unwrap_or(0.0)
             } else { 0.0 };
-            let sidewalk_end_trim = if sidewalk_trim_nodes.contains(&seg.b) {
-                roads.junction_trim_distance(seg.b, seg.id).unwrap_or(0.0)
+            let sidewalk_end_trim_left = if sidewalk_trim_nodes.contains(&seg.b) {
+                roads.junction_sidewalk_trim_distance(seg.b, seg.id, 0).unwrap_or(0.0)
             } else { 0.0 };
-            let sidewalk_geometry_start = sidewalk_start_trim.min(seg.length);
-            let sidewalk_geometry_end = (seg.length - sidewalk_end_trim).max(sidewalk_geometry_start);
+            let sidewalk_start_trim_right = if sidewalk_trim_nodes.contains(&seg.a) {
+                roads.junction_sidewalk_trim_distance(seg.a, seg.id, 1).unwrap_or(0.0)
+            } else { 0.0 };
+            let sidewalk_end_trim_right = if sidewalk_trim_nodes.contains(&seg.b) {
+                roads.junction_sidewalk_trim_distance(seg.b, seg.id, 1).unwrap_or(0.0)
+            } else { 0.0 };
+            let sidewalk_left_start = sidewalk_start_trim_left.min(seg.length);
+            let sidewalk_left_end = (seg.length - sidewalk_end_trim_left).max(sidewalk_left_start);
+            let sidewalk_right_start = sidewalk_start_trim_right.min(seg.length);
+            let sidewalk_right_end = (seg.length - sidewalk_end_trim_right).max(sidewalk_right_start);
             let Some(profile) = roads.get_profile(seg.profile_id) else { continue; };
             if seg.length <= 0.0 { continue; }
             let left_lanes = profile.lane_count_on(0);
@@ -1187,24 +1200,24 @@ impl CityBridge {
             let left_walk_outer = left_section.sidewalk_outer;
             if (left_walk_outer - left_walk_inner).abs() > 0.001 {
                 append_strip(&mut sidewalk_positions, &mut sidewalk_normals, &mut sidewalk_uvs,
-                    &mut sidewalk_indices, seg.id, sidewalk_geometry_start, sidewalk_geometry_end,
+                    &mut sidewalk_indices, seg.id, sidewalk_left_start, sidewalk_left_end,
                     left_walk_outer, left_walk_inner, ROAD_OFFSET_Y + profile.curb_height, true, false);
             }
             let right_walk_inner = right_section.sidewalk_inner;
             let right_walk_outer = right_section.sidewalk_outer;
             if (right_walk_outer - right_walk_inner).abs() > 0.001 {
                 append_strip(&mut sidewalk_positions, &mut sidewalk_normals, &mut sidewalk_uvs,
-                    &mut sidewalk_indices, seg.id, sidewalk_geometry_start, sidewalk_geometry_end,
+                    &mut sidewalk_indices, seg.id, sidewalk_right_start, sidewalk_right_end,
                     right_walk_inner, right_walk_outer, ROAD_OFFSET_Y + profile.curb_height, true, false);
             }
 
-            if left_sidewalk > 0.001 && sidewalk_start_trim == 0.0 && sidewalk_end_trim == 0.0 {
+            if left_sidewalk > 0.001 && sidewalk_start_trim_left == 0.0 && sidewalk_end_trim_left == 0.0 {
                 append_sidewalk_end_cap(roads, terrain, seg.id, geometry_start, left_section, profile.curb_height, false,
                     &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
                 append_sidewalk_end_cap(roads, terrain, seg.id, geometry_end, left_section, profile.curb_height, true,
                     &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
             }
-            if right_sidewalk > 0.001 && sidewalk_start_trim == 0.0 && sidewalk_end_trim == 0.0 {
+            if right_sidewalk > 0.001 && sidewalk_start_trim_right == 0.0 && sidewalk_end_trim_right == 0.0 {
                 append_sidewalk_end_cap(roads, terrain, seg.id, geometry_start, right_section, profile.curb_height, false,
                     &mut sidewalk_cap_positions, &mut sidewalk_cap_normals, &mut sidewalk_cap_uvs, &mut sidewalk_cap_indices);
                 append_sidewalk_end_cap(roads, terrain, seg.id, geometry_end, right_section, profile.curb_height, true,
@@ -1290,13 +1303,15 @@ impl CityBridge {
                 // every patch triangle to an upward-facing normal for Godot's
                 // back-face culling and consistent tangent generation.
                 let mut computed_normal = (b - a).cross(c - a);
-                if computed_normal.y < 0.0 {
+                // Godot's ArrayMesh front-face convention is clockwise.
+                // With the XZ projection used here, top-facing triangles have
+                // a negative Y cross-product. Keep normals upward separately.
+                if computed_normal.y > 0.0 {
                     std::mem::swap(&mut b, &mut c);
                     computed_normal = -computed_normal;
                 }
-                computed_normal = computed_normal.normalized();
                 let normal = if computed_normal.length_squared() > 1e-8 {
-                    computed_normal
+                    -computed_normal.normalized()
                 } else {
                     Vector3::new(0.0, 1.0, 0.0)
                 };
@@ -1504,12 +1519,6 @@ impl CityBridge {
             let road_end = if road_trim_nodes.contains(&seg.b) {
                 (length - roads.junction_trim_distance(seg.b, seg.id).unwrap_or(0.0)).max(road_start)
             } else { length };
-            let sidewalk_start = if sidewalk_trim_nodes.contains(&seg.a) {
-                roads.junction_trim_distance(seg.a, seg.id).unwrap_or(0.0)
-            } else { 0.0 };
-            let sidewalk_end = if sidewalk_trim_nodes.contains(&seg.b) {
-                (length - roads.junction_trim_distance(seg.b, seg.id).unwrap_or(0.0)).max(sidewalk_start)
-            } else { length };
             let n = (((road_end - road_start) / STEP).ceil() as usize).max(1);
             for side in 0..2u8 {
                 let lane_count = profile.lane_count_on(side);
@@ -1525,6 +1534,12 @@ impl CityBridge {
                     }
                 }
                 if profile.sidewalk_width_on(side) > 0.01 {
+                    let sidewalk_start = if sidewalk_trim_nodes.contains(&seg.a) {
+                        roads.junction_sidewalk_trim_distance(seg.a, seg.id, side).unwrap_or(0.0)
+                    } else { 0.0 };
+                    let sidewalk_end = if sidewalk_trim_nodes.contains(&seg.b) {
+                        (length - roads.junction_sidewalk_trim_distance(seg.b, seg.id, side).unwrap_or(0.0)).max(sidewalk_start)
+                    } else { length };
                     let sidewalk_steps = (((sidewalk_end - sidewalk_start) / STEP).ceil() as usize).max(1);
                     let mut prev: Option<Vector3> = None;
                     for i in 0..=sidewalk_steps {
