@@ -1,5 +1,5 @@
 //! Shared at-grade junction and road-bend geometry.
-use crate::roads::{JunctionTriangle, RoadDirection, RoadProfile, Roads};
+use crate::roads::{JunctionTriangle, Roads};
 use crate::terrain::Terrain;
 
 const CORNER_RADIUS: f32 = 3.0;
@@ -152,10 +152,19 @@ impl Roads{
    let (a,arm)=boundary[i];let b=boundary[(i+1)%boundary.len()].0;
    if [a[0],a[1],a[2],b[0],b[1],b[2]].iter().any(|v|!v.is_finite()){return None;}
    let area=cross(sub([b[0],b[2]],[a[0],a[2]]),sub([center[0],center[2]],[a[0],a[2]]));
-   if area.abs()<=1e-4{continue;}
-   let seg=self.get_segment(arms[arm].seg)?;let surface=self.get_profile(seg.profile_id)?.surface.clone();
-   // Boundary order is counter-clockwise; this order faces upward in XZ.
-   out.push(JunctionTriangle{positions:[center,b,a],surface});
+   if !area.is_finite(){return None;} if area.abs()<=1e-4{continue;}
+   let arm_a=arm;let arm_b=boundary[(i+1)%boundary.len()].1;
+   let surface_a=self.get_profile(self.get_segment(arms[arm_a].seg)?.profile_id)?.surface.clone();
+   let surface_b=self.get_profile(self.get_segment(arms[arm_b].seg)?.profile_id)?.surface.clone();
+   // Split material transitions at a shared midpoint so both approaches own a
+   // non-zero region and share the exact same dividing edge.
+   if arm_a!=arm_b && surface_a!=surface_b{
+    let mid=[(a[0]+b[0])*0.5,(a[1]+b[1])*0.5,(a[2]+b[2])*0.5];
+    out.push(JunctionTriangle{positions:[center,b,mid],surface:surface_b});
+    out.push(JunctionTriangle{positions:[center,mid,a],surface:surface_a});
+   }else{
+    out.push(JunctionTriangle{positions:[center,b,a],surface:surface_a});
+   }
   }
   if out.is_empty(){None}else{Some(out)}
  }
@@ -198,10 +207,10 @@ impl Roads{
    for to in &arms{
     if from.seg==to.seg{continue;}let outs=lanes(to,false);if outs.is_empty(){continue;}
     let side=dot(to.dir,normal(heading));
-    let turn=if dot(to.dir,heading)>0.5&&side.abs()<0.5{Turn::Through}else if side>0.0{Turn::Right}else{Turn::Left};
+    let turn=if dot(to.dir,heading)>0.5&&side.abs()<0.5{Turn::Through}else if side<0.0{Turn::Right}else{Turn::Left};
     for (rank,&(from_lane,p0)) in ins.iter().enumerate(){
      // One connector per incoming lane/exit in this data-only foundation.
-     let index=match turn{Turn::Left=>outs.len().saturating_sub(1),Turn::Right=>0,Turn::Through=>rank.min(outs.len()-1)};
+     let index=match turn{Turn::Left=>0,Turn::Right=>outs.len()-1,Turn::Through=>rank.min(outs.len()-1)};
      let (to_lane,p3)=outs[index];let a=[p0[0],p0[2]];let d=[p3[0],p3[2]];
      let h=(dot(sub(d,a),sub(d,a)).sqrt()*0.4).max(1.0);
      let c1=add(a,mul(heading,h));let c2=sub(d,mul(to.mouth_dir,h));
