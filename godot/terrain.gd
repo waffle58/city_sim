@@ -221,26 +221,40 @@ func _build_sunfield_vector_mesh(triangles: PackedFloat32Array) -> void:
 	if sunfield_vector_instance == null:
 		return
 
-	# Filled, ground-conforming triangles are generated from the raw shadow-depth
-	# field. There is no stroke width, contour stitching, or polygon loop closure.
-	var vertices := PackedVector3Array()
+	# Rust payload contract: every 9 floats are three WORLD-SPACE XYZ vertices.
+	# Convert at the scene boundary; ArrayMesh vertices are local to this node.
 	if triangles.size() % 9 != 0:
 		sunfield_vector_instance.mesh = null
 		sunfield_vector_instance.visible = false
 		sunfield_vector_status = "invalid polygon payload · %d floats" % triangles.size()
 		return
 
-	for i in range(0, triangles.size(), 3):
-		vertices.append(Vector3(
-			triangles[i],
-			triangles[i + 1] + 0.035,
-			triangles[i + 2]
-		))
+	var vertices := PackedVector3Array()
+	var min_world := Vector3(INF, INF, INF)
+	var max_world := Vector3(-INF, -INF, -INF)
+	var invalid_vertices := 0
+	var degenerate_triangles := 0
+	for i in range(0, triangles.size(), 9):
+		var world_a := Vector3(triangles[i], triangles[i + 1], triangles[i + 2])
+		var world_b := Vector3(triangles[i + 3], triangles[i + 4], triangles[i + 5])
+		var world_c := Vector3(triangles[i + 6], triangles[i + 7], triangles[i + 8])
+		if not world_a.is_finite() or not world_b.is_finite() or not world_c.is_finite():
+			invalid_vertices += 1
+			continue
+		var twice_area := (world_b - world_a).cross(world_c - world_a).length()
+		if twice_area <= 1.0e-8:
+			degenerate_triangles += 1
+			continue
+		min_world = min_world.min(world_a).min(world_b).min(world_c)
+		max_world = max_world.max(world_a).max(world_b).max(world_c)
+		vertices.append(sunfield_vector_instance.to_local(world_a))
+		vertices.append(sunfield_vector_instance.to_local(world_b))
+		vertices.append(sunfield_vector_instance.to_local(world_c))
 
 	if vertices.is_empty():
 		sunfield_vector_instance.mesh = null
 		sunfield_vector_instance.visible = false
-		sunfield_vector_status = "no filled polygons · 0 triangles"
+		sunfield_vector_status = "no valid triangles · invalid %d · degenerate %d" % [invalid_vertices, degenerate_triangles]
 		return
 
 	var arrays := []
@@ -250,7 +264,9 @@ func _build_sunfield_vector_mesh(triangles: PackedFloat32Array) -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	sunfield_vector_instance.mesh = mesh
 	sunfield_vector_instance.visible = sunfield_enabled and sunfield_vector_mode
-	sunfield_vector_status = "filled polygons · %d triangles" % (vertices.size() / 3)
+	sunfield_vector_status = "filled · %d tris · invalid %d · degenerate %d · Y %.3f..%.3f" % [
+		vertices.size() / 3, invalid_vertices, degenerate_triangles, min_world.y, max_world.y
+	]
 
 
 func _rebuild_changed_chunks(count: Vector2i) -> void:
