@@ -1674,9 +1674,17 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Run the focused regression, Cargo workspace tests/build, and Godot 4.7.2 visual validation.
 
 
-### PR 116 (planned/in review): `0.04-10-116-PreAlpha` — Restore junction rendering and intersection-aware debug paths
+### PR 116 (merged): `0.04-10-116-PreAlpha` — Restore junction rendering and intersection-aware debug paths
 - Build junction surface and corner geometry before trimming approach meshes; never remove approach geometry unless the replacement layer exists.
 - Normalize patch triangle and flat corner-quad winding for upward-facing rendering; retain seam samples with a strict convex hull plus ordered boundary-point reinsertion.
 - Stop debug lane/sidewalk vectors at solved junction mouths, draw explicit lane connectors and curved sidewalk returns, and keep one-way arrows outside the junction footprint.
 - Validate road/sidewalk continuity, surface visibility with project materials, acute and tight-angle corners, lane connector direction, Cargo workspace tests/build, GDExtension build, and Godot 4.7.2 runtime behavior.
-- Follow-up: detect sidewalk-return self-intersection/extreme crowding and reduce corner reach/trim sidewalks further when required; do not hide invalid geometry by silently overlapping returns.
+- Follow-up moved to PR #117: side-specific adaptive sidewalk trimming, bounded return curves, winding correction, and crowded-corner validation.
+
+
+### PR 117 (planned/in review): `0.04-11-117-PreAlpha` — Junction winding and adaptive sidewalk returns
+- Match generated asphalt/concrete and flat sidewalk quad winding to Godot ArrayMesh front-face culling; keep lighting normals independently upward-facing.
+- Separate sidewalk trim per approach side from road trim and the opposite sidewalk. Shallow adjacent arms receive additional run-out while long returns use bounded, nearly straight cubic connectors.
+- Validate 3-, 4-, 5-, 6-, and 8-arm junctions; 10-degree and other acute approaches; asymmetric sidewalk widths; curved and short approaches; and combinations of crowded arms. Check that sidewalk curves do not cross or fold, road surfaces remain unchanged, and debug paths match rendered trims.
+- Add filler-zone geometry (hatching/road markings) as a later presentation layer after the sidewalk/road trim boundaries are stable; filler must not overlap sidewalks or replace surface ownership.
+- Run focused junction tests, `cargo test --workspace`, GDExtension build, and Godot 4.7.2 runtime/visual inspection before merge.
