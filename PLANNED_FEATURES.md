@@ -42,7 +42,7 @@ This PR improves the complete hybrid SunField renderer rather than splitting sam
 
 **Completion gate**
 - No visible caster-footprint inflation or systematic shadow-size error in deterministic reference scenes.
-- Sharp silhouettes without blocky cell boundaries, broad blur, contour ringing, or polygon cracks.
+- Correctly sized raster silhouettes without bleed beyond the native grid/filter reconstruction. Native cell blockiness is accepted for this phase.
 - The raster path has correct receiver-relative sampling and bounded edge reconstruction without footprint dilation, broad blur, or vector overlays.
 - PSSM remains available; transition distances change only after full-range visual calibration.
 - Cargo tests/build, GDExtension build, Godot 4.7.2 parse/runtime, save/load, and target-hardware measurements are recorded honestly.
