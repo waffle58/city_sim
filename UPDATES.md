@@ -1403,15 +1403,28 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - No road geometry, terrain, material, shader, UV, normal, tangent, or PSSM changes.
 - Version: `0.04-1-107-PreAlpha`.
 
-## Pending — PR #108: Road intersection audit and geometry contracts
+## [PR #108: Road intersection audit and geometry contracts](https://github.com/waffle58/city_sim/pull/108)
 
-**Status: audit and roadmap update in progress.**
+**Status: merged on 2026-12-28.**
 
 - Audited the live Rust/Godot road and terrain source rather than relying on the supplied December 22 code snapshot.
 - Confirmed stable road/node/profile IDs, adjacency rebuilding, baked straight/Bézier geometry, atomic plan-view auto-intersection staging, and current junction patch generation.
-- Identified the main junction limitation: the Rust outline is a convex hull of approach carriageway edges, while the bridge fills it with a triangle fan at the average endpoint height of all connected approaches. This does not guarantee height continuity where mildly graded approaches meet.
+- Identified the main junction limitation: the Rust outline is a convex hull of approach carriageway edges, while the bridge fills it with a triangle fan at the average endpoint height of all connected approaches.
 - Confirmed that crossing detection is 2D and currently creates graph connectivity for plan-view crossings without an elevation-separation test.
 - Confirmed terrain already has chunked rendering data, chunk revisions, LOD index sets, exact mesh-surface raycasting, and a Godot PBR renderer. Terrain source generation is flat-only; terrain is not included in save/load; road terrain requests currently return an empty list.
 - Reordered 0.04 so at-grade intersection geometry and road elevation/topology precede full terrain sources/editing/persistence.
 - Version: `0.04-2-108-PreAlpha`.
-- No runtime, Godot, or Cargo validation is claimed by this audit-only change.
+
+## Pending — PR #109: Continuous at-grade junction geometry
+
+**Status: draft implementation on `pr-109-continuous-junction-geometry`; validation pending.**
+
+- Added a Rust-owned `JunctionTriangle` representation with a per-triangle surface identifier string, keeping junction geometry independent of a fixed asphalt/concrete enum.
+- Replaced the bridge's single dominant-material, averaged-height patch with per-triangle material routing and per-vertex elevations.
+- Kept the legacy convex-hull outline as the footprint for this first migration to reduce regression risk; the existing `junction_outline` API remains intact while a replacement footprint is developed and tested.
+- Assigned triangles to approach sectors and boundary vertex heights to the nearest approach carriageway edge. This is an initial graded patch, not yet a general solution for arbitrary grade differences or complex profile transitions.
+- Added deterministic four-material/graded-approach tests and variable 3-, 4-, 5-, 6-, and 8-arm stress cases with skewed approach directions, unequal lengths, and asymmetric lane distributions.
+- Current renderer still has only asphalt and concrete batches. Unknown surface IDs remain distinct in the simulation geometry but temporarily render through the asphalt batch until matching Godot materials are registered.
+- Preserved road strips, sidewalks, curb meshes, markings, PSSM, and serialized save data. Numeric save-format version remains unchanged; human-readable version is `0.04-3-109-PreAlpha`.
+- Required before merge: Cargo workspace tests/build, GDExtension build, Godot 4.7.2 parse/scene load, and visual inspection of the intersection stress layout. Do not treat the new geometry as production-ready until these checks pass.
+

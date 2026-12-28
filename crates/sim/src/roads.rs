@@ -243,6 +243,14 @@ pub struct RoadSegment {
     pub sample_tangents: Vec<[f32; 2]>,
 }
 
+/// One triangle of an at-grade junction surface. Surface identity is data-driven
+/// so junction topology is not coupled to the renderer's current material list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct JunctionTriangle {
+    pub positions: [[f32; 3]; 3],
+    pub surface: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct TerrainRequest {
     pub segment_id: u32,
@@ -1184,6 +1192,107 @@ impl Roads {
         if hull.len() > 1 { hull.pop(); }
         if hull.len() < 3 { return None; }
         Some((hull, dominant?.1))
+    }
+
+    /// Build a material-aware, height-aware triangle representation of a junction.
+    /// The legacy convex-hull footprint is retained during this migration step;
+    /// the fill is split at approach-sector boundaries to preserve every arm's
+    /// surface identity instead of choosing one dominant approach per fan wedge.
+    pub fn junction_triangles(&self, node_id: u32, terrain: &Terrain) -> Option<Vec<JunctionTriangle>> {
+        let (outline, _) = self.junction_outline(node_id)?;
+        let node = self.get_node(node_id)?;
+        let mut arms: Vec<([f32; 2], [f32; 2], [f32; 2], f32, String)> = Vec::new();
+        for (_, seg_id) in self.neighbors(node_id) {
+            let seg = self.get_segment(seg_id)?;
+            let profile = self.get_profile(seg.profile_id)?;
+            let (center, mut tangent, distance) = if seg.a == node_id {
+                let (p, t) = self.centerline_at(seg.id, 0.0);
+                (p, t, 0.0)
+            } else {
+                let (p, t) = self.centerline_at(seg.id, seg.length);
+                (p, [-t[0], -t[1]], seg.length)
+            };
+            let left = [-tangent[1], tangent[0]];
+            let (left_width, right_width) = if seg.a == node_id {
+                (profile.left_carriageway_width(), profile.right_carriageway_width())
+            } else {
+                (profile.right_carriageway_width(), profile.left_carriageway_width())
+            };
+            let left_edge = [center[0] + left[0] * left_width, center[1] + left[1] * left_width];
+            let right_edge = [center[0] - left[0] * right_width, center[1] - left[1] * right_width];
+            let height = self.height_at_distance(seg.id, distance, terrain);
+            let length = (tangent[0] * tangent[0] + tangent[1] * tangent[1]).sqrt();
+            if !height.is_finite() || length <= 1e-6 { return None; }
+            tangent[0] /= length;
+            tangent[1] /= length;
+            arms.push((tangent, left_edge, right_edge, height, profile.surface.clone()));
+        }
+        if arms.len() < 2 || outline.len() < 3 { return None; }
+
+        // Material regions follow the angular approach sectors, while vertex
+        // elevations follow the nearest physical carriageway edge. Keeping
+        // these associations separate avoids assigning an edge height from a
+        // perpendicular arm merely because its material sector faces that way.
+        let mut boundary_arm_indices = Vec::with_capacity(outline.len());
+        let mut boundary_heights = Vec::with_capacity(outline.len());
+        for point in &outline {
+            let offset = [point[0] - node.pos[0], point[1] - node.pos[1]];
+            let (arm_index, _) = arms.iter().enumerate().max_by(|(_, left), (_, right)| {
+                let ld = left.0[0] * offset[0] + left.0[1] * offset[1];
+                let rd = right.0[0] * offset[0] + right.0[1] * offset[1];
+                ld.partial_cmp(&rd).unwrap_or(std::cmp::Ordering::Equal)
+            })?;
+            let height = arms.iter().map(|(_, edge_a, edge_b, height, _)| {
+                let dx = edge_b[0] - edge_a[0];
+                let dz = edge_b[1] - edge_a[1];
+                let denom = dx * dx + dz * dz;
+                let t = if denom > 1e-8 {
+                    (((point[0] - edge_a[0]) * dx + (point[1] - edge_a[1]) * dz) / denom).clamp(0.0, 1.0)
+                } else { 0.0 };
+                let ex = point[0] - (edge_a[0] + dx * t);
+                let ez = point[1] - (edge_a[1] + dz * t);
+                (ex * ex + ez * ez, *height)
+            }).min_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
+                .map(|(_, height)| height)?;
+            if !height.is_finite() { return None; }
+            boundary_arm_indices.push(arm_index);
+            boundary_heights.push(height);
+        }
+        let center_height = boundary_heights.iter().sum::<f32>() / boundary_heights.len() as f32;
+        if !center_height.is_finite() { return None; }
+
+        let center = [node.pos[0], center_height, node.pos[1]];
+        let mut triangles = Vec::with_capacity(outline.len() * 2);
+        for i in 0..outline.len() {
+            let next = (i + 1) % outline.len();
+            let a = outline[i];
+            let b = outline[next];
+            let a3 = [a[0], boundary_heights[i], a[1]];
+            let b3 = [b[0], boundary_heights[next], b[1]];
+            let arm_a = boundary_arm_indices[i];
+            let arm_b = boundary_arm_indices[next];
+
+            // Hull vertices can belong to different approaches. Split their
+            // fan wedge at the shared edge midpoint so both materials own a
+            // real region and share an identical, watertight dividing edge.
+            if arm_a != arm_b {
+                let midpoint = [
+                    (a3[0] + b3[0]) * 0.5,
+                    (a3[1] + b3[1]) * 0.5,
+                    (a3[2] + b3[2]) * 0.5,
+                ];
+                let first = [center, b3, midpoint];
+                let second = [center, midpoint, a3];
+                if first.iter().chain(second.iter()).flatten().any(|v| !v.is_finite()) { return None; }
+                triangles.push(JunctionTriangle { positions: first, surface: arms[arm_b].4.clone() });
+                triangles.push(JunctionTriangle { positions: second, surface: arms[arm_a].4.clone() });
+            } else {
+                let positions = [center, b3, a3];
+                if positions.iter().flatten().any(|v| !v.is_finite()) { return None; }
+                triangles.push(JunctionTriangle { positions, surface: arms[arm_a].4.clone() });
+            }
+        }
+        Some(triangles)
     }
 
     pub fn distance_along(&self, seg_id: u32, pos: [f32; 2]) -> f32 {
@@ -2243,6 +2352,80 @@ mod tests {
         profile.lanes = 3;
         assert_eq!(profile.lane_count_on(0), 1);
         assert_eq!(profile.lane_count_on(1), 2);
+    }
+
+    #[test]
+    fn junction_triangles_preserve_approach_materials_and_grade_deterministically() {
+        let mut roads = Roads::default();
+        let center = roads.add_node([0.0, 0.0]);
+        let approaches = [
+            ([20.0, 0.0], "asphalt", 0.0),
+            ([0.0, 20.0], "concrete", 0.4),
+            ([-20.0, 0.0], "gravel", -0.2),
+            ([0.0, -20.0], "dirt", 0.15),
+        ];
+        for (index, (position, surface, grade)) in approaches.iter().enumerate() {
+            let profile_id = if index == 0 { 0 } else {
+                let mut profile = roads.profiles[0].clone();
+                profile.name = format!("Test {}", surface);
+                profile.surface = (*surface).into();
+                roads.add_profile(profile).unwrap()
+            };
+            let end = roads.add_node(*position);
+            let segment = roads.add_segment(center, end, profile_id).unwrap();
+            roads.get_segment_mut(segment).unwrap().elevation =
+                ElevationMode::Fixed { a: *grade, b: *grade + 0.1 };
+        }
+        let terrain = Terrain::default_world();
+        let first = roads.junction_triangles(center, &terrain).unwrap();
+        let second = roads.junction_triangles(center, &terrain).unwrap();
+        assert_eq!(first, second, "junction output must be deterministic");
+        let surfaces: std::collections::HashSet<_> =
+            first.iter().map(|triangle| triangle.surface.as_str()).collect();
+        assert_eq!(surfaces.len(), 4, "all four approach materials must survive");
+        assert!(first.iter().all(|triangle| triangle.positions.iter().flatten().all(|v| v.is_finite())));
+        assert!(first.iter().any(|triangle| {
+            let ys = triangle.positions.map(|point| point[1]);
+            (ys[0] - ys[1]).abs() > 1e-4 || (ys[0] - ys[2]).abs() > 1e-4
+        }), "graded approaches should produce a non-flat junction mesh");
+    }
+
+    #[test]
+    fn junction_triangles_handle_varied_arm_counts_and_skewed_approaches() {
+        for count in [3usize, 4, 5, 6, 8] {
+            let mut roads = Roads::default();
+            let center = roads.add_node([3.0, -2.0]);
+            for arm in 0..count {
+                let angle = std::f32::consts::TAU * arm as f32 / count as f32
+                    + if arm % 2 == 0 { 0.07 } else { -0.04 };
+                let length = 18.0 + (arm % 3) as f32 * 4.0;
+                let end = roads.add_node([
+                    3.0 + angle.cos() * length,
+                    -2.0 + angle.sin() * length,
+                ]);
+                let profile_id = if arm % 2 == 0 { 0 } else {
+                    let mut profile = roads.profiles[0].clone();
+                    profile.name = format!("Asymmetric {}", arm);
+                    profile.width = 11.0;
+                    profile.left_lanes = Some(0);
+                    profile.right_lanes = Some(2);
+                    profile.lanes = 2;
+                    profile.direction = RoadDirection::OneWayAToB;
+                    roads.add_profile(profile).unwrap()
+                };
+                roads.add_segment(center, end, profile_id).unwrap();
+            }
+            let mesh = roads.junction_triangles(center, &Terrain::default_world()).unwrap();
+            assert!(!mesh.is_empty(), "{}-arm junction should produce triangles", count);
+            for triangle in mesh {
+                let [a, b, c] = triangle.positions;
+                let ab = [b[0] - a[0], b[2] - a[2]];
+                let ac = [c[0] - a[0], c[2] - a[2]];
+                let area_twice = (ab[0] * ac[1] - ab[1] * ac[0]).abs();
+                assert!(area_twice > 1e-5, "{}-arm junction contains a degenerate triangle", count);
+                assert!(triangle.positions.iter().flatten().all(|value| value.is_finite()));
+            }
+        }
     }
 
     #[test]

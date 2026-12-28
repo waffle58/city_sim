@@ -1204,45 +1204,34 @@ impl CityBridge {
             }
         }
 
-        // Rust owns the authoritative junction outline. The bridge only
-        // triangulates it into the selected material batch.
+        // Rust supplies material-owned, graded triangles. Existing material
+        // batches remain unchanged; future surface IDs remain data-driven in sim.
+        // Until a renderer material is registered, unknown IDs display as asphalt.
         for node in &roads.nodes {
-            let Some((boundary, dominant_profile_id)) = roads.junction_outline(node.id) else { continue; };
-            let patch_is_concrete = roads.get_profile(dominant_profile_id)
-                .map(|profile| profile.surface == "concrete")
-                .unwrap_or(false);
-            let (positions, normals, uvs, indices) = if patch_is_concrete {
-                (&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs, &mut concrete_indices)
-            } else {
-                (&mut asphalt_positions, &mut asphalt_normals, &mut asphalt_uvs, &mut asphalt_indices)
-            };
-            let base = positions.len() as i32;
-            let arms = roads.neighbors(node.id);
-            let mut height_sum = 0.0;
-            for (_, seg_id) in &arms {
-                if let Some(seg) = roads.get_segment(*seg_id) {
-                    let d = if seg.a == node.id { 0.0 } else { seg.length };
-                    height_sum += roads.height_at_distance(seg.id, d, terrain);
+            let Some(triangles) = roads.junction_triangles(node.id, terrain) else { continue; };
+            for triangle in triangles {
+                let (positions, normals, uvs, indices) = if triangle.surface == "concrete" {
+                    (&mut concrete_positions, &mut concrete_normals, &mut concrete_uvs, &mut concrete_indices)
+                } else {
+                    (&mut asphalt_positions, &mut asphalt_normals, &mut asphalt_uvs, &mut asphalt_indices)
+                };
+                let base = positions.len() as i32;
+                let points = triangle.positions;
+                let a = Vector3::new(points[0][0], points[0][1] + ROAD_OFFSET_Y, points[0][2]);
+                let b = Vector3::new(points[1][0], points[1][1] + ROAD_OFFSET_Y, points[1][2]);
+                let c = Vector3::new(points[2][0], points[2][1] + ROAD_OFFSET_Y, points[2][2]);
+                let computed_normal = (b - a).cross(c - a).normalized();
+                let normal = if computed_normal.length_squared() > 1e-8 {
+                    computed_normal
+                } else {
+                    Vector3::new(0.0, 1.0, 0.0)
+                };
+                for point in [a, b, c] {
+                    positions.push(point);
+                    normals.push(normal);
+                    uvs.push(Vector2::new(point.x, point.z));
                 }
-            }
-            let junction_height = if arms.is_empty() {
-                terrain.height_at(node.pos[0], node.pos[1])
-            } else {
-                height_sum / arms.len() as f32
-            };
-            let height = junction_height + ROAD_OFFSET_Y;
-            positions.push(Vector3::new(node.pos[0], height, node.pos[1]));
-            normals.push(Vector3::new(0.0, 1.0, 0.0));
-            uvs.push(Vector2::new(node.pos[0], node.pos[1]));
-            for point in &boundary {
-                positions.push(Vector3::new(point[0], height, point[1]));
-                normals.push(Vector3::new(0.0, 1.0, 0.0));
-                uvs.push(Vector2::new(point[0], point[1]));
-            }
-            for i in 0..boundary.len() {
-                let current = base + 1 + i as i32;
-                let next = base + 1 + ((i + 1) % boundary.len()) as i32;
-                indices.extend_from_slice(&[base, current, next]);
+                indices.extend_from_slice(&[base, base + 1, base + 2]);
             }
         }
 

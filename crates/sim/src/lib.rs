@@ -24,7 +24,7 @@ pub use self::sim::{
     Sim
 };
 pub use self::terrain::{Terrain, TerrainSource, EditSource, CellEdit, TerrainEditBatch, ChunkMesh};
-pub use self::roads::{RoadNode, RoadSegment, RoadProfile, RoadSideCrossSection, RoadDirection, CurveType, ElevationMode, Roads, TerrainRequest};
+pub use self::roads::{RoadNode, RoadSegment, RoadProfile, RoadSideCrossSection, RoadDirection, CurveType, ElevationMode, Roads, TerrainRequest, JunctionTriangle};
 pub use self::spatial::SpatialGrid;
 pub use self::pathfinding::{find_path, segment_cost};
 pub use self::sun_field::{SunField, SunFieldError};

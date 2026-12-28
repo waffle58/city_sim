@@ -7,7 +7,7 @@ This is the authoritative forward plan. Historical release notes remain archived
 - Release identifier format: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`.
 - The release-PR counter resets for a new game version; GitHub PR numbers never reset.
 - Version 0.03 graphics closeout ended at `0.03-35-106-PreAlpha`. Version 0.04 began with PR #107.
-- PR #107 (`0.04-1-107-PreAlpha`) is merged. The next release update is PR #108 (`0.04-2-108-PreAlpha`).
+- PR #107 (`0.04-1-107-PreAlpha`) and PR #108 (`0.04-2-108-PreAlpha`) are merged. PR #109 is the current `0.04-3-109-PreAlpha` implementation.
 - Every release PR updates `UPDATES.md`, this roadmap when scope/status changes, and the human-readable version comment immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Do not change the numeric save-format version unless the serialized format changes.
 - `UPDATES.md` records merged work only after GitHub confirms the merge.
 
@@ -25,7 +25,7 @@ Keep horizontal alignment, vertical profile, graph topology, lane/cross-section 
 - No road geometry, terrain, material, shader, UV, normal, tangent, or PSSM changes.
 
 ### PR 2 (108): `0.04-2-108-PreAlpha` — Road intersection audit and geometry contracts
-**Status: audit and roadmap update in progress.**
+**Status: merged on 2026-12-28.**
 
 - Record the live-source road graph, curve, elevation, auto-intersection, junction-surface, terrain, bridge, renderer, and save/load behavior.
 - Preserve the existing stable-ID graph, baked curve representation, atomic auto-intersection staging, and current road materials.
@@ -33,13 +33,15 @@ Keep horizontal alignment, vertical profile, graph topology, lane/cross-section 
 - Add no speculative renderer or terrain rewrite. Identify missing regression tests before implementation begins.
 
 ### PR 3 (109): `0.04-3-109-PreAlpha` — Continuous at-grade junction geometry
-**Status: planned; depends on PR 2.**
+**Status: draft implementation on `pr-109-continuous-junction-geometry`; validation pending.**
 
-- Replace the single flat, averaged-height junction fan with a deterministic surface generated from the actual approach cross-sections and their endpoint elevations.
-- Support three- and four-arm junctions, skewed/unequal road profiles, and curved approaches.
-- Preserve positional continuity between each road strip and the junction boundary; avoid gaps, overlaps, degenerate triangles, and inconsistent winding.
-- Support modest approach grades and gentle terrain inclination without requiring full terrain editing or grade-separated roads.
-- Add deterministic geometry tests and a small Godot inspection layout. Preserve existing road materials and PSSM.
+- Add a material-aware junction triangle representation. Every triangle carries a surface identifier string; junction topology is not limited to the renderer's current asphalt/concrete catalogue.
+- Replace the bridge's single dominant-material, averaged-height fan with per-triangle surface ownership and per-vertex elevation.
+- Retain the existing convex-hull footprint during this first migration. Keep `junction_outline` intact until an alternative footprint is independently validated, limiting regression risk.
+- Assign triangles to approach sectors and derive boundary elevations from the nearest approach carriageway edge. This is an initial graded surface, not a claim that arbitrary grade blending is solved.
+- Cover three-/four-arm junctions, unequal profiles, curved endpoint tangents, and distinct material identifiers. Unknown materials retain their identity in Rust and temporarily render through the asphalt batch.
+- Add deterministic, finite-vertex, four-material, and graded-approach tests. Expand stress coverage for acute/obtuse, 5+/8-arm, one-way, asymmetric, near-parallel, and combined configurations before declaring production readiness.
+- Preserve road strips, sidewalks, curb meshes, markings, PSSM, and save serialization. Numeric save-format version remains unchanged.
 
 ### PR 4 (110): `0.04-4-110-PreAlpha` — Road vertical profiles and crossing topology
 **Status: planned; depends on PR 3.**
