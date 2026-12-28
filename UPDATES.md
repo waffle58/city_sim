@@ -1,5 +1,15 @@
 # Project Updates
 
+## 2026-12-28 — PR 113: Extend approach grades into junction surface (in progress)
+
+**What changed**
+- Carry each approach's outward vertical grade into the junction boundary elevations instead of assigning every boundary vertex the shared endpoint height.
+- Preserve the 0.05 m shared-node elevation consistency guard; all approaches must still meet at a compatible common node height.
+- Select the grade from the approach whose carriageway edge is nearest each junction hull vertex.
+
+**Validation**
+- The user's latest test output shows the shared-endpoint fixture correction now reaches the non-flat assertion, but the generated mesh remains flat. This implementation addresses that missing grade propagation. Cargo tests/build and Godot validation have not yet been run.
+
 ## 2026-12-28 — PR 112: Correct graded junction test fixture (in progress)
 
 **What changed**
