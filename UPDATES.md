@@ -1,6 +1,17 @@
 # Project Updates
 
-## 2026-12-28 — PR 115: Preserve junction mouth boundary vertices (in review)
+## 2026-12-28 — PR 116: Restore junction rendering and intersection-aware debug paths (in review)
+
+**What changed**
+- Generate junction surfaces and curb/sidewalk returns before deciding whether approach meshes should be trimmed; only trim a layer when its replacement junction geometry was successfully produced.
+- Normalize junction triangle winding to upward-facing normals so patches are visible with back-face culling.
+- Preserve the strict convex-hull algorithm and reinsert collinear boundary seam samples in edge order, without duplicating shared hull corners.
+- Clip debug lane and sidewalk vectors at their junction mouths, draw solved lane-to-lane connectors and curved sidewalk returns, and keep one-way arrows outside junction footprints.
+
+**Validation**
+- Implementation committed for review. Cargo tests/build, GDExtension build, and Godot 4.7.2 runtime/visual validation remain pending.
+
+## 2026-12-28 — PR 115: Preserve junction mouth boundary vertices (merged)
 
 **What changed**
 - Retain collinear vertices that lie along the convex junction perimeter instead of removing them as redundant hull points.
@@ -8,9 +19,9 @@
 - Add a focused convex-hull regression test for collinear perimeter points while ensuring interior points remain excluded.
 
 **Validation**
-- The user's workspace test output identified a mouth-boundary continuity failure after PR #114. This patch addresses the hull's collinear-point removal; Cargo tests/build and Godot runtime validation are pending.
+- The user's workspace test output identified a mouth-boundary continuity failure after PR #114. PR #115 retained collinear seam points; subsequent runtime inspection exposed renderer and debug-path integration gaps addressed by PR #116.
 
-## 2026-12-28 — PR 114: Shared junction solver foundation (in review)
+## 2026-12-28 — PR 114: Shared junction solver foundation (merged)
 
 **What changed**
 - Replace the old endpoint hull/trim queries with a shared mouth-based solver used by junction outlines, road trimming, graded surface triangles, curb returns, and lane-connector data.
