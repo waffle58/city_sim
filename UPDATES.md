@@ -1305,3 +1305,12 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Raster bleed remains under investigation; no arbitrary threshold widening, offset, or dilation added.
 - PSSM/Godot standard surface lighting remains responsible for near-field and caster self-shadowing; SunField remains broad terrain occlusion.
 - Version: `0.03-27-98-PreAlpha`.
+
+
+## Pending — [PR #99: Terrain mesh sampling test correction](https://github.com/waffle58/city_sim/pull/99)
+
+**Status: draft / awaiting validation.**
+
+- Corrected mesh-surface interpolation tests to query coordinates relative to `Terrain::flat()`'s centered world origin. Previous test coordinates were outside the one-cell terrain and were clamped to its edge.
+- Corrected the second test's expected value for the rendered second triangle from 11.25 to 10.0 world height units.
+- No production interpolation code changed. Version: `0.03-28-99-PreAlpha`.
