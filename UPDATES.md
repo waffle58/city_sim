@@ -1,5 +1,25 @@
 # Project Updates
 
+## 2026-12-28 — PR 112: Correct graded junction test fixture (in progress)
+
+**What changed**
+- Correct the four-material graded-junction test so every approach has the same fixed elevation at the shared center node.
+- Preserve distinct far-end elevations so the test still verifies a non-flat junction surface and deterministic material ownership.
+- This corrects a test fixture that contradicted the shared-node elevation rule added in PR #110; it does not relax that runtime validation.
+
+**Validation**
+- The failure was reported by the user's `cargo test --workspace` output. The corrected test has not yet been run; Cargo workspace validation is pending.
+
+## 2026-12-28 — PR 111: Road segment termination at junctions (merged)
+
+**What changed**
+- Added per-endpoint centerline exit-distance queries against the junction footprint.
+- Trimmed carriageway, shoulders, curbs, sidewalks, sidewalk caps, and markings to the junction boundary; ordinary two-arm bends remain untrimmed.
+- Retained the convex-hull footprint; curved sidewalk returns and broader short-link handling remain follow-up work.
+
+**Validation**
+- Tests were authored but not run before merge. Godot visual validation remains pending.
+
 ## 2026-12-28 — PR 110: Junction generation correctness corrections (merged)
 
 **What changed**
