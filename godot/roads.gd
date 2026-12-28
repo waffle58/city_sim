@@ -119,16 +119,6 @@ func _rebuild_profiled() -> void:
 	_add_surface(mesh, data, "yellow_marking", yellow_marking_material)
 	var built_usec := Time.get_ticks_usec()
 	mesh_instance.mesh = mesh if mesh.get_surface_count() > 0 else null
-	# Feed the actual tessellated road surface into SunField as sampled occluders.
-	var road_points := PackedFloat32Array()
-	for prefix in ["asphalt", "concrete", "sidewalk"]:
-		var surface_points: PackedVector3Array = data.get(prefix + "_positions", PackedVector3Array())
-		for point in surface_points:
-			road_points.append(point.x)
-			road_points.append(point.y)
-			road_points.append(point.z)
-	if bridge.has_method("set_sunfield_road_points"):
-		bridge.set_sunfield_road_points(road_points)
 	var assigned_usec := Time.get_ticks_usec()
 	var vertex_count := 0
 	var index_count := 0
