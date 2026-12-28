@@ -682,9 +682,26 @@ impl CityBridge {
         out.set("max_shadow_depth", result.max_shadow_depth);
         out.set("error", result.error.unwrap_or_default());
         out.set("ceilings", &PackedFloat32Array::from(result.ceilings.as_slice()));
-        let polygon_values: Vec<f32> = result.polygon_triangles.iter()
+        // Polygon X/Z intersections come from the worker's scalar field.
+        // Re-evaluate their Y coordinates against the exact base-LOD terrain
+        // triangles before upload; interpolating the 1m field samples can put
+        // vertices off the rendered terrain plane.
+        let mut polygon_values: Vec<f32> = result.polygon_triangles.iter()
             .flat_map(|triangle| triangle.iter().copied())
             .collect();
+        if let Some(sim) = &self.sim {
+            if sim.terrain.revision == result.terrain_revision {
+                for triangle in polygon_values.chunks_exact_mut(9) {
+                    for vertex in 0..3 {
+                        let offset = vertex * 3;
+                        triangle[offset + 1] = sim.terrain.height_at_mesh_surface(
+                            triangle[offset],
+                            triangle[offset + 2],
+                        );
+                    }
+                }
+            }
+        }
         out.set("polygon_triangles", &PackedFloat32Array::from(polygon_values.as_slice()));
         out
     }
