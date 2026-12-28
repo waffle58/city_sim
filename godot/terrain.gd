@@ -7,11 +7,8 @@ extends Node3D
 @export var terrain_material: Material
 @export var lod2_distance: float = 120.0
 @export var lod4_distance: float = 300.0
-@export var sun_light_path: NodePath = "../DirectionalLight3D"
-@export var sunfield_update_interval: float = 0.15
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
-@onready var sun_light: DirectionalLight3D = get_node_or_null(sun_light_path) as DirectionalLight3D
 var last_rev := -1
 var last_chunk_count := Vector2i(-1, -1)
 var chunks: Dictionary = {} # Vector2i -> MeshInstance3D
@@ -19,52 +16,26 @@ var chunk_revisions: Dictionary = {} # Vector2i -> int
 var active_terrain_material: Material
 var lighting_diagnostic_material: StandardMaterial3D
 var lighting_diagnostic_enabled := false
-var sunfield_material: ShaderMaterial
-var sunfield_texture: ImageTexture
-var sunfield_last_key := Vector4(INF, INF, INF, INF)
-var sunfield_last_revision := -1
-var sunfield_last_site_count := -1
-var sunfield_last_caster_revision := -1
-var sunfield_request_id := 0
-var sunfield_in_flight := false
-var sunfield_last_result_id := 0
-var sunfield_elapsed := 0.0
-var sunfield_enabled := true
-var pssm_enabled := true
-const PSSM_FADE_START := 105.0
-const PSSM_FADE_END := 140.0
-var sunfield_status := "waiting"
 
 func _ready() -> void:
+	# SunField remains in the Rust/Godot source as a legacy experiment, but
+	# production terrain uses the scene's standard PBR material and PSSM only.
 	lighting_diagnostic_material = StandardMaterial3D.new()
 	lighting_diagnostic_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	lighting_diagnostic_material.albedo_color = Color(0.72, 0.72, 0.72, 1.0)
 	lighting_diagnostic_material.roughness = 1.0
 	lighting_diagnostic_material.metallic = 0.0
 	lighting_diagnostic_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var sunfield_shader := load("res://sunfield_terrain.gdshader") as Shader
-	sunfield_material = ShaderMaterial.new()
-	sunfield_material.shader = sunfield_shader
-	var terrain_color := Color(0.68, 0.75, 0.63, 1.0)
-	if terrain_material is StandardMaterial3D:
-		terrain_color = (terrain_material as StandardMaterial3D).albedo_color
-	sunfield_material.set_shader_parameter("terrain_albedo", terrain_color)
-	sunfield_material.set_shader_parameter("sunfield_enabled", false)
-	sunfield_material.set_shader_parameter("pssm_enabled", true)
-	sunfield_material.set_shader_parameter("pssm_fade_start", PSSM_FADE_START)
-	sunfield_material.set_shader_parameter("pssm_fade_end", PSSM_FADE_END)
-	active_terrain_material = sunfield_material
-	if sunfield_shader == null:
-		push_error("SunField terrain shader could not be loaded.")
-		var fallback := StandardMaterial3D.new()
-		fallback.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		fallback.cull_mode = BaseMaterial3D.CULL_DISABLED
-		fallback.albedo_color = Color(1.0, 0.0, 1.0, 1.0)
-		active_terrain_material = fallback
-		push_warning("Terrain material export is empty; using an unshaded magenta fallback.")
+	if terrain_material != null:
+		active_terrain_material = terrain_material
 	else:
-		print("Terrain renderer using hybrid SunField/PSSM shader.")
-
+		var fallback := StandardMaterial3D.new()
+		fallback.albedo_color = Color(0.68, 0.75, 0.63, 1.0)
+		fallback.roughness = 0.96
+		fallback.metallic = 0.0
+		fallback.cull_mode = BaseMaterial3D.CULL_DISABLED
+		active_terrain_material = fallback
+	print("Terrain renderer using standard PBR material and PSSM shadows.")
 func set_lighting_diagnostic(enabled: bool) -> void:
 	lighting_diagnostic_enabled = enabled
 	for instance: MeshInstance3D in chunks.values():
@@ -78,8 +49,6 @@ func _process(_delta: float) -> void:
 func _process_profiled(_delta: float) -> void:
 	if bridge == null:
 		return
-	_poll_sunfield_result()
-	_update_sunfield(_delta)
 	var rev: int = bridge.get_terrain_revision()
 	var count: Vector2i = bridge.get_terrain_chunk_count()
 	if rev == last_rev and count == last_chunk_count:
@@ -87,109 +56,6 @@ func _process_profiled(_delta: float) -> void:
 	last_rev = rev
 	last_chunk_count = count
 	_rebuild_changed_chunks(count)
-
-func set_sunfield_enabled(enabled: bool) -> void:
-	sunfield_enabled = enabled
-	if sunfield_material != null:
-		sunfield_material.set_shader_parameter("sunfield_enabled", enabled and sunfield_texture != null)
-	if enabled:
-		sunfield_last_key = Vector4(INF, INF, INF, INF)
-
-func set_pssm_enabled(enabled: bool) -> void:
-	pssm_enabled = enabled
-	if sunfield_material != null:
-		sunfield_material.set_shader_parameter("pssm_enabled", enabled)
-
-func get_sunfield_status() -> String:
-	return sunfield_status
-
-func _update_sunfield(delta: float) -> void:
-	if bridge == null or sun_light == null or sunfield_material == null or not sunfield_enabled:
-		return
-	sunfield_elapsed += delta
-	if sunfield_elapsed < sunfield_update_interval or sunfield_in_flight:
-		return
-	var toward_sun := sun_light.global_transform.basis.z.normalized()
-	var elevation := asin(clampf(toward_sun.y, 0.0, 1.0))
-	if elevation <= 0.015 or Vector2(toward_sun.x, toward_sun.z).length_squared() < 0.0001:
-		sunfield_material.set_shader_parameter("sunfield_enabled", false)
-		sunfield_last_key = Vector4(INF, INF, INF, INF)
-		sunfield_status = "sun below horizon / near zenith"
-		return
-	var key := Vector4(toward_sun.x, toward_sun.z, elevation, 0.0)
-	var terrain_revision: int = bridge.get_terrain_revision()
-	var site_count: int = bridge.get_site_count()
-	var caster_revision: int = bridge.get_sunfield_caster_revision() if bridge.has_method("get_sunfield_caster_revision") else 0
-	var geometry_changed := terrain_revision != sunfield_last_revision or site_count != sunfield_last_site_count or caster_revision != sunfield_last_caster_revision
-	if not geometry_changed and key.distance_squared_to(sunfield_last_key) < 0.0004:
-		return
-	sunfield_elapsed = 0.0
-	sunfield_request_id += 1
-	var accepted: bool = bridge.request_sun_field(sunfield_request_id, toward_sun.x, toward_sun.z, elevation)
-	if not accepted:
-		sunfield_status = "worker unavailable; retaining previous field"
-		return
-	sunfield_in_flight = true
-	sunfield_last_key = key
-	sunfield_last_revision = terrain_revision
-	sunfield_last_site_count = site_count
-	sunfield_last_caster_revision = caster_revision
-	sunfield_status = "building · request %d" % sunfield_request_id
-
-func _poll_sunfield_result() -> void:
-	if bridge == null or sunfield_material == null:
-		return
-	var data: Dictionary = bridge.poll_sun_field()
-	if data.is_empty():
-		return
-	var result_id := int(data.get("request_id", 0))
-	sunfield_in_flight = false
-	if result_id <= sunfield_last_result_id or result_id < sunfield_request_id:
-		return
-	sunfield_last_result_id = result_id
-	var result_revision := int(data.get("terrain_revision", -1))
-	var result_site_count := int(data.get("site_count", -1))
-	var result_caster_revision := int(data.get("caster_revision", -1))
-	var current_revision: int = bridge.get_terrain_revision()
-	var current_site_count: int = bridge.get_site_count()
-	var current_caster_revision: int = bridge.get_sunfield_caster_revision() if bridge.has_method("get_sunfield_caster_revision") else 0
-	var current_sun := sun_light.global_transform.basis.z.normalized() if sun_light != null else Vector3.ZERO
-	var current_elevation := asin(clampf(current_sun.y, 0.0, 1.0))
-	var current_key := Vector4(current_sun.x, current_sun.z, current_elevation, 0.0)
-	var geometry_stale := result_revision != current_revision or result_site_count != current_site_count or result_caster_revision != current_caster_revision
-	var sun_stale := current_key.distance_squared_to(sunfield_last_key) >= 0.0004
-	if geometry_stale or sun_stale:
-		sunfield_status = "discarded stale result; waiting for latest snapshot"
-		return
-	var error_text := str(data.get("error", ""))
-	if not error_text.is_empty():
-		sunfield_status = "worker failed: " + error_text
-		return
-	var width := int(data.get("width", 0))
-	var height := int(data.get("height", 0))
-	var values: PackedFloat32Array = data.get("shadow_depths", PackedFloat32Array())
-	if width <= 1 or height <= 1 or values.size() != width * height:
-		sunfield_status = "invalid worker payload; retaining previous field"
-		return
-	var image := Image.create_from_data(width, height, false, Image.FORMAT_RF, values.to_byte_array())
-	if image == null or image.is_empty():
-		sunfield_status = "texture creation failed; retaining previous field"
-		return
-	# All Godot resource creation and GPU upload remains on the main thread.
-	if sunfield_texture == null:
-		sunfield_texture = ImageTexture.create_from_image(image)
-	else:
-		sunfield_texture.update(image)
-	sunfield_material.set_shader_parameter("sunfield_texture", sunfield_texture)
-	sunfield_material.set_shader_parameter("sunfield_origin", Vector2(float(data.origin_x), float(data.origin_z)))
-	sunfield_material.set_shader_parameter("sunfield_dimensions", Vector2(width, height))
-	sunfield_material.set_shader_parameter("sunfield_cell_size", float(data.cell_size))
-	sunfield_material.set_shader_parameter("sunfield_enabled", sunfield_enabled)
-	var shadowed_cells := int(data.get("shadowed_cells", 0))
-	var max_shadow_depth := float(data.get("max_shadow_depth", 0.0))
-	var shadow_percent := 100.0 * float(shadowed_cells) / float(width * height)
-	sunfield_status = "active · %dx%d · %.1f%% shadowed · max %.2fm · #%d" % [width, height, shadow_percent, max_shadow_depth, result_id]
-
 
 func _rebuild_changed_chunks(count: Vector2i) -> void:
 	var profile_started := PerformanceMonitor.begin_scope("Godot/terrain._rebuild_changed_chunks")

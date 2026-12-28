@@ -8,10 +8,45 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
 - Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. PRs 1 (69) through 10 (79) are merged; the next planned release PR is **PR 11 (80)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-33-104-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.03-34-105-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Active release: 0.03 — shadow and graphics overhaul
+
+### PR 34 (105): `0.03-34-105-PreAlpha` — PSSM-only runtime; SunField retained as legacy
+**Status: draft / implementation in progress.**
+
+- Use the scene's standard Godot PBR terrain material and native DirectionalLight3D PSSM as the only active terrain shadow path.
+- Preserve the calibrated two-split setup: 140m maximum distance, 12% first split, 80% fade start. Do not retune it as part of this rollback.
+- Remove SunField scheduling, result polling, texture creation/upload, terrain shader assignment, graphics-panel toggle/status, and other normal-runtime calls.
+- Keep the Rust SunField algorithm, bridge worker/request implementation, and SunField shader source as legacy code. Do not start the worker thread in normal CityBridge initialization; legacy requests fail closed.
+- Keep the benchmark/caster tooling available. Do not delete SunField code or claim it is production-ready.
+- Validate standard PBR material assignment, native PSSM shadows, save/load, Cargo workspace tests/build, GDExtension build, and Godot 4.7.2 parse/runtime.
+
+### PR 35 (106): `0.03-35-106-PreAlpha` — Graphics foundations, material and texture pipeline
+**Status: planned.** This is the next implementation milestone after the PSSM rollback.
+
+**Objective:** establish a dependable, measurable surface-material foundation before adding more expensive rendering systems.
+
+**Planned scope**
+1. Audit the current terrain, road, sidewalk, and building material assignments; document the existing color-space, UV, normal/tangent, and ORM contracts before changing them.
+2. Define reusable material resources and a consistent texture import policy (sRGB color maps versus linear data maps, mipmaps, filtering, compression, and repeat behavior).
+3. Establish terrain surface texturing with stable world-space or mesh UV scale across terrain chunks and LODs; avoid visible seams and scale changes at chunk boundaries.
+4. Establish road/sidewalk material inputs and UV scale that remain stable through curved geometry, cross-sections, and mesh rebuilds.
+5. Validate normal-map tangent basis, ORM channel packing (R=AO, G=roughness, B=metallic), and avoid unintentionally stacking baked AO, SSAO, and shadowing.
+6. Add neutral material test scenes and visual diagnostics for UV scale, normals, roughness, metallic response, and texture mip transitions.
+7. Measure texture memory, material count, draw calls, and GPU/frame cost on the target renderer; retain the current Forward+ baseline unless measurements justify a change.
+
+**Explicitly out of scope**
+- Replacing PSSM, reactivating SunField, custom shadow renderers, ray tracing, VSM/SDSM, or custom RenderingDevice pipelines.
+- Large-scale atmosphere/cloud work and final art/content production.
+- Unmeasured shader complexity or speculative texture streaming systems.
+
+**Completion gate**
+- Terrain/road/sidewalk materials share documented import and channel conventions.
+- Texture scale and UV continuity survive chunk boundaries, curved roads, and LOD changes.
+- Normal and ORM behavior is visually verified using controlled test materials.
+- No material/texture performance claim without repeatable measurements.
 
 ### PR 33 (104): `0.03-33-104-PreAlpha` — Raster-only SunField and bleed correction
 **Status: draft / implementation in progress.**

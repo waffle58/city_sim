@@ -1367,3 +1367,16 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Continue checking world-to-grid and texel-center mapping; this first correction does not claim to eliminate filtering-related edge spread.
 - Validate Rust tests/build, GDExtension build, Godot 4.7.2 parse/scene load, and deterministic flat-ground/sloped-ground caster cases. Runtime visual validation remains pending until performed.
 - Version: `0.03-33-104-PreAlpha`.
+
+
+## Pending — [PR #105: PSSM-only runtime and SunField legacy retirement](https://github.com/waffle58/city_sim/pull/105)
+
+**Status: draft / implementation in progress.**
+
+- Make Godot's standard terrain PBR material and the existing tuned two-split PSSM the only active terrain shadow path.
+- Remove SunField generation/polling, texture creation/upload, terrain shader assignment, status UI, and runtime toggle from the normal game loop.
+- Keep the Rust SunField algorithm, bridge worker implementation/request API, and SunField shader source in the repository as legacy code. Do not start the worker thread during normal CityBridge initialization; legacy endpoints fail closed until explicitly reactivated.
+- Preserve the PSSM baseline: two splits, 140m maximum distance, 12% first split, and 80% fade start. Preserve sky ambient, terrain material color, SSAO, tone mapping, and the PSSM checkbox.
+- Begin the next graphics phase in the roadmap: material/texture foundations, terrain and road surface contracts, texture/ORM/normal validation, and renderer diagnostics. Keep SunField out of the critical path unless PSSM's range or cost becomes a demonstrated limitation.
+- Version: `0.03-34-105-PreAlpha`.
+- Validation required: Cargo workspace tests/build, GDExtension build, Godot 4.7.2 parse/scene load, and runtime confirmation that terrain receives standard PBR plus native PSSM with no SunField requests or uploads.
