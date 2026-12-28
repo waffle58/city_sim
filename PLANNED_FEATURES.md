@@ -1471,7 +1471,7 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 ### PR 24 (95): `0.03-24-95-PreAlpha` — Make SunField vector contours visible
 **Status: draft / implementation in progress.**
 
-- Raster SunField remains enabled in vector mode; vector geometry is an additive overlay.
+- Raster SunField remains enabled in vector mode; vector geometry is an additive overlay. The previous closed-loop-only fill path was replaced with independent segment ribbons so open contours are not discarded.
 - Render every marching-squares segment as a narrow world-space ribbon. This removes the closed-loop requirement that previously discarded open contours and field-edge intersections.
 - Report supplied segment count and generated triangle count in runtime diagnostics.
 - Keep vector extraction independent from raster texture filtering. Confirm contour threshold against the raster's 0.015–0.075m transition.
