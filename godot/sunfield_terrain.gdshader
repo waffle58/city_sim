@@ -23,7 +23,7 @@ void fragment() {
     float camera_distance = distance(CAMERA_POSITION_WORLD, world_position);
     float far_weight = pssm_enabled ? smoothstep(pssm_fade_start, pssm_fade_end, camera_distance) : 1.0;
 
-    if (sunfield_enabled && !sunfield_vector_mode && far_weight > 0.0) {
+    if (sunfield_enabled && far_weight > 0.0) {
         vec2 grid = (world_position.xz - sunfield_origin) / sunfield_cell_size;
         bool inside = all(greaterThanEqual(grid, vec2(0.0))) &&
             all(lessThanEqual(grid, sunfield_dimensions - vec2(1.0)));

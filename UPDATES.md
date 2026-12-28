@@ -1257,4 +1257,14 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Continue leakage validation and correct the underlying footprint/sweep/receiver issue rather than masking it with blur or shadow shrinkage.
 - Validate loop topology, open field-boundary behavior, organic silhouettes, and Godot runtime before treating vector mode as production-ready.
 
+
+## Pending — [PR #95: Make SunField vector contours visible](https://github.com/waffle58/city_sim/pull/95)
+
+**Status: draft / implementation in progress.**
+
+- Keep raster SunField shading active in vector mode; render vectors as an overlay rather than replacing the reliable raster path.
+- Replace closed-loop-only polygon reconstruction with independent segment ribbons so open contours, field-boundary contours, and disconnected segments remain visible.
+- Expose contour segment and generated triangle counts in the SunField status.
+- Preserve the raster's linear reconstruction independently of raw contour extraction; align contour threshold to the raster transition.
+- Validate that contour geometry appears for deterministic box and ellipsoid casters and remains aligned to terrain.
 - Post-merge compiler fix: copy the rebuilt ceiling buffer into owned storage before extracting contours, ending the mutable borrow from `SunField::rebuild`.
