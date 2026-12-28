@@ -18,8 +18,10 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 
 - Remove the experimental vector/contour/polygon pipeline from Rust, the bridge, Godot terrain rendering, and the graphics UI.
 - Keep the existing raster SunField path as the only broad-shadow renderer.
-- Trace raster bleed through world/grid transforms, sample-versus-texel-center conventions, receiver-height interpolation, and texture filtering/threshold semantics.
-- Correct only a demonstrated source of bleed. No dilation, broad blur, arbitrary world-space offset, or shadow-footprint shrinkage.
+- Store nonnegative per-sample shadow depth (`ceiling - sampled_ground_height`) in the raster texture. Do not interpolate absolute ceiling height and subtract a separately interpolated terrain receiver height in the shader.
+- Add tests proving unshadowed uneven terrain produces exactly zero depth and shadow depth is computed against the matching sampled receiver.
+- Keep linear filtering and the existing 0.015–0.075m threshold unchanged for this correction; measure any remaining filter-edge spread separately.
+- Continue auditing world/grid and texel-center alignment. No dilation, broad blur, arbitrary world-space offset, or shadow-footprint shrinkage.
 - Preserve the SunField sweep, caster coverage, PSSM configuration, terrain PBR, and existing distance transition unless a verified bleed root cause requires a narrowly scoped change.
 - Validate with deterministic flat and sloped receivers, varied caster positions/sizes, sun octants/elevations, Cargo tests/build, GDExtension build, and Godot 4.7.2 parse/runtime.
 
