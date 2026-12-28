@@ -1369,9 +1369,9 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Version: `0.03-33-104-PreAlpha`.
 
 
-## Pending — [PR #105: PSSM-only runtime and SunField legacy retirement](https://github.com/waffle58/city_sim/pull/105)
+## [PR #105: PSSM-only runtime and SunField legacy retirement](https://github.com/waffle58/city_sim/pull/105)
 
-**Status: draft / implementation in progress.**
+**Status: merged on 2026-12-28.**
 
 - Make Godot's standard terrain PBR material and the existing tuned two-split PSSM the only active terrain shadow path.
 - Remove SunField generation/polling, texture creation/upload, terrain shader assignment, status UI, and runtime toggle from the normal game loop.
@@ -1382,9 +1382,9 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Validation required: Cargo workspace tests/build, GDExtension build, Godot 4.7.2 parse/scene load, and runtime confirmation that terrain receives standard PBR plus native PSSM with no SunField requests or uploads.
 
 
-## Pending — PR #106: Safe road-material compatibility and graphics closeout
+## [PR #106: Safe road-material compatibility and graphics closeout](https://github.com/waffle58/city_sim/pull/106)
 
-**Status: draft / awaiting validation.**
+**Status: merged on 2026-12-28.**
 
 - Keep the existing asphalt, concrete, marking, and sidewalk material resources unchanged; no shader, texture, UV, normal, or color changes are included.
 - Preserve the existing guarded tangent-generation path: tangents are generated only when normals and UVs match the vertex count; otherwise the renderer warns and uses the original arrays.
@@ -1392,3 +1392,16 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Align the scene's serialized DirectionalLight3D shadow distance with the existing UI/runtime PSSM baseline at 140m (two splits, 12% first split, 80% fade start).
 - No material assets or road geometry are altered. Version: `0.03-35-106-PreAlpha`.
 - Validation: inspect material resource references; run Godot 4.7.2 parse/scene load and road rebuild; visually compare asphalt/concrete/markings/sidewalks before and after; confirm PSSM remains enabled and no SunField road submission occurs.
+
+
+## Pending — [PR #107: Terrain/interchange baseline audit and editor-node shadow cleanup](https://github.com/waffle58/city_sim/pull/107)
+
+**Status: planned / implementation starting.**
+
+- Disable shadow casting on the road-node marker MultiMesh. These markers are editor/debug visualization only; preserve their existing emissive appearance, placement, visibility rules, and road data.
+- Audit the live Rust/Godot terrain path: authoritative height data, world origin and sample spacing, height queries, mesh generation, revisions, current chunk/LOD behavior, picking, and road-terrain synchronization.
+- Audit road topology and geometry contracts needed for grade separation: stable node/segment IDs, adjacency, profiles/cross-sections, baked curves, elevation data, and save/load reconstruction.
+- Record what is already implemented versus missing, then define dependency-ordered implementation PRs with measurable tests. Do not assume the old handoff documents describe current master.
+- No terrain renderer rewrite, interchange implementation, material changes, or shadow-system changes in this PR.
+- Version: `0.03-36-107-PreAlpha`.
+- Validation: Godot 4.7.2 parse/scene load; confirm node markers remain visible in Road/Select/debug modes but cast no shadows; Rust workspace tests/build; record audit findings and concrete acceptance criteria.
