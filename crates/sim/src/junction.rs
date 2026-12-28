@@ -212,6 +212,19 @@ impl Roads{
    let (p,t)=self.centerline_at(a.seg,d); a.mouth=p;a.mouth_dir=if at_a{t}else{mul(t,-1.0)};
    if let Some(tr)=terrain{a.height=self.height_at_distance(a.seg,d,tr);if !a.height.is_finite(){return None;}}
   }
+  // Each sidewalk side is independent of the carriageway and opposite side.
+  for a in arms.iter_mut(){a.walk_plus_trim=a.trim;a.walk_minus_trim=a.trim;}
+  for i in 0..arms.len(){
+   let j=(i+1)%arms.len();
+   let angle=dot(arms[i].dir,arms[j].dir).clamp(-1.0,1.0).acos().to_degrees();
+   if angle<30.0{
+    let extra=CORNER_RADIUS*(30.0-angle)/30.0;
+    let max_a=self.get_segment(arms[i].seg)?.length*0.80;
+    let max_b=self.get_segment(arms[j].seg)?.length*0.80;
+    arms[i].walk_plus_trim=(arms[i].trim+extra).min(max_a);
+    arms[j].walk_minus_trim=(arms[j].trim+extra).min(max_b);
+   }
+  }
   let mut center=0.0;
   if !node_heights.is_empty(){
    let lo=node_heights.iter().copied().fold(f32::INFINITY,f32::min);
@@ -244,7 +257,16 @@ impl Roads{
  pub fn junction_trim_distance(&self,node_id:u32,seg_id:u32)->Option<f32>{
   self.solve_junction(node_id,None)?.0.iter().find(|a|a.seg==seg_id).map(|a|a.trim)
  }
- pub fn junction_triangles(&self,node_id:u32,terrain:&Terrain)->Option<Vec<JunctionTriangle>>{
+   /// Side-specific sidewalk trim; side matches RoadProfile cross-section side 0/1.
+  pub fn junction_sidewalk_trim_distance(&self,node_id:u32,seg_id:u32,side:u8)->Option<f32>{
+   if side>1{return None;}
+   let arms=self.solve_junction(node_id,None)?.0;
+   let arm=arms.iter().find(|a|a.seg==seg_id)?;
+   let at_a=self.get_segment(seg_id)?.a==node_id;
+   let is_plus=if at_a{side==0}else{side==1};
+   Some(if is_plus{arm.walk_plus_trim}else{arm.walk_minus_trim})
+  }
+pub fn junction_triangles(&self,node_id:u32,terrain:&Terrain)->Option<Vec<JunctionTriangle>>{
   let (arms,center_h)=self.solve_junction(node_id,Some(terrain))?;
   let boundary=self.boundary(&arms); if boundary.len()<3{return None;}
   // Use the boundary centroid, not the graph node, so the fan center is inside
@@ -283,10 +305,12 @@ impl Roads{
    // Do not conceal incompatible curb profiles by taking their maximum.
    if (pa.curb_height-pb.curb_height).abs()>0.02 || (pa.curb_width-pb.curb_width).abs()>0.02{return None;}
    if a.walk_plus.1-a.walk_plus.0<=1e-3||b.walk_minus.1-b.walk_minus.0<=1e-3{continue;}
+   let a_walk=shifted_arm(a,(a.walk_plus_trim-a.trim).max(0.0));
+   let b_walk=shifted_arm(b,(b.walk_minus_trim-b.trim).max(0.0));
    out.push(JunctionCorner{
     road:corner_curve(a,a.plus,b,b.minus),
-    walk_inner:corner_curve(a,a.walk_plus.0,b,b.walk_minus.0),
-    walk_outer:corner_curve(a,a.walk_plus.1,b,b.walk_minus.1),
+    walk_inner:sidewalk_curve(&a_walk,a.walk_plus.0,&b_walk,b.walk_minus.0),
+    walk_outer:sidewalk_curve(&a_walk,a.walk_plus.1,&b_walk,b.walk_minus.1),
     curb_height:pa.curb_height,
    });
   }
