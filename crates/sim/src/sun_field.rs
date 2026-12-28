@@ -296,8 +296,9 @@ mod tests {
 
     #[test]
     fn shadow_depths_are_zero_for_unshadowed_uneven_ground() {
-        let heights = vec![0.0, 1.0, 3.0, 2.0, 5.0, 4.0];
-        let field = SunField::new(3, 2, 1.0, [0.0, 0.0], heights).unwrap();
+        let heights = vec![0.0, 0.1, 0.2, 0.05, 0.15, 0.25];
+        let mut field = SunField::new(3, 2, 1.0, [0.0, 0.0], heights).unwrap();
+        field.rebuild([1.0, 0.0], 0.5).unwrap();
         assert_eq!(field.shadow_depths(), vec![0.0; 6]);
     }
 
