@@ -221,11 +221,11 @@ impl SunField {
 
     /// Build a filled triangle mesh for the shadowed portion of the field.
     ///
-    /// The scalar field is clipped independently inside each grid cell. Each cell
-    /// is split into four triangles around a shared center sample, then each
-    /// triangle is clipped against the shadow-depth threshold. This avoids fragile
-    /// global contour stitching, handles disconnected regions and field edges,
-    /// and preserves linearly interpolated boundaries without dilating the mask.
+    /// Each cell is represented by two consistently shared-edge triangles.
+    /// Ambiguous saddle cells choose their diagonal using the bilinear
+    /// asymptotic-decider determinant, avoiding an invented center sample.
+    /// Clipping is performed against the same piecewise-linear scalar field,
+    /// so neighboring cells calculate identical intersections on shared edges.
     ///
     /// Each output record contains three world-space XYZ vertices (9 floats).
     pub fn shadow_polygon_triangles(&self, threshold: f32) -> Vec<[f32; 9]> {
@@ -242,12 +242,8 @@ impl SunField {
         }
 
         fn crossing(a: Sample, b: Sample, threshold: f32) -> Sample {
-            let delta = b.depth - a.depth;
-            let t = if delta.abs() <= f32::EPSILON {
-                0.5
-            } else {
-                ((threshold - a.depth) / delta).clamp(0.0, 1.0)
-            };
+            let t = ((threshold - a.depth) / (b.depth - a.depth))
+                .clamp(0.0, 1.0);
             Sample {
                 x: a.x + (b.x - a.x) * t,
                 z: a.z + (b.z - a.z) * t,
@@ -256,8 +252,6 @@ impl SunField {
             }
         }
 
-        // Fixed-size stack buffer: this runs once or more per grid cell and
-        // must not allocate a temporary Vec for every clipped triangle.
         fn clip_triangle(triangle: [Sample; 3], threshold: f32) -> ([Sample; 4], usize) {
             let mut output = [triangle[0]; 4];
             let mut count = 0usize;
@@ -296,32 +290,39 @@ impl SunField {
                 let tr = sample(x + 1, z);
                 let br = sample(x + 1, z + 1);
                 let bl = sample(x, z + 1);
-                let center = Sample {
-                    x: (tl.x + tr.x + br.x + bl.x) * 0.25,
-                    z: (tl.z + tr.z + br.z + bl.z) * 0.25,
-                    y: (tl.y + tr.y + br.y + bl.y) * 0.25,
-                    depth: (tl.depth + tr.depth + br.depth + bl.depth) * 0.25,
+                let values = [
+                    tl.depth - threshold,
+                    tr.depth - threshold,
+                    br.depth - threshold,
+                    bl.depth - threshold,
+                ];
+                let case_index = (usize::from(values[0] > 0.0))
+                    | (usize::from(values[1] > 0.0) << 1)
+                    | (usize::from(values[2] > 0.0) << 2)
+                    | (usize::from(values[3] > 0.0) << 3);
+                if case_index == 0 {
+                    continue;
+                }
+
+                // Default diagonal matches the terrain mesh's [a,b,c]/[b,d,c]
+                // cell split. For saddle cases 5 and 10, select the diagonal
+                // that connects the sign selected by the bilinear asymptotic
+                // decider. Q == 0 is an exact saddle; use the default diagonal
+                // as a deterministic tie-break.
+                let q = values[0] * values[2] - values[1] * values[3];
+                let use_tl_br = match case_index {
+                    5 | 10 if q > 0.0 => true,
+                    5 | 10 if q < 0.0 => false,
+                    5 | 10 => true,
+                    _ => true,
+                };
+                let cell_triangles = if use_tl_br {
+                    [[tl, tr, br], [tl, br, bl]]
+                } else {
+                    [[tl, tr, bl], [tr, br, bl]]
                 };
 
-                let all_inside = tl.depth > threshold && tr.depth > threshold
-                    && br.depth > threshold && bl.depth > threshold;
-                let all_outside = tl.depth <= threshold && tr.depth <= threshold
-                    && br.depth <= threshold && bl.depth <= threshold;
-                if all_inside {
-                    triangles.push([tl.x, tl.y, tl.z, tr.x, tr.y, tr.z, br.x, br.y, br.z]);
-                    triangles.push([tl.x, tl.y, tl.z, br.x, br.y, br.z, bl.x, bl.y, bl.z]);
-                    continue;
-                }
-                if all_outside && center.depth <= threshold {
-                    continue;
-                }
-
-                for triangle in [
-                    [tl, tr, center],
-                    [tr, br, center],
-                    [br, bl, center],
-                    [bl, tl, center],
-                ] {
+                for triangle in cell_triangles {
                     let (clipped, count) = clip_triangle(triangle, threshold);
                     if count < 3 {
                         continue;
@@ -479,6 +480,21 @@ mod tests {
         let mut f = field(4, 4, vec![0.0; 16]);
         f.rebuild([1.0, 0.0], 0.5).unwrap();
         assert!(f.shadow_polygon_triangles(0.01).is_empty());
+    }
+
+    #[test]
+    fn polygon_saddle_uses_asymptotic_decider_for_connectivity() {
+        // Strong positive diagonal: the two shadowed corners connect across
+        // the TL-BR diagonal, so both source triangles are clipped into quads.
+        let mut connected = field(2, 2, vec![0.0; 4]);
+        connected.ceiling = vec![10.0, 0.0, 0.0, 10.0];
+        assert_eq!(connected.shadow_polygon_triangles(1.0).len(), 4);
+
+        // Weak positive diagonal: the negative corners connect instead and
+        // the two shadowed corners remain separate triangles.
+        let mut disconnected = field(2, 2, vec![0.0; 4]);
+        disconnected.ceiling = vec![2.0, 0.0, 0.0, 2.0];
+        assert_eq!(disconnected.shadow_polygon_triangles(1.0).len(), 2);
     }
 
     #[test]
