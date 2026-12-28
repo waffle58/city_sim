@@ -256,22 +256,27 @@ impl SunField {
             }
         }
 
-        fn clip_triangle(triangle: [Sample; 3], threshold: f32) -> Vec<Sample> {
-            let mut polygon = Vec::with_capacity(4);
+        // Fixed-size stack buffer: this runs once or more per grid cell and
+        // must not allocate a temporary Vec for every clipped triangle.
+        fn clip_triangle(triangle: [Sample; 3], threshold: f32) -> ([Sample; 4], usize) {
+            let mut output = [triangle[0]; 4];
+            let mut count = 0usize;
             let mut previous = triangle[2];
             let mut previous_inside = previous.depth > threshold;
             for current in triangle {
                 let current_inside = current.depth > threshold;
                 if current_inside != previous_inside {
-                    polygon.push(crossing(previous, current, threshold));
+                    output[count] = crossing(previous, current, threshold);
+                    count += 1;
                 }
                 if current_inside {
-                    polygon.push(current);
+                    output[count] = current;
+                    count += 1;
                 }
                 previous = current;
                 previous_inside = current_inside;
             }
-            polygon
+            (output, count)
         }
 
         let mut triangles = Vec::new();
@@ -298,16 +303,30 @@ impl SunField {
                     depth: (tl.depth + tr.depth + br.depth + bl.depth) * 0.25,
                 };
 
-                for clipped in [
-                    clip_triangle([tl, tr, center], threshold),
-                    clip_triangle([tr, br, center], threshold),
-                    clip_triangle([br, bl, center], threshold),
-                    clip_triangle([bl, tl, center], threshold),
+                let all_inside = tl.depth > threshold && tr.depth > threshold
+                    && br.depth > threshold && bl.depth > threshold;
+                let all_outside = tl.depth <= threshold && tr.depth <= threshold
+                    && br.depth <= threshold && bl.depth <= threshold;
+                if all_inside {
+                    triangles.push([tl.x, tl.y, tl.z, tr.x, tr.y, tr.z, br.x, br.y, br.z]);
+                    triangles.push([tl.x, tl.y, tl.z, br.x, br.y, br.z, bl.x, bl.y, bl.z]);
+                    continue;
+                }
+                if all_outside && center.depth <= threshold {
+                    continue;
+                }
+
+                for triangle in [
+                    [tl, tr, center],
+                    [tr, br, center],
+                    [br, bl, center],
+                    [bl, tl, center],
                 ] {
-                    if clipped.len() < 3 {
+                    let (clipped, count) = clip_triangle(triangle, threshold);
+                    if count < 3 {
                         continue;
                     }
-                    for i in 1..clipped.len() - 1 {
+                    for i in 1..count - 1 {
                         let a = clipped[0];
                         let b = clipped[i];
                         let c = clipped[i + 1];
