@@ -12,7 +12,7 @@
 **Validation**
 - Source changes committed for review. Cargo tests/build, GDExtension build, and Godot 4.7.2 visual validation remain pending.
 
-## 2026-12-28 — PR 116: Restore junction rendering and intersection-aware debug paths (in review)
+## 2026-12-28 — PR 116: Restore junction rendering and intersection-aware debug paths (merged)
 
 **What changed**
 - Generate junction surfaces and curb/sidewalk returns before deciding whether approach meshes should be trimmed; only trim a layer when its replacement junction geometry was successfully produced.
