@@ -66,6 +66,10 @@ fn sidewalk_curve(a:&Arm,ao:f32,b:&Arm,bo:f32)->Vec<[f32;3]>{
   [p[0],a.height*(1.0-u)+b.height*u,p[1]]
  }).collect()
 }
+fn shallow_sidewalk_extra(width_a:f32,width_b:f32,angle_degrees:f32)->f32{
+ let half_angle=(angle_degrees.to_radians()*0.5).tan().max(0.05);
+ (width_a.max(width_b)/half_angle).max(CORNER_RADIUS)
+}
 fn shifted_arm(a:&Arm,extra:f32)->Arm{
  let mut out=a.clone(); out.mouth=add(a.mouth,mul(a.mouth_dir,extra)); out
 }
@@ -214,12 +218,12 @@ mod boundary_tests {
 
     #[test]
     fn shallow_angle_trim_uses_full_width_runout_but_respects_segment_cap(){
-        let width=3.5f32;
-        let angle=10.0f32;
-        let half=(angle.to_radians()*0.5).tan();
-        let requested=(width/half).max(CORNER_RADIUS);
-        assert!(requested>width*5.0);
+        let requested=shallow_sidewalk_extra(3.5,3.0,10.0);
+        let expected=3.5/(10.0f32.to_radians()*0.5).tan();
+        assert!((requested-expected).abs()<1e-4);
+        assert!(requested>30.0);
         assert!(MAX_TRIM_SHARE>0.5 && MAX_TRIM_SHARE<0.6);
+        assert!(shallow_sidewalk_extra(3.5,3.0,25.0)<requested);
     }
 
     #[test]
@@ -279,10 +283,9 @@ impl Roads{
    let width_a=(arms[i].walk_plus.1-arms[i].walk_plus.0).abs();
    let width_b=(arms[j].walk_minus.1-arms[j].walk_minus.0).abs();
    if angle<30.0 && width_a>1e-3 && width_b>1e-3{
-    let half_angle=(angle.to_radians()*0.5).tan().max(0.05);
-    // A shallow approach needs a longer run-out to open the inside corner.
+    // A shallow approach needs a full-width tangent-based run-out to open the inside corner.
     // Cap each side independently so short approaches cannot be consumed.
-    let requested_extra=(width_a.max(width_b)/half_angle).max(CORNER_RADIUS);
+    let requested_extra=shallow_sidewalk_extra(width_a,width_b,angle);
     let len_a=self.get_segment(arms[i].seg)?.length;
     let len_b=self.get_segment(arms[j].seg)?.length;
     // Preserve room for the opposite endpoint on short links: each junction
