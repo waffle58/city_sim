@@ -1202,7 +1202,7 @@ impl Roads {
         let seg = self.get_segment(seg_id)?;
         if seg.a != node_id && seg.b != node_id { return None; }
         let (outline, _) = self.junction_outline(node_id)?;
-        let node = self.get_node(node_id)?;
+        self.get_node(node_id)?;
         let inside = |p: [f32; 2]| -> bool {
             let mut sign = 0i8;
             for i in 0..outline.len() {
