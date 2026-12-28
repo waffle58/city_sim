@@ -1487,3 +1487,14 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Fast path fully shadowed cells to two triangles and use fixed-size stack clipping buffers for partial cells; avoid per-triangle heap allocations.
 - Preserve raster shading as the fallback/reference. Anti-bleed remains a separate receiver/sampling correctness task.
 - Validation required: Cargo tests/build, Godot 4.7.2 parse/runtime, box/sphere/ellipsoid visual checks, polygon/raster boundary agreement, triangle count and upload cost at 1m grid scale.
+
+
+### PR 26 (97): `0.03-26-97-PreAlpha` — SunField vector geometry correctness
+**Status: draft / implementation in progress.**
+
+- Geometry contract: Rust exports each triangle as three world-space XYZ vertices. Godot converts each world-space vertex through the vector MeshInstance3D's `to_local()` before constructing ArrayMesh local-space vertices.
+- Runtime validation rejects non-finite vertices and triangles whose 3D cross-product magnitude is at or below (10^{-8}) square-world-units (degenerate geometry, not a visual-size threshold). Diagnostics report invalid/degenerate counts and world-space Y bounds.
+- Godot 4.7 ArrayMesh documentation is the reference for primitive triangle winding; verify the correct top-facing order with a deterministic test before changing winding. Reference: https://docs.godotengine.org/en/4.7/classes/class_arraymesh.html
+- Do not add arbitrary vertex lift, polygon dilation, stroke width, or smoothing. Any depth bias must be justified by a documented renderer mechanism and a controlled z-fighting reproduction.
+- Raster bleed remains a separate investigation: compare CPU scalar field samples, world-to-grid mapping, texture texel centers, receiver height and the shader's threshold function. Preserve PSSM and existing LOD policy until vector geometry is independently correct.
+- Validation gates: Cargo tests/build; Godot 4.7.2 parse/runtime; flat plane, slope, box, sphere, ellipsoid and overlapping-canopy casters; sun/camera azimuth and elevation matrix; raster/polygon boundary comparison; target RX 580 upload/frame/memory measurements.
