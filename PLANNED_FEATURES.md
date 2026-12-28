@@ -8,10 +8,20 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - The release-PR counter resets to 1 only when a new game version begins. GitHub PR numbers never reset.
 - Current update: **0.03**. Version 0.02 is complete through **PR 13 (68): `0.02-13-68-PreAlpha`**. PRs 1 (69) through 10 (79) are merged; the next planned release PR is **PR 11 (80)**.
 - Every release PR must update `UPDATES.md`, this roadmap when scope/status changes, and the commented version stamp immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Keep the save-format integer separate; the human-readable version comment is not a runtime value.
-- The version stamp represents the latest release update in the active PR chain: `0.03-23-94-PreAlpha`. Update it with every subsequent PR.
+- The version stamp represents the latest release update in the active PR chain: `0.03-33-104-PreAlpha`. Update it with every subsequent PR.
 - `UPDATES.md` is the merged-change log. Do not mark a PR as merged or move its entry into the merged section until GitHub confirms the merge.
 
 ## Active release: 0.03 — shadow and graphics overhaul
+
+### PR 33 (104): `0.03-33-104-PreAlpha` — Raster-only SunField and bleed correction
+**Status: draft / implementation in progress.**
+
+- Remove the experimental vector/contour/polygon pipeline from Rust, the bridge, Godot terrain rendering, and the graphics UI.
+- Keep the existing raster SunField path as the only broad-shadow renderer.
+- Trace raster bleed through world/grid transforms, sample-versus-texel-center conventions, receiver-height interpolation, and texture filtering/threshold semantics.
+- Correct only a demonstrated source of bleed. No dilation, broad blur, arbitrary world-space offset, or shadow-footprint shrinkage.
+- Preserve the SunField sweep, caster coverage, PSSM configuration, terrain PBR, and existing distance transition unless a verified bleed root cause requires a narrowly scoped change.
+- Validate with deterministic flat and sloped receivers, varied caster positions/sizes, sun octants/elevations, Cargo tests/build, GDExtension build, and Godot 4.7.2 parse/runtime.
 
 ### PR 20 (91): `0.03-20-91-PreAlpha` — SunField graphics quality overhaul
 **Status: draft / implementation in progress. Keep this as one unified PR.**
@@ -1479,7 +1489,7 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 
 
 ### PR 25 (96): `0.03-25-96-PreAlpha` — Filled SunField shadow polygons
-**Status: draft / implementation in progress.**
+**Status: superseded by PR #104.**
 
 - Replace contour strokes with a filled mesh derived from the raw shadow-depth scalar field.
 - Split each grid cell into four triangles around its bilinear-average center and clip each triangle against the shadow threshold. Shared grid-edge crossings use the same linear interpolation from either adjacent cell, avoiding global stitching and loop-topology failure modes.
@@ -1490,7 +1500,7 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 
 
 ### PR 26 (97): `0.03-26-97-PreAlpha` — SunField vector geometry correctness
-**Status: draft / implementation in progress.**
+**Status: superseded by PR #104.**
 
 - Geometry contract: Rust exports each triangle as three world-space XYZ vertices. Godot converts each world-space vertex through the vector MeshInstance3D's `to_local()` before constructing ArrayMesh local-space vertices.
 - Runtime validation rejects non-finite vertices and triangles whose 3D cross-product magnitude is at or below (10^{-8}) square-world-units (degenerate geometry, not a visual-size threshold). Diagnostics report invalid/degenerate counts and world-space Y bounds.
@@ -1532,7 +1542,7 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 
 
 ## PR 30 (101): `0.03-30-101-PreAlpha` — Terrain triangle test expected-height correction
-**Status: draft / awaiting validation.**
+**Status: superseded by PR #104.**
 
 - The second-half sample uses triangle [b,d,c] at (tx,tz)=(0.75,0.75), giving barycentric weights 0.25, 0.50, 0.25.
 - Vertex heights are 5, 15, and 10, so the expected rendered height is 11.25, not 10.0.
@@ -1540,7 +1550,7 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 
 
 ## PR 31 (102): `0.03-31-102-PreAlpha` — SunField vector receiver-triangle alignment
-**Status: draft / awaiting validation.**
+**Status: superseded by PR #104.**
 
 - Terrain mesh cell indices are emitted as `[a,b,c]` and `[b,d,c]`, corresponding to SunField grid samples `[tl,tr,bl]` and `[tr,br,bl]`.
 - Polygon extraction previously used `[tl,tr,br]` and `[tl,br,bl]` by default, and could change diagonals in saddle cells. That does not match the rendered receiver surface.
@@ -1549,7 +1559,7 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 
 
 ## PR 32 (103): `0.03-32-103-PreAlpha` — Fixed-triangle polygon coverage test correction
-**Status: draft / awaiting validation.**
+**Status: superseded by PR #104.**
 
 - The single-corner test field has one nonzero top-left sample. Under the terrain mesh's fixed diagonal, only triangle `[tl,tr,bl]` contains that sample; the other source triangle is entirely unshadowed.
 - The clipped coverage therefore consists of one triangle. With corner depth 2 and threshold 1, the two intersected edges are each halved, yielding area 0.125 cell².
