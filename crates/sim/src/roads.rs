@@ -1132,7 +1132,9 @@ impl Roads {
     pub fn junction_outline(&self, node_id: u32) -> Option<(Vec<[f32; 2]>, u32)> {
         self.get_node(node_id)?;
         let arms = self.neighbors(node_id);
-        if arms.len() < 2 { return None; }
+        // Two connected segments form a bend, not an intersection. Keep the
+        // junction patch reserved for nodes with three or more approaches.
+        if arms.len() < 3 { return None; }
         let mut boundary: Vec<[f32; 2]> = Vec::with_capacity(arms.len() * 2);
         let mut dominant: Option<(f32, u32)> = None;
         for (_, seg_id) in arms {
@@ -1227,7 +1229,16 @@ impl Roads {
             tangent[1] /= length;
             arms.push((tangent, left_edge, right_edge, height, profile.surface.clone()));
         }
-        if arms.len() < 2 || outline.len() < 3 { return None; }
+        if arms.len() < 3 || outline.len() < 3 { return None; }
+
+        // Every segment sharing a graph node must agree on that node's
+        // elevation. Blending incompatible fixed endpoint heights would hide
+        // a broken graph/elevation contract and create a seam at the roads.
+        let min_height = arms.iter().map(|arm| arm.3).fold(f32::INFINITY, f32::min);
+        let max_height = arms.iter().map(|arm| arm.3).fold(f32::NEG_INFINITY, f32::max);
+        if !min_height.is_finite() || !max_height.is_finite() || max_height - min_height > 0.05 {
+            return None;
+        }
 
         // Material regions follow the angular approach sectors, while vertex
         // elevations follow the nearest physical carriageway edge. Keeping
@@ -2438,5 +2449,36 @@ mod tests {
         assert!((r.distance_along(s, [3.0, 2.0]) - 3.0).abs() < 1e-6);
         assert!((r.distance_along(s, [-5.0, 0.0]) - 0.0).abs() < 1e-6);
         assert!((r.distance_along(s, [20.0, 0.0]) - 10.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn two_arm_bend_does_not_generate_intersection_patch() {
+        let mut roads = Roads::default();
+        let a = roads.add_node([-20.0, 0.0]);
+        let bend = roads.add_node([0.0, 0.0]);
+        let b = roads.add_node([0.0, 20.0]);
+        roads.add_segment(a, bend, 0).unwrap();
+        roads.add_segment(bend, b, 0).unwrap();
+        roads.rebuild_adjacency();
+        assert_eq!(roads.neighbors(bend).len(), 2);
+        assert!(roads.junction_outline(bend).is_none());
+        assert!(roads.junction_triangles(bend, &Terrain::flat()).is_none());
+    }
+
+    #[test]
+    fn junction_rejects_inconsistent_shared_endpoint_heights() {
+        let mut roads = Roads::default();
+        let center = roads.add_node([0.0, 0.0]);
+        let a = roads.add_node([-20.0, 0.0]);
+        let b = roads.add_node([20.0, 0.0]);
+        let c = roads.add_node([0.0, 20.0]);
+        let s0 = roads.add_segment(a, center, 0).unwrap();
+        let s1 = roads.add_segment(center, b, 0).unwrap();
+        let s2 = roads.add_segment(center, c, 0).unwrap();
+        if let Some(segment) = roads.get_segment_mut(s0) { segment.elevation = ElevationMode::Fixed { a: 0.0, b: 0.0 }; }
+        if let Some(segment) = roads.get_segment_mut(s1) { segment.elevation = ElevationMode::Fixed { a: 2.0, b: 2.0 }; }
+        if let Some(segment) = roads.get_segment_mut(s2) { segment.elevation = ElevationMode::Fixed { a: 0.0, b: 0.0 }; }
+        roads.rebuild_adjacency();
+        assert!(roads.junction_triangles(center, &Terrain::flat()).is_none());
     }
 }
