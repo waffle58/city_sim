@@ -1498,3 +1498,15 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Do not add arbitrary vertex lift, polygon dilation, stroke width, or smoothing. Any depth bias must be justified by a documented renderer mechanism and a controlled z-fighting reproduction.
 - Raster bleed remains a separate investigation: compare CPU scalar field samples, world-to-grid mapping, texture texel centers, receiver height and the shader's threshold function. Preserve PSSM and existing LOD policy until vector geometry is independently correct.
 - Validation gates: Cargo tests/build; Godot 4.7.2 parse/runtime; flat plane, slope, box, sphere, ellipsoid and overlapping-canopy casters; sun/camera azimuth and elevation matrix; raster/polygon boundary comparison; target RX 580 upload/frame/memory measurements.
+
+
+## PR 27 (98): `0.03-27-98-PreAlpha` — SunField projection and receiver correctness
+**Status: draft / implementation in progress.**
+
+- Use `Terrain::height_at_mesh_surface` for SunField height snapshots. The function exactly interpolates the base terrain mesh's documented triangle split; keep the existing bilinear `height_at` unchanged for other callers.
+- Test directional projection against analytic geometry in all eight horizontal octants. Do not change sweep direction signs absent a demonstrated mismatch.
+- Polygon clipping now uses two triangles per field cell and an asymptotic-decider diagonal for saddle cases, rather than an averaged center sample. Shared cell edges use the same endpoint interpolation. Further tests must compare coverage against an independent scalar-field reference.
+- Remaining investigation: terrain LOD2/LOD4 receiver surfaces versus the base-LOD SunField snapshot; exact texel/receiver alignment and raster bleed; vector vertex conformity; road triangle casters.
+- Godot standard lighting/PSSM handles near surface shading and caster self-shadowing. Do not approximate this with translucent overlay planes.
+- Hard constraints: no arbitrary lift, dilation, broad smoothing, guessed LOD changes, or unsupported performance claims.
+- Validation gates: Cargo tests/build, Godot 4.7.2 parse/runtime, octant/shape/terrain-slope comparisons, LOD transition, and RX 580 measurements.
