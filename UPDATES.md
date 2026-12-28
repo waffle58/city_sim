@@ -1,5 +1,17 @@
 # Project Updates
 
+## 2026-12-28 — PR 114: Shared junction solver foundation (in review)
+
+**What changed**
+- Replace the old endpoint hull/trim queries with a shared mouth-based solver used by junction outlines, road trimming, graded surface triangles, curb returns, and lane-connector data.
+- Support two-arm bends as local junction patches while leaving nearly straight two-arm joins unpatched.
+- Preserve material ownership by approach sector and reject incompatible shared endpoint heights or curb profiles instead of silently averaging/maxing them.
+- Trim sidewalk end caps with the road mouth and render sampled curved sidewalk/curb returns.
+- Add lane-to-lane connector paths as simulation data; traffic routing does not consume these paths yet.
+
+**Validation**
+- Source changes are committed to the feature branch. Cargo tests/build and Godot 4.7.2 runtime/visual validation have not been run in this environment. Geometry stress coverage remains incomplete; see PR description.
+
 ## 2026-12-28 — PR 113: Extend approach grades into junction surface (in progress)
 
 **What changed**
