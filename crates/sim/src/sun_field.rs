@@ -483,6 +483,35 @@ mod tests {
     }
 
     #[test]
+    fn polygon_coverage_matches_single_corner_linear_reference() {
+        let mut f = field(2, 2, vec![0.0; 4]);
+        f.ceiling = vec![2.0, 0.0, 0.0, 0.0];
+        let triangles = f.shadow_polygon_triangles(1.0);
+        assert_eq!(triangles.len(), 2);
+
+        let mut covered_area = 0.0f32;
+        for triangle in triangles {
+            let ax = triangle[0];
+            let az = triangle[2];
+            let bx = triangle[3];
+            let bz = triangle[5];
+            let cx = triangle[6];
+            let cz = triangle[8];
+            let twice_area = ((bx - ax) * (cz - az) - (bz - az) * (cx - ax)).abs();
+            covered_area += twice_area * 0.5;
+            for vertex in triangle.chunks_exact(3) {
+                assert!((0.0..=1.0).contains(&vertex[0]));
+                assert!((0.0..=1.0).contains(&vertex[2]));
+            }
+        }
+
+        // The scalar field is linear on each source triangle. With one corner
+        // at depth 2 and the other three at 0, threshold 1 cuts each half-cell
+        // to a triangle with half the original edge lengths: total area 0.25.
+        assert!((covered_area - 0.25).abs() < 1.0e-6);
+    }
+
+    #[test]
     fn polygon_saddle_uses_asymptotic_decider_for_connectivity() {
         // Strong positive diagonal: the two shadowed corners connect across
         // the TL-BR diagonal, so both source triangles are clipped into quads.
