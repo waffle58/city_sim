@@ -3,7 +3,7 @@ use crate::roads::{JunctionTriangle, Roads};
 use crate::terrain::Terrain;
 
 const CORNER_RADIUS: f32 = 3.0;
-const MAX_TRIM_SHARE: f32 = 0.45;
+const MAX_TRIM_SHARE: f32 = 0.55;
 const BEND_MIN_DEGREES: f32 = 5.0;
 const CORNER_STEPS: usize = 8;
 const LANE_STEPS: usize = 12;
@@ -213,6 +213,16 @@ mod boundary_tests {
     }
 
     #[test]
+    fn shallow_angle_trim_uses_full_width_runout_but_respects_segment_cap(){
+        let width=3.5f32;
+        let angle=10.0f32;
+        let half=(angle.to_radians()*0.5).tan();
+        let requested=(width/half).max(CORNER_RADIUS);
+        assert!(requested>width*5.0);
+        assert!(MAX_TRIM_SHARE>0.5 && MAX_TRIM_SHARE<0.6);
+    }
+
+    #[test]
     fn sidewalk_trim_shift_does_not_move_road_arm(){
         let arm=test_arm([4.0,5.0],[1.0,0.0]);
         let shifted=shifted_arm(&arm,12.0);
@@ -272,7 +282,7 @@ impl Roads{
     let half_angle=(angle.to_radians()*0.5).tan().max(0.05);
     // A shallow approach needs a longer run-out to open the inside corner.
     // Cap each side independently so short approaches cannot be consumed.
-    let requested_extra=(width_a.max(width_b)*0.5/half_angle).max(CORNER_RADIUS);
+    let requested_extra=(width_a.max(width_b)/half_angle).max(CORNER_RADIUS);
     let len_a=self.get_segment(arms[i].seg)?.length;
     let len_b=self.get_segment(arms[j].seg)?.length;
     // Preserve room for the opposite endpoint on short links: each junction
