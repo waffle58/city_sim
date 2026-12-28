@@ -19,4 +19,13 @@ void fragment() {
         : 1.0;
     ALBEDO = shadow_color.rgb;
     ALPHA = shadow_color.a * sunfield_weight;
+
+    // Godot 4.7 Forward+ uses reverse-Z and rejects transparent fragments
+    // whose depth is exactly equal to the opaque terrain depth. These polygons
+    // intentionally lie on the terrain surface, so an equal-depth test can
+    // punch holes through the overlay. Advance by exactly one representable
+    // float step toward the camera; this is a depth-buffer tie-break, not a
+    // world-space vertex lift. The normal depth test still rejects casters
+    // that are actually in front of the terrain.
+    DEPTH = min(uintBitsToFloat(floatBitsToUint(FRAGCOORD.z) + 1u), 1.0);
 }

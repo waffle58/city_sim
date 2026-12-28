@@ -8,7 +8,7 @@ use crate::terrain::Terrain;
 
 
 const SAVE_VERSION: u32 = 20;
-// Version: 0.03-28-99-PreAlpha
+// Version: 0.03-29-100-PreAlpha
 const CITIZENS_PER_SHARD: usize = 10_000;
 
 #[derive(Serialize, Deserialize)]
