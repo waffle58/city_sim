@@ -1325,3 +1325,12 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Left polygon extraction, scalar thresholds, smoothing, and raster SunField unchanged to isolate this rendering correction.
 - Godot references: spatial shader depth-test behaviour and reverse-Z depth convention. Runtime validation remains required.
 - Version: `0.03-29-100-PreAlpha`.
+
+
+## Pending — [PR #101: Terrain triangle test expected-height correction](https://github.com/waffle58/city_sim/pull/101)
+
+**Status: draft / awaiting validation.**
+
+- Corrected the second-half mesh triangle test's expected height from 10.0 to 11.25.
+- For the [b,d,c] triangle at local coordinates (tx=0.75, tz=0.75), barycentric weights are 0.25, 0.50, and 0.25. With vertex heights 5, 15, and 10, the rendered surface height is 11.25.
+- No production terrain sampling code changed. Version: `0.03-30-101-PreAlpha`.
