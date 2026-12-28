@@ -1299,7 +1299,6 @@ impl CityBridge {
                     uvs.push(Vector2::new(point.x, point.z));
                 }
                 indices.extend_from_slice(&[base, base + 1, base + 2]);
-            }
         }
 
         let mut out = VarDictionary::new();
