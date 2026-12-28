@@ -23,29 +23,30 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - Keep the benchmark/caster tooling available. Do not delete SunField code or claim it is production-ready.
 - Validate standard PBR material assignment, native PSSM shadows, save/load, Cargo workspace tests/build, GDExtension build, and Godot 4.7.2 parse/runtime.
 
-### PR 35 (106): `0.03-35-106-PreAlpha` — Terrain and interchange development push
-**Status: planned / next major implementation priority.** Graphics work is deliberately limited to what is required to unblock these systems.
+### PR 36 (107): `0.03-36-107-PreAlpha` — Terrain and interchange implementation plan
+**Status: planned / next major development phase.** Graphics closeout is limited to PR #106; no general rendering expansion is planned.
 
-**Objective:** stop expanding the rendering stack and return development effort to terrain and road-interchange systems that have been deferred through the graphics work.
+**Phase A — Terrain foundations**
+1. Audit current terrain data ownership, height sampling, chunk boundaries, revisions, LODs, and road integration.
+2. Define acceptance tests for terrain continuity, edits, slopes, height queries, and chunk/LOD transitions.
+3. Implement the highest-priority missing terrain capability with a deterministic regression scene. Preserve the existing PBR/PSSM path.
 
-**Priority order**
-1. Resume terrain development: identify the highest-impact incomplete terrain capabilities and bring the core terrain pipeline to a usable, testable state. Preserve current PBR and PSSM; do not redesign the renderer.
-2. Resume road interchanges: establish the required road/terrain geometry contracts, junction connectivity, grade separation, and terrain interaction. Prioritize correct geometry and topology over visual polish.
-3. Integrate terrain and interchange workflows so elevated roads, bridges, ramps, cuts, and embankments can be represented without corrupting terrain or road geometry.
-4. Add focused regression scenes/tests for terrain boundaries, road joins, elevation changes, bridge clearance, and interchange continuity.
-5. Address only graphics blockers that materially prevent terrain/interchange work or make results unreadable. Prefer small fixes to existing materials and lighting over new rendering systems.
-6. Keep performance instrumentation and measure representative terrain/interchange scenes; optimize demonstrated bottlenecks rather than speculate.
+**Phase B — Road geometry and interchange foundations**
+1. Audit road graph topology, profile/cross-section generation, grade/elevation data, and terrain sampling contracts.
+2. Define junction connectivity and grade-separated road relationships independently of rendered mesh output.
+3. Implement a minimal interchange geometry pipeline for ramps, merges/diverges, bridges, and underpasses, with explicit topology/clearance tests.
+4. Ensure terrain cuts, embankments, bridge decks, and road surfaces have clear ownership and do not overwrite one another's height data.
 
-**Explicitly deferred**
-- New shadow systems, SunField reactivation, custom rendering pipelines, ray tracing, VSM/SDSM, or further shadow-quality experiments.
-- Broad material/texture overhaul, large-scale atmosphere/cloud work, and final art/content production.
-- Renderer feature work that does not directly unblock terrain or interchange implementation.
+**Phase C — Integration and representative layouts**
+1. Build a small deterministic test layout containing a terrain slope, at-grade junction, overpass, ramps, and underpass.
+2. Validate continuity, clearance, watertight/consistent road surfaces where applicable, and terrain-road seams.
+3. Profile Rust generation, bridge transfer, Godot mesh rebuild, draw calls, and frame-time percentiles on this representative layout.
+4. Only fix graphics issues that prevent geometry inspection or make the integrated layout unreadable.
 
-**Completion gate**
-- Terrain and interchange milestones have concrete functional acceptance tests and representative in-engine scenes.
-- Road/terrain interfaces handle grade separation and complex junction geometry without visible cracks, overlaps, or invalid topology.
-- Essential graphics blockers are addressed without reopening a general graphics overhaul.
-- Performance claims are backed by repeatable measurements.
+**Explicit non-goals:** new shadow systems, SunField reactivation, renderer rewrites, broad texture/material overhauls, atmosphere/cloud work, and visual polish unrelated to functional terrain/interchange milestones.
+
+**Planning gate:** before implementation, audit the current master code and tests to convert these phases into a concrete, dependency-ordered PR with measurable acceptance criteria. Do not assume missing capabilities without checking the repository.
+
 
 ### PR 33 (104): `0.03-33-104-PreAlpha` — Raster-only SunField and bleed correction
 **Status: draft / implementation in progress.**

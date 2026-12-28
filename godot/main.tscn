@@ -70,7 +70,7 @@ transform = Transform3D(0.8660254, 0.35355338, -0.35355338, 0, 0.70710677, 0.707
 light_energy = 1.0
 shadow_enabled = true
 directional_shadow_mode = 1
-directional_shadow_max_distance = 150.0
+directional_shadow_max_distance = 140.0
 directional_shadow_fade_start = 0.8
 
 [node name="Cubes" type="MultiMeshInstance3D" parent="." unique_id=1786985458]
