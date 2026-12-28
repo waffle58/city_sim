@@ -294,7 +294,7 @@ fn run_sunfield_worker(
                 let ground_heights = field.heights().to_vec();
                 match field.rebuild(job.sun_direction, job.sun_elevation) {
                 Ok(ceilings) => {
-                    let contour_segments = field.shadow_contour_segments(0.24);
+                    let contour_segments = field.shadow_contour_segments(0.045);
                     let mut shadowed_cells = 0usize;
                     let mut max_shadow_depth = 0.0f32;
                     for (ceiling, ground) in ceilings.iter().zip(ground_heights.iter()) {
