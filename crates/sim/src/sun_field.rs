@@ -290,10 +290,6 @@ mod tests {
         SunField::new(width, height, 1.0, [0.0, 0.0], heights).unwrap()
     }
 
-
-
-
-
     #[test]
     fn shadow_depths_are_zero_for_unshadowed_uneven_ground() {
         let heights = vec![0.0, 0.1, 0.2, 0.05, 0.15, 0.25];
