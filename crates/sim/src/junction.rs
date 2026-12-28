@@ -258,10 +258,12 @@ impl Roads{
     let requested_extra=(width_a.max(width_b)*0.5/half_angle).max(CORNER_RADIUS);
     let len_a=self.get_segment(arms[i].seg)?.length;
     let len_b=self.get_segment(arms[j].seg)?.length;
-    let extra_a=requested_extra.min(len_a*0.35);
-    let extra_b=requested_extra.min(len_b*0.35);
-    arms[i].walk_plus_trim=(arms[i].trim+extra_a).min(len_a*0.80);
-    arms[j].walk_minus_trim=(arms[j].trim+extra_b).min(len_b*0.80);
+    // Preserve room for the opposite endpoint on short links: each junction
+    // can consume at most MAX_TRIM_SHARE of a segment's length.
+    let extra_a=requested_extra.min((len_a*MAX_TRIM_SHARE-arms[i].trim).max(0.0));
+    let extra_b=requested_extra.min((len_b*MAX_TRIM_SHARE-arms[j].trim).max(0.0));
+    arms[i].walk_plus_trim=arms[i].trim+extra_a;
+    arms[j].walk_minus_trim=arms[j].trim+extra_b;
    }
   }
   let mut center=0.0;
