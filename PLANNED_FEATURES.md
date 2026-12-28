@@ -7,7 +7,7 @@ This is the authoritative forward plan. Historical release notes remain archived
 - Release identifier format: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`.
 - The release-PR counter resets for a new game version; GitHub PR numbers never reset.
 - Version 0.03 graphics closeout ended at `0.03-35-106-PreAlpha`. Version 0.04 began with PR #107.
-- PR #107 (`0.04-1-107-PreAlpha`) and PR #108 (`0.04-2-108-PreAlpha`) are merged. PR #109 is the current `0.04-3-109-PreAlpha` implementation.
+- PRs #107–#111 are merged, ending at `0.04-5-111-PreAlpha`. PR #112 is the current corrective test-fixture change (`0.04-6-112-PreAlpha`).
 - Every release PR updates `UPDATES.md`, this roadmap when scope/status changes, and the human-readable version comment immediately below `SAVE_VERSION` in `crates/sim/src/save.rs`. Do not change the numeric save-format version unless the serialized format changes.
 - `UPDATES.md` records merged work only after GitHub confirms the merge.
 
