@@ -471,7 +471,7 @@ mod tests {
         let mut f = field(2, 2, vec![0.0; 4]);
         f.ceiling = vec![2.0, 0.0, 0.0, 0.0];
         let triangles = f.shadow_polygon_triangles(1.0);
-        assert_eq!(triangles.len(), 2);
+        assert_eq!(triangles.len(), 1);
 
         let mut covered_area = 0.0f32;
         for triangle in triangles {
@@ -489,10 +489,10 @@ mod tests {
             }
         }
 
-        // The scalar field is linear on each source triangle. With one corner
-        // at depth 2 and the other three at 0, threshold 1 cuts each half-cell
-        // to a triangle with half the original edge lengths: total area 0.25.
-        assert!((covered_area - 0.25).abs() < 1.0e-6);
+        // The fixed receiver diagonal places the nonzero corner only in
+        // triangle [tl,tr,bl]. Threshold 1 halfway between depth 2 and 0
+        // leaves one clipped triangle with half-edge lengths, area 0.125.
+        assert!((covered_area - 0.125).abs() < 1.0e-6);
     }
 
     #[test]
