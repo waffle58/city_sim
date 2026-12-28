@@ -1359,7 +1359,7 @@ impl Roads {
             } else {
                 let positions = [center, b3, a3];
                 if positions.iter().flatten().any(|v| !v.is_finite()) { return None; }
-                triangles.push(JunctionTriangle { positions, surface: arms[arm_a].4.clone() });
+                triangles.push(JunctionTriangle { positions, surface: arms[arm_a].5.clone() });
             }
         }
         Some(triangles)
