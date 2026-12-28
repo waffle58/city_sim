@@ -1267,7 +1267,6 @@ impl CityBridge {
                         push_quad(&mut sidewalk_positions,&mut sidewalk_normals,&mut sidewalk_uvs,&mut sidewalk_indices,
                             [v(a0,corner.curb_height),v(a1,corner.curb_height),v(b1,corner.curb_height),v(b0,corner.curb_height)]);
                     }
-                }
         }
         for triangle in junction_triangles {
                 let (positions, normals, uvs, indices) = if triangle.surface == "concrete" {
