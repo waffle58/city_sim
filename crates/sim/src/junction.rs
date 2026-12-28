@@ -249,9 +249,9 @@ impl Roads{
   for i in 0..arms.len(){
    let j=(i+1)%arms.len();
    let angle=dot(arms[i].dir,arms[j].dir).clamp(-1.0,1.0).acos().to_degrees();
-   if angle<30.0{
-    let width_a=(arms[i].walk_plus.1-arms[i].walk_plus.0).abs();
-    let width_b=(arms[j].walk_minus.1-arms[j].walk_minus.0).abs();
+   let width_a=(arms[i].walk_plus.1-arms[i].walk_plus.0).abs();
+   let width_b=(arms[j].walk_minus.1-arms[j].walk_minus.0).abs();
+   if angle<30.0 && width_a>1e-3 && width_b>1e-3{
     let half_angle=(angle.to_radians()*0.5).tan().max(0.05);
     // A shallow approach needs a longer run-out to open the inside corner.
     // Cap each side independently so short approaches cannot be consumed.
