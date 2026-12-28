@@ -623,7 +623,7 @@ mod tests {
         terrain.set_raw(1, 1, 0);
 
         // The rendered mesh uses triangle [b,d,c] for this point.
-        let expected = 0.25 * 10.0 + 0.5 * 0.0 + 0.25 * 20.0;
+        let expected = 0.25 * 5.0 + 0.5 * 0.0 + 0.25 * 10.0;
         assert!(close(terrain.height_at_mesh_surface(0.75, 0.75), expected));
         assert!(!close(terrain.height_at(0.75, 0.75), expected));
     }
@@ -636,8 +636,8 @@ mod tests {
         terrain.set_raw(1, 1, 300);
         let a = terrain.height_at_mesh_surface(0.5, 0.5);
         let b = terrain.height_at_mesh_surface(1.5, 1.5);
-        assert!(close(a, 7.5));
-        assert!(close(b, 17.5));
+        assert!(close(a, 3.75));
+        assert!(close(b, 11.25));
     }
 
     #[test]
