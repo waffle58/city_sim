@@ -26,7 +26,7 @@ This is the authoritative forward plan. Every outstanding feature from the previ
 - Validate with deterministic flat and sloped receivers, varied caster positions/sizes, sun octants/elevations, Cargo tests/build, GDExtension build, and Godot 4.7.2 parse/runtime.
 
 ### PR 20 (91): `0.03-20-91-PreAlpha` — SunField graphics quality overhaul
-**Status: draft / implementation in progress. Keep this as one unified PR.**
+**Status: scope revised by PR #104; raster-only work continues.**
 
 This PR improves the complete hybrid SunField renderer rather than splitting sampling, caster accuracy, reconstruction, and integration into separate changes. Visual priority is sharp, correctly sized shadows; smoothing must not dilate footprints or hide errors.
 
@@ -35,15 +35,15 @@ This PR improves the complete hybrid SunField renderer rather than splitting sam
 2. Resample authoritative terrain heights into the shadow grid and preserve world-space origin/cell alignment.
 3. Correct sub-cell caster coverage for sites, buildings, roads, and debug geometry; avoid systematic expansion from grid rounding.
 4. Validate the directional sweep against an independent geometric ray reference over cardinal, diagonal, shallow-sun, and varied-height scenes.
-5. Add conservative contour/polygon reconstruction as an optional presentation path; compare it against raw raster and narrow edge-aware reconstruction. Preserve source boundaries and prohibit dilation/aggressive simplification.
-6. Integrate all paths into the Godot terrain material with independent diagnostics, stable PSSM overlap, and correct terrain PBR behavior.
+5. Keep raster SunField as the only broad-shadow presentation path. Do not reintroduce contour extraction or polygon overlays in this workstream; any future reconstruction approach requires a separate design and explicit approval.
+6. Integrate the raster path into the Godot terrain material with diagnostics, stable PSSM overlap, and correct terrain PBR behavior.
 7. Calibrate the complete result at 100m, 250m, 500m, and 1km before terrain imposters take over.
 8. Measure worker CPU time, snapshot cost, texture creation/upload, GPU cost, memory, and frame-time percentiles. Capture target RX 580 results when available.
 
 **Completion gate**
 - No visible caster-footprint inflation or systematic shadow-size error in deterministic reference scenes.
 - Sharp silhouettes without blocky cell boundaries, broad blur, contour ringing, or polygon cracks.
-- Raw raster, filtered, and polygon paths can be compared on identical inputs.
+- The raster path has correct receiver-relative sampling and bounded edge reconstruction without footprint dilation, broad blur, or vector overlays.
 - PSSM remains available; transition distances change only after full-range visual calibration.
 - Cargo tests/build, GDExtension build, Godot 4.7.2 parse/runtime, save/load, and target-hardware measurements are recorded honestly.
 
