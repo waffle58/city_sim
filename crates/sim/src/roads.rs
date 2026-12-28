@@ -1257,8 +1257,8 @@ impl Roads {
             let a = outline[i];
             let b = outline[(i + 1) % outline.len()];
             let centroid = [
-                (a[0] + b[0]) / 3.0 - node.pos[0] / 3.0,
-                (a[1] + b[1]) / 3.0 - node.pos[1] / 3.0,
+                (a[0] + b[0] - 2.0 * node.pos[0]) / 3.0,
+                (a[1] + b[1] - 2.0 * node.pos[1]) / 3.0,
             ];
             let arm = arms.iter().max_by(|left, right| {
                 let ld = left.0[0] * centroid[0] + left.0[1] * centroid[1];
@@ -2370,6 +2370,42 @@ mod tests {
             let ys = triangle.positions.map(|point| point[1]);
             (ys[0] - ys[1]).abs() > 1e-4 || (ys[0] - ys[2]).abs() > 1e-4
         }), "graded approaches should produce a non-flat junction mesh");
+    }
+
+    #[test]
+    fn junction_triangles_handle_varied_arm_counts_and_skewed_approaches() {
+        for count in [3usize, 4, 5, 6, 8] {
+            let mut roads = Roads::default();
+            let center = roads.add_node([3.0, -2.0]);
+            for arm in 0..count {
+                let angle = std::f32::consts::TAU * arm as f32 / count as f32
+                    + if arm % 2 == 0 { 0.07 } else { -0.04 };
+                let length = 18.0 + (arm % 3) as f32 * 4.0;
+                let end = roads.add_node([
+                    3.0 + angle.cos() * length,
+                    -2.0 + angle.sin() * length,
+                ]);
+                let profile_id = if arm % 2 == 0 { 0 } else {
+                    let mut profile = roads.profiles[0].clone();
+                    profile.name = format!("Asymmetric {}", arm);
+                    profile.left_lanes = Some(1);
+                    profile.right_lanes = Some(2);
+                    profile.lanes = 3;
+                    roads.add_profile(profile).unwrap()
+                };
+                roads.add_segment(center, end, profile_id).unwrap();
+            }
+            let mesh = roads.junction_triangles(center, &Terrain::default_world()).unwrap();
+            assert!(!mesh.is_empty(), "{}-arm junction should produce triangles", count);
+            for triangle in mesh {
+                let [a, b, c] = triangle.positions;
+                let ab = [b[0] - a[0], b[2] - a[2]];
+                let ac = [c[0] - a[0], c[2] - a[2]];
+                let area_twice = (ab[0] * ac[1] - ab[1] * ac[0]).abs();
+                assert!(area_twice > 1e-5, "{}-arm junction contains a degenerate triangle", count);
+                assert!(triangle.positions.iter().flatten().all(|value| value.is_finite()));
+            }
+        }
     }
 
     #[test]
