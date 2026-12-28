@@ -1635,3 +1635,9 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - The single-corner test field has one nonzero top-left sample. Under the terrain mesh's fixed diagonal, only triangle `[tl,tr,bl]` contains that sample; the other source triangle is entirely unshadowed.
 - The clipped coverage therefore consists of one triangle. With corner depth 2 and threshold 1, the two intersected edges are each halved, yielding area 0.125 cell².
 - Updated the test's triangle count and area reference only. Production polygon generation is unchanged. Validate with `cargo test --workspace`.
+
+
+### PR 110 — Junction generation correctness corrections
+- Full intersection patch generation is restricted to nodes with three or more connected approaches. A two-segment bend is not a junction.
+- Connected approaches must agree on the shared endpoint elevation within 0.05 m; incompatible fixed endpoint heights cause explicit generation failure rather than averaging the conflict.
+- Follow-up validation still needs to confirm boundary continuity, triangle winding/area, road-strip overlap, and visual behavior in Godot. The convex-hull footprint remains a temporary limitation.
