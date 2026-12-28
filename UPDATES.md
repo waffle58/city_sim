@@ -1362,6 +1362,8 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 
 - Remove the experimental contour and filled-polygon extraction paths from the Rust SunField, bridge payload, Godot terrain renderer, vector shader, and graphics-panel toggle.
 - Keep the raster SunField texture as the sole broad-shadow presentation path; preserve the existing sweep, caster inputs, PSSM configuration, terrain PBR lighting, and raster filtering while isolating this cleanup.
-- Investigate raster bleed independently by tracing world-to-grid coordinates, sample/texel-center mapping, receiver-height interpolation, and the shader's filtered shadow-depth threshold. Fix only a demonstrated mismatch; do not use dilation, broad blur, or arbitrary offsets.
+- Replace the raster payload's absolute ceiling heights with per-sample nonnegative shadow depth (`max(ceiling - sampled_ground_height, 0)`). This prevents texture interpolation of absolute heights from being compared against a differently interpolated terrain surface.
+- Add Rust regression tests for zero depth on uneven unshadowed terrain and exact per-sample ceiling-minus-ground conversion. Keep linear filtering and the existing threshold unchanged so any remaining edge bleed can be isolated separately.
+- Continue checking world-to-grid and texel-center mapping; this first correction does not claim to eliminate filtering-related edge spread.
 - Validate Rust tests/build, GDExtension build, Godot 4.7.2 parse/scene load, and deterministic flat-ground/sloped-ground caster cases. Runtime visual validation remains pending until performed.
 - Version: `0.03-33-104-PreAlpha`.
