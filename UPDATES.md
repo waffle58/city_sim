@@ -1334,3 +1334,13 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Corrected the second-half mesh triangle test's expected height from 10.0 to 11.25.
 - For the [b,d,c] triangle at local coordinates (tx=0.75, tz=0.75), barycentric weights are 0.25, 0.50, and 0.25. With vertex heights 5, 15, and 10, the rendered surface height is 11.25.
 - No production terrain sampling code changed. Version: `0.03-30-101-PreAlpha`.
+
+
+## Pending — [PR #102: SunField vector receiver-triangle alignment](https://github.com/waffle58/city_sim/pull/102)
+
+**Status: draft / awaiting validation.**
+
+- Confirmed the rendered terrain mesh uses the fixed cell split `[a,b,c]` and `[b,d,c]`.
+- SunField polygon extraction was instead using the opposite diagonal by default and could switch diagonals again in saddle cells using a bilinear asymptotic decider. This makes vector receiver geometry inconsistent with the actual terrain surface and can create mismatched interpolation/coverage.
+- Vector polygons now use the exact terrain mesh split for every cell. Updated saddle tests to enforce fixed receiver topology.
+- Raster shader, depth bias, thresholds, and smoothing are unchanged. Version: `0.03-31-102-PreAlpha`.

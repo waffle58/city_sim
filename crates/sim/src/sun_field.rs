@@ -290,37 +290,21 @@ impl SunField {
                 let tr = sample(x + 1, z);
                 let br = sample(x + 1, z + 1);
                 let bl = sample(x, z + 1);
-                let values = [
-                    tl.depth - threshold,
-                    tr.depth - threshold,
-                    br.depth - threshold,
-                    bl.depth - threshold,
-                ];
-                let case_index = (if values[0] > 0.0 { 1 } else { 0 })
-                    | ((if values[1] > 0.0 { 1 } else { 0 }) << 1)
-                    | ((if values[2] > 0.0 { 1 } else { 0 }) << 2)
-                    | ((if values[3] > 0.0 { 1 } else { 0 }) << 3);
-                if case_index == 0 {
+                if ![tl.depth, tr.depth, br.depth, bl.depth]
+                    .iter()
+                    .any(|depth| *depth > threshold)
+                {
                     continue;
                 }
 
-                // Default diagonal matches the terrain mesh's [a,b,c]/[b,d,c]
-                // cell split. For saddle cases 5 and 10, select the diagonal
-                // that connects the sign selected by the bilinear asymptotic
-                // decider. Q == 0 is an exact saddle; use the default diagonal
-                // as a deterministic tie-break.
-                let q = values[0] * values[2] - values[1] * values[3];
-                let use_tl_br = match case_index {
-                    5 | 10 if q > 0.0 => true,
-                    5 | 10 if q < 0.0 => false,
-                    5 | 10 => true,
-                    _ => true,
-                };
-                let cell_triangles = if use_tl_br {
-                    [[tl, tr, br], [tl, br, bl]]
-                } else {
-                    [[tl, tr, bl], [tr, br, bl]]
-                };
+                // The receiver mesh has a fixed diagonal: [a,b,c] and
+                // [b,d,c], which maps to [tl,tr,bl] and [tr,br,bl].
+                // Keep the vector overlay on that exact piecewise-linear
+                // surface. A per-cell asymptotic-decider diagonal may improve
+                // a bilinear scalar contour, but it changes the receiver
+                // surface interpolation and can lift/sink overlay triangles
+                // relative to the rendered terrain.
+                let cell_triangles = [[tl, tr, bl], [tr, br, bl]];
 
                 for triangle in cell_triangles {
                     let (clipped, count) = clip_triangle(triangle, threshold);
@@ -512,18 +496,17 @@ mod tests {
     }
 
     #[test]
-    fn polygon_saddle_uses_asymptotic_decider_for_connectivity() {
-        // Strong positive diagonal: the two shadowed corners connect across
-        // the TL-BR diagonal, so both source triangles are clipped into quads.
-        let mut connected = field(2, 2, vec![0.0; 4]);
-        connected.ceiling = vec![10.0, 0.0, 0.0, 10.0];
-        assert_eq!(connected.shadow_polygon_triangles(1.0).len(), 4);
+    fn polygon_saddle_respects_fixed_receiver_mesh_diagonal() {
+        // Both scalar configurations must use the same receiver triangulation.
+        // The overlay must not change its geometric diagonal based on a
+        // bilinear asymptotic decider when the terrain mesh is piecewise linear.
+        let mut strong = field(2, 2, vec![0.0; 4]);
+        strong.ceiling = vec![10.0, 0.0, 0.0, 10.0];
+        assert_eq!(strong.shadow_polygon_triangles(1.0).len(), 2);
 
-        // Weak positive diagonal: the negative corners connect instead and
-        // the two shadowed corners remain separate triangles.
-        let mut disconnected = field(2, 2, vec![0.0; 4]);
-        disconnected.ceiling = vec![1.1, 0.0, 0.0, 1.1];
-        assert_eq!(disconnected.shadow_polygon_triangles(1.0).len(), 2);
+        let mut weak = field(2, 2, vec![0.0; 4]);
+        weak.ceiling = vec![1.1, 0.0, 0.0, 1.1];
+        assert_eq!(weak.shadow_polygon_triangles(1.0).len(), 2);
     }
 
     #[test]
