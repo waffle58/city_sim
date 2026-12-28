@@ -1,5 +1,17 @@
 # Project Updates
 
+## 2026-12-28 — PR 110: Junction generation correctness corrections (in progress)
+
+**What changed**
+- Restricted full junction outlines and triangle patches to graph nodes with at least three connected approaches. Two-arm nodes remain ordinary road bends rather than receiving an intersection fill.
+- Added a shared-node elevation consistency check. A junction now declines generation when connected road endpoints disagree by more than 5 cm, rather than averaging incompatible endpoint heights into a visually misleading patch.
+- Added regression tests for two-arm bend exclusion and inconsistent fixed endpoint elevations.
+
+**Validation**
+- Tests are authored but have not yet been run. Godot visual validation is still required. This change does not yet replace the convex-hull footprint or trim road strips at the junction boundary.
+
+
+
 A chronological log of merged pull requests, with pending PR work listed separately at the end. Dates use the project's local date (America/Chicago).
 
 ## 2026-12-22 — [PR #1: Fix continuous road segment dragging](https://github.com/waffle58/city_sim/pull/1)
