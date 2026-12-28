@@ -1537,3 +1537,12 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - The second-half sample uses triangle [b,d,c] at (tx,tz)=(0.75,0.75), giving barycentric weights 0.25, 0.50, 0.25.
 - Vertex heights are 5, 15, and 10, so the expected rendered height is 11.25, not 10.0.
 - Only the test expectation changes; production interpolation remains untouched. Validate with `cargo test --workspace`.
+
+
+## PR 31 (102): `0.03-31-102-PreAlpha` — SunField vector receiver-triangle alignment
+**Status: draft / awaiting validation.**
+
+- Terrain mesh cell indices are emitted as `[a,b,c]` and `[b,d,c]`, corresponding to SunField grid samples `[tl,tr,bl]` and `[tr,br,bl]`.
+- Polygon extraction previously used `[tl,tr,br]` and `[tl,br,bl]` by default, and could change diagonals in saddle cells. That does not match the rendered receiver surface.
+- Polygon extraction now clips against the exact fixed receiver mesh triangles. The bilinear asymptotic decider is removed from receiver geometry; a future scalar contour reconstruction must remain separate from receiver-surface interpolation.
+- This corrects a confirmed geometry mismatch but is not yet claimed to solve all flat-ground fragmentation. Raster reconstruction, depth bias, threshold, and smoothing remain unchanged. Validate with Cargo tests and Godot flat/uneven terrain scenes.
