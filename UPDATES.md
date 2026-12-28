@@ -1294,9 +1294,9 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Version: `0.03-26-97-PreAlpha`.
 
 
-## Pending — [PR #98: SunField projection and receiver correctness](https://github.com/waffle58/city_sim/pull/98)
+## [PR #98: SunField projection and receiver correctness](https://github.com/waffle58/city_sim/pull/98)
 
-**Status: draft / implementation in progress.**
+**Status: merged.**
 
 - Confirmed mismatch: rendered terrain cells use triangles `[a,b,c]` and `[b,d,c]`, while `Terrain::height_at()` uses bilinear interpolation. Added `height_at_mesh_surface()` to reproduce the actual base-LOD triangle surface and use it for SunField receiver/caster snapshots.
 - Added tests distinguishing rendered triangle interpolation from bilinear interpolation, plus analytic directional shadow-displacement tests for all eight horizontal octants. No sweep-sign change was made because derivation showed the current major/minor traversal sign convention is consistent.
@@ -1307,10 +1307,21 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Version: `0.03-27-98-PreAlpha`.
 
 
-## Pending — [PR #99: Terrain mesh sampling test correction](https://github.com/waffle58/city_sim/pull/99)
+## [PR #99: Terrain mesh sampling test correction](https://github.com/waffle58/city_sim/pull/99)
 
-**Status: draft / awaiting validation.**
+**Status: merged.**
 
 - Corrected mesh-surface interpolation tests to query coordinates relative to `Terrain::flat()`'s centered world origin. Previous test coordinates were outside the one-cell terrain and were clamped to its edge.
 - Corrected the second test's expected value for the rendered second triangle from 11.25 to 10.0 world height units.
 - No production interpolation code changed. Version: `0.03-28-99-PreAlpha`.
+
+
+## Pending — [PR #100: SunField vector depth-overlap correction](https://github.com/waffle58/city_sim/pull/100)
+
+**Status: draft / awaiting Godot runtime validation.**
+
+- Confirmed the vector overlay is an alpha-blended transparent spatial shader while its triangles are coplanar with the opaque terrain. Godot 4.7 Forward+ rejects fragments at exactly equal depth; this can create missing patches even when polygon geometry is valid.
+- Added a reverse-Z depth tie-break that advances the fragment depth by exactly one representable 32-bit float step toward the camera. World-space vertices remain unchanged, and the normal depth test remains enabled so foreground casters still occlude the overlay.
+- Left polygon extraction, scalar thresholds, smoothing, and raster SunField unchanged to isolate this rendering correction.
+- Godot references: spatial shader depth-test behaviour and reverse-Z depth convention. Runtime validation remains required.
+- Version: `0.03-29-100-PreAlpha`.
