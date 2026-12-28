@@ -1344,3 +1344,13 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - SunField polygon extraction was instead using the opposite diagonal by default and could switch diagonals again in saddle cells using a bilinear asymptotic decider. This makes vector receiver geometry inconsistent with the actual terrain surface and can create mismatched interpolation/coverage.
 - Vector polygons now use the exact terrain mesh split for every cell. Updated saddle tests to enforce fixed receiver topology.
 - Raster shader, depth bias, thresholds, and smoothing are unchanged. Version: `0.03-31-102-PreAlpha`.
+
+
+## Pending — [PR #103: Fixed-triangle polygon coverage test correction](https://github.com/waffle58/city_sim/pull/103)
+
+**Status: draft / awaiting validation.**
+
+- Updated the single-corner polygon coverage reference to match the terrain's fixed receiver diagonal.
+- Only one of the two source triangles contains the nonzero top-left corner, so clipping produces one triangle, not two.
+- At threshold 1 for a corner value of 2, the clipped triangle area is 0.125 world-cell², not 0.25. No production geometry code changed.
+- Version: `0.03-32-103-PreAlpha`.

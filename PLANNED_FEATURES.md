@@ -1546,3 +1546,11 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Polygon extraction previously used `[tl,tr,br]` and `[tl,br,bl]` by default, and could change diagonals in saddle cells. That does not match the rendered receiver surface.
 - Polygon extraction now clips against the exact fixed receiver mesh triangles. The bilinear asymptotic decider is removed from receiver geometry; a future scalar contour reconstruction must remain separate from receiver-surface interpolation.
 - This corrects a confirmed geometry mismatch but is not yet claimed to solve all flat-ground fragmentation. Raster reconstruction, depth bias, threshold, and smoothing remain unchanged. Validate with Cargo tests and Godot flat/uneven terrain scenes.
+
+
+## PR 32 (103): `0.03-32-103-PreAlpha` — Fixed-triangle polygon coverage test correction
+**Status: draft / awaiting validation.**
+
+- The single-corner test field has one nonzero top-left sample. Under the terrain mesh's fixed diagonal, only triangle `[tl,tr,bl]` contains that sample; the other source triangle is entirely unshadowed.
+- The clipped coverage therefore consists of one triangle. With corner depth 2 and threshold 1, the two intersected edges are each halved, yielding area 0.125 cell².
+- Updated the test's triangle count and area reference only. Production polygon generation is unchanged. Validate with `cargo test --workspace`.
