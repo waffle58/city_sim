@@ -1280,3 +1280,15 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Remove obsolete contour-ribbon payload transfer. Add Rust tests for empty and bounded non-empty polygon output.
 - Keep anti-bleed correction separate; no claim that polygon rendering fixes raster leakage.
 - Update version to `0.03-25-96-PreAlpha`.
+
+
+## Pending — [PR #97: SunField vector geometry correctness](https://github.com/waffle58/city_sim/pull/97)
+
+**Status: draft / implementation in progress.**
+
+- Establish the Rust-to-Godot polygon payload as world-space XYZ triangles and explicitly transform vertices into the MeshInstance3D local coordinate system.
+- Reject non-finite and zero-area triangles at the rendering boundary and report invalid/degenerate counts plus generated world-space Y bounds.
+- Preserve raster/PSSM behavior while isolating vector geometry. Raster bleed is not claimed fixed.
+- Next gates: mathematically verify winding and terrain conformity, add deterministic geometric tests, then diagnose raster texel/receiver alignment against Godot 4.7.2 documentation and measured scene transforms.
+- No guessed mesh lift or dilation introduced; no runtime validation claimed.
+- Version: `0.03-26-97-PreAlpha`.
