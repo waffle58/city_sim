@@ -297,7 +297,7 @@ fn run_sunfield_worker(
                     // Own the rebuilt values so the mutable borrow from rebuild ends
                     // before contour extraction immutably reads the field.
                     let ceilings = ceilings.to_vec();
-                    let contour_segments = field.shadow_contour_segments(0.24);
+                    let contour_segments = field.shadow_contour_segments(0.045);
                     let mut shadowed_cells = 0usize;
                     let mut max_shadow_depth = 0.0f32;
                     for (ceiling, ground) in ceilings.iter().zip(ground_heights.iter()) {
