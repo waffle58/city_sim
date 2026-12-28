@@ -2388,9 +2388,11 @@ mod tests {
                 let profile_id = if arm % 2 == 0 { 0 } else {
                     let mut profile = roads.profiles[0].clone();
                     profile.name = format!("Asymmetric {}", arm);
-                    profile.left_lanes = Some(1);
+                    profile.width = 11.0;
+                    profile.left_lanes = Some(0);
                     profile.right_lanes = Some(2);
-                    profile.lanes = 3;
+                    profile.lanes = 2;
+                    profile.direction = RoadDirection::OneWayAToB;
                     roads.add_profile(profile).unwrap()
                 };
                 roads.add_segment(center, end, profile_id).unwrap();
