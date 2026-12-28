@@ -107,6 +107,19 @@ impl SunField {
         &self.ceiling
     }
 
+    /// Per-sample shadow depth (ceiling minus the sampled receiver height).
+    ///
+    /// Store this derived quantity in the raster texture rather than absolute
+    /// ceiling heights. Interpolating absolute heights and then subtracting
+    /// the rendered terrain height mixes bilinear texture interpolation with
+    /// the terrain mesh's triangle interpolation, which can create false
+    /// positive shadow depth on otherwise unshadowed slopes.
+    pub fn shadow_depths(&self) -> Vec<f32> {
+        self.ceiling.iter().zip(self.heights.iter())
+            .map(|(ceiling, ground)| (ceiling - ground).max(0.0))
+            .collect()
+    }
+
     /// Rebuild the shadow ceiling field for a horizontal direction toward the sun.
     ///
     /// The horizontal direction is normalized internally. Elevation is in
@@ -277,13 +290,23 @@ mod tests {
         SunField::new(width, height, 1.0, [0.0, 0.0], heights).unwrap()
     }
 
-    #[test]
+
+
+
 
     #[test]
+    fn shadow_depths_are_zero_for_unshadowed_uneven_ground() {
+        let heights = vec![0.0, 1.0, 3.0, 2.0, 5.0, 4.0];
+        let field = SunField::new(3, 2, 1.0, [0.0, 0.0], heights).unwrap();
+        assert_eq!(field.shadow_depths(), vec![0.0; 6]);
+    }
 
     #[test]
-
-    #[test]
+    fn shadow_depths_subtract_the_matching_receiver_samples() {
+        let mut field = SunField::new(2, 2, 1.0, [0.0, 0.0], vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+        field.ceiling = vec![1.0, 5.0, 6.0, 9.0];
+        assert_eq!(field.shadow_depths(), vec![0.0, 3.0, 3.0, 5.0]);
+    }
 
     #[test]
     fn flat_field_has_no_self_shadow_ceiling() {
@@ -393,14 +416,9 @@ mod tests {
         assert!(f.sample_ceiling(-2.0, 4.0).is_some());
         assert!(f.sample_ceiling(2.01, 4.0).is_none());
     }
-    #[test]
 
-    #[test]
 
-    #[test]
 
-    #[test]
 
-    #[test]
 
 }
