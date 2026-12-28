@@ -1469,10 +1469,21 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 
 
 ### PR 24 (95): `0.03-24-95-PreAlpha` — Make SunField vector contours visible
-**Status: draft / implementation in progress.**
+**Status: merged; ribbon renderer superseded by PR #96.**
 
 - Raster SunField remains enabled in vector mode; vector geometry is an additive overlay. The previous closed-loop-only fill path was replaced with independent segment ribbons so open contours are not discarded.
 - Render every marching-squares segment as a narrow world-space ribbon. This removes the closed-loop requirement that previously discarded open contours and field-edge intersections.
 - Report supplied segment count and generated triangle count in runtime diagnostics.
 - Keep vector extraction independent from raster texture filtering. Confirm contour threshold against the raster's 0.015–0.075m transition.
 - Validate visible alignment and leakage on boxes, spheres, ellipsoids, and clustered organic casters.
+
+
+### PR 25 (96): `0.03-25-96-PreAlpha` — Filled SunField shadow polygons
+**Status: draft / implementation in progress.**
+
+- Replace contour strokes with a filled mesh derived from the raw shadow-depth scalar field.
+- Split each grid cell into four triangles around its bilinear-average center and clip each triangle against the shadow threshold. Shared grid-edge crossings use the same linear interpolation from either adjacent cell, avoiding global stitching and loop-topology failure modes.
+- Emit world-space XYZ triangle vertices from Rust, including interpolated ground height, and build a thin terrain-conforming Godot mesh overlay.
+- Fast path fully shadowed cells to two triangles and use fixed-size stack clipping buffers for partial cells; avoid per-triangle heap allocations.
+- Preserve raster shading as the fallback/reference. Anti-bleed remains a separate receiver/sampling correctness task.
+- Validation required: Cargo tests/build, Godot 4.7.2 parse/runtime, box/sphere/ellipsoid visual checks, polygon/raster boundary agreement, triangle count and upload cost at 1m grid scale.
