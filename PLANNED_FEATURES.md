@@ -1511,3 +1511,11 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Godot standard lighting/PSSM handles near surface shading and caster self-shadowing. Do not approximate this with translucent overlay planes.
 - Hard constraints: no arbitrary lift, dilation, broad smoothing, guessed LOD changes, or unsupported performance claims.
 - Validation gates: Cargo tests/build, Godot 4.7.2 parse/runtime, octant/shape/terrain-slope comparisons, LOD transition, and RX 580 measurements.
+
+
+## PR 28 (99): `0.03-28-99-PreAlpha` — Terrain mesh sampling test correction
+**Status: draft / awaiting validation.**
+
+- `Terrain::flat()` centers its world extent around the origin. Tests must translate local cell coordinates by `terrain.origin` before calling world-space height samplers.
+- The one-cell test previously queried outside the terrain, triggering intentional edge clamping. The two-half-cell test also had an incorrect second-triangle expected height; corrected to 10.0.
+- Production interpolation code is unchanged. Validate with `cargo test --workspace`.

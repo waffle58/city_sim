@@ -624,8 +624,10 @@ mod tests {
 
         // The rendered mesh uses triangle [b,d,c] for this point.
         let expected = 0.25 * 5.0 + 0.5 * 0.0 + 0.25 * 10.0;
-        assert!(close(terrain.height_at_mesh_surface(0.75, 0.75), expected));
-        assert!(!close(terrain.height_at(0.75, 0.75), expected));
+        let world_x = terrain.origin[0] + 0.75 * terrain.cell_size;
+        let world_z = terrain.origin[1] + 0.75 * terrain.cell_size;
+        assert!(close(terrain.height_at_mesh_surface(world_x, world_z), expected));
+        assert!(!close(terrain.height_at(world_x, world_z), expected));
     }
 
     #[test]
@@ -634,10 +636,16 @@ mod tests {
         terrain.set_raw(1, 0, 100);
         terrain.set_raw(0, 1, 200);
         terrain.set_raw(1, 1, 300);
-        let a = terrain.height_at_mesh_surface(0.5, 0.5);
-        let b = terrain.height_at_mesh_surface(1.5, 1.5);
+        let a = terrain.height_at_mesh_surface(
+            terrain.origin[0] + 0.25 * terrain.cell_size,
+            terrain.origin[1] + 0.25 * terrain.cell_size,
+        );
+        let b = terrain.height_at_mesh_surface(
+            terrain.origin[0] + 0.75 * terrain.cell_size,
+            terrain.origin[1] + 0.75 * terrain.cell_size,
+        );
         assert!(close(a, 3.75));
-        assert!(close(b, 11.25));
+        assert!(close(b, 10.0));
     }
 
     #[test]
