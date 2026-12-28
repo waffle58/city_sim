@@ -1301,6 +1301,7 @@ The custom light function reconstructed only a simplified portion of Godot's lig
 - Confirmed mismatch: rendered terrain cells use triangles `[a,b,c]` and `[b,d,c]`, while `Terrain::height_at()` uses bilinear interpolation. Added `height_at_mesh_surface()` to reproduce the actual base-LOD triangle surface and use it for SunField receiver/caster snapshots.
 - Added tests distinguishing rendered triangle interpolation from bilinear interpolation, plus analytic directional shadow-displacement tests for all eight horizontal octants. No sweep-sign change was made because derivation showed the current major/minor traversal sign convention is consistent.
 - Replaced center-fan polygon clipping with two-triangle cell clipping and an asymptotic-decider diagonal for saddle cases. This removes the invented center sample and gives deterministic connectivity. Further coverage/topology validation remains required.
+- Made raster and vector SunField modes mutually exclusive. Added a vector material shader that uses the same PSSM fade interval as the terrain shader, so the polygon overlay fades in with the raster path's existing transition policy.
 - Raster bleed remains under investigation; no arbitrary threshold widening, offset, or dilation added.
 - PSSM/Godot standard surface lighting remains responsible for near-field and caster self-shadowing; SunField remains broad terrain occlusion.
 - Version: `0.03-27-98-PreAlpha`.
