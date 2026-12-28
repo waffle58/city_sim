@@ -33,34 +33,36 @@ Keep horizontal alignment, vertical profile, graph topology, lane/cross-section 
 - Add no speculative renderer or terrain rewrite. Identify missing regression tests before implementation begins.
 
 ### PR 3 (109): `0.04-3-109-PreAlpha` — Continuous at-grade junction geometry
-**Status: draft implementation on `pr-109-continuous-junction-geometry`; validation pending.**
+**Status: merged; runtime validation and visual review remain pending.**
 
 - Add a material-aware junction triangle representation. Every triangle carries a surface identifier string; junction topology is not limited to the renderer's current asphalt/concrete catalogue.
 - Replace the bridge's single dominant-material, averaged-height fan with per-triangle surface ownership and per-vertex elevation.
-- Retain the existing convex-hull footprint during this first migration. Keep `junction_outline` intact until an alternative footprint is independently validated, limiting regression risk.
+- Retain the existing convex-hull footprint during this first migration.
 - Assign triangles to approach sectors and derive boundary elevations from the nearest approach carriageway edge. This is an initial graded surface, not a claim that arbitrary grade blending is solved.
-- Cover three-/four-arm junctions, unequal profiles, curved endpoint tangents, and distinct material identifiers. Unknown materials retain their identity in Rust and temporarily render through the asphalt batch.
-- Add deterministic, finite-vertex, four-material, and graded-approach tests. Expand stress coverage for acute/obtuse, 5+/8-arm, one-way, asymmetric, near-parallel, and combined configurations before declaring production readiness.
-- Preserve road strips, sidewalks, curb meshes, markings, PSSM, and save serialization. Numeric save-format version remains unchanged.
+- Unknown materials retain their identity in Rust and temporarily render through the asphalt batch.
 
-### PR 4 (110): `0.04-4-110-PreAlpha` — Road vertical profiles and crossing topology
-**Status: planned; depends on PR 3.**
+### PR 4 (110): `0.04-4-110-PreAlpha` — Junction generation correctness corrections
+**Status: merged; tests authored but not run.**
 
-- Make vertical profiles an explicit, independently sampled input alongside horizontal Bézier alignment.
-- Distinguish a connected at-grade junction from a geometric crossing at different elevations; automatic 2D crossing detection must not silently connect a future overpass.
-- Define grade continuity, junction elevation compatibility, and explicit connection/transition rules.
-- Keep the initial supported grade envelope modest and measurable; defer extreme grades and full road-elevation editing UX.
-- Add profile, grade, crossing, connectivity, and save/load tests.
+- Restrict full junction generation to nodes with at least three connected approaches.
+- Require connected approaches to agree on their shared endpoint elevation within 0.05 m; reject incompatible junction generation rather than averaging conflicting heights.
+- Cover two-arm bend exclusion and inconsistent fixed endpoint elevations. The convex-hull footprint and road-strip overlap remain limitations.
 
-### PR 5 (111): `0.04-5-111-PreAlpha` — Interchange geometry foundations
-**Status: planned; depends on PR 4.**
+### PR 5 (111): `0.04-5-111-PreAlpha` — Road segment termination at junction boundaries
+**Status: merged; tests authored but not run, Godot visual validation pending.**
 
-- Generate ramps, merges/diverges, bridge decks, and underpasses from explicit topology and vertical profiles.
-- Keep ramp alignment, grade, lane/cross-section allocation, and junction connectivity separate.
-- Define deterministic joins and surface ownership at ramp/mainline transitions.
-- Validate clearance, continuity, winding/normals, cross-section transitions, graph connectivity, and invalid/degenerate geometry.
+- Find the distance from each connected approach endpoint to the first exit of the junction footprint, including sampled curved centerlines.
+- Trim carriageway, shoulders, curbs, sidewalks, sidewalk caps, and markings to the junction boundary.
+- Keep ordinary two-arm bends untrimmed. The convex-hull footprint remains; curved sidewalk returns and robust treatment of very short links remain follow-up work.
 
-### PR 6 (112): `0.04-6-112-PreAlpha` — Non-flat terrain sources and persistence
+### PR 6 (112): `0.04-6-112-PreAlpha` — Correct graded junction test fixture
+**Status: current corrective change.**
+
+- Keep the shared center-node elevation identical across all four test approaches.
+- Put grade variation at each approach's far endpoint so the test exercises valid non-flat junction geometry.
+- Preserve the runtime 0.05 m shared-node consistency guard; do not weaken production validation.
+
+### PR 7 (113): `0.04-7-113-PreAlpha` — Non-flat terrain sources and persistence
 **Status: planned; follows the intersection/interchange foundations.**
 
 - Extend the existing flat-only terrain source to deterministic non-flat input, beginning with bounded test terrain and heightmap/procedural source support.
@@ -69,8 +71,8 @@ Keep horizontal alignment, vertical profile, graph topology, lane/cross-section 
 - Implement terrain edit operations and road cut/fill requests only after surface ownership and road profile contracts are established.
 - Validate interpolation, rendered-triangle sampling, chunk seams, edit/revert behavior, save/load, and road/terrain transitions.
 
-### PR 7 (113): `0.04-7-113-PreAlpha` — Terrain/interchange integration and representative layout
-**Status: planned; depends on PRs 3–6.**
+### PR 8 (114): `0.04-8-114-PreAlpha` — Terrain/interchange integration and representative layout
+**Status: planned; depends on PRs 3–7.**
 
 - Integrate terrain slopes, cuts/fills, embankments, bridge decks, and underpasses without allowing road meshes to overwrite authoritative terrain samples.
 - Build a deterministic test layout containing a mild terrain slope, curved approaches, at-grade intersections, an overpass, ramps, and an underpass.
