@@ -1084,6 +1084,7 @@ struct CityBridge {
     road_mesh_result_rx: std::sync::mpsc::Receiver<RoadMeshResult>,
     road_mesh_requested_revision: u64,
     road_mesh_chunk_signatures: HashMap<(i32,i32),u64>,
+    road_mesh_pending_result: Option<RoadMeshResult>,
     base: Base<Node>,
 }
 
@@ -1117,6 +1118,7 @@ impl INode for CityBridge {
             road_mesh_result_rx,
             road_mesh_requested_revision: u64::MAX,
             road_mesh_chunk_signatures: HashMap::new(),
+            road_mesh_pending_result: None,
             base,
         }
     }
@@ -1148,6 +1150,7 @@ impl CityBridge {
                 self.sim = Some(s);
                 self.road_mesh_requested_revision = u32::MAX;
                 self.road_mesh_chunk_signatures.clear();
+                self.road_mesh_pending_result = None;
                 self.loaded_path = Some(path);
             }
             Err(e) => godot_error!("bridge: load failed: {}", e),
@@ -1451,33 +1454,54 @@ impl CityBridge {
 
     #[func]
     fn poll_road_mesh_buffer(&mut self) -> VarDictionary {
-        let current_revision = self.sim.as_ref()
-            .map(|sim| ((sim.roads.geometry_revision as u64) << 32) | sim.terrain.revision as u64).unwrap_or(u64::MAX);
-        let mut newest = None;
-        while let Ok(result) = self.road_mesh_result_rx.try_recv() {
-            newest = Some(result);
+        let current_revision=self.sim.as_ref()
+            .map(|sim|((sim.roads.geometry_revision as u64)<<32)|sim.terrain.revision as u64)
+            .unwrap_or(u64::MAX);
+        if self.road_mesh_pending_result.as_ref()
+            .is_some_and(|result|result.revision!=current_revision) {
+            self.road_mesh_pending_result=None;
         }
-        let Some(result) = newest else { return VarDictionary::new(); };
-        if result.revision != current_revision { return VarDictionary::new(); }
+        if self.road_mesh_pending_result.is_none() {
+            while let Ok(result)=self.road_mesh_result_rx.try_recv() {
+                if result.revision==current_revision {
+                    self.road_mesh_pending_result=Some(result);
+                }
+            }
+        }
+        let Some(mut result)=self.road_mesh_pending_result.take() else{return VarDictionary::new();};
+        if result.revision!=current_revision{return VarDictionary::new();}
 
+        // Limit packed-array conversion on the main thread as well as the
+        // subsequent MeshInstance upload. Large edits are streamed over frames.
+        let mut budget=2usize;
         let mut changed_chunks=Array::<VarDictionary>::new();
-        for chunk in result.chunks {
-            let mut item=road_mesh_data_to_dictionary(chunk.data);
-            item.set("chunk_x",chunk.x);
-            item.set("chunk_z",chunk.z);
-            item.set("chunk_signature",chunk.signature as i64);
-            changed_chunks.push(&item);
-        }
         let mut removed_chunks=Array::<VarDictionary>::new();
-        for (x,z) in result.removed {
-            let mut item=VarDictionary::new();
-            item.set("chunk_x",x);
-            item.set("chunk_z",z);
-            removed_chunks.push(&item);
+        while budget>0 {
+            if let Some(chunk)=result.chunks.pop() {
+                let mut item=road_mesh_data_to_dictionary(chunk.data);
+                item.set("chunk_x",chunk.x);
+                item.set("chunk_z",chunk.z);
+                item.set("chunk_signature",chunk.signature as i64);
+                changed_chunks.push(&item);
+                budget-=1;
+            } else if let Some((x,z))=result.removed.pop() {
+                let mut item=VarDictionary::new();
+                item.set("chunk_x",x);
+                item.set("chunk_z",z);
+                removed_chunks.push(&item);
+                budget-=1;
+            } else {
+                break;
+            }
+        }
+        let revision=result.revision;
+        let duration_ms=result.duration_ms;
+        if !result.chunks.is_empty()||!result.removed.is_empty() {
+            self.road_mesh_pending_result=Some(result);
         }
         let mut out=VarDictionary::new();
-        out.set("revision",result.revision as i64);
-        out.set("worker_ms",result.duration_ms);
+        out.set("revision",revision as i64);
+        out.set("worker_ms",duration_ms);
         out.set("chunks",&changed_chunks);
         out.set("removed_chunks",&removed_chunks);
         out
