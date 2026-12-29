@@ -887,8 +887,10 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                                     profile_normal(c0,a0,curb_height0,t0),profile_normal(c1,a1,curb_height1,t0),
                                     profile_normal(c1,a1,curb_height1,t1),profile_normal(c0,a0,curb_height0,t1),
                                 ],
-                                [Vector2::new(curb_v0,profile_u0),Vector2::new(curb_v1,profile_u0_end),
-                                 Vector2::new(curb_v1,profile_u1_end),Vector2::new(curb_v0,profile_u1)],
+                                [Vector2::new(profile_u0,lerp(curb_v0,walk_v0,y0)),
+                                 Vector2::new(profile_u0_end,lerp(curb_v1,walk_v1,y0)),
+                                 Vector2::new(profile_u1_end,lerp(curb_v1,walk_v1,y1)),
+                                 Vector2::new(profile_u1,lerp(curb_v0,walk_v0,y1))],
                             );
                         }
                         push_quad_uv(&mut sidewalk_positions,&mut sidewalk_normals,&mut sidewalk_uvs,&mut sidewalk_indices,
