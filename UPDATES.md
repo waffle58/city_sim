@@ -1,5 +1,19 @@
 # Project Updates
 
+## 0.04-16-122-PreAlpha — Road query indexing and curb continuity
+
+- Added revision-keyed uniform-grid indexes for road nodes and baked segment samples. Node snapping, nearest-road snapping, and angle-snap ray tests now inspect local candidates rather than scanning the complete graph.
+- Kept exact nearest-node and nearest-polyline distance checks after candidate filtering; the spatial index is an acceleration structure, not an approximation.
+- Updated road-editor preview snapping to use the bridge's indexed node-pick query rather than iterating the packed node buffer on each refresh.
+- Added an explicit junction curb-inner boundary derived from each approach's road cross-section. Junction curb returns now use the same curb-foot location as straight approaches, including shoulder offsets, addressing the inferred-width mismatch that could leave a seam.
+- Reversed the shared rounded curb profile so the lower bevel rolls roadward before reaching the sidewalk, for both straight and junction curbs.
+- Added regression tests for local node/segment picking, index rebuild after node movement, exact nearest-segment behavior, and curb-profile orientation.
+- Road mesh generation and tangent-basis generation now run on a dedicated Rust worker from an immutable Roads/Terrain snapshot. The previous valid mesh remains visible while work is pending; results are tagged with a monotonic world-aware render revision and stale results are discarded. Godot mesh resource creation and upload remain on the main thread.
+- Snapshot-copy time is separately profiled so the remaining main-thread handoff cost can be measured.
+- Road geometry is partitioned into 256 m world-space ownership chunks. Chunk signatures include segment/profile inputs, endpoint junction topology, and terrain revision. The worker now regenerates geometry and tangents only for chunks whose signatures differ from the last main-thread-acknowledged state; worker-side spatial indexes select only the segments and junction nodes owned by each changed chunk, and removed chunks are reported separately.
+- Godot retains unchanged chunk MeshInstances, converts at most two chunk payloads into packed arrays per frame, and uploads at most two changed/removed chunks per frame. Chunk signatures are acknowledged only after the corresponding mesh update is applied, so stale worker results and interrupted upload queues cannot advance the worker's baseline incorrectly.
+- The worker still clones the complete Roads/Terrain snapshot and scans graph inputs to compute chunk signatures. Terrain currently contributes a global revision, so terrain edits invalidate all road chunks. Cheaper immutable snapshots, per-terrain-chunk invalidation, long-segment splitting, and independent road LODs remain follow-up work in this integrated PR.
+
 ## 2026-12-28 — PR 121: Separate road geometry invalidation from node edits
 
 **What changed**

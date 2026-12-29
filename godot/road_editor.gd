@@ -161,9 +161,11 @@ func _handle_mouse(event: InputEventMouseButton) -> void:
 
 func _resolve_snap_pos(pos: Vector2) -> Dictionary:
 	if snap_nodes_enabled:
-		var snap_id := _find_snap_node(pos)
-		if snap_id >= 0:
-			return {"kind": "node", "pos": _node_position(snap_id), "node_id": snap_id, "seg_info": {}}
+		var node_info: Dictionary = bridge.pick_road_node(pos.x, pos.y, NODE_SNAP_RADIUS)
+		if not node_info.is_empty():
+			var snap_id: int = int(node_info["id"])
+			var snap_pos := Vector2(float(node_info["x"]), float(node_info["y"]))
+			return {"kind": "node", "pos": snap_pos, "node_id": snap_id, "seg_info": {}}
 	if angle_snap_enabled and last_node >= 0 and curve_kind == 0:
 		var anchor := _node_position(last_node)
 		var snapped_pos := _apply_angle_snap(anchor, pos)

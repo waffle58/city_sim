@@ -1715,3 +1715,22 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Keep the transition between the road patch and independently trimmed curb edge road-colored; concrete belongs to the curb face and sidewalk surface, not a wide wedge across asphalt.
 - Follow-up: implement explicit curb profile transitions with a sloped/beveled face and validate that curb, sidewalk inner edge, and approach-side cross-sections meet at identical endpoints/heights. Stress 10-degree approaches, opposite-side asymmetry, short links, and multi-arm intersections. Add filler markings only after these ownership boundaries are stable.
 - Run focused junction tests, `cargo test --workspace`, GDExtension build, and Godot 4.7.2 runtime inspection before merge.
+
+
+## Road rendering and editing performance
+
+- [x] Add revision-keyed spatial indexes for node and segment snapping queries.
+- [x] Use the indexed node-pick query in the road editor preview.
+- [x] Align junction curb feet to the same cross-section boundaries as straight-road curbs.
+- [x] Move road geometry generation to a revision-aware background worker using immutable graph/terrain snapshots.
+- [x] Partition road meshes into 256 m spatial ownership chunks and retain unchanged chunk MeshInstances.
+- [x] Generate only chunks whose segment/profile/endpoint-junction/terrain signatures changed; remove chunks that no longer own geometry.
+- [x] Acknowledge chunk signatures only after successful main-thread application, and cap packed-array conversion plus uploads/removals at two chunks per frame.
+- [ ] Split long segments across ownership chunks so their bounds and LODs remain spatially local instead of assigning the whole segment to its midpoint chunk.
+- [ ] Generate and invalidate near/mid/far road LODs independently by spatial region.
+- [ ] Use per-terrain-chunk revision signatures instead of invalidating every road chunk on any terrain edit.
+- [ ] Replace full graph/terrain snapshot cloning and whole-graph signature scans with lower-cost immutable/COW snapshots or explicit dirty-chunk propagation.
+- [x] Generate material-surface tangents on the road worker and upload them directly, retaining a fallback for malformed legacy data.
+- [x] Keep the previous valid mesh visible while work is pending and reject stale worker results by monotonic world-aware render revision.
+- [x] Profile snapshot-copy cost separately from background geometry generation.
+- [ ] Profile large disconnected and connected networks in Godot before and after the renderer changes.

@@ -1,6 +1,6 @@
 extends Node3D
 
-## Builds one batched road mesh with shared, reusable surface materials.
+## Builds revision-aware spatial road mesh chunks with shared surface materials.
 ## Rust remains authoritative for road profiles, sampled geometry, terrain
 ## height, and lane allocation. Godot owns the visual material catalogue.
 
@@ -14,7 +14,11 @@ const MARKING_MATERIAL_PATH := "res://assets/road/materials/markings/default/mat
 const YELLOW_MARKING_MATERIAL_PATH := "res://assets/road/materials/markings/yellow/material.tres"
 
 var last_rev := -1
-var mesh_instance: MeshInstance3D
+var chunk_instances: Dictionary = {}
+var pending_chunk_updates: Array[Dictionary] = []
+var pending_chunk_removals: Array[Dictionary] = []
+var pending_update_index := 0
+var pending_removal_index := 0
 var asphalt_material: Material
 var concrete_material: Material
 var marking_material: Material
@@ -22,8 +26,6 @@ var yellow_marking_material: Material
 var sidewalk_cap_material: Material
 
 func _ready() -> void:
-	mesh_instance = MeshInstance3D.new()
-	add_child(mesh_instance)
 
 	asphalt_material = load(ASPHALT_MATERIAL_PATH) as Material
 	concrete_material = load(CONCRETE_MATERIAL_PATH) as Material
@@ -62,10 +64,25 @@ func _process_profiled(_delta: float) -> void:
 	if bridge == null:
 		return
 	var rev: int = bridge.get_road_geometry_revision()
-	if rev == last_rev:
-		return
-	last_rev = rev
-	_rebuild()
+	if rev != last_rev:
+		last_rev = rev
+		pending_chunk_updates.clear()
+		pending_chunk_removals.clear()
+		pending_update_index = 0
+		pending_removal_index = 0
+
+	# Retry if the worker queue was full; the bridge deduplicates accepted revisions.
+	bridge.request_road_mesh_buffer()
+	var data: Dictionary = bridge.poll_road_mesh_buffer()
+	if not data.is_empty() and int(data.get("revision", -1)) == rev:
+		for chunk_data in data.get("chunks", []):
+			chunk_data["revision"] = rev
+			pending_chunk_updates.append(chunk_data)
+		for removed_data in data.get("removed_chunks", []):
+			removed_data["revision"] = rev
+			pending_chunk_removals.append(removed_data)
+
+	_process_pending_chunk_uploads(rev)
 
 func _add_surface(mesh: ArrayMesh, data: Dictionary, prefix: String, material: Material) -> void:
 	var positions: PackedVector3Array = data.get(prefix + "_positions", PackedVector3Array())
@@ -80,13 +97,16 @@ func _add_surface(mesh: ArrayMesh, data: Dictionary, prefix: String, material: M
 	arrays[Mesh.ARRAY_TEX_UV] = data.get(prefix + "_uvs", PackedVector2Array())
 	arrays[Mesh.ARRAY_INDEX] = indices
 
-	# Tangent-space normal maps require a tangent basis derived from the exact
-	# UVs and normals used by this surface. Never infer tangents from a different
-	# projection than the shader samples.
+	# Tangents are generated alongside geometry on the Rust worker. Keep a
+	# main-thread fallback only for unexpected legacy/malformed surface data.
 	var surface_index := mesh.get_surface_count()
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
-	if prefix != "sidewalk_cap" and normals.size() == positions.size() and uvs.size() == positions.size():
+	var tangents: PackedFloat32Array = data.get(prefix + "_tangents", PackedFloat32Array())
+	if prefix != "sidewalk_cap" and tangents.size() == positions.size() * 4:
+		arrays[Mesh.ARRAY_TANGENT] = tangents
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	elif prefix != "sidewalk_cap" and normals.size() == positions.size() and uvs.size() == positions.size():
 		var surface_tool := SurfaceTool.new()
 		surface_tool.create_from_arrays(arrays, Mesh.PRIMITIVE_TRIANGLES)
 		surface_tool.generate_tangents()
@@ -97,19 +117,51 @@ func _add_surface(mesh: ArrayMesh, data: Dictionary, prefix: String, material: M
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(surface_index, material)
 
-func _rebuild() -> void:
-	var profile_started := PerformanceMonitor.begin_scope("Godot/roads._rebuild")
-	_rebuild_profiled()
-	PerformanceMonitor.end_scope("Godot/roads._rebuild", profile_started)
-
-func _rebuild_profiled() -> void:
-	if bridge == null:
-		return
+func _process_pending_chunk_uploads(revision: int) -> void:
 	var started_usec := Time.get_ticks_usec()
-	var bridge_started := PerformanceMonitor.begin_scope("GodotToRust/get_road_segments_buffer")
-	var data: Dictionary = bridge.get_road_segments_buffer()
-	PerformanceMonitor.end_scope("GodotToRust/get_road_segments_buffer", bridge_started)
-	var fetched_usec := Time.get_ticks_usec()
+	var processed := 0
+	var vertex_count := 0
+	var index_count := 0
+	while processed < MAX_CHUNK_UPLOADS_PER_FRAME:
+		if pending_update_index < pending_chunk_updates.size():
+			var chunk_data: Dictionary = pending_chunk_updates[pending_update_index]
+			pending_update_index += 1
+			if int(chunk_data.get("revision", -1)) != revision:
+				continue
+			var chunk_key := Vector2i(int(chunk_data.get("chunk_x", 0)), int(chunk_data.get("chunk_z", 0)))
+			var counts := _apply_chunk_mesh(chunk_key, chunk_data)
+			vertex_count += counts.x
+			index_count += counts.y
+			bridge.acknowledge_road_mesh_chunk(revision, chunk_key.x, chunk_key.y, int(chunk_data.get("chunk_signature", 0)))
+			processed += 1
+		elif pending_removal_index < pending_chunk_removals.size():
+			var removed_data: Dictionary = pending_chunk_removals[pending_removal_index]
+			pending_removal_index += 1
+			if int(removed_data.get("revision", -1)) != revision:
+				continue
+			var removed_key := Vector2i(int(removed_data.get("chunk_x", 0)), int(removed_data.get("chunk_z", 0)))
+			_remove_chunk(removed_key)
+			bridge.acknowledge_road_mesh_chunk_removed(revision, removed_key.x, removed_key.y)
+			processed += 1
+		else:
+			break
+
+	if pending_update_index >= pending_chunk_updates.size():
+		pending_chunk_updates.clear()
+		pending_update_index = 0
+	if pending_removal_index >= pending_chunk_removals.size():
+		pending_chunk_removals.clear()
+		pending_removal_index = 0
+
+	if processed > 0:
+		PerformanceMonitor.record_event("road_mesh_chunk_upload", {
+			"processed_chunks": processed,
+			"vertices_uploaded": vertex_count,
+			"triangles_uploaded": int(index_count / 3),
+			"upload_ms": float(Time.get_ticks_usec() - started_usec) / 1000.0
+		})
+
+func _apply_chunk_mesh(chunk_key: Vector2i, data: Dictionary) -> Vector2i:
 	var mesh := ArrayMesh.new()
 	_add_surface(mesh, data, "asphalt", asphalt_material)
 	_add_surface(mesh, data, "concrete", concrete_material)
@@ -117,20 +169,28 @@ func _rebuild_profiled() -> void:
 	_add_surface(mesh, data, "sidewalk_cap", sidewalk_cap_material)
 	_add_surface(mesh, data, "marking", marking_material)
 	_add_surface(mesh, data, "yellow_marking", yellow_marking_material)
-	var built_usec := Time.get_ticks_usec()
-	mesh_instance.mesh = mesh if mesh.get_surface_count() > 0 else null
-	var assigned_usec := Time.get_ticks_usec()
+
 	var vertex_count := 0
 	var index_count := 0
 	for prefix in ["asphalt", "concrete", "sidewalk", "sidewalk_cap", "marking", "yellow_marking"]:
 		vertex_count += (data.get(prefix + "_positions", PackedVector3Array()) as PackedVector3Array).size()
 		index_count += (data.get(prefix + "_indices", PackedInt32Array()) as PackedInt32Array).size()
-	var metrics := {
-		"vertices": vertex_count,
-		"triangles": int(index_count / 3),
-		"bridge_fetch_ms": float(fetched_usec - started_usec) / 1000.0,
-		"mesh_build_ms": float(built_usec - fetched_usec) / 1000.0,
-		"mesh_assign_ms": float(assigned_usec - built_usec) / 1000.0,
-		"total_ms": float(assigned_usec - started_usec) / 1000.0
-	}
-	PerformanceMonitor.record_event("road_mesh_rebuild", metrics)
+
+	if mesh.get_surface_count() == 0:
+		_remove_chunk(chunk_key)
+		return Vector2i(vertex_count, index_count)
+	var instance: MeshInstance3D = chunk_instances.get(chunk_key)
+	if instance == null:
+		instance = MeshInstance3D.new()
+		instance.name = "RoadChunk_%d_%d" % [chunk_key.x, chunk_key.y]
+		add_child(instance)
+		chunk_instances[chunk_key] = instance
+	instance.mesh = mesh
+	return Vector2i(vertex_count, index_count)
+
+func _remove_chunk(chunk_key: Vector2i) -> void:
+	var instance: MeshInstance3D = chunk_instances.get(chunk_key)
+	if instance == null:
+		return
+	chunk_instances.erase(chunk_key)
+	instance.queue_free()

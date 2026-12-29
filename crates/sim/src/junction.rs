@@ -20,14 +20,14 @@ fn meet(p:P,d:P,q:P,e:P)->Option<(f32,f32)>{
 }
 #[derive(Clone)]
 struct Arm{
- seg:u32, dir:P, plus:f32, minus:f32, walk_plus:(f32,f32), walk_minus:(f32,f32),
- trim:f32, walk_plus_trim:f32, walk_minus_trim:f32, mouth:P, mouth_dir:P, height:f32,
+ seg:u32, dir:P, plus:f32, minus:f32, curb_plus:f32, curb_minus:f32, walk_plus:(f32,f32), walk_minus:(f32,f32),
+ trim:f32, walk_plus_trim:f32, walk_minus_trim:f32, mouth:P, mouth_dir:P, mouth_left:P, mouth_miter_scale:f32, height:f32,
 }
-impl Arm{fn point(&self,o:f32)->P{add(self.mouth,mul(normal(self.mouth_dir),o))}}
+impl Arm{fn point(&self,o:f32)->P{add(self.mouth,mul(self.mouth_left,o*self.mouth_miter_scale))}}
 #[derive(Clone,Debug,PartialEq)]
 pub struct JunctionCorner{
- pub road:Vec<[f32;3]>, pub walk_inner:Vec<[f32;3]>, pub walk_outer:Vec<[f32;3]>,
- pub curb_height:f32, pub curb_width:f32,
+ pub road:Vec<[f32;3]>, pub curb_inner:Vec<[f32;3]>, pub walk_inner:Vec<[f32;3]>, pub walk_outer:Vec<[f32;3]>,
+ pub curb_height:f32, pub curb_height_end:f32,
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Turn{Left,Through,Right}
@@ -73,6 +73,24 @@ fn shallow_sidewalk_extra(width_a:f32,width_b:f32,angle_degrees:f32)->f32{
 fn shifted_arm(a:&Arm,extra:f32)->Arm{
  let mut out=a.clone(); out.mouth=add(a.mouth,mul(a.mouth_dir,extra)); out
 }
+fn shifted_arm_with_frame(
+    roads:&Roads,terrain:&Terrain,node_id:u32,arm:&Arm,extra:f32,
+)->Arm{
+    let mut out=shifted_arm(arm,extra);
+    let Some(segment)=roads.get_segment(arm.seg) else{return out;};
+    let at_a=segment.a==node_id;
+    let current_distance=if at_a{arm.trim}else{segment.length-arm.trim};
+    let distance=(if at_a{current_distance+extra}else{current_distance-extra})
+        .clamp(0.0,segment.length);
+    let (mouth,tangent,left,miter_scale)=roads.cross_section_frame(arm.seg,distance);
+    out.mouth=mouth;
+    out.mouth_dir=if at_a{tangent}else{mul(tangent,-1.0)};
+    out.mouth_left=if at_a{left}else{mul(left,-1.0)};
+    out.mouth_miter_scale=miter_scale;
+    out.height=roads.height_at_distance(arm.seg,distance,terrain);
+    out
+}
+
 fn convex_hull(mut pts:Vec<([f32;3],usize)>)->Vec<([f32;3],usize)>{
  pts.sort_by(|a,b|a.0[0].total_cmp(&b.0[0]).then(a.0[2].total_cmp(&b.0[2])));
  pts.dedup_by(|a,b|(a.0[0]-b.0[0]).abs()<1e-5&&(a.0[2]-b.0[2]).abs()<1e-5);
@@ -176,8 +194,44 @@ mod boundary_tests {
     }
 
     fn test_arm(mouth:P,dir:P)->Arm{
-        Arm{seg:0,dir,plus:2.0,minus:2.0,walk_plus:(2.0,4.0),walk_minus:(2.0,4.0),
-            trim:3.0,walk_plus_trim:3.0,walk_minus_trim:3.0,mouth,mouth_dir:dir,height:0.0}
+        Arm{seg:0,dir,plus:2.0,minus:2.0,curb_plus:2.2,curb_minus:2.2,walk_plus:(2.0,4.0),walk_minus:(2.0,4.0),
+            trim:3.0,walk_plus_trim:3.0,walk_minus_trim:3.0,mouth,mouth_dir:dir,mouth_left:normal(dir),mouth_miter_scale:1.0,height:0.0}
+    }
+
+
+    #[test]
+    fn junction_curb_foot_matches_each_approach_cross_section_endpoint() {
+        let mut roads=Roads::default();
+        let center=roads.add_node([0.0,0.0]);
+        let east=roads.add_node([40.0,0.0]);
+        let north=roads.add_node([0.0,40.0]);
+        let west=roads.add_node([-40.0,0.0]);
+        roads.add_curved_segment(center,east,0,[15.0,25.0],[30.0,15.0]).unwrap();
+        roads.add_segment(center,north,0).unwrap();
+        roads.add_segment(center,west,0).unwrap();
+        let terrain=Terrain::default_world();
+        let (arms,_)=roads.solve_junction(center,Some(&terrain)).unwrap();
+        let corners=roads.junction_corners(center,&terrain).unwrap();
+        assert_eq!(corners.len(),arms.len());
+        for (index,corner) in corners.iter().enumerate() {
+            let a=&arms[index];
+            let b=&arms[(index+1)%arms.len()];
+            let start=corner.curb_inner.first().unwrap();
+            let end=corner.curb_inner.last().unwrap();
+            let expected_from_frame=|arm:&Arm,offset:f32|{
+                let segment=roads.get_segment(arm.seg).unwrap();
+                let distance=if segment.a==center{arm.trim}else{segment.length-arm.trim};
+                let (center_pos,_tangent,left,miter_scale)=roads.cross_section_frame(arm.seg,distance);
+                let arm_left=if segment.a==center{left}else{mul(left,-1.0)};
+                add(center_pos,mul(arm_left,offset*miter_scale))
+            };
+            let expected_start=expected_from_frame(a,a.curb_plus);
+            let expected_end=expected_from_frame(b,-b.curb_minus);
+            assert!((start[0]-expected_start[0]).abs()<1e-4);
+            assert!((start[2]-expected_start[1]).abs()<1e-4);
+            assert!((end[0]-expected_end[0]).abs()<1e-4);
+            assert!((end[2]-expected_end[1]).abs()<1e-4);
+        }
     }
 
     #[test]
@@ -226,6 +280,36 @@ mod boundary_tests {
         assert!(shallow_sidewalk_extra(3.5,3.0,25.0)<requested);
     }
 
+
+    #[test]
+    fn shifted_sidewalk_arm_reuses_the_exact_curved_cross_section_frame() {
+        let mut roads=Roads::default();
+        let center=roads.add_node([0.0,0.0]);
+        let east=roads.add_node([40.0,0.0]);
+        let north=roads.add_node([0.0,40.0]);
+        roads.add_curved_segment(center,east,0,[15.0,25.0],[30.0,15.0]).unwrap();
+        roads.add_segment(center,north,0).unwrap();
+        let terrain=Terrain::default_world();
+        let (arms,_)=roads.solve_junction(center,Some(&terrain)).unwrap();
+        let arm=&arms[0];
+        let shifted=shifted_arm_with_frame(&roads,&terrain,center,arm,5.0);
+        let segment=roads.get_segment(arm.seg).unwrap();
+        let at_a=segment.a==center;
+        let current_distance=if at_a{arm.trim}else{segment.length-arm.trim};
+        let distance=(if at_a{current_distance+5.0}else{current_distance-5.0}).clamp(0.0,segment.length);
+        let (expected_pos,tangent,left,scale)=roads.cross_section_frame(arm.seg,distance);
+        let expected_dir=if at_a{tangent}else{mul(tangent,-1.0)};
+        let expected_left=if at_a{left}else{mul(left,-1.0)};
+        assert!((shifted.mouth[0]-expected_pos[0]).abs()<1e-5);
+        assert!((shifted.mouth[1]-expected_pos[1]).abs()<1e-5);
+        assert!((shifted.mouth_dir[0]-expected_dir[0]).abs()<1e-5);
+        assert!((shifted.mouth_dir[1]-expected_dir[1]).abs()<1e-5);
+        assert!((shifted.mouth_left[0]-expected_left[0]).abs()<1e-5);
+        assert!((shifted.mouth_left[1]-expected_left[1]).abs()<1e-5);
+        assert!((shifted.mouth_miter_scale-scale).abs()<1e-5);
+        assert!((shifted.height-roads.height_at_distance(arm.seg,distance,&terrain)).abs()<1e-5);
+    }
+
     #[test]
     fn sidewalk_trim_shift_does_not_move_road_arm(){
         let arm=test_arm([4.0,5.0],[1.0,0.0]);
@@ -249,11 +333,11 @@ impl Roads{
    let side=|s:u8|{
     let cs=profile.cross_section_on(s);
     let w=if s==0{profile.left_carriageway_width()}else{profile.right_carriageway_width()};
-    (w,(cs.sidewalk_inner.abs(),cs.sidewalk_outer.abs()))
+    (w,cs.curb_inner.abs(),(cs.sidewalk_inner.abs(),cs.sidewalk_outer.abs()))
    };
    let (plus,minus)=if at_a{(side(0),side(1))}else{(side(1),side(0))};
-   arms.push(Arm{seg:sid,dir,plus:plus.0,minus:minus.0,walk_plus:plus.1,walk_minus:minus.1,
-    trim:0.0,walk_plus_trim:0.0,walk_minus_trim:0.0,mouth:node,mouth_dir:dir,height:0.0});
+   arms.push(Arm{seg:sid,dir,plus:plus.0,minus:minus.0,curb_plus:plus.1,curb_minus:minus.1,walk_plus:plus.2,walk_minus:minus.2,
+    trim:0.0,walk_plus_trim:0.0,walk_minus_trim:0.0,mouth:node,mouth_dir:dir,mouth_left:normal(dir),mouth_miter_scale:1.0,height:0.0});
    if let Some(tr)=terrain{node_heights.push(self.height_at_distance(sid,if at_a{0.0}else{seg.length},tr));}
   }
   arms.sort_by(|a,b|a.dir[1].atan2(a.dir[0]).total_cmp(&b.dir[1].atan2(b.dir[0])));
@@ -272,7 +356,11 @@ impl Roads{
    let seg=self.get_segment(a.seg)?; let at_a=seg.a==node_id;
    a.trim=(reaches[i]+CORNER_RADIUS).min(seg.length*MAX_TRIM_SHARE);
    let d=if at_a{a.trim}else{seg.length-a.trim};
-   let (p,t)=self.centerline_at(a.seg,d); a.mouth=p;a.mouth_dir=if at_a{t}else{mul(t,-1.0)};
+   let (p,t,left,miter_scale)=self.cross_section_frame(a.seg,d);
+   a.mouth=p;
+   a.mouth_dir=if at_a{t}else{mul(t,-1.0)};
+   a.mouth_left=if at_a{left}else{mul(left,-1.0)};
+   a.mouth_miter_scale=miter_scale;
    if let Some(tr)=terrain{a.height=self.height_at_distance(a.seg,d,tr);if !a.height.is_finite(){return None;}}
   }
   // Each sidewalk side is independent of the carriageway and opposite side.
@@ -376,13 +464,14 @@ pub fn junction_triangles(&self,node_id:u32,terrain:&Terrain)->Option<Vec<Juncti
    // Do not conceal incompatible curb profiles by taking their maximum.
    if (pa.curb_height-pb.curb_height).abs()>0.02 || (pa.curb_width-pb.curb_width).abs()>0.02{return None;}
    if a.walk_plus.1-a.walk_plus.0<=1e-3||b.walk_minus.1-b.walk_minus.0<=1e-3{continue;}
-   let a_walk=shifted_arm(a,(a.walk_plus_trim-a.trim).max(0.0));
-   let b_walk=shifted_arm(b,(b.walk_minus_trim-b.trim).max(0.0));
+   let a_walk=shifted_arm_with_frame(self,terrain,node_id,a,(a.walk_plus_trim-a.trim).max(0.0));
+   let b_walk=shifted_arm_with_frame(self,terrain,node_id,b,(b.walk_minus_trim-b.trim).max(0.0));
    out.push(JunctionCorner{
     road:corner_curve(a,a.plus,b,b.minus),
+    curb_inner:corner_curve(a,a.curb_plus,b,b.curb_minus),
     walk_inner:sidewalk_curve(&a_walk,a.walk_plus.0,&b_walk,b.walk_minus.0),
     walk_outer:sidewalk_curve(&a_walk,a.walk_plus.1,&b_walk,b.walk_minus.1),
-    curb_height:pa.curb_height,curb_width:pa.curb_width,
+    curb_height:pa.curb_height,curb_height_end:pb.curb_height,
    });
   }
   Some(out)
