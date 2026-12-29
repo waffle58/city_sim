@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use crate::terrain::Terrain;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -280,8 +281,8 @@ pub struct Roads {
     node_map: HashMap<u32, usize>,
     #[serde(skip)]
     seg_map: HashMap<u32, usize>,
-    #[serde(skip)] node_buckets: RefCell<SpatialBuckets>,
-    #[serde(skip)] segment_buckets: RefCell<SpatialBuckets>,
+    #[serde(skip)] node_buckets: RefCell<Arc<SpatialBuckets>>,
+    #[serde(skip)] segment_buckets: RefCell<Arc<SpatialBuckets>>,
     #[serde(skip, default = "stale_spatial_revision")] node_buckets_revision: Cell<u32>,
     #[serde(skip, default = "stale_spatial_revision")] segment_buckets_revision: Cell<u32>,
 }
@@ -307,11 +308,11 @@ impl Roads {
             node_map: self.node_map.clone(),
             seg_map: self.seg_map.clone(),
             node_buckets: RefCell::new(if copy_spatial_indexes {
-                self.node_buckets.borrow().clone()
-            } else { SpatialBuckets::default() }),
+                Arc::clone(&self.node_buckets.borrow())
+            } else { Arc::new(SpatialBuckets::default()) }),
             segment_buckets: RefCell::new(if copy_spatial_indexes {
-                self.segment_buckets.borrow().clone()
-            } else { SpatialBuckets::default() }),
+                Arc::clone(&self.segment_buckets.borrow())
+            } else { Arc::new(SpatialBuckets::default()) }),
             node_buckets_revision: Cell::new(if copy_spatial_indexes {
                 self.node_buckets_revision.get()
             } else { u32::MAX }),
@@ -340,8 +341,8 @@ impl Default for Roads {
             adjacency: Vec::new(),
             node_map: HashMap::new(),
             seg_map: HashMap::new(),
-            node_buckets: RefCell::new(SpatialBuckets::default()),
-            segment_buckets: RefCell::new(SpatialBuckets::default()),
+            node_buckets: RefCell::new(Arc::new(SpatialBuckets::default())),
+            segment_buckets: RefCell::new(Arc::new(SpatialBuckets::default())),
             node_buckets_revision: stale_spatial_revision(),
             segment_buckets_revision: stale_spatial_revision(),
         }
@@ -1232,7 +1233,7 @@ fn stale_spatial_revision()->Cell<u32>{Cell::new(u32::MAX)}
     fn node_candidates(&self,pos:[f32;2],radius:f32)->Vec<u32>{
         if self.node_buckets_revision.get()!=self.revision {
             let mut grid=SpatialBuckets::default();for node in &self.nodes{grid.insert(node.id,node.pos);}
-            *self.node_buckets.borrow_mut()=grid;self.node_buckets_revision.set(self.revision);
+            *self.node_buckets.borrow_mut()=Arc::new(grid);self.node_buckets_revision.set(self.revision);
         }
         self.node_buckets.borrow().candidates(pos,radius)
     }
@@ -1240,7 +1241,7 @@ fn stale_spatial_revision()->Cell<u32>{Cell::new(u32::MAX)}
         if self.segment_buckets_revision.get()!=self.geometry_revision {
             let mut grid=SpatialBuckets::default();
             for seg in &self.segments{for &sample in &seg.samples{grid.insert(seg.id,sample);}}
-            *self.segment_buckets.borrow_mut()=grid;self.segment_buckets_revision.set(self.geometry_revision);
+            *self.segment_buckets.borrow_mut()=Arc::new(grid);self.segment_buckets_revision.set(self.geometry_revision);
         }
     }
     fn segment_candidates(&self,pos:[f32;2],radius:f32)->Vec<u32>{
