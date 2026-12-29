@@ -1040,8 +1040,9 @@ fn run_road_mesh_worker(
         }
         let started = std::time::Instant::now();
         let signatures=road_chunk_signatures(&job.roads,&job.terrain);
-        let removed:Vec<(i32,i32)>=job.known_signatures.keys()
+        let mut removed:Vec<(i32,i32)>=job.known_signatures.keys()
             .filter(|key|!signatures.contains_key(key)).copied().collect();
+        removed.sort_unstable();
         let mut changed_keys:Vec<(i32,i32)>=signatures.iter()
             .filter_map(|(key,signature)|(job.known_signatures.get(key)!=Some(signature)).then_some(*key))
             .collect();
