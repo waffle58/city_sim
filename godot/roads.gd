@@ -61,7 +61,7 @@ func _process(_delta: float) -> void:
 func _process_profiled(_delta: float) -> void:
 	if bridge == null:
 		return
-	var rev: int = bridge.get_roads_revision()
+	var rev: int = bridge.get_road_geometry_revision()
 	if rev == last_rev:
 		return
 	last_rev = rev
