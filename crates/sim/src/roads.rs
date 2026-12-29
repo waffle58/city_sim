@@ -321,7 +321,7 @@ impl Default for Roads {
             next_segment_id: 0,
             revision: 0,
             geometry_revision: 0,
-            adjacency: Vec::new()
+            adjacency: Vec::new(),
             node_map: HashMap::new(),
             seg_map: HashMap::new(),
             node_buckets: RefCell::new(SpatialBuckets::default()),
@@ -681,7 +681,8 @@ impl SpatialBuckets {
  fn insert(&mut self,id:u32,p:[f32;2]){self.cells.entry(Self::cell(p)).or_default().push(id);}
  fn candidates_aabb(&self,min:[f32;2],max:[f32;2])->Vec<u32>{
   let (x0,y0)=Self::cell(min);let(x1,y1)=Self::cell(max);let mut seen=HashSet::new();let mut out=Vec::new();
-  for y in y0..=y1{for x in x0..=x1{if let Some(ids)=self.cells.get(&(x,y)){for &id in ids{if seen.insert(id){out.push(id);}}}}}out
+  for y in y0..=y1{for x in x0..=x1{if let Some(ids)=self.cells.get(&(x,y)){for &id in ids{if seen.insert(id){out.push(id);}}}}}
+  out.sort_unstable();out
  }
  fn candidates(&self,p:[f32;2],r:f32)->Vec<u32>{let r=r.max(0.0);self.candidates_aabb([p[0]-r,p[1]-r],[p[0]+r,p[1]+r])}
 }
