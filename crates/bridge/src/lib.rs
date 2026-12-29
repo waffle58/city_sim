@@ -238,8 +238,8 @@ fn append_curb_strip(
                 center[1] + left[1] * lateral * miter_scale,
             );
             positions.push(p);
-            let lateral=Vector3::new(side_sign*left[0],0.0,side_sign*left[1]);
-            normals.push(curb_profile_normal(lateral,width*miter_scale,height,j as f32/PROFILE_STEPS as f32));
+            let lateral_dir=Vector3::new(side_sign*left[0],0.0,side_sign*left[1]);
+            normals.push(curb_profile_normal(lateral_dir,width*miter_scale,height,j as f32/PROFILE_STEPS as f32));
             uvs.push(Vector2::new(d, lateral));
         }
     }
