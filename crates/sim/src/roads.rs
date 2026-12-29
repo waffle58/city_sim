@@ -5,6 +5,10 @@ use std::sync::Arc;
 use crate::terrain::Terrain;
 
 const ROAD_SPATIAL_CELL_SIZE: f32 = 32.0;
+// Straight roads are stored as two endpoints. Add intermediate index samples so
+// long segments remain discoverable away from their endpoints.
+const ROAD_SEGMENT_INDEX_SPACING: f32 = 8.0;
+const ROAD_SEGMENT_INDEX_PADDING: f32 = ROAD_SEGMENT_INDEX_SPACING * 0.5 + 0.1;
 
 #[derive(Clone, Debug, Default)]
 struct SpatialBuckets { cells: HashMap<(i32, i32), Vec<u32>> }
@@ -1275,21 +1279,43 @@ impl Roads {
     }
     fn rebuild_segment_buckets_if_needed(&self){
         if self.segment_buckets_revision.get()!=self.geometry_revision {
-            let mut grid=SpatialBuckets::default();
-            for seg in &self.segments{for &sample in &seg.samples{grid.insert(seg.id,sample);}}
-            *self.segment_buckets.borrow_mut()=Arc::new(grid);self.segment_buckets_revision.set(self.geometry_revision);
+            let mut grid = SpatialBuckets::default();
+            for seg in &self.segments {
+                for pair in seg.samples.windows(2) {
+                    let a = pair[0];
+                    let b = pair[1];
+                    let dx = b[0] - a[0];
+                    let dy = b[1] - a[1];
+                    let length = (dx * dx + dy * dy).sqrt();
+                    let steps = (length / ROAD_SEGMENT_INDEX_SPACING).ceil().max(1.0) as usize;
+                    for step in 0..=steps {
+                        let t = step as f32 / steps as f32;
+                        grid.insert(seg.id, [a[0] + dx * t, a[1] + dy * t]);
+                    }
+                }
+            }
+            *self.segment_buckets.borrow_mut() = Arc::new(grid);
+            self.segment_buckets_revision.set(self.geometry_revision);
         }
     }
     fn segment_candidates(&self,pos:[f32;2],radius:f32)->Vec<u32>{
         self.rebuild_segment_buckets_if_needed();self.segment_buckets.borrow().candidates(pos,radius)
     }
-    fn segment_candidates_aabb(&self,min:[f32;2],max:[f32;2])->Vec<u32>{
-        self.rebuild_segment_buckets_if_needed();self.segment_buckets.borrow().candidates_aabb(min,max)
+    fn segment_candidates_aabb(&self, min: [f32; 2], max: [f32; 2]) -> Vec<u32> {
+        self.rebuild_segment_buckets_if_needed();
+        let pad = ROAD_SEGMENT_INDEX_PADDING;
+        self.segment_buckets.borrow().candidates_aabb(
+            [min[0] - pad, min[1] - pad],
+            [max[0] + pad, max[1] + pad],
+        )
     }
 
     pub fn closest_segment(&self, pos: [f32; 2], max_radius: f32) -> Option<(u32, f32, [f32; 2])> {
         let mut best: Option<(u32, f32, [f32; 2], f32)> = None;
-        let candidates=self.segment_candidates(pos,max_radius.max(0.0)+CURVE_SAMPLE_SPACING);
+        let candidates = self.segment_candidates(
+            pos,
+            max_radius.max(0.0) + ROAD_SEGMENT_INDEX_PADDING,
+        );
         for seg_id in candidates {
             let Some(seg)=self.get_segment(seg_id) else {continue;};
             let Some((d,point,distance_sq))=closest_point_on_polyline(&seg.samples,&seg.sample_dist,pos) else{continue;};
@@ -1512,12 +1538,12 @@ impl Roads {
         let mut crossings = Vec::new();
         if new_samples.len() < 2 { return crossings; }
         let new_total = *new_sample_dist.last().unwrap_or(&0.0);
-        // Both baked polylines have <= 0.25 m sample spacing. A half-metre
-        // candidate radius is conservative for detecting every crossing while
-        // avoiding comparisons against unrelated roads across the whole city.
+        // Straight roads are stored as endpoint pairs, so the segment index
+        // samples their length every 8 m. Expand by half that interval to ensure
+        // a crossing between index samples still retrieves the owning segment.
         let mut candidate_ids = HashSet::new();
         for &sample in new_samples {
-            candidate_ids.extend(self.segment_candidates(sample, 0.5));
+            candidate_ids.extend(self.segment_candidates(sample, ROAD_SEGMENT_INDEX_PADDING));
         }
         for seg_id in candidate_ids {
             let Some(seg) = self.get_segment(seg_id) else { continue; };
@@ -1614,7 +1640,7 @@ impl Roads {
     fn has_collinear_overlap(&self, samples: &[[f32; 2]]) -> bool {
         let mut candidate_ids = HashSet::new();
         for &sample in samples {
-            candidate_ids.extend(self.segment_candidates(sample, 0.5));
+            candidate_ids.extend(self.segment_candidates(sample, ROAD_SEGMENT_INDEX_PADDING));
         }
         for segment_id in candidate_ids {
             let Some(existing) = self.get_segment(segment_id) else { continue; };
@@ -2116,6 +2142,32 @@ mod tests {
         assert!(roads.validate_ids().is_ok());
         roads.rebuild_adjacency();
         assert_eq!(roads.next_profile_id, 2);
+    }
+
+    #[test]
+    fn long_straight_segments_are_indexed_along_their_length() {
+        let mut roads = Roads::default();
+        let a = roads.add_node([-100.0, 0.0]);
+        let b = roads.add_node([100.0, 0.0]);
+        let existing = roads.add_segment(a, b, 0).unwrap();
+
+        let closest = roads.closest_segment([73.0, 2.0], 5.0).unwrap();
+        assert_eq!(closest.0, existing);
+        assert!((closest.2[0] - 73.0).abs() < 0.01);
+        assert!(closest.2[1].abs() < 0.01);
+
+        let c = roads.add_node([70.0, -30.0]);
+        let d = roads.add_node([70.0, 30.0]);
+        let ids = roads.add_segment_auto(c, d, 0, None, ElevationMode::Follow).unwrap();
+        assert_eq!(ids.len(), 2, "crossing near the middle of a long straight road must split it");
+    }
+
+    #[test]
+    fn node_spatial_index_finds_nodes_across_cell_boundaries() {
+        let mut roads = Roads::default();
+        let near = roads.add_node([31.9, -32.1]);
+        roads.add_node([100.0, 100.0]);
+        assert_eq!(roads.pick_node([32.2, -31.8], 1.0), Some(near));
     }
 
     #[test]
