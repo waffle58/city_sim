@@ -215,6 +215,13 @@ mod curb_profile_tests {
   assert!((b.0-1.0).abs()<1e-6&&(b.1-1.0).abs()<1e-6);
  }
 }
+fn curb_profile_normal(lateral:Vector3,width:f32,height:f32,t:f32)->Vector3{
+    let lateral=lateral.normalized();
+    let angle=t*std::f32::consts::FRAC_PI_2;
+    (-lateral*(height*angle.cos())
+        +Vector3::new(0.0,width*angle.sin(),0.0)).normalized()
+}
+
 fn append_curb_strip(
     roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32,
     start: f32, end: f32, inner_offset: f32, outer_offset: f32,
@@ -242,13 +249,8 @@ fn append_curb_strip(
                 center[1] + left[1] * lateral * miter_scale,
             );
             positions.push(p);
-            let angle=(j as f32/PROFILE_STEPS as f32)*std::f32::consts::FRAC_PI_2;
-            let rounded_normal=Vector3::new(
-                -side_sign*height*angle.cos()*left[0],
-                width*angle.sin(),
-                -side_sign*height*angle.cos()*left[1],
-            ).normalized();
-            normals.push(rounded_normal);
+            let lateral=Vector3::new(side_sign*left[0],0.0,side_sign*left[1]);
+            normals.push(curb_profile_normal(lateral,width,height,j as f32/PROFILE_STEPS as f32));
             uvs.push(Vector2::new(d, lateral));
         }
     }
@@ -804,10 +806,8 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                             let p11v=v(p11,corner.curb_height*y1);
                             let p10v=v(p10,corner.curb_height*y1);
                             let profile_normal=|base:[f32;3],top:[f32;3],t:f32|{
-                                let lateral=Vector3::new(top[0]-base[0],0.0,top[2]-base[2]).normalized();
-                                let angle=t*std::f32::consts::FRAC_PI_2;
-                                (-lateral*(corner.curb_height*angle.cos())
-                                    +Vector3::new(0.0,corner.curb_width*angle.sin(),0.0)).normalized()
+                                let lateral=Vector3::new(top[0]-base[0],0.0,top[2]-base[2]);
+                                curb_profile_normal(lateral,corner.curb_width,corner.curb_height,t)
                             };
                             let t0=step as f32/PROFILE_STEPS as f32;
                             let t1=(step+1) as f32/PROFILE_STEPS as f32;
