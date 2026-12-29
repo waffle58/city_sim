@@ -28,6 +28,12 @@ impl Arm{fn point(&self,o:f32)->P{add(self.mouth,mul(self.mouth_left,o*self.mout
 pub struct JunctionCorner{
  pub road:Vec<[f32;3]>, pub curb_inner:Vec<[f32;3]>, pub walk_inner:Vec<[f32;3]>, pub walk_outer:Vec<[f32;3]>,
  pub curb_height:f32, pub curb_height_end:f32,
+ pub curb_start_v:f32, pub curb_end_v:f32,
+ pub curb_start_inner_u:f32, pub curb_start_outer_u:f32,
+ pub curb_end_inner_u:f32, pub curb_end_outer_u:f32,
+ pub walk_start_v:f32, pub walk_end_v:f32,
+ pub walk_start_inner_u:f32, pub walk_start_outer_u:f32,
+ pub walk_end_inner_u:f32, pub walk_end_outer_u:f32,
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Turn{Left,Through,Right}
@@ -535,12 +541,26 @@ pub fn junction_triangles(&self,node_id:u32,terrain:&Terrain)->Option<Vec<Juncti
    if a.walk_plus.1-a.walk_plus.0<=1e-3||b.walk_minus.1-b.walk_minus.0<=1e-3{continue;}
    let a_walk=shifted_arm_with_frame(self,terrain,node_id,a,(a.walk_plus_trim-a.trim).max(0.0));
    let b_walk=shifted_arm_with_frame(self,terrain,node_id,b,(b.walk_minus_trim-b.trim).max(0.0));
+   let segment_a=self.get_segment(a.seg)?;
+   let segment_b=self.get_segment(b.seg)?;
+   let a_at_a=segment_a.a==node_id;
+   let b_at_a=segment_b.a==node_id;
+   let a_sign=if a_at_a{1.0}else{-1.0};
+   let b_sign=if b_at_a{-1.0}else{1.0};
    out.push(JunctionCorner{
     road:corner_curve(a,a.plus,b,b.minus),
     curb_inner:corner_curve(a,a.curb_plus,b,b.curb_minus),
     walk_inner:sidewalk_curve(&a_walk,a.walk_plus.0,&b_walk,b.walk_minus.0),
     walk_outer:sidewalk_curve(&a_walk,a.walk_plus.1,&b_walk,b.walk_minus.1),
     curb_height:pa.curb_height,curb_height_end:pb.curb_height,
+    curb_start_v:if a_at_a{a.trim}else{segment_a.length-a.trim},
+    curb_end_v:if b_at_a{segment_b.length-b.trim}else{b.trim},
+    curb_start_inner_u:a_sign*a.curb_plus,curb_start_outer_u:a_sign*a.walk_plus.0,
+    curb_end_inner_u:b_sign*b.curb_minus,curb_end_outer_u:b_sign*b.walk_minus.0,
+    walk_start_v:if a_at_a{a.walk_plus_trim}else{segment_a.length-a.walk_plus_trim},
+    walk_end_v:if b_at_a{segment_b.length-b.walk_minus_trim}else{b.walk_minus_trim},
+    walk_start_inner_u:a_sign*a.walk_plus.0,walk_start_outer_u:a_sign*a.walk_plus.1,
+    walk_end_inner_u:b_sign*b.walk_minus.0,walk_end_outer_u:b_sign*b.walk_minus.1,
    });
   }
   Some(out)

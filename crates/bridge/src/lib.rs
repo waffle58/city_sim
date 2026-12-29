@@ -816,6 +816,9 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
         // the approach trims above. This keeps the road/patch handoff atomic.
         for corner in junction_corners {
                     let v=|p:[f32;3],lift:f32|Vector3::new(p[0],p[1]+ROAD_OFFSET_Y+lift,p[2]);
+                    let distance_xz=|a:[f32;3],b:[f32;3]|((b[0]-a[0]).powi(2)+(b[2]-a[2]).powi(2)).sqrt();
+                    let curb_total:f32=corner.curb_inner.windows(2).map(|pair|distance_xz(pair[0],pair[1])).sum::<f32>().max(0.001);
+                    let sidewalk_total:f32=corner.walk_inner.windows(2).map(|pair|distance_xz(pair[0],pair[1])).sum::<f32>().max(0.001);
                     let mut curb_distance=0.0f32;
                     let mut sidewalk_distance=0.0f32;
                     for i in 1..corner.road.len(){
@@ -823,14 +826,25 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                         let (c0,c1)=(corner.curb_inner[i-1],corner.curb_inner[i]);
                         let (a0,a1)=(corner.walk_inner[i-1],corner.walk_inner[i]);
                         let (b0,b1)=(corner.walk_outer[i-1],corner.walk_outer[i]);
-                        let distance_xz=|a:[f32;3],b:[f32;3]|((b[0]-a[0]).powi(2)+(b[2]-a[2]).powi(2)).sqrt();
-                        let curb_v0=curb_distance;
+                        let curb_t0=curb_distance/curb_total;
                         curb_distance+=distance_xz(c0,c1);
-                        let curb_v1=curb_distance;
-                        let walk_v0=sidewalk_distance;
+                        let curb_t1=curb_distance/curb_total;
+                        let walk_t0=sidewalk_distance/sidewalk_total;
                         sidewalk_distance+=distance_xz(a0,a1);
-                        let walk_v1=sidewalk_distance;
-                        let walk_width=((distance_xz(a0,b0)+distance_xz(a1,b1))*0.5).max(0.001);
+                        let walk_t1=sidewalk_distance/sidewalk_total;
+                        let lerp=|a:f32,b:f32,t:f32|a+(b-a)*t;
+                        let curb_v0=lerp(corner.curb_start_v,corner.curb_end_v,curb_t0);
+                        let curb_v1=lerp(corner.curb_start_v,corner.curb_end_v,curb_t1);
+                        let walk_v0=lerp(corner.walk_start_v,corner.walk_end_v,walk_t0);
+                        let walk_v1=lerp(corner.walk_start_v,corner.walk_end_v,walk_t1);
+                        let curb_inner_u0=lerp(corner.curb_start_inner_u,corner.curb_end_inner_u,curb_t0);
+                        let curb_outer_u0=lerp(corner.curb_start_outer_u,corner.curb_end_outer_u,curb_t0);
+                        let curb_inner_u1=lerp(corner.curb_start_inner_u,corner.curb_end_inner_u,curb_t1);
+                        let curb_outer_u1=lerp(corner.curb_start_outer_u,corner.curb_end_outer_u,curb_t1);
+                        let walk_inner_u0=lerp(corner.walk_start_inner_u,corner.walk_end_inner_u,walk_t0);
+                        let walk_outer_u0=lerp(corner.walk_start_outer_u,corner.walk_end_outer_u,walk_t0);
+                        let walk_inner_u1=lerp(corner.walk_start_inner_u,corner.walk_end_inner_u,walk_t1);
+                        let walk_outer_u1=lerp(corner.walk_start_outer_u,corner.walk_end_outer_u,walk_t1);
                         // Asphalt owns the apron up to the curb's road-side foot;
                         // it must not continue underneath the bevel or sidewalk.
                         push_quad(&mut asphalt_positions,&mut asphalt_normals,&mut asphalt_uvs,&mut asphalt_indices,
@@ -862,12 +876,10 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                             };
                             let t0=step as f32/PROFILE_STEPS as f32;
                             let t1=(step+1) as f32/PROFILE_STEPS as f32;
-                            let curb_width0=distance_xz(c0,a0);
-                            let curb_width1=distance_xz(c1,a1);
-                            let profile_u0=curb_width0*x0+curb_height0*y0;
-                            let profile_u1=curb_width0*x1+curb_height0*y1;
-                            let profile_u0_end=curb_width1*x0+curb_height1*y0;
-                            let profile_u1_end=curb_width1*x1+curb_height1*y1;
+                            let profile_u0=curb_inner_u0+(curb_outer_u0-curb_inner_u0)*x0;
+                            let profile_u1=curb_inner_u0+(curb_outer_u0-curb_inner_u0)*x1;
+                            let profile_u0_end=curb_inner_u1+(curb_outer_u1-curb_inner_u1)*x0;
+                            let profile_u1_end=curb_inner_u1+(curb_outer_u1-curb_inner_u1)*x1;
                             push_quad_with_normals_uv(
                                 &mut concrete_positions,&mut concrete_normals,&mut concrete_uvs,&mut concrete_indices,
                                 [p00v,p01v,p11v,p10v],
@@ -881,8 +893,8 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                         }
                         push_quad_uv(&mut sidewalk_positions,&mut sidewalk_normals,&mut sidewalk_uvs,&mut sidewalk_indices,
                             [v(a0,curb_height0),v(a1,curb_height1),v(b1,curb_height1),v(b0,curb_height0)],
-                            [Vector2::new(0.0,walk_v0),Vector2::new(0.0,walk_v1),
-                             Vector2::new(walk_width,walk_v1),Vector2::new(walk_width,walk_v0)]);
+                            [Vector2::new(walk_inner_u0,walk_v0),Vector2::new(walk_inner_u1,walk_v1),
+                             Vector2::new(walk_outer_u1,walk_v1),Vector2::new(walk_outer_u0,walk_v0)]);
                     }
         }
         for triangle in junction_triangles {
