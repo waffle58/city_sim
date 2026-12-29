@@ -3,7 +3,7 @@ use godot::prelude::*;
 use godot::classes::Node;
 use sim::Sim;
 use sim::{CurveType, RoadProfile, RoadDirection};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 
 fn road_grade_normal(tangent: [f32; 2], before_height: f32, after_height: f32, sample_distance: f32) -> Vector3 {
