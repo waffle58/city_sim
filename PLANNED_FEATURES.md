@@ -1726,7 +1726,9 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - [x] Partition road meshes into 256 m spatial ownership chunks and retain unchanged chunk MeshInstances.
 - [x] Generate only chunks whose segment/profile/endpoint-junction/terrain signatures changed; remove chunks that no longer own geometry.
 - [x] Acknowledge chunk signatures only after successful main-thread application, and cap packed-array conversion plus uploads/removals at two chunks per frame.
+- [ ] Split long segments across ownership chunks so their bounds and LODs remain spatially local instead of assigning the whole segment to its midpoint chunk.
 - [ ] Generate and invalidate near/mid/far road LODs independently by spatial region.
+- [ ] Use per-terrain-chunk revision signatures instead of invalidating every road chunk on any terrain edit.
 - [ ] Replace full graph/terrain snapshot cloning and whole-graph signature scans with lower-cost immutable/COW snapshots or explicit dirty-chunk propagation.
 - [x] Generate material-surface tangents on the road worker and upload them directly, retaining a fallback for malformed legacy data.
 - [x] Keep the previous valid mesh visible while work is pending and reject stale worker results by geometry revision.
