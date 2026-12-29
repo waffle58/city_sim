@@ -708,6 +708,10 @@ impl CityBridge {
         self.sim.as_ref().map(|s| s.roads.revision).unwrap_or(0)
     }
     #[func]
+    fn get_road_geometry_revision(&self) -> u32 {
+        self.sim.as_ref().map(|s| s.roads.geometry_revision).unwrap_or(0)
+    }
+    #[func]
     fn add_road_node(&mut self, x: f32, y: f32) -> i32 {
         let Some(sim) = self.sim.as_mut() else { return -1; };
         sim.add_road_node([x, y]) as i32
