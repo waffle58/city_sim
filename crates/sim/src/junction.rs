@@ -191,7 +191,7 @@ mod boundary_tests {
         roads.add_segment(center,east,0).unwrap();
         roads.add_segment(center,north,0).unwrap();
         roads.add_segment(center,west,0).unwrap();
-        let terrain=Terrain::flat(64,64,1.0,0);
+        let terrain=Terrain::default_world();
         let (arms,_)=roads.solve_junction(center,Some(&terrain)).unwrap();
         let corners=roads.junction_corners(center,&terrain).unwrap();
         assert_eq!(corners.len(),arms.len());
