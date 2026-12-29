@@ -222,6 +222,21 @@ mod boundary_tests {
     }
 
     #[test]
+    fn near_straight_join_does_not_trigger_long_sidewalk_runout(){
+        let mut roads=Roads::default();
+        let west=roads.add_node([-30.0,0.0]);
+        let bend=roads.add_node([0.0,0.0]);
+        let angle=2.0f32.to_radians();
+        let east=roads.add_node([30.0*angle.cos(),30.0*angle.sin()]);
+        let segment=roads.add_segment(west,bend,0).unwrap();
+        roads.add_segment(bend,east,0).unwrap();
+        let road_trim=roads.junction_trim_distance(bend,segment).unwrap();
+        let sidewalk_trim=roads.junction_sidewalk_trim_distance(bend,segment,0).unwrap();
+        assert!((road_trim-sidewalk_trim).abs()<1e-5,
+            "shallow continuous bends should not consume long sidewalk run-outs");
+    }
+
+    #[test]
     fn shallow_two_arm_bend_is_distinguished_from_full_intersections(){
         let mut roads=Roads::default();
         let west=roads.add_node([-30.0,0.0]);
@@ -424,7 +439,7 @@ impl Roads{
    let angle=dot(arms[i].dir,arms[j].dir).clamp(-1.0,1.0).acos().to_degrees();
    let width_a=(arms[i].walk_plus.1-arms[i].walk_plus.0).abs();
    let width_b=(arms[j].walk_minus.1-arms[j].walk_minus.0).abs();
-   if angle<30.0 && width_a>1e-3 && width_b>1e-3{
+   if angle>=5.0 && angle<30.0 && width_a>1e-3 && width_b>1e-3{
     // A shallow approach needs a full-width tangent-based run-out to open the inside corner.
     // Cap each side independently so short approaches cannot be consumed.
     let requested_extra=shallow_sidewalk_extra(width_a,width_b,angle);

@@ -166,8 +166,8 @@ fn full_dash_intervals(start:f32,end:f32,dash_length:f32,period:f32)->Vec<(f32,f
         || end<=start||dash_length<=0.0||period<=0.0{return Vec::new();}
     let mut intervals=Vec::new();
     let mut dash=(start/period).ceil()*period;
-    while dash+dash_length<=end+1e-5{
-        if dash>=start-1e-5{intervals.push((dash,(dash+dash_length).min(end)));}
+    while dash+dash_length<=end{
+        if dash>=start{intervals.push((dash,dash+dash_length));}
         dash+=period;
     }
     intervals
