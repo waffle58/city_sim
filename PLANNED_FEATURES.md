@@ -1,3 +1,12 @@
+## Sidewalk slab joints and curb continuity (PR #126)
+
+- [ ] Validate constant 1.5 m sidewalk joint spacing on straight roads, shallow bends, Bézier curves, and intersection returns.
+- [ ] Confirm transverse joints follow the local sidewalk cross-section through curved returns.
+- [ ] Confirm the curb/sidewalk longitudinal joint remains continuous through road connections and intersections.
+- [ ] Inspect curb width at tight apexes and ensure miter limiting does not cause pinching.
+- [ ] Replace placeholder joint geometry with normal-map detail when supported by the sidewalk material.
+- [ ] Continue follow-up work on solid/double marking continuity where independently generated segment endpoints remain visible.
+
 # Planned Features — PR execution roadmap
 
 This is the authoritative forward plan. Historical release notes remain archived below; the active 0.04 sequence takes precedence where older notes conflict.

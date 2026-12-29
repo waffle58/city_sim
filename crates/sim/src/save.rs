@@ -8,7 +8,7 @@ use crate::terrain::Terrain;
 
 
 const SAVE_VERSION: u32 = 20;
-// Version: 0.04-23-125-RoadMarkingAndSurfaceTiling-PreAlpha
+// Version: 0.04-24-126-SidewalkSlabJointsAndCurbContinuity-PreAlpha
 const CITIZENS_PER_SHARD: usize = 10_000;
 
 #[derive(Serialize, Deserialize)]

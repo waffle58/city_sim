@@ -355,6 +355,82 @@ fn curb_profile_normal(lateral:Vector3,width:f32,height:f32,t:f32)->Vector3{
         +Vector3::new(0.0,width*angle.sin(),0.0)).normalized()
 }
 
+fn curb_miter_scale(scale:f32)->f32 { scale.clamp(0.92,1.08) }
+
+fn sidewalk_joint_distances(start:f32,end:f32,spacing:f32)->Vec<f32>{
+    if !start.is_finite()||!end.is_finite()||!spacing.is_finite()||spacing<=0.0||end<=start{return Vec::new();}
+    let mut distance=(start/spacing).floor()*spacing+spacing;
+    let mut joints=Vec::new();
+    while distance<end-1e-4 { joints.push(distance);distance+=spacing; }
+    joints
+}
+
+#[cfg(test)]
+mod sidewalk_joint_tests{
+    use super::{curb_miter_scale,sidewalk_joint_distances};
+    #[test]
+    fn sidewalk_joints_keep_physical_spacing_and_do_not_land_on_caps(){
+        assert_eq!(sidewalk_joint_distances(0.2,5.0,1.5),vec![1.5,3.0,4.5]);
+        assert!(sidewalk_joint_distances(0.0,1.5,1.5).is_empty());
+        assert!(sidewalk_joint_distances(4.0,2.0,1.5).is_empty());
+    }
+    #[test]
+    fn curb_miter_expansion_is_bounded_at_tight_apexes(){
+        assert!((curb_miter_scale(2.4)-1.08).abs()<1e-6);
+        assert!((curb_miter_scale(0.4)-0.92).abs()<1e-6);
+        assert!((curb_miter_scale(1.0)-1.0).abs()<1e-6);
+    }
+}
+
+fn append_sidewalk_joint(
+    roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32, distance: f32,
+    inner_offset: f32, outer_offset: f32, height_offset: f32,
+    positions: &mut Vec<Vector3>, normals: &mut Vec<Vector3>,
+    uvs: &mut Vec<Vector2>, indices: &mut Vec<i32>,
+) {
+    let Some(segment)=roads.get_segment(seg_id) else{return;};
+    let d=distance.clamp(0.0,segment.length);
+    let h=roads.height_at_distance(seg_id,d,terrain)+height_offset+0.004;
+    let half_joint=0.018_f32;
+    let point=|along:f32,lateral:f32|{
+        let (c,_,l,m)=road_cross_section_frame(roads,seg_id,(d+along).clamp(0.0,segment.length));
+        Vector3::new(c[0]+l[0]*lateral*m,h,c[1]+l[1]*lateral*m)
+    };
+    push_quad(positions,normals,uvs,indices,[
+        point(-half_joint,inner_offset),point(half_joint,inner_offset),
+        point(half_joint,outer_offset),point(-half_joint,outer_offset)]);
+}
+
+fn append_sidewalk_joint_pattern(
+    roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32,
+    start: f32, end: f32, inner_offset: f32, outer_offset: f32, height_offset: f32,
+    positions: &mut Vec<Vector3>, normals: &mut Vec<Vector3>,
+    uvs: &mut Vec<Vector2>, indices: &mut Vec<i32>,
+) {
+    if end<=start || (outer_offset-inner_offset).abs()<0.25{return;}
+    // Physical slab module: 1.5 m long with a narrow 36 mm placeholder joint.
+    // Joint geometry is separate from sidewalk UVs for a future normal-map detail.
+    for d in sidewalk_joint_distances(start,end,1.5) {
+        append_sidewalk_joint(roads,terrain,seg_id,d,inner_offset,outer_offset,height_offset,
+            positions,normals,uvs,indices);
+    }
+    // Continuous expansion joint along the curb/sidewalk boundary.
+    let steps=(((end-start)/0.5).ceil() as usize).max(1);
+    let sign=if outer_offset>=inner_offset{1.0}else{-1.0};
+    for i in 0..steps {
+        let d0=start+(end-start)*i as f32/steps as f32;
+        let d1=start+(end-start)*(i+1) as f32/steps as f32;
+        let p=|distance:f32,offset:f32|{
+            let (c,_,l,m)=road_cross_section_frame(roads,seg_id,distance);
+            let h=roads.height_at_distance(seg_id,distance,terrain)+height_offset+0.004;
+            Vector3::new(c[0]+l[0]*offset*m,h,c[1]+l[1]*offset*m)
+        };
+        push_quad(positions,normals,uvs,indices,[
+            p(d0,inner_offset),p(d1,inner_offset),
+            p(d1,inner_offset+sign*0.025),p(d0,inner_offset+sign*0.025)]);
+    }
+}
+
 fn append_curb_strip(
     roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32,
     start: f32, end: f32, inner_offset: f32, outer_offset: f32,
@@ -372,18 +448,20 @@ fn append_curb_strip(
     for i in 0..=longitudinal_steps {
         let d = start + (end - start) * i as f32 / longitudinal_steps as f32;
         let (center, _tangent, left, miter_scale) = road_cross_section_frame(roads, seg_id, d);
+        // Prevent road miter expansion from widening the curb at tight bend apexes.
+        let curb_miter=curb_miter_scale(miter_scale);
         let ground = roads.height_at_distance(seg_id, d, terrain) + 0.055;
         for j in 0..=PROFILE_STEPS {
             let (x, y) = curb_profile_point(j as f32 / PROFILE_STEPS as f32);
             let lateral = inner_offset + (outer_offset - inner_offset) * x;
             let p = Vector3::new(
-                center[0] + left[0] * lateral * miter_scale,
+                center[0] + left[0] * lateral * curb_miter,
                 ground + height * y,
-                center[1] + left[1] * lateral * miter_scale,
+                center[1] + left[1] * lateral * curb_miter,
             );
             positions.push(p);
             let lateral_dir=Vector3::new(side_sign*left[0],0.0,side_sign*left[1]);
-            normals.push(curb_profile_normal(lateral_dir,width*miter_scale,height,j as f32/PROFILE_STEPS as f32));
+            normals.push(curb_profile_normal(lateral_dir,width*curb_miter,height,j as f32/PROFILE_STEPS as f32));
             uvs.push(Vector2::new(d, lateral));
         }
     }
@@ -837,6 +915,9 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                 append_strip(&mut sidewalk_positions, &mut sidewalk_normals, &mut sidewalk_uvs,
                     &mut sidewalk_indices, seg.id, sidewalk_left_start, sidewalk_left_end,
                     left_walk_outer, left_walk_inner, ROAD_OFFSET_Y + profile.curb_height, true, false);
+                append_sidewalk_joint_pattern(roads,terrain,seg.id,sidewalk_left_start,sidewalk_left_end,
+                    left_walk_inner,left_walk_outer,ROAD_OFFSET_Y+profile.curb_height,
+                    &mut asphalt_positions,&mut asphalt_normals,&mut asphalt_uvs,&mut asphalt_indices);
             }
             let right_walk_inner = right_section.sidewalk_inner;
             let right_walk_outer = right_section.sidewalk_outer;
@@ -844,6 +925,9 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                 append_strip(&mut sidewalk_positions, &mut sidewalk_normals, &mut sidewalk_uvs,
                     &mut sidewalk_indices, seg.id, sidewalk_right_start, sidewalk_right_end,
                     right_walk_inner, right_walk_outer, ROAD_OFFSET_Y + profile.curb_height, true, false);
+                append_sidewalk_joint_pattern(roads,terrain,seg.id,sidewalk_right_start,sidewalk_right_end,
+                    right_walk_inner,right_walk_outer,ROAD_OFFSET_Y+profile.curb_height,
+                    &mut asphalt_positions,&mut asphalt_normals,&mut asphalt_uvs,&mut asphalt_indices);
             }
 
             if left_sidewalk > 0.001 && sidewalk_start_trim_left == 0.0 && sidewalk_end_trim_left == 0.0 {
@@ -919,6 +1003,7 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                     let sidewalk_total:f32=corner.walk_inner.windows(2).map(|pair|distance_xz(pair[0],pair[1])).sum::<f32>().max(0.001);
                     let mut curb_distance=0.0f32;
                     let mut sidewalk_distance=0.0f32;
+                    let mut next_sidewalk_joint=1.5f32;
                     for i in 1..corner.road.len(){
                         let (r0,r1)=(corner.road[i-1],corner.road[i]);
                         let (c0,c1)=(corner.curb_inner[i-1],corner.curb_inner[i]);
@@ -1000,6 +1085,30 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                             [v(a0,curb_height0),v(a1,curb_height1),v(b1,curb_height1),v(b0,curb_height0)],
                             [Vector2::new(walk_inner_u0,walk_v0),Vector2::new(walk_inner_u1,walk_v1),
                              Vector2::new(walk_outer_u1,walk_v1),Vector2::new(walk_outer_u0,walk_v0)]);
+
+                        // Continuous longitudinal placeholder joint at the curb/sidewalk boundary.
+                        let seam_outer=|a:[f32;3],b:[f32;3]|[
+                            a[0]+(b[0]-a[0])*0.025,a[1],a[2]+(b[2]-a[2])*0.025];
+                        push_quad(&mut asphalt_positions,&mut asphalt_normals,&mut asphalt_uvs,&mut asphalt_indices,
+                            [v(a0,curb_height0+0.004),v(a1,curb_height1+0.004),
+                             v(seam_outer(a1,b1),curb_height1+0.004),v(seam_outer(a0,b0),curb_height0+0.004)]);
+
+                        // Transverse joints use arc length and span the local sidewalk width.
+                        if sidewalk_distance+1e-5>=next_sidewalk_joint {
+                            let span=distance_xz(a0,a1).max(1e-5);
+                            let t=((next_sidewalk_joint-(sidewalk_distance-span))/span).clamp(0.0,1.0);
+                            let mix=|a:f32,b:f32|a+(b-a)*t;
+                            let inner=[mix(a0[0],a1[0]),mix(a0[1],a1[1]),mix(a0[2],a1[2])];
+                            let outer=[mix(b0[0],b1[0]),mix(b0[1],b1[1]),mix(b0[2],b1[2])];
+                            let q=|a:[f32;3],b:[f32;3],f:f32|[
+                                a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f];
+                            let inner2=q(inner,outer,0.018);
+                            let outer2=q(inner,outer,0.982);
+                            push_quad(&mut asphalt_positions,&mut asphalt_normals,&mut asphalt_uvs,&mut asphalt_indices,
+                                [v(inner,curb_height0+0.004),v(outer,curb_height1+0.004),
+                                 v(outer2,curb_height1+0.004),v(inner2,curb_height0+0.004)]);
+                            next_sidewalk_joint+=1.5;
+                        }
                     }
         }
         for triangle in junction_triangles {
