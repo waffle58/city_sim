@@ -1227,6 +1227,7 @@ impl CityBridge {
     }
     #[func]
     fn request_road_mesh_buffer(&mut self) {
+        let _snapshot_scope = sim::ProfileScope::new("RustBridge/request_road_mesh_snapshot");
         let Some(sim) = self.sim.as_ref() else { return; };
         let revision = sim.roads.geometry_revision;
         if revision == self.road_mesh_requested_revision { return; }
