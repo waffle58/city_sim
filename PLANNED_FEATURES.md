@@ -1715,3 +1715,15 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Keep the transition between the road patch and independently trimmed curb edge road-colored; concrete belongs to the curb face and sidewalk surface, not a wide wedge across asphalt.
 - Follow-up: implement explicit curb profile transitions with a sloped/beveled face and validate that curb, sidewalk inner edge, and approach-side cross-sections meet at identical endpoints/heights. Stress 10-degree approaches, opposite-side asymmetry, short links, and multi-arm intersections. Add filler markings only after these ownership boundaries are stable.
 - Run focused junction tests, `cargo test --workspace`, GDExtension build, and Godot 4.7.2 runtime inspection before merge.
+
+
+## Road rendering and editing performance
+
+- [x] Add revision-keyed spatial indexes for node and segment snapping queries.
+- [x] Use the indexed node-pick query in the road editor preview.
+- [x] Align junction curb feet to the same cross-section boundaries as straight-road curbs.
+- [ ] Move road geometry generation to a revision-aware background worker using immutable graph/terrain snapshots.
+- [ ] Partition road meshes into spatial chunks with local dirty-region invalidation.
+- [ ] Generate and invalidate near/mid/far road LODs independently by spatial region.
+- [ ] Bound main-thread mesh uploads and reject stale asynchronous results.
+- [ ] Profile large disconnected and connected networks in Godot before and after the renderer changes.
