@@ -11,7 +11,7 @@
 - Road mesh generation and tangent-basis generation now run on a dedicated Rust worker from an immutable Roads/Terrain snapshot. The previous valid mesh remains visible while work is pending; results are tagged with the geometry revision and stale results are discarded. Godot mesh resource creation and upload remain on the main thread.
 - Snapshot-copy time is separately profiled so the remaining main-thread handoff cost can be measured.
 - Road geometry is partitioned into 256 m world-space ownership chunks. Chunk signatures include segment/profile inputs, endpoint junction topology, and terrain revision. The worker now regenerates geometry and tangents only for chunks whose signatures differ from the last main-thread-acknowledged state; removed chunks are reported separately.
-- Godot retains unchanged chunk MeshInstances and uploads at most two changed/removed chunks per frame. Chunk signatures are acknowledged only after the corresponding mesh update is applied, so stale worker results and interrupted upload queues cannot advance the worker's baseline incorrectly.
+- Godot retains unchanged chunk MeshInstances, converts at most two chunk payloads into packed arrays per frame, and uploads at most two changed/removed chunks per frame. Chunk signatures are acknowledged only after the corresponding mesh update is applied, so stale worker results and interrupted upload queues cannot advance the worker's baseline incorrectly.
 - The worker currently rebuilds the complete road mesh from each accepted snapshot. Spatial mesh chunks, local invalidation, and LOD-specific rebuilds remain the next renderer milestone in this same integrated PR.
 
 ## 2026-12-28 — PR 121: Separate road geometry invalidation from node edits
