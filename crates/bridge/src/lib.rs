@@ -2481,4 +2481,18 @@ mod road_surface_geometry_tests {
         assert!(normal.y > 0.0);
         assert!(normal.z < 0.0);
     }
+
+    #[test]
+    fn rounded_curb_profile_bulges_roadward_and_normals_follow_the_bevel() {
+        let (mid_x,mid_y)=curb_profile_point(0.5);
+        assert!(mid_x<0.5,"bevel should roll back toward the road, not into the sidewalk");
+        assert!(mid_y>0.5,"rounded bevel should rise through its middle");
+        let lateral=Vector3::new(1.0,0.0,0.0);
+        let foot=curb_profile_normal(lateral,0.3,0.15,0.0);
+        let middle=curb_profile_normal(lateral,0.3,0.15,0.5);
+        let top=curb_profile_normal(lateral,0.3,0.15,1.0);
+        assert!(foot.x< -0.99 && foot.y.abs()<1e-5);
+        assert!(middle.x<0.0 && middle.y>0.0);
+        assert!(top.y>0.99 && top.x.abs()<1e-5);
+    }
 }
