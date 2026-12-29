@@ -21,9 +21,9 @@ fn meet(p:P,d:P,q:P,e:P)->Option<(f32,f32)>{
 #[derive(Clone)]
 struct Arm{
  seg:u32, dir:P, plus:f32, minus:f32, curb_plus:f32, curb_minus:f32, walk_plus:(f32,f32), walk_minus:(f32,f32),
- trim:f32, walk_plus_trim:f32, walk_minus_trim:f32, mouth:P, mouth_dir:P, height:f32,
+ trim:f32, walk_plus_trim:f32, walk_minus_trim:f32, mouth:P, mouth_dir:P, mouth_left:P, mouth_miter_scale:f32, height:f32,
 }
-impl Arm{fn point(&self,o:f32)->P{add(self.mouth,mul(normal(self.mouth_dir),o))}}
+impl Arm{fn point(&self,o:f32)->P{add(self.mouth,mul(self.mouth_left,o*self.mouth_miter_scale))}}
 #[derive(Clone,Debug,PartialEq)]
 pub struct JunctionCorner{
  pub road:Vec<[f32;3]>, pub curb_inner:Vec<[f32;3]>, pub walk_inner:Vec<[f32;3]>, pub walk_outer:Vec<[f32;3]>,
@@ -177,7 +177,7 @@ mod boundary_tests {
 
     fn test_arm(mouth:P,dir:P)->Arm{
         Arm{seg:0,dir,plus:2.0,minus:2.0,curb_plus:2.2,curb_minus:2.2,walk_plus:(2.0,4.0),walk_minus:(2.0,4.0),
-            trim:3.0,walk_plus_trim:3.0,walk_minus_trim:3.0,mouth,mouth_dir:dir,height:0.0}
+            trim:3.0,walk_plus_trim:3.0,walk_minus_trim:3.0,mouth,mouth_dir:dir,mouth_left:normal(dir),mouth_miter_scale:1.0,height:0.0}
     }
 
 
@@ -282,7 +282,7 @@ impl Roads{
    };
    let (plus,minus)=if at_a{(side(0),side(1))}else{(side(1),side(0))};
    arms.push(Arm{seg:sid,dir,plus:plus.0,minus:minus.0,curb_plus:plus.1,curb_minus:minus.1,walk_plus:plus.2,walk_minus:minus.2,
-    trim:0.0,walk_plus_trim:0.0,walk_minus_trim:0.0,mouth:node,mouth_dir:dir,height:0.0});
+    trim:0.0,walk_plus_trim:0.0,walk_minus_trim:0.0,mouth:node,mouth_dir:dir,mouth_left:normal(dir),mouth_miter_scale:1.0,height:0.0});
    if let Some(tr)=terrain{node_heights.push(self.height_at_distance(sid,if at_a{0.0}else{seg.length},tr));}
   }
   arms.sort_by(|a,b|a.dir[1].atan2(a.dir[0]).total_cmp(&b.dir[1].atan2(b.dir[0])));
@@ -301,7 +301,11 @@ impl Roads{
    let seg=self.get_segment(a.seg)?; let at_a=seg.a==node_id;
    a.trim=(reaches[i]+CORNER_RADIUS).min(seg.length*MAX_TRIM_SHARE);
    let d=if at_a{a.trim}else{seg.length-a.trim};
-   let (p,t)=self.centerline_at(a.seg,d); a.mouth=p;a.mouth_dir=if at_a{t}else{mul(t,-1.0)};
+   let (p,t,left,miter_scale)=self.cross_section_frame(a.seg,d);
+   a.mouth=p;
+   a.mouth_dir=if at_a{t}else{mul(t,-1.0)};
+   a.mouth_left=if at_a{left}else{mul(left,-1.0)};
+   a.mouth_miter_scale=miter_scale;
    if let Some(tr)=terrain{a.height=self.height_at_distance(a.seg,d,tr);if !a.height.is_finite(){return None;}}
   }
   // Each sidewalk side is independent of the carriageway and opposite side.
