@@ -80,7 +80,7 @@ fn shifted_arm_with_frame(
     let Some(segment)=roads.get_segment(arm.seg) else{return out;};
     let at_a=segment.a==node_id;
     let current_distance=if at_a{arm.trim}else{segment.length-arm.trim};
-    let distance=if at_a{current_distance+extra}else{current_distance-extra}
+    let distance=(if at_a{current_distance+extra}else{current_distance-extra})
         .clamp(0.0,segment.length);
     let (mouth,tangent,left,miter_scale)=roads.cross_section_frame(arm.seg,distance);
     out.mouth=mouth;
