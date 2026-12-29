@@ -53,18 +53,7 @@ fn push_quad_with_normals(
 fn road_cross_section_frame(
     roads: &sim::Roads, seg_id: u32, distance: f32,
 ) -> ([f32; 2], [f32; 2], [f32; 2], f32) {
-    let (center, tangent) = roads.centerline_at(seg_id, distance);
-    let (_, prev_tangent) = roads.centerline_at(seg_id, (distance - 0.2).max(0.0));
-    let (_, next_tangent) = roads.centerline_at(seg_id, distance + 0.2);
-    let prev_left = [-prev_tangent[1], prev_tangent[0]];
-    let next_left = [-next_tangent[1], next_tangent[0]];
-    let mx = prev_left[0] + next_left[0];
-    let my = prev_left[1] + next_left[1];
-    let ml = (mx * mx + my * my).sqrt();
-    let left = if ml > 1e-5 { [mx / ml, my / ml] } else { [-tangent[1], tangent[0]] };
-    let dot = (left[0] * -tangent[1] + left[1] * tangent[0]).abs();
-    let scale = if dot > 0.35 { (1.0 / dot).min(2.0) } else { 1.0 };
-    (center, tangent, left, scale)
+    roads.cross_section_frame(seg_id,distance)
 }
 
 fn append_marking_quad(
