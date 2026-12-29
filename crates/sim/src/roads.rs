@@ -4,6 +4,53 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use crate::terrain::Terrain;
 
+const ROAD_SPATIAL_CELL_SIZE: f32 = 32.0;
+
+#[derive(Clone, Debug, Default)]
+struct SpatialBuckets { cells: HashMap<(i32, i32), Vec<u32>> }
+
+impl SpatialBuckets {
+    fn cell(p: [f32; 2]) -> (i32, i32) {
+        (
+            (p[0] / ROAD_SPATIAL_CELL_SIZE).floor() as i32,
+            (p[1] / ROAD_SPATIAL_CELL_SIZE).floor() as i32,
+        )
+    }
+
+    fn insert(&mut self, id: u32, p: [f32; 2]) {
+        self.cells.entry(Self::cell(p)).or_default().push(id);
+    }
+
+    fn candidates_aabb(&self, min: [f32; 2], max: [f32; 2]) -> Vec<u32> {
+        let (x0, y0) = Self::cell(min);
+        let (x1, y1) = Self::cell(max);
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                if let Some(ids) = self.cells.get(&(x, y)) {
+                    for &id in ids {
+                        if seen.insert(id) {
+                            out.push(id);
+                        }
+                    }
+                }
+            }
+        }
+        out.sort_unstable();
+        out
+    }
+
+    fn candidates(&self, p: [f32; 2], r: f32) -> Vec<u32> {
+        let r = r.max(0.0);
+        self.candidates_aabb([p[0] - r, p[1] - r], [p[0] + r, p[1] + r])
+    }
+}
+
+fn stale_spatial_revision() -> Cell<u32> {
+    Cell::new(u32::MAX)
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RoadDirection {
     #[default]
@@ -676,20 +723,6 @@ impl Roads {
         self.seg_map.get(&id).map(|&i| &self.segments[i])
     }
 
-    const ROAD_SPATIAL_CELL_SIZE: f32 = 32.0;
-#[derive(Clone, Debug, Default)]
-struct SpatialBuckets { cells: HashMap<(i32, i32), Vec<u32>> }
-impl SpatialBuckets {
- fn cell(p:[f32;2])->(i32,i32){((p[0]/ROAD_SPATIAL_CELL_SIZE).floor() as i32,(p[1]/ROAD_SPATIAL_CELL_SIZE).floor() as i32)}
- fn insert(&mut self,id:u32,p:[f32;2]){self.cells.entry(Self::cell(p)).or_default().push(id);}
- fn candidates_aabb(&self,min:[f32;2],max:[f32;2])->Vec<u32>{
-  let (x0,y0)=Self::cell(min);let(x1,y1)=Self::cell(max);let mut seen=HashSet::new();let mut out=Vec::new();
-  for y in y0..=y1{for x in x0..=x1{if let Some(ids)=self.cells.get(&(x,y)){for &id in ids{if seen.insert(id){out.push(id);}}}}}
-  out.sort_unstable();out
- }
- fn candidates(&self,p:[f32;2],r:f32)->Vec<u32>{let r=r.max(0.0);self.candidates_aabb([p[0]-r,p[1]-r],[p[0]+r,p[1]+r])}
-}
-fn stale_spatial_revision()->Cell<u32>{Cell::new(u32::MAX)}
 
 /// Reject malformed persisted graphs before rebuilding their lookup maps.
     pub fn validate_ids(&self) -> Result<(), String> {
