@@ -476,8 +476,8 @@ struct RoadMeshData {
     sidewalk_cap_tangents: Vec<f32>,
 }
 struct RoadMeshJob { revision: u64, roads: sim::Roads, terrain: sim::Terrain, known_signatures: HashMap<(i32,i32),u64> }
-struct RoadMeshChunk { x: i32, z: i32, data: RoadMeshData }
-struct RoadMeshResult { revision: u64, duration_ms: f64, chunks: Vec<RoadMeshChunk>, signatures: HashMap<(i32,i32),u64>, removed: Vec<(i32,i32)> }
+struct RoadMeshChunk { x: i32, z: i32, signature: u64, data: RoadMeshData }
+struct RoadMeshResult { revision: u64, duration_ms: f64, chunks: Vec<RoadMeshChunk>, removed: Vec<(i32,i32)> }
 
 fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter: Option<(i32,i32)>) -> RoadMeshData {
     let _profile_scope = sim::ProfileScope::new("RustWorker/build_road_mesh_data");
@@ -1023,13 +1023,13 @@ fn run_road_mesh_worker(
             .collect();
         changed_keys.sort_unstable();
         let chunks=changed_keys.into_iter().map(|(x,z)|RoadMeshChunk{
-            x,z,data:build_road_mesh_data(&job.roads,&job.terrain,Some((x,z))),
+            x,z,signature:signatures[&(x,z)],
+            data:build_road_mesh_data(&job.roads,&job.terrain,Some((x,z))),
         }).collect();
         let result = RoadMeshResult {
             revision: job.revision,
             duration_ms: started.elapsed().as_secs_f64() * 1000.0,
             chunks,
-            signatures,
             removed,
         };
         if results.send(result).is_err() { return; }
@@ -1439,6 +1439,7 @@ impl CityBridge {
             let mut item=road_mesh_data_to_dictionary(chunk.data);
             item.set("chunk_x",chunk.x);
             item.set("chunk_z",chunk.z);
+            item.set("chunk_signature",chunk.signature as i64);
             changed_chunks.push(&item);
         }
         let mut removed_chunks=Array::<VarDictionary>::new();
@@ -1448,13 +1449,30 @@ impl CityBridge {
             item.set("chunk_z",z);
             removed_chunks.push(&item);
         }
-        self.road_mesh_chunk_signatures=result.signatures;
         let mut out=VarDictionary::new();
         out.set("revision",result.revision as i64);
         out.set("worker_ms",result.duration_ms);
         out.set("chunks",&changed_chunks);
         out.set("removed_chunks",&removed_chunks);
         out
+    }
+
+    #[func]
+    fn acknowledge_road_mesh_chunk(&mut self, revision: i64, chunk_x: i32, chunk_z: i32, signature: i64) {
+        let current=self.sim.as_ref().map(|sim|
+            (((sim.roads.geometry_revision as u64)<<32)|sim.terrain.revision as u64) as i64
+        ).unwrap_or(0);
+        if current!=revision{return;}
+        self.road_mesh_chunk_signatures.insert((chunk_x,chunk_z),signature as u64);
+    }
+
+    #[func]
+    fn acknowledge_road_mesh_chunk_removed(&mut self, revision: i64, chunk_x: i32, chunk_z: i32) {
+        let current=self.sim.as_ref().map(|sim|
+            (((sim.roads.geometry_revision as u64)<<32)|sim.terrain.revision as u64) as i64
+        ).unwrap_or(0);
+        if current!=revision{return;}
+        self.road_mesh_chunk_signatures.remove(&(chunk_x,chunk_z));
     }
 
     #[func]
