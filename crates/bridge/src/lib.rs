@@ -223,9 +223,13 @@ fn append_curb_strip(
                 center[1] + left[1] * lateral * miter_scale,
             );
             positions.push(p);
-            let slope = height / width;
-            let normal = Vector3::new(-side_sign * slope * left[0], 1.0, -side_sign * slope * left[1]).normalized();
-            normals.push(normal);
+            let angle=(j as f32/PROFILE_STEPS as f32)*std::f32::consts::FRAC_PI_2;
+            let rounded_normal=Vector3::new(
+                -side_sign*height*angle.cos()*left[0],
+                width*angle.sin(),
+                -side_sign*height*angle.cos()*left[1],
+            ).normalized();
+            normals.push(rounded_normal);
             uvs.push(Vector2::new(d, lateral));
         }
     }
