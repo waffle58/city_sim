@@ -286,8 +286,14 @@ pub struct Roads {
     #[serde(skip, default = "stale_spatial_revision")] segment_buckets_revision: Cell<u32>,
 }
 
-impl Clone for Roads {
-    fn clone(&self) -> Self {
+impl Roads {
+    /// Clone graph/geometry data without copying derived spatial lookup caches.
+    /// Used for worker snapshots that never perform editor picking queries.
+    pub fn clone_without_spatial_indexes(&self) -> Self {
+        self.clone_impl(false)
+    }
+
+    fn clone_impl(&self, copy_spatial_indexes: bool) -> Self {
         Self {
             profiles: self.profiles.clone(),
             next_profile_id: self.next_profile_id,
@@ -300,14 +306,24 @@ impl Clone for Roads {
             adjacency: self.adjacency.clone(),
             node_map: self.node_map.clone(),
             seg_map: self.seg_map.clone(),
-            // Spatial buckets are derived caches. Do not copy potentially large
-            // hash tables into transaction or background-worker snapshots.
-            node_buckets: RefCell::new(SpatialBuckets::default()),
-            segment_buckets: RefCell::new(SpatialBuckets::default()),
-            node_buckets_revision: stale_spatial_revision(),
-            segment_buckets_revision: stale_spatial_revision(),
+            node_buckets: RefCell::new(if copy_spatial_indexes {
+                self.node_buckets.borrow().clone()
+            } else { SpatialBuckets::default() }),
+            segment_buckets: RefCell::new(if copy_spatial_indexes {
+                self.segment_buckets.borrow().clone()
+            } else { SpatialBuckets::default() }),
+            node_buckets_revision: Cell::new(if copy_spatial_indexes {
+                self.node_buckets_revision.get()
+            } else { u32::MAX }),
+            segment_buckets_revision: Cell::new(if copy_spatial_indexes {
+                self.segment_buckets_revision.get()
+            } else { u32::MAX }),
         }
     }
+}
+
+impl Clone for Roads {
+    fn clone(&self) -> Self { self.clone_impl(true) }
 }
 
 impl Default for Roads {
