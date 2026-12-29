@@ -1690,6 +1690,12 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - Run focused junction tests, `cargo test --workspace`, GDExtension build, and Godot 4.7.2 runtime/visual inspection before merge.
 
 
+### PR 121 (planned/in review): `0.04-15-121-PreAlpha` — Road placement hitch reduction
+- Keep graph/editor invalidation separate from rendered-road geometry invalidation so adding an isolated point does not rebuild the full road mesh.
+- Cache road-node buffers by graph revision; validate snapping and node lookup after placement, splitting, deletion, movement, and save/load.
+- Profile click handling, road intersection preview, Rust geometry generation, bridge buffer transfer, Godot tangent generation, and mesh assignment. If segment commits still hitch, move toward per-segment and per-junction cached mesh updates rather than repeatedly rebuilding the whole network.
+- Stress-test road placement with increasing segment/node counts and auto-intersections enabled/disabled. Confirm node-only clicks do not trigger road mesh rebuilds and segment commits stay within a defined frame budget.
+
 ### PR 120 (planned/in review): `0.04-14-120-PreAlpha` — Shared rounded curb profile and stronger shallow-angle trim
 - Use the same sampled rounded curb cross-section on straight approaches and junction returns; verify the curve bulges in the intended outward direction and matches exactly at junction mouths.
 - Validate curb profile continuity, normals, winding, UVs, road/sidewalk material boundaries, and width/height behavior for both sides and curved approaches.
