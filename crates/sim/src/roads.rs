@@ -288,13 +288,7 @@ pub struct Roads {
 }
 
 impl Roads {
-    /// Clone graph/geometry data without copying derived spatial lookup caches.
-    /// Used for worker snapshots that never perform editor picking queries.
-    pub fn clone_without_spatial_indexes(&self) -> Self {
-        self.clone_impl(false)
-    }
-
-    fn clone_impl(&self, copy_spatial_indexes: bool) -> Self {
+    fn clone_impl(&self) -> Self {
         Self {
             profiles: self.profiles.clone(),
             next_profile_id: self.next_profile_id,
@@ -307,24 +301,16 @@ impl Roads {
             adjacency: self.adjacency.clone(),
             node_map: self.node_map.clone(),
             seg_map: self.seg_map.clone(),
-            node_buckets: RefCell::new(if copy_spatial_indexes {
-                Arc::clone(&*self.node_buckets.borrow())
-            } else { Arc::new(SpatialBuckets::default()) }),
-            segment_buckets: RefCell::new(if copy_spatial_indexes {
-                Arc::clone(&*self.segment_buckets.borrow())
-            } else { Arc::new(SpatialBuckets::default()) }),
-            node_buckets_revision: Cell::new(if copy_spatial_indexes {
-                self.node_buckets_revision.get()
-            } else { u32::MAX }),
-            segment_buckets_revision: Cell::new(if copy_spatial_indexes {
-                self.segment_buckets_revision.get()
-            } else { u32::MAX }),
+            node_buckets: RefCell::new(Arc::clone(&*self.node_buckets.borrow())),
+            segment_buckets: RefCell::new(Arc::clone(&*self.segment_buckets.borrow())),
+            node_buckets_revision: Cell::new(self.node_buckets_revision.get()),
+            segment_buckets_revision: Cell::new(self.segment_buckets_revision.get()),
         }
     }
 }
 
 impl Clone for Roads {
-    fn clone(&self) -> Self { self.clone_impl(true) }
+    fn clone(&self) -> Self { self.clone_impl() }
 }
 
 impl Default for Roads {
