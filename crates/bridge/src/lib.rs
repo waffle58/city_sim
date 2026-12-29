@@ -161,6 +161,79 @@ fn append_lane_arrow_marking(
 }
 
 
+fn marking_chain_coordinate(roads:&sim::Roads,seg_id:u32)->(f32,f32){
+    let Some(target)=roads.get_segment(seg_id) else{return (0.0,1.0);};
+    let profile_id=target.profile_id;
+    let compatible=|id:u32|roads.get_segment(id).is_some_and(|s|s.profile_id==profile_id);
+    let trace_end=|mut node:u32,mut previous:u32|{
+        let mut seen=HashSet::new();
+        for _ in 0..=roads.segments.len(){
+            let neighbors=roads.neighbors(node);
+            if neighbors.len()!=2||!neighbors.iter().all(|(_,id)|compatible(*id)){break;}
+            let Some((next_node,next_seg))=neighbors.into_iter().find(|(_,id)|*id!=previous) else{break;};
+            if !seen.insert(next_seg){break;}
+            node=next_node;previous=next_seg;
+        }
+        node
+    };
+    let end_a=trace_end(target.a,seg_id);
+    let end_b=trace_end(target.b,seg_id);
+    let degree=|node:u32|roads.neighbors(node).len();
+    let rank=|node:u32|(if degree(node)==1{0u8}else{1u8},node);
+    let start_node=if rank(end_a)<=rank(end_b){end_a}else{end_b};
+    // A branch has no unique through-chain direction. Anchor its connected
+    // marking run at the selected target endpoint rather than crossing a branch.
+    if degree(start_node)>2{
+        return if start_node==target.a{(0.0,1.0)}else{(target.length,-1.0)};
+    }
+    let mut node=start_node;
+    let mut previous=None;
+    let mut distance=0.0f32;
+    let mut seen=HashSet::new();
+    for _ in 0..=roads.segments.len(){
+        let neighbors=roads.neighbors(node);
+        let next=if let Some(prev)=previous{
+            if neighbors.len()!=2||!neighbors.iter().all(|(_,id)|compatible(*id)){None}
+            else{neighbors.into_iter().find(|(_,id)|*id!=prev)}
+        }else{
+            neighbors.into_iter().find(|(_,id)|compatible(*id))
+        };
+        let Some((next_node,next_seg))=next else{break;};
+        if !seen.insert(next_seg){break;}
+        if next_seg==seg_id{
+            return if node==target.a{(distance,1.0)}else{(distance+target.length,-1.0)};
+        }
+        let Some(segment)=roads.get_segment(next_seg) else{break;};
+        distance+=segment.length;
+        previous=Some(next_seg);
+        node=next_node;
+    }
+    if start_node==target.a{(0.0,1.0)}else{(target.length,-1.0)}
+}
+
+fn dash_intervals_for_segment(start:f32,end:f32,dash:f32,period:f32,base:f32,direction:f32)->Vec<(f32,f32)>{
+    let a=base+direction*start;
+    let b=base+direction*end;
+    let mut intervals=full_dash_intervals(a.min(b),a.max(b),dash,period);
+    for interval in &mut intervals{
+        *interval=if direction>=0.0{
+            (interval.0-base,interval.1-base)
+        }else{
+            (base-interval.1,base-interval.0)
+        };
+    }
+    intervals.sort_by(|a,b|a.0.total_cmp(&b.0));
+    intervals
+}
+
+fn marking_laterals(style:&str,offset:f32,double_spacing:f32)->Vec<f32>{
+    match style{
+        "solid"|"dashed"=>vec![offset],
+        "double"=>vec![offset-double_spacing*0.5,offset+double_spacing*0.5],
+        _=>Vec::new(),
+    }
+}
+
 fn full_dash_intervals(start:f32,end:f32,dash_length:f32,period:f32)->Vec<(f32,f32)>{
     if !start.is_finite()||!end.is_finite()||!dash_length.is_finite()||!period.is_finite()
         || end<=start||dash_length<=0.0||period<=0.0{return Vec::new();}
@@ -175,13 +248,39 @@ fn full_dash_intervals(start:f32,end:f32,dash_length:f32,period:f32)->Vec<(f32,f
 
 #[cfg(test)]
 mod marking_pattern_tests{
-    use super::full_dash_intervals;
+    use super::{dash_intervals_for_segment,full_dash_intervals,marking_laterals};
     #[test]
     fn clipped_dash_fragments_are_omitted_without_resetting_phase(){
         assert!(full_dash_intervals(0.1,5.9,3.0,6.0).is_empty());
         assert_eq!(full_dash_intervals(0.0,9.0,3.0,6.0),vec![(0.0,3.0),(6.0,9.0)]);
         assert_eq!(full_dash_intervals(3.1,15.0,3.0,6.0),vec![(6.0,9.0),(12.0,15.0)]);
         assert!(full_dash_intervals(6.01,8.99,3.0,6.0).is_empty());
+    }
+    #[test]
+    fn connected_segment_dash_phase_is_stable_in_both_directions(){
+        assert_eq!(dash_intervals_for_segment(0.0,12.0,3.0,6.0,9.0,1.0),vec![(3.0,6.0),(9.0,12.0)]);
+        assert_eq!(dash_intervals_for_segment(0.0,12.0,3.0,6.0,21.0,-1.0),vec![(0.0,3.0),(6.0,9.0)]);
+    }
+    #[test]
+    fn solid_double_dashed_and_none_profiles_keep_distinct_semantics(){
+        assert_eq!(marking_laterals("solid",0.0,0.22),vec![0.0]);
+        assert_eq!(marking_laterals("double",0.0,0.22),vec![-0.11,0.11]);
+        assert_eq!(marking_laterals("dashed",0.0,0.22),vec![0.0]);
+        assert!(marking_laterals("none",0.0,0.22).is_empty());
+    }
+    #[test]
+    fn marking_phase_accumulates_across_compatible_connected_segments(){
+        let mut roads=sim::Roads::default();
+        let a=roads.add_node([0.0,0.0]);
+        let b=roads.add_node([10.0,0.0]);
+        let c=roads.add_node([20.0,0.0]);
+        let d=roads.add_node([30.0,0.0]);
+        roads.add_segment(a,b,0).unwrap();
+        let reversed=roads.add_segment(c,b,0).unwrap();
+        roads.add_segment(c,d,0).unwrap();
+        let (base,direction)=super::marking_chain_coordinate(&roads,reversed);
+        assert!((base-20.0).abs()<1e-4&&direction<0.0,
+            "reversed segment should continue phase from the canonical chain origin");
     }
 }
 
@@ -221,13 +320,12 @@ fn append_marking_pattern(
         }
     };
     match style {
-        "solid" => append(start, end, offset),
-        "double" => {
-            append(start, end, offset - 0.11);
-            append(start, end, offset + 0.11);
+        "solid"|"double" => {
+            for lateral in marking_laterals(style,offset,0.22){append(start,end,lateral);}
         }
         "dashed" => {
-            for (dash_start,dash_end) in full_dash_intervals(start,end,3.0,6.0){
+            let (base,direction)=marking_chain_coordinate(roads,seg_id);
+            for (dash_start,dash_end) in dash_intervals_for_segment(start,end,3.0,6.0,base,direction){
                 append(dash_start,dash_end,offset);
             }
         }
@@ -267,8 +365,8 @@ fn append_curb_strip(
     let width = (outer_offset - inner_offset).abs();
     if end <= start || width <= 0.001 || height <= 0.001 { return; }
 
-    const PROFILE_STEPS: usize = 8;
-    let longitudinal_steps = (((end - start) / 0.5).ceil() as usize).max(1);
+    const PROFILE_STEPS: usize = 24;
+    let longitudinal_steps = (((end - start) / 0.25).ceil() as usize).max(1);
     let profile_count = PROFILE_STEPS + 1;
     let base = positions.len() as i32;
     for i in 0..=longitudinal_steps {
@@ -833,10 +931,15 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                         sidewalk_distance+=distance_xz(a0,a1);
                         let walk_t1=sidewalk_distance/sidewalk_total;
                         let lerp=|a:f32,b:f32,t:f32|a+(b-a)*t;
-                        let curb_v0=lerp(corner.curb_start_v,corner.curb_end_v,curb_t0);
-                        let curb_v1=lerp(corner.curb_start_v,corner.curb_end_v,curb_t1);
-                        let walk_v0=lerp(corner.walk_start_v,corner.walk_end_v,walk_t0);
-                        let walk_v1=lerp(corner.walk_start_v,corner.walk_end_v,walk_t1);
+                        // Keep texture density in world metres. Interpolating the
+                        // endpoint UVs over the whole return stretches the pattern when
+                        // the sampled curve length differs from the straight chord.
+                        let curb_direction=if corner.curb_end_v>=corner.curb_start_v{1.0}else{-1.0};
+                        let walk_direction=if corner.walk_end_v>=corner.walk_start_v{1.0}else{-1.0};
+                        let curb_v0=corner.curb_start_v+curb_direction*(curb_distance-distance_xz(c0,c1));
+                        let curb_v1=corner.curb_start_v+curb_direction*curb_distance;
+                        let walk_v0=corner.walk_start_v+walk_direction*(sidewalk_distance-distance_xz(a0,a1));
+                        let walk_v1=corner.walk_start_v+walk_direction*sidewalk_distance;
                         let curb_inner_u0=lerp(corner.curb_start_inner_u,corner.curb_end_inner_u,curb_t0);
                         let curb_outer_u0=lerp(corner.curb_start_outer_u,corner.curb_end_outer_u,curb_t0);
                         let curb_inner_u1=lerp(corner.curb_start_inner_u,corner.curb_end_inner_u,curb_t1);
@@ -855,7 +958,7 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                         let longitudinal_t1=i as f32/(corner.road.len()-1).max(1) as f32;
                         let curb_height0=corner.curb_height+(corner.curb_height_end-corner.curb_height)*longitudinal_t0;
                         let curb_height1=corner.curb_height+(corner.curb_height_end-corner.curb_height)*longitudinal_t1;
-                        const PROFILE_STEPS: usize = 8;
+                        const PROFILE_STEPS: usize = 24;
                         for step in 0..PROFILE_STEPS {
                             let (x0,y0)=curb_profile_point(step as f32/PROFILE_STEPS as f32);
                             let (x1,y1)=curb_profile_point((step+1) as f32/PROFILE_STEPS as f32);
