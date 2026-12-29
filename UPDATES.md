@@ -1,3 +1,10 @@
+## 0.04-17-MasterFix-PreAlpha — Restore spatial-index module declarations
+
+- Moved `SpatialBuckets`, its implementation, the 32 m cell-size constant, and `stale_spatial_revision()` out of `impl Roads` and into module scope.
+- Preserved the spatial-bucket data structure, cell calculations, candidate ordering, and query behavior; this is a Rust scope/compilation correction only.
+- Corrected the merged #122 source that failed to compile because Rust does not permit a struct or free-standing implementation inside an inherent `impl` block.
+- Validation: source structure reviewed against the compiler diagnostic; Cargo build and tests have not yet been run in this environment.
+
 # Project Updates
 
 ## 0.04-16-122-PreAlpha — Road query indexing and curb continuity
