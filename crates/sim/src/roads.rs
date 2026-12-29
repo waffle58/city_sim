@@ -308,10 +308,10 @@ impl Roads {
             node_map: self.node_map.clone(),
             seg_map: self.seg_map.clone(),
             node_buckets: RefCell::new(if copy_spatial_indexes {
-                Arc::clone(&self.node_buckets.borrow())
+                Arc::clone(&*self.node_buckets.borrow())
             } else { Arc::new(SpatialBuckets::default()) }),
             segment_buckets: RefCell::new(if copy_spatial_indexes {
-                Arc::clone(&self.segment_buckets.borrow())
+                Arc::clone(&*self.segment_buckets.borrow())
             } else { Arc::new(SpatialBuckets::default()) }),
             node_buckets_revision: Cell::new(if copy_spatial_indexes {
                 self.node_buckets_revision.get()
