@@ -1270,6 +1270,27 @@ fn stale_spatial_revision()->Cell<u32>{Cell::new(u32::MAX)}
     }
 
     /// Nearest node within `radius`. Node pick priority (callers should try this before segment).
+    fn node_candidates_aabb(&self,min:[f32;2],max:[f32;2])->Vec<u32>{
+        if self.node_buckets_revision.get()!=self.revision {
+            let mut rebuilt=SpatialBuckets::default();
+            for node in &self.nodes{rebuilt.insert(node.id,node.pos);}
+            *self.node_buckets.borrow_mut()=Arc::new(rebuilt);
+            self.node_buckets_revision.set(self.revision);
+        }
+        self.node_buckets.borrow().candidates_aabb(min,max)
+    }
+
+    /// Stable node IDs whose positions fall inside the supplied world-space box.
+    pub fn node_ids_in_aabb(&self,min:[f32;2],max:[f32;2])->Vec<u32>{
+        self.node_candidates_aabb(min,max)
+    }
+
+    /// Stable segment IDs with at least one baked sample inside the supplied box.
+    /// Callers should expand the box by a sample interval before exact filtering.
+    pub fn segment_ids_in_aabb(&self,min:[f32;2],max:[f32;2])->Vec<u32>{
+        self.segment_candidates_aabb(min,max)
+    }
+
     pub fn pick_node(&self, pos: [f32; 2], radius: f32) -> Option<u32> {
         let mut best_id: Option<u32> = None;
         let mut best_sq = radius * radius;
