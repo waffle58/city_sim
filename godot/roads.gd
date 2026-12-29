@@ -62,10 +62,18 @@ func _process_profiled(_delta: float) -> void:
 	if bridge == null:
 		return
 	var rev: int = bridge.get_road_geometry_revision()
-	if rev == last_rev:
+	if rev != last_rev:
+		bridge.request_road_mesh_buffer()
+		last_rev = rev
+
+	# Geometry generation runs on the Rust worker. Keep the last valid mesh
+	# visible while a replacement is being prepared.
+	var data: Dictionary = bridge.poll_road_mesh_buffer()
+	if data.is_empty():
 		return
-	last_rev = rev
-	_rebuild()
+	if int(data.get("revision", -1)) != bridge.get_road_geometry_revision():
+		return
+	_rebuild_profiled(data)
 
 func _add_surface(mesh: ArrayMesh, data: Dictionary, prefix: String, material: Material) -> void:
 	var positions: PackedVector3Array = data.get(prefix + "_positions", PackedVector3Array())
@@ -97,19 +105,9 @@ func _add_surface(mesh: ArrayMesh, data: Dictionary, prefix: String, material: M
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(surface_index, material)
 
-func _rebuild() -> void:
-	var profile_started := PerformanceMonitor.begin_scope("Godot/roads._rebuild")
-	_rebuild_profiled()
-	PerformanceMonitor.end_scope("Godot/roads._rebuild", profile_started)
-
-func _rebuild_profiled() -> void:
-	if bridge == null:
-		return
+func _rebuild_profiled(data: Dictionary) -> void:
 	var started_usec := Time.get_ticks_usec()
-	var bridge_started := PerformanceMonitor.begin_scope("GodotToRust/get_road_segments_buffer")
-	var data: Dictionary = bridge.get_road_segments_buffer()
-	PerformanceMonitor.end_scope("GodotToRust/get_road_segments_buffer", bridge_started)
-	var fetched_usec := Time.get_ticks_usec()
+	var worker_ms: float = float(data.get("worker_ms", 0.0))
 	var mesh := ArrayMesh.new()
 	_add_surface(mesh, data, "asphalt", asphalt_material)
 	_add_surface(mesh, data, "concrete", concrete_material)
@@ -128,8 +126,8 @@ func _rebuild_profiled() -> void:
 	var metrics := {
 		"vertices": vertex_count,
 		"triangles": int(index_count / 3),
-		"bridge_fetch_ms": float(fetched_usec - started_usec) / 1000.0,
-		"mesh_build_ms": float(built_usec - fetched_usec) / 1000.0,
+		"worker_generation_ms": worker_ms,
+		"mesh_build_ms": float(built_usec - started_usec) / 1000.0,
 		"mesh_assign_ms": float(assigned_usec - built_usec) / 1000.0,
 		"total_ms": float(assigned_usec - started_usec) / 1000.0
 	}
