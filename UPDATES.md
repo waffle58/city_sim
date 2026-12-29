@@ -1,3 +1,9 @@
+## 0.04-18-BridgeFix-PreAlpha — Fix curb-strip UV type mismatch
+
+- Renamed the curb surface's lateral direction vector to `lateral_dir`, preventing it from shadowing the scalar lateral offset used as the second UV coordinate.
+- Preserved the curb normal calculation and UV mapping intent: longitudinal UV remains road distance, and lateral UV remains the scalar cross-section offset.
+- Validation: source-level type path reviewed against the compiler diagnostic; Cargo build and tests remain pending user execution.
+
 ## 0.04-17-MasterFix-PreAlpha — Restore spatial-index module declarations
 
 - Moved `SpatialBuckets`, its implementation, the 32 m cell-size constant, and `stale_spatial_revision()` out of `impl Roads` and into module scope.
