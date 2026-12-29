@@ -31,6 +31,25 @@ fn push_quad(positions:&mut Vec<Vector3>,normals:&mut Vec<Vector3>,uvs:&mut Vec<
  indices.extend_from_slice(&[base,base+1,base+2,base,base+2,base+3]);
 }
 
+fn push_quad_with_normals(
+    positions:&mut Vec<Vector3>,normals:&mut Vec<Vector3>,uvs:&mut Vec<Vector2>,
+    indices:&mut Vec<i32>,mut q:[Vector3;4],mut vertex_normals:[Vector3;4],
+){
+    let face=(q[2]-q[0]).cross(q[3]-q[1]);
+    if !face.x.is_finite()||!face.y.is_finite()||!face.z.is_finite()||face.length_squared()<=1e-10{return;}
+    if face.y>1e-5{
+        q.swap(1,3);
+        vertex_normals.swap(1,3);
+    }
+    let base=positions.len() as i32;
+    for i in 0..4{
+        positions.push(q[i]);
+        normals.push(vertex_normals[i].normalized());
+        uvs.push(Vector2::new(q[i].x,q[i].z));
+    }
+    indices.extend_from_slice(&[base,base+1,base+2,base,base+2,base+3]);
+}
+
 fn road_cross_section_frame(
     roads: &sim::Roads, seg_id: u32, distance: f32,
 ) -> ([f32; 2], [f32; 2], [f32; 2], f32) {
@@ -780,9 +799,26 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                             ];
                             let p00=point(c0,a0,x0); let p01=point(c1,a1,x0);
                             let p10=point(c0,a0,x1); let p11=point(c1,a1,x1);
-                            push_quad(&mut concrete_positions,&mut concrete_normals,&mut concrete_uvs,&mut concrete_indices,
-                                [v(p00,corner.curb_height*y0),v(p01,corner.curb_height*y0),
-                                 v(p11,corner.curb_height*y1),v(p10,corner.curb_height*y1)]);
+                            let p00v=v(p00,corner.curb_height*y0);
+                            let p01v=v(p01,corner.curb_height*y0);
+                            let p11v=v(p11,corner.curb_height*y1);
+                            let p10v=v(p10,corner.curb_height*y1);
+                            let profile_normal=|base:[f32;3],top:[f32;3],t:f32|{
+                                let lateral=Vector3::new(top[0]-base[0],0.0,top[2]-base[2]).normalized();
+                                let angle=t*std::f32::consts::FRAC_PI_2;
+                                (-lateral*(corner.curb_height*angle.cos())
+                                    +Vector3::new(0.0,corner.curb_width*angle.sin(),0.0)).normalized()
+                            };
+                            let t0=step as f32/PROFILE_STEPS as f32;
+                            let t1=(step+1) as f32/PROFILE_STEPS as f32;
+                            push_quad_with_normals(
+                                &mut concrete_positions,&mut concrete_normals,&mut concrete_uvs,&mut concrete_indices,
+                                [p00v,p01v,p11v,p10v],
+                                [
+                                    profile_normal(c0,a0,t0),profile_normal(c1,a1,t0),
+                                    profile_normal(c1,a1,t1),profile_normal(c0,a0,t1),
+                                ],
+                            );
                         }
                         push_quad(&mut sidewalk_positions,&mut sidewalk_normals,&mut sidewalk_uvs,&mut sidewalk_indices,
                             [v(a0,corner.curb_height),v(a1,corner.curb_height),v(b1,corner.curb_height),v(b0,corner.curb_height)]);
