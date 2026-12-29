@@ -1,3 +1,13 @@
+## 0.04-16-122-PreAlpha — Road query indexing and curb continuity
+
+- Added revision-keyed uniform-grid indexes for road nodes and baked segment samples. Node snapping, nearest-road snapping, and angle-snap ray tests now inspect local candidates rather than scanning the complete graph.
+- Kept exact nearest-node and nearest-polyline distance checks after candidate filtering; the spatial index is an acceleration structure, not an approximation.
+- Updated road-editor preview snapping to use the bridge's indexed node-pick query rather than iterating the packed node buffer on each refresh.
+- Added an explicit junction curb-inner boundary derived from each approach's road cross-section. Junction curb returns now use the same curb-foot location as straight approaches, including shoulder offsets, addressing the inferred-width mismatch that could leave a seam.
+- Reversed the shared rounded curb profile so the lower bevel rolls roadward before reaching the sidewalk, for both straight and junction curbs.
+- Added regression tests for local node/segment picking, index rebuild after node movement, exact nearest-segment behavior, and curb-profile orientation.
+- The monolithic road mesh rebuild remains synchronous and global. Worker-based geometry generation, spatial mesh chunks, local invalidation, and LOD-specific rebuilds remain part of this integrated PR's remaining implementation.
+
 # Project Updates
 
 ## 2026-12-28 — PR 121: Separate road geometry invalidation from node edits
