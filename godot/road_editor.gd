@@ -32,6 +32,8 @@ var _last_preview_camera_transform := Transform3D.IDENTITY
 var _last_preview_roads_revision := -1
 var _last_preview_terrain_revision := -1
 var _last_preview_state := ""
+var _cached_nodes_revision := -1
+var _cached_nodes_buffer := PackedFloat32Array()
 
 func _ready() -> void:
 	_cursor_marker = _make_sphere(Color(1.0, 1.0, 0.0), 1.2)
@@ -294,7 +296,7 @@ func _new_node(pos: Vector2) -> int:
 	return id
 
 func _find_snap_node(pos: Vector2) -> int:
-	var buf: PackedFloat32Array = bridge.get_road_nodes_buffer()
+	var buf := _road_nodes_buffer()
 	var count := int(buf.size() / 3.0)
 	var best_id := -1
 	var best_sq := NODE_SNAP_RADIUS * NODE_SNAP_RADIUS
@@ -310,9 +312,16 @@ func _find_snap_node(pos: Vector2) -> int:
 			best_id = nid
 	return best_id
 
+func _road_nodes_buffer() -> PackedFloat32Array:
+	var revision: int = bridge.get_roads_revision()
+	if revision != _cached_nodes_revision:
+		_cached_nodes_buffer = bridge.get_road_nodes_buffer()
+		_cached_nodes_revision = revision
+	return _cached_nodes_buffer
+
 func _node_position(node_id: int) -> Vector2:
 	if node_id < 0: return Vector2.ZERO
-	var buf: PackedFloat32Array = bridge.get_road_nodes_buffer()
+	var buf := _road_nodes_buffer()
 	for i in int(buf.size() / 3.0):
 		if int(buf[i * 3 + 2]) == node_id:
 			return Vector2(buf[i * 3 + 0], buf[i * 3 + 1])
