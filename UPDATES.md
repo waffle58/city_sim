@@ -1,3 +1,5 @@
+# Project Updates
+
 ## 0.04-16-122-PreAlpha — Road query indexing and curb continuity
 
 - Added revision-keyed uniform-grid indexes for road nodes and baked segment samples. Node snapping, nearest-road snapping, and angle-snap ray tests now inspect local candidates rather than scanning the complete graph.
@@ -11,8 +13,6 @@
 - Road geometry is partitioned into 256 m world-space ownership chunks. Chunk signatures include segment/profile inputs, endpoint junction topology, and terrain revision. The worker now regenerates geometry and tangents only for chunks whose signatures differ from the last main-thread-acknowledged state; removed chunks are reported separately.
 - Godot retains unchanged chunk MeshInstances and uploads at most two changed/removed chunks per frame. Chunk signatures are acknowledged only after the corresponding mesh update is applied, so stale worker results and interrupted upload queues cannot advance the worker's baseline incorrectly.
 - The worker currently rebuilds the complete road mesh from each accepted snapshot. Spatial mesh chunks, local invalidation, and LOD-specific rebuilds remain the next renderer milestone in this same integrated PR.
-
-# Project Updates
 
 ## 2026-12-28 — PR 121: Separate road geometry invalidation from node edits
 
