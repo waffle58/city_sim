@@ -1,3 +1,10 @@
+## 0.04-20-123-PreAlpha — Restore full-length road spatial-index coverage
+
+- Index straight and curved road segments along their full baked polyline, inserting intermediate spatial samples at no more than 8 m spacing. Straight roads remain represented by their original two geometry samples.
+- Expand segment candidate queries by half the index spacing and sample proposed straight paths at the same interval, so closest-road snapping, ray picking, crossing detection, and collinear-overlap checks cannot miss long straight geometry.
+- Add regressions for snapping to and auto-intersecting the middle of a 200 m straight road, plus node lookup across spatial-cell boundaries.
+- Validation: source changes and regression tests added; Cargo tests/build and Godot runtime checks remain pending.
+
 ## 0.04-19-GodotFix-PreAlpha — Restore road chunk upload limit constant
 
 - Declared `MAX_CHUNK_UPLOADS_PER_FRAME` in `godot/roads.gd` with a value of `2`, matching the incremental renderer's documented per-frame upload/removal budget.
