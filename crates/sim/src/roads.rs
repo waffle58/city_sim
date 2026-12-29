@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use crate::terrain::Terrain;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -274,11 +275,15 @@ pub struct Roads {
     #[serde(skip)]
     pub geometry_revision: u32,
     #[serde(skip)]
-    adjacency: Vec<Vec<u32>>
+    adjacency: Vec<Vec<u32>>,
     #[serde(skip)]
     node_map: HashMap<u32, usize>,
     #[serde(skip)]
     seg_map: HashMap<u32, usize>,
+    #[serde(skip)] node_buckets: RefCell<SpatialBuckets>,
+    #[serde(skip)] segment_buckets: RefCell<SpatialBuckets>,
+    #[serde(skip, default = "stale_spatial_revision")] node_buckets_revision: Cell<u32>,
+    #[serde(skip, default = "stale_spatial_revision")] segment_buckets_revision: Cell<u32>,
 }
 
 impl Default for Roads {
@@ -295,6 +300,10 @@ impl Default for Roads {
             adjacency: Vec::new()
             node_map: HashMap::new(),
             seg_map: HashMap::new(),
+            node_buckets: RefCell::new(SpatialBuckets::default()),
+            segment_buckets: RefCell::new(SpatialBuckets::default()),
+            node_buckets_revision: stale_spatial_revision(),
+            segment_buckets_revision: stale_spatial_revision(),
         }
     }
 }
@@ -640,7 +649,21 @@ impl Roads {
         self.seg_map.get(&id).map(|&i| &self.segments[i])
     }
 
-    /// Reject malformed persisted graphs before rebuilding their lookup maps.
+    const ROAD_SPATIAL_CELL_SIZE: f32 = 32.0;
+#[derive(Clone, Debug, Default)]
+struct SpatialBuckets { cells: HashMap<(i32, i32), Vec<u32>> }
+impl SpatialBuckets {
+ fn cell(p:[f32;2])->(i32,i32){((p[0]/ROAD_SPATIAL_CELL_SIZE).floor() as i32,(p[1]/ROAD_SPATIAL_CELL_SIZE).floor() as i32)}
+ fn insert(&mut self,id:u32,p:[f32;2]){self.cells.entry(Self::cell(p)).or_default().push(id);}
+ fn candidates_aabb(&self,min:[f32;2],max:[f32;2])->Vec<u32>{
+  let (x0,y0)=Self::cell(min);let(x1,y1)=Self::cell(max);let mut seen=HashSet::new();let mut out=Vec::new();
+  for y in y0..=y1{for x in x0..=x1{if let Some(ids)=self.cells.get(&(x,y)){for &id in ids{if seen.insert(id){out.push(id);}}}}}out
+ }
+ fn candidates(&self,p:[f32;2],r:f32)->Vec<u32>{let r=r.max(0.0);self.candidates_aabb([p[0]-r,p[1]-r],[p[0]+r,p[1]+r])}
+}
+fn stale_spatial_revision()->Cell<u32>{Cell::new(u32::MAX)}
+
+/// Reject malformed persisted graphs before rebuilding their lookup maps.
     pub fn validate_ids(&self) -> Result<(), String> {
         let mut profile_ids = std::collections::HashSet::with_capacity(self.profiles.len());
         for profile in &self.profiles {
@@ -1165,12 +1188,33 @@ impl Roads {
         }
     }
 
+    fn node_candidates(&self,pos:[f32;2],radius:f32)->Vec<u32>{
+        if self.node_buckets_revision.get()!=self.revision {
+            let mut grid=SpatialBuckets::default();for node in &self.nodes{grid.insert(node.id,node.pos);}
+            *self.node_buckets.borrow_mut()=grid;self.node_buckets_revision.set(self.revision);
+        }
+        self.node_buckets.borrow().candidates(pos,radius)
+    }
+    fn rebuild_segment_buckets_if_needed(&self){
+        if self.segment_buckets_revision.get()!=self.geometry_revision {
+            let mut grid=SpatialBuckets::default();
+            for seg in &self.segments{for &sample in &seg.samples{grid.insert(seg.id,sample);}}
+            *self.segment_buckets.borrow_mut()=grid;self.segment_buckets_revision.set(self.geometry_revision);
+        }
+    }
+    fn segment_candidates(&self,pos:[f32;2],radius:f32)->Vec<u32>{
+        self.rebuild_segment_buckets_if_needed();self.segment_buckets.borrow().candidates(pos,radius)
+    }
+    fn segment_candidates_aabb(&self,min:[f32;2],max:[f32;2])->Vec<u32>{
+        self.rebuild_segment_buckets_if_needed();self.segment_buckets.borrow().candidates_aabb(min,max)
+    }
+
     pub fn closest_segment(&self, pos: [f32; 2], max_radius: f32) -> Option<(u32, f32, [f32; 2])> {
         let mut best: Option<(u32, f32, [f32; 2], f32)> = None;
-        for seg in &self.segments {
-            let Some((d, point, distance_sq)) =
-                closest_point_on_polyline(&seg.samples, &seg.sample_dist, pos)
-            else { continue; };
+        let candidates=self.segment_candidates(pos,max_radius.max(0.0)+CURVE_SAMPLE_SPACING);
+        for seg_id in candidates {
+            let Some(seg)=self.get_segment(seg_id) else {continue;};
+            let Some((d,point,distance_sq))=closest_point_on_polyline(&seg.samples,&seg.sample_dist,pos) else{continue;};
             let dist = distance_sq.sqrt();
             if dist > max_radius { continue; }
             match &best {
@@ -1187,11 +1231,10 @@ impl Roads {
     pub fn pick_node(&self, pos: [f32; 2], radius: f32) -> Option<u32> {
         let mut best_id: Option<u32> = None;
         let mut best_sq = radius * radius;
-        for node in &self.nodes {
-            let dx = node.pos[0] - pos[0];
-            let dy = node.pos[1] - pos[1];
-            let sq = dx * dx + dy * dy;
-            if sq < best_sq { best_sq = sq; best_id = Some(node.id); }
+        for node_id in self.node_candidates(pos,radius) {
+            let Some(node)=self.get_node(node_id) else{continue;};
+            let dx=node.pos[0]-pos[0];let dy=node.pos[1]-pos[1];let sq=dx*dx+dy*dy;
+            if sq<best_sq{best_sq=sq;best_id=Some(node.id);}
         }
         best_id
     }
@@ -1210,7 +1253,12 @@ impl Roads {
         const MIN_T: f32 = 1.0;
         let mut best: Option<(u32, f32, [f32; 2], f32)> = None;
 
-        for seg in &self.segments {
+        let end=[origin[0]+dx*max_range,origin[1]+dy*max_range];
+        let candidates=self.segment_candidates_aabb(
+            [origin[0].min(end[0]),origin[1].min(end[1])],
+            [origin[0].max(end[0]),origin[1].max(end[1])]);
+        for seg_id in candidates {
+            let Some(seg)=self.get_segment(seg_id) else{continue;};
             if seg.samples.len() < 2 { continue; }
             for i in 0..seg.samples.len() - 1 {
                 let e = seg.samples[i];
@@ -2363,4 +2411,22 @@ mod tests {
         bend.rebuild_adjacency();
         assert!(bend.junction_trim_distance(corner, segment).is_some());
     }
+}
+#[cfg(test)]
+mod spatial_pick_tests {
+ use super::*;
+ #[test] fn spatial_node_index_rebuilds_after_node_movement(){
+  let mut roads=Roads::default();let near=roads.add_node([2.0,3.0]);roads.add_node([900.0,900.0]);
+  assert_eq!(roads.pick_node([2.5,3.0],4.0),Some(near));
+  assert_eq!(roads.move_nodes(&[(near,[120.0,120.0])]),1);
+  assert_eq!(roads.pick_node([120.0,120.0],1.0),Some(near));
+  assert_eq!(roads.pick_node([2.5,3.0],1.0),None);
+ }
+ #[test] fn spatial_segment_index_preserves_exact_nearest_result(){
+  let mut roads=Roads::default();let a=roads.add_node([0.0,0.0]);let b=roads.add_node([100.0,0.0]);roads.add_segment(a,b,0).unwrap();
+  let c=roads.add_node([1000.0,1000.0]);let d=roads.add_node([1100.0,1000.0]);roads.add_segment(c,d,0).unwrap();
+  let hit=roads.closest_segment([25.0,2.0],4.0).unwrap();assert_eq!(hit.0,0);
+  assert!((hit.1-25.0).abs()<0.5);assert!((hit.2[0]-25.0).abs()<0.5);
+  assert!(roads.closest_segment([500.0,500.0],4.0).is_none());
+ }
 }
