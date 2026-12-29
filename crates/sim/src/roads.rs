@@ -258,7 +258,7 @@ pub struct TerrainRequest {
     pub cells: Vec<(u32, u32, u16)>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Roads {
     #[serde(alias = "types", default = "RoadProfile::default_profiles")]
     pub profiles: Vec<RoadProfile>,
@@ -284,6 +284,30 @@ pub struct Roads {
     #[serde(skip)] segment_buckets: RefCell<SpatialBuckets>,
     #[serde(skip, default = "stale_spatial_revision")] node_buckets_revision: Cell<u32>,
     #[serde(skip, default = "stale_spatial_revision")] segment_buckets_revision: Cell<u32>,
+}
+
+impl Clone for Roads {
+    fn clone(&self) -> Self {
+        Self {
+            profiles: self.profiles.clone(),
+            next_profile_id: self.next_profile_id,
+            nodes: self.nodes.clone(),
+            segments: self.segments.clone(),
+            next_node_id: self.next_node_id,
+            next_segment_id: self.next_segment_id,
+            revision: self.revision,
+            geometry_revision: self.geometry_revision,
+            adjacency: self.adjacency.clone(),
+            node_map: self.node_map.clone(),
+            seg_map: self.seg_map.clone(),
+            // Spatial buckets are derived caches. Do not copy potentially large
+            // hash tables into transaction or background-worker snapshots.
+            node_buckets: RefCell::new(SpatialBuckets::default()),
+            segment_buckets: RefCell::new(SpatialBuckets::default()),
+            node_buckets_revision: stale_spatial_revision(),
+            segment_buckets_revision: stale_spatial_revision(),
+        }
+    }
 }
 
 impl Default for Roads {
