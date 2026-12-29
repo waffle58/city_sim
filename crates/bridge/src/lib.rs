@@ -222,6 +222,7 @@ fn dash_intervals_for_segment(start:f32,end:f32,dash:f32,period:f32,base:f32,dir
             (base-interval.1,base-interval.0)
         };
     }
+    intervals.sort_by(|a,b|a.0.total_cmp(&b.0));
     intervals
 }
 
@@ -266,6 +267,20 @@ mod marking_pattern_tests{
         assert_eq!(marking_laterals("double",0.0,0.22),vec![-0.11,0.11]);
         assert_eq!(marking_laterals("dashed",0.0,0.22),vec![0.0]);
         assert!(marking_laterals("none",0.0,0.22).is_empty());
+    }
+    #[test]
+    fn marking_phase_accumulates_across_compatible_connected_segments(){
+        let mut roads=sim::Roads::default();
+        let a=roads.add_node([0.0,0.0]);
+        let b=roads.add_node([10.0,0.0]);
+        let c=roads.add_node([20.0,0.0]);
+        let d=roads.add_node([30.0,0.0]);
+        roads.add_segment(a,b,0).unwrap();
+        let reversed=roads.add_segment(c,b,0).unwrap();
+        roads.add_segment(c,d,0).unwrap();
+        let (base,direction)=super::marking_chain_coordinate(&roads,reversed);
+        assert!((base-20.0).abs()<1e-4&&direction<0.0,
+            "reversed segment should continue phase from the canonical chain origin");
     }
 }
 
