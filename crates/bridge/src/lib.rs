@@ -434,7 +434,6 @@ fn generate_surface_tangents(
 
 #[cfg(test)]
 mod road_tangent_tests {
-    use super::generate_surface_tangents;
     use super::*;
 
     #[test]
