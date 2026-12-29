@@ -442,6 +442,7 @@ mod road_tangent_tests {
     }
 }
 
+#[derive(Default)]
 struct RoadMeshData {
     asphalt_positions: Vec<Vector3>,
     asphalt_normals: Vec<Vector3>,
@@ -474,7 +475,8 @@ struct RoadMeshData {
     sidewalk_cap_indices: Vec<i32>,
 }
 struct RoadMeshJob { revision: u32, roads: sim::Roads, terrain: sim::Terrain }
-struct RoadMeshResult { revision: u32, duration_ms: f64, data: RoadMeshData }
+struct RoadMeshChunk { x: i32, z: i32, hash: u64, data: RoadMeshData }
+struct RoadMeshResult { revision: u32, duration_ms: f64, chunks: Vec<RoadMeshChunk> }
 
 fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain) -> RoadMeshData {
     let _profile_scope = sim::ProfileScope::new("RustWorker/build_road_mesh_data");
@@ -804,6 +806,76 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain) -> RoadMeshD
     }
 }
 
+const ROAD_RENDER_CHUNK_SIZE: f32 = 256.0;
+
+fn append_surface_chunks(
+    chunks: &mut HashMap<(i32,i32), RoadMeshData>,
+    positions: &[Vector3], normals: &[Vector3], uvs: &[Vector2],
+    indices: &[i32], tangents: &[f32], surface: u8,
+) {
+    for triangle in indices.chunks_exact(3) {
+        let ids=[triangle[0] as usize,triangle[1] as usize,triangle[2] as usize];
+        if ids.iter().any(|&id|id>=positions.len()||id>=normals.len()||id>=uvs.len()){continue;}
+        let center=(positions[ids[0]]+positions[ids[1]]+positions[ids[2]])/3.0;
+        let key=((center.x/ROAD_RENDER_CHUNK_SIZE).floor() as i32,
+                 (center.z/ROAD_RENDER_CHUNK_SIZE).floor() as i32);
+        let chunk=chunks.entry(key).or_default();
+        let (out_positions,out_normals,out_uvs,out_indices,out_tangents)=match surface {
+            0=>(&mut chunk.asphalt_positions,&mut chunk.asphalt_normals,&mut chunk.asphalt_uvs,&mut chunk.asphalt_indices,&mut chunk.asphalt_tangents),
+            1=>(&mut chunk.concrete_positions,&mut chunk.concrete_normals,&mut chunk.concrete_uvs,&mut chunk.concrete_indices,&mut chunk.concrete_tangents),
+            2=>(&mut chunk.sidewalk_positions,&mut chunk.sidewalk_normals,&mut chunk.sidewalk_uvs,&mut chunk.sidewalk_indices,&mut chunk.sidewalk_tangents),
+            3=>(&mut chunk.marking_positions,&mut chunk.marking_normals,&mut chunk.marking_uvs,&mut chunk.marking_indices,&mut chunk.marking_tangents),
+            4=>(&mut chunk.yellow_marking_positions,&mut chunk.yellow_marking_normals,&mut chunk.yellow_marking_uvs,&mut chunk.yellow_marking_indices,&mut chunk.yellow_marking_tangents),
+            _=>(&mut chunk.sidewalk_cap_positions,&mut chunk.sidewalk_cap_normals,&mut chunk.sidewalk_cap_uvs,&mut chunk.sidewalk_cap_indices,&mut chunk.sidewalk_cap_tangents),
+        };
+        let base=out_positions.len() as i32;
+        for id in ids {
+            out_positions.push(positions[id]);
+            out_normals.push(normals[id]);
+            out_uvs.push(uvs[id]);
+            if tangents.len()==positions.len()*4 {
+                out_tangents.extend_from_slice(&tangents[id*4..id*4+4]);
+            }
+        }
+        out_indices.extend_from_slice(&[base,base+1,base+2]);
+    }
+}
+
+fn hash_road_mesh_data(data: &RoadMeshData) -> u64 {
+    use std::hash::{Hash,Hasher};
+    let mut hasher=std::collections::hash_map::DefaultHasher::new();
+    let mut hash_surface=|positions:&[Vector3],normals:&[Vector3],uvs:&[Vector2],indices:&[i32],tangents:&[f32]|{
+        for p in positions { p.x.to_bits().hash(&mut hasher);p.y.to_bits().hash(&mut hasher);p.z.to_bits().hash(&mut hasher); }
+        for n in normals { n.x.to_bits().hash(&mut hasher);n.y.to_bits().hash(&mut hasher);n.z.to_bits().hash(&mut hasher); }
+        for uv in uvs { uv.x.to_bits().hash(&mut hasher);uv.y.to_bits().hash(&mut hasher); }
+        indices.hash(&mut hasher);
+        for t in tangents { t.to_bits().hash(&mut hasher); }
+    };
+    hash_surface(&data.asphalt_positions,&data.asphalt_normals,&data.asphalt_uvs,&data.asphalt_indices,&data.asphalt_tangents);
+    hash_surface(&data.concrete_positions,&data.concrete_normals,&data.concrete_uvs,&data.concrete_indices,&data.concrete_tangents);
+    hash_surface(&data.sidewalk_positions,&data.sidewalk_normals,&data.sidewalk_uvs,&data.sidewalk_indices,&data.sidewalk_tangents);
+    hash_surface(&data.marking_positions,&data.marking_normals,&data.marking_uvs,&data.marking_indices,&data.marking_tangents);
+    hash_surface(&data.yellow_marking_positions,&data.yellow_marking_normals,&data.yellow_marking_uvs,&data.yellow_marking_indices,&data.yellow_marking_tangents);
+    hash_surface(&data.sidewalk_cap_positions,&data.sidewalk_cap_normals,&data.sidewalk_cap_uvs,&data.sidewalk_cap_indices,&data.sidewalk_cap_tangents);
+    hasher.finish()
+}
+
+fn split_road_mesh_into_chunks(data: RoadMeshData) -> Vec<RoadMeshChunk> {
+    let mut chunks:HashMap<(i32,i32),RoadMeshData>=HashMap::new();
+    append_surface_chunks(&mut chunks,&data.asphalt_positions,&data.asphalt_normals,&data.asphalt_uvs,&data.asphalt_indices,&data.asphalt_tangents,0);
+    append_surface_chunks(&mut chunks,&data.concrete_positions,&data.concrete_normals,&data.concrete_uvs,&data.concrete_indices,&data.concrete_tangents,1);
+    append_surface_chunks(&mut chunks,&data.sidewalk_positions,&data.sidewalk_normals,&data.sidewalk_uvs,&data.sidewalk_indices,&data.sidewalk_tangents,2);
+    append_surface_chunks(&mut chunks,&data.marking_positions,&data.marking_normals,&data.marking_uvs,&data.marking_indices,&data.marking_tangents,3);
+    append_surface_chunks(&mut chunks,&data.yellow_marking_positions,&data.yellow_marking_normals,&data.yellow_marking_uvs,&data.yellow_marking_indices,&data.yellow_marking_tangents,4);
+    append_surface_chunks(&mut chunks,&data.sidewalk_cap_positions,&data.sidewalk_cap_normals,&data.sidewalk_cap_uvs,&data.sidewalk_cap_indices,&[],5);
+    let mut output:Vec<RoadMeshChunk>=chunks.into_iter().map(|((x,z),data)|{
+        let hash=hash_road_mesh_data(&data);
+        RoadMeshChunk{x,z,hash,data}
+    }).collect();
+    output.sort_by_key(|chunk|(chunk.x,chunk.z));
+    output
+}
+
 fn road_mesh_data_to_dictionary(data: RoadMeshData) -> VarDictionary {
     let mut out = VarDictionary::new();
     out.set("asphalt_positions", &PackedVector3Array::from(data.asphalt_positions.as_slice()));
@@ -855,10 +927,11 @@ fn run_road_mesh_worker(
         }
         let started = std::time::Instant::now();
         let data = build_road_mesh_data(&job.roads, &job.terrain);
+        let chunks = split_road_mesh_into_chunks(data);
         let result = RoadMeshResult {
             revision: job.revision,
             duration_ms: started.elapsed().as_secs_f64() * 1000.0,
-            data,
+            chunks,
         };
         if results.send(result).is_err() { return; }
     }
@@ -885,6 +958,7 @@ struct CityBridge {
     road_mesh_request_tx: std::sync::mpsc::SyncSender<RoadMeshJob>,
     road_mesh_result_rx: std::sync::mpsc::Receiver<RoadMeshResult>,
     road_mesh_requested_revision: u32,
+    road_mesh_chunk_hashes: HashMap<(i32,i32),u64>,
     base: Base<Node>,
 }
 
@@ -892,7 +966,7 @@ struct CityBridge {
 impl INode for CityBridge {
     fn init(base: Base<Node>) -> Self {
         let (road_mesh_request_tx, road_mesh_request_rx) = std::sync::mpsc::sync_channel::<RoadMeshJob>(1);
-        let (road_mesh_result_tx, road_mesh_result_rx) = std::sync::mpsc::channel::<RoadMeshResult>();
+        let (road_mesh_result_tx, road_mesh_result_rx) = std::sync::mpsc::sync_channel::<RoadMeshResult>(1);
         std::thread::Builder::new().name("road-mesh-worker".into())
             .spawn(move || run_road_mesh_worker(road_mesh_request_rx, road_mesh_result_tx))
             .expect("failed to start road mesh worker");
@@ -917,6 +991,7 @@ impl INode for CityBridge {
             road_mesh_request_tx,
             road_mesh_result_rx,
             road_mesh_requested_revision: u32::MAX,
+            road_mesh_chunk_hashes: HashMap::new(),
             base,
         }
     }
@@ -947,6 +1022,7 @@ impl CityBridge {
                 godot_print!("bridge: loaded {} civs from {}", s.civs(), path);
                 self.sim = Some(s);
                 self.road_mesh_requested_revision = u32::MAX;
+                self.road_mesh_chunk_hashes.clear();
                 self.loaded_path = Some(path);
             }
             Err(e) => godot_error!("bridge: load failed: {}", e),
@@ -1255,9 +1331,35 @@ impl CityBridge {
         }
         let Some(result) = newest else { return VarDictionary::new(); };
         if result.revision != current_revision { return VarDictionary::new(); }
-        let mut out = road_mesh_data_to_dictionary(result.data);
-        out.set("revision", result.revision as i64);
-        out.set("worker_ms", result.duration_ms);
+
+        let current_keys:HashSet<(i32,i32)>=result.chunks.iter().map(|chunk|(chunk.x,chunk.z)).collect();
+        let removed:Vec<(i32,i32)>=self.road_mesh_chunk_hashes.keys()
+            .filter(|key|!current_keys.contains(key)).copied().collect();
+        let mut next_hashes=HashMap::with_capacity(result.chunks.len());
+        let mut changed_chunks=Array::<VarDictionary>::new();
+        for chunk in result.chunks {
+            let key=(chunk.x,chunk.z);
+            if self.road_mesh_chunk_hashes.get(&key).copied()!=Some(chunk.hash) {
+                let mut item=road_mesh_data_to_dictionary(chunk.data);
+                item.set("chunk_x",chunk.x);
+                item.set("chunk_z",chunk.z);
+                changed_chunks.push(&item);
+            }
+            next_hashes.insert(key,chunk.hash);
+        }
+        self.road_mesh_chunk_hashes=next_hashes;
+        let mut removed_chunks=Array::<VarDictionary>::new();
+        for (x,z) in removed {
+            let mut item=VarDictionary::new();
+            item.set("chunk_x",x);
+            item.set("chunk_z",z);
+            removed_chunks.push(&item);
+        }
+        let mut out=VarDictionary::new();
+        out.set("revision",result.revision as i64);
+        out.set("worker_ms",result.duration_ms);
+        out.set("chunks",&changed_chunks);
+        out.set("removed_chunks",&removed_chunks);
         out
     }
 
