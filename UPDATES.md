@@ -1,3 +1,9 @@
+## 0.04-21-MasterFollowup-PreAlpha — Track intermittent road chunk visibility report
+
+- Recorded a one-off case where the first auto-intersection left part of an existing road mesh invisible even though debug lines remained; editing the affected section restored it.
+- The issue could not be reproduced in later intersections. Deferred investigation until recurrence or renderer stress testing; likely areas to inspect include chunk invalidation/ownership, asynchronous result ordering, and mesh replacement.
+- No runtime behavior changed. Numeric save-format version remains unchanged.
+
 ## 0.04-20-123-PreAlpha — Restore full-length road spatial-index coverage
 
 - Index straight and curved road segments along their full baked polyline, inserting intermediate spatial samples at no more than 8 m spacing. Straight roads remain represented by their original two geometry samples.
