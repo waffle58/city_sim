@@ -180,6 +180,35 @@ mod boundary_tests {
             trim:3.0,walk_plus_trim:3.0,walk_minus_trim:3.0,mouth,mouth_dir:dir,height:0.0}
     }
 
+
+    #[test]
+    fn junction_curb_foot_matches_each_approach_cross_section_endpoint() {
+        let mut roads=Roads::default();
+        let center=roads.add_node([0.0,0.0]);
+        let east=roads.add_node([40.0,0.0]);
+        let north=roads.add_node([0.0,40.0]);
+        let west=roads.add_node([-40.0,0.0]);
+        roads.add_segment(center,east,0).unwrap();
+        roads.add_segment(center,north,0).unwrap();
+        roads.add_segment(center,west,0).unwrap();
+        let terrain=Terrain::flat(64,64,1.0,0);
+        let (arms,_)=roads.solve_junction(center,Some(&terrain)).unwrap();
+        let corners=roads.junction_corners(center,&terrain).unwrap();
+        assert_eq!(corners.len(),arms.len());
+        for (index,corner) in corners.iter().enumerate() {
+            let a=&arms[index];
+            let b=&arms[(index+1)%arms.len()];
+            let start=corner.curb_inner.first().unwrap();
+            let end=corner.curb_inner.last().unwrap();
+            let expected_start=a.point(a.curb_plus);
+            let expected_end=b.point(-b.curb_minus);
+            assert!((start[0]-expected_start[0]).abs()<1e-4);
+            assert!((start[2]-expected_start[1]).abs()<1e-4);
+            assert!((end[0]-expected_end[0]).abs()<1e-4);
+            assert!((end[2]-expected_end[1]).abs()<1e-4);
+        }
+    }
+
     #[test]
     fn shallow_sidewalk_return_stays_near_straight_and_finite(){
         let angle=10.0f32.to_radians();
