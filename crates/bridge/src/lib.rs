@@ -391,7 +391,8 @@ fn generate_surface_tangents(
         let reciprocal=1.0/determinant;
         let tangent=(e1*dv2-e2*dv1)*reciprocal;
         let bitangent=(e2*du1-e1*du2)*reciprocal;
-        if !tangent.is_finite() || !bitangent.is_finite() { continue; }
+        if !tangent.x.is_finite() || !tangent.y.is_finite() || !tangent.z.is_finite()
+            || !bitangent.x.is_finite() || !bitangent.y.is_finite() || !bitangent.z.is_finite() { continue; }
         for index in [i0,i1,i2] {
             tangent_sum[index]+=tangent;
             bitangent_sum[index]+=bitangent;
