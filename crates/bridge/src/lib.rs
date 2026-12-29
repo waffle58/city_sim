@@ -779,6 +779,10 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                             [v(r0,0.002),v(r1,0.002),v(c1,0.002),v(c0,0.002)]);
                         // Use the same rounded cross-section as straight-road curbs.
                         // The explicit curb-foot path matches each approach cross-section.
+                        let longitudinal_t0=(i-1) as f32/(corner.road.len()-1).max(1) as f32;
+                        let longitudinal_t1=i as f32/(corner.road.len()-1).max(1) as f32;
+                        let curb_height0=corner.curb_height+(corner.curb_height_end-corner.curb_height)*longitudinal_t0;
+                        let curb_height1=corner.curb_height+(corner.curb_height_end-corner.curb_height)*longitudinal_t1;
                         const PROFILE_STEPS: usize = 8;
                         for step in 0..PROFILE_STEPS {
                             let (x0,y0)=curb_profile_point(step as f32/PROFILE_STEPS as f32);
@@ -790,13 +794,13 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                             ];
                             let p00=point(c0,a0,x0); let p01=point(c1,a1,x0);
                             let p10=point(c0,a0,x1); let p11=point(c1,a1,x1);
-                            let p00v=v(p00,corner.curb_height*y0);
-                            let p01v=v(p01,corner.curb_height*y0);
-                            let p11v=v(p11,corner.curb_height*y1);
-                            let p10v=v(p10,corner.curb_height*y1);
-                            let profile_normal=|base:[f32;3],top:[f32;3],t:f32|{
+                            let p00v=v(p00,curb_height0*y0);
+                            let p01v=v(p01,curb_height1*y0);
+                            let p11v=v(p11,curb_height1*y1);
+                            let p10v=v(p10,curb_height0*y1);
+                            let profile_normal=|base:[f32;3],top:[f32;3],height:f32,t:f32|{
                                 let lateral=Vector3::new(top[0]-base[0],0.0,top[2]-base[2]);
-                                curb_profile_normal(lateral,corner.curb_width,corner.curb_height,t)
+                                curb_profile_normal(lateral,lateral.length(),height,t)
                             };
                             let t0=step as f32/PROFILE_STEPS as f32;
                             let t1=(step+1) as f32/PROFILE_STEPS as f32;
@@ -804,13 +808,13 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                                 &mut concrete_positions,&mut concrete_normals,&mut concrete_uvs,&mut concrete_indices,
                                 [p00v,p01v,p11v,p10v],
                                 [
-                                    profile_normal(c0,a0,t0),profile_normal(c1,a1,t0),
-                                    profile_normal(c1,a1,t1),profile_normal(c0,a0,t1),
+                                    profile_normal(c0,a0,curb_height0,t0),profile_normal(c1,a1,curb_height1,t0),
+                                    profile_normal(c1,a1,curb_height1,t1),profile_normal(c0,a0,curb_height0,t1),
                                 ],
                             );
                         }
                         push_quad(&mut sidewalk_positions,&mut sidewalk_normals,&mut sidewalk_uvs,&mut sidewalk_indices,
-                            [v(a0,corner.curb_height),v(a1,corner.curb_height),v(b1,corner.curb_height),v(b0,corner.curb_height)]);
+                            [v(a0,curb_height0),v(a1,curb_height1),v(b1,curb_height1),v(b0,curb_height0)]);
                     }
         }
         for triangle in junction_triangles {
