@@ -89,13 +89,16 @@ func _add_surface(mesh: ArrayMesh, data: Dictionary, prefix: String, material: M
 	arrays[Mesh.ARRAY_TEX_UV] = data.get(prefix + "_uvs", PackedVector2Array())
 	arrays[Mesh.ARRAY_INDEX] = indices
 
-	# Tangent-space normal maps require a tangent basis derived from the exact
-	# UVs and normals used by this surface. Never infer tangents from a different
-	# projection than the shader samples.
+	# Tangents are generated alongside geometry on the Rust worker. Keep a
+	# main-thread fallback only for unexpected legacy/malformed surface data.
 	var surface_index := mesh.get_surface_count()
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
-	if prefix != "sidewalk_cap" and normals.size() == positions.size() and uvs.size() == positions.size():
+	var tangents: PackedFloat32Array = data.get(prefix + "_tangents", PackedFloat32Array())
+	if prefix != "sidewalk_cap" and tangents.size() == positions.size() * 4:
+		arrays[Mesh.ARRAY_TANGENT] = tangents
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	elif prefix != "sidewalk_cap" and normals.size() == positions.size() and uvs.size() == positions.size():
 		var surface_tool := SurfaceTool.new()
 		surface_tool.create_from_arrays(arrays, Mesh.PRIMITIVE_TRIANGLES)
 		surface_tool.generate_tangents()
