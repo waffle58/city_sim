@@ -1513,7 +1513,7 @@ impl CityBridge {
         if revision == self.road_mesh_requested_revision { return; }
         let job = RoadMeshJob {
             revision,
-            roads: sim.roads.clone_without_spatial_indexes(),
+            roads: sim.roads.clone(),
             terrain: sim.terrain.clone(),
             known_signatures: self.road_mesh_chunk_signatures.clone(),
         };
