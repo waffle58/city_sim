@@ -63,8 +63,9 @@ func _process_profiled(_delta: float) -> void:
 		return
 	var rev: int = bridge.get_road_geometry_revision()
 	if rev != last_rev:
-		bridge.request_road_mesh_buffer()
 		last_rev = rev
+	# Retry if the worker queue was full; the bridge deduplicates accepted revisions.
+	bridge.request_road_mesh_buffer()
 
 	# Geometry generation runs on the Rust worker. Keep the last valid mesh
 	# visible while a replacement is being prepared.
