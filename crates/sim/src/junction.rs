@@ -280,6 +280,36 @@ mod boundary_tests {
         assert!(shallow_sidewalk_extra(3.5,3.0,25.0)<requested);
     }
 
+
+    #[test]
+    fn shifted_sidewalk_arm_reuses_the_exact_curved_cross_section_frame() {
+        let mut roads=Roads::default();
+        let center=roads.add_node([0.0,0.0]);
+        let east=roads.add_node([40.0,0.0]);
+        let north=roads.add_node([0.0,40.0]);
+        roads.add_curved_segment(center,east,0,[15.0,25.0],[30.0,15.0]).unwrap();
+        roads.add_segment(center,north,0).unwrap();
+        let terrain=Terrain::default_world();
+        let (arms,_)=roads.solve_junction(center,Some(&terrain)).unwrap();
+        let arm=&arms[0];
+        let shifted=shifted_arm_with_frame(&roads,&terrain,center,arm,5.0);
+        let segment=roads.get_segment(arm.seg).unwrap();
+        let at_a=segment.a==center;
+        let current_distance=if at_a{arm.trim}else{segment.length-arm.trim};
+        let distance=(if at_a{current_distance+5.0}else{current_distance-5.0}).clamp(0.0,segment.length);
+        let (expected_pos,tangent,left,scale)=roads.cross_section_frame(arm.seg,distance);
+        let expected_dir=if at_a{tangent}else{mul(tangent,-1.0)};
+        let expected_left=if at_a{left}else{mul(left,-1.0)};
+        assert!((shifted.mouth[0]-expected_pos[0]).abs()<1e-5);
+        assert!((shifted.mouth[1]-expected_pos[1]).abs()<1e-5);
+        assert!((shifted.mouth_dir[0]-expected_dir[0]).abs()<1e-5);
+        assert!((shifted.mouth_dir[1]-expected_dir[1]).abs()<1e-5);
+        assert!((shifted.mouth_left[0]-expected_left[0]).abs()<1e-5);
+        assert!((shifted.mouth_left[1]-expected_left[1]).abs()<1e-5);
+        assert!((shifted.mouth_miter_scale-scale).abs()<1e-5);
+        assert!((shifted.height-roads.height_at_distance(arm.seg,distance,&terrain)).abs()<1e-5);
+    }
+
     #[test]
     fn sidewalk_trim_shift_does_not_move_road_arm(){
         let arm=test_arm([4.0,5.0],[1.0,0.0]);
