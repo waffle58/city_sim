@@ -1725,6 +1725,8 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - [x] Move road geometry generation to a revision-aware background worker using immutable graph/terrain snapshots.
 - [ ] Partition road meshes into spatial chunks with local dirty-region invalidation.
 - [ ] Generate and invalidate near/mid/far road LODs independently by spatial region.
+- [x] Generate material-surface tangents on the road worker and upload them directly, retaining a fallback for malformed legacy data.
 - [x] Keep the previous valid mesh visible while work is pending and reject stale worker results by geometry revision.
+- [x] Profile snapshot-copy cost separately from background geometry generation.
 - [ ] Bound main-thread mesh uploads and tangent-generation work across frames.
 - [ ] Profile large disconnected and connected networks in Godot before and after the renderer changes.
