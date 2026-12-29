@@ -355,6 +355,33 @@ fn curb_profile_normal(lateral:Vector3,width:f32,height:f32,t:f32)->Vector3{
         +Vector3::new(0.0,width*angle.sin(),0.0)).normalized()
 }
 
+fn curb_miter_scale(scale:f32)->f32 { scale.clamp(0.92,1.08) }
+
+fn sidewalk_joint_distances(start:f32,end:f32,spacing:f32)->Vec<f32>{
+    if !start.is_finite()||!end.is_finite()||!spacing.is_finite()||spacing<=0.0||end<=start{return Vec::new();}
+    let mut distance=(start/spacing).floor()*spacing+spacing;
+    let mut joints=Vec::new();
+    while distance<end-1e-4 { joints.push(distance);distance+=spacing; }
+    joints
+}
+
+#[cfg(test)]
+mod sidewalk_joint_tests{
+    use super::{curb_miter_scale,sidewalk_joint_distances};
+    #[test]
+    fn sidewalk_joints_keep_physical_spacing_and_do_not_land_on_caps(){
+        assert_eq!(sidewalk_joint_distances(0.2,5.0,1.5),vec![1.5,3.0,4.5]);
+        assert!(sidewalk_joint_distances(0.0,1.5,1.5).is_empty());
+        assert!(sidewalk_joint_distances(4.0,2.0,1.5).is_empty());
+    }
+    #[test]
+    fn curb_miter_expansion_is_bounded_at_tight_apexes(){
+        assert!((curb_miter_scale(2.4)-1.08).abs()<1e-6);
+        assert!((curb_miter_scale(0.4)-0.92).abs()<1e-6);
+        assert!((curb_miter_scale(1.0)-1.0).abs()<1e-6);
+    }
+}
+
 fn append_sidewalk_joint(
     roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32, distance: f32,
     inner_offset: f32, outer_offset: f32, height_offset: f32,
@@ -383,11 +410,9 @@ fn append_sidewalk_joint_pattern(
     if end<=start || (outer_offset-inner_offset).abs()<0.25{return;}
     // Physical slab module: 1.5 m long with a narrow 36 mm placeholder joint.
     // Joint geometry is separate from sidewalk UVs for a future normal-map detail.
-    let mut d=(start/1.5).floor()*1.5+1.5;
-    while d<end {
+    for d in sidewalk_joint_distances(start,end,1.5) {
         append_sidewalk_joint(roads,terrain,seg_id,d,inner_offset,outer_offset,height_offset,
             positions,normals,uvs,indices);
-        d+=1.5;
     }
     // Continuous expansion joint along the curb/sidewalk boundary.
     let steps=(((end-start)/0.5).ceil() as usize).max(1);
@@ -424,7 +449,7 @@ fn append_curb_strip(
         let d = start + (end - start) * i as f32 / longitudinal_steps as f32;
         let (center, _tangent, left, miter_scale) = road_cross_section_frame(roads, seg_id, d);
         // Prevent road miter expansion from widening the curb at tight bend apexes.
-        let curb_miter=miter_scale.clamp(0.92,1.08);
+        let curb_miter=curb_miter_scale(miter_scale);
         let ground = roads.height_at_distance(seg_id, d, terrain) + 0.055;
         for j in 0..=PROFILE_STEPS {
             let (x, y) = curb_profile_point(j as f32 / PROFILE_STEPS as f32);
