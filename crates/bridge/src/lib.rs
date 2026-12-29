@@ -1083,6 +1083,9 @@ struct CityBridge {
     road_mesh_request_tx: std::sync::mpsc::SyncSender<RoadMeshJob>,
     road_mesh_result_rx: std::sync::mpsc::Receiver<RoadMeshResult>,
     road_mesh_requested_revision: u64,
+    road_mesh_revision_serial: std::cell::Cell<u64>,
+    road_mesh_seen_roads_revision: std::cell::Cell<u32>,
+    road_mesh_seen_terrain_revision: std::cell::Cell<u32>,
     road_mesh_chunk_signatures: HashMap<(i32,i32),u64>,
     road_mesh_pending_result: Option<RoadMeshResult>,
     base: Base<Node>,
@@ -1117,6 +1120,9 @@ impl INode for CityBridge {
             road_mesh_request_tx,
             road_mesh_result_rx,
             road_mesh_requested_revision: u64::MAX,
+            road_mesh_revision_serial: std::cell::Cell::new(0),
+            road_mesh_seen_roads_revision: std::cell::Cell::new(u32::MAX),
+            road_mesh_seen_terrain_revision: std::cell::Cell::new(u32::MAX),
             road_mesh_chunk_signatures: HashMap::new(),
             road_mesh_pending_result: None,
             base,
@@ -1425,17 +1431,29 @@ impl CityBridge {
     fn get_roads_revision(&self) -> u32 {
         self.sim.as_ref().map(|s| s.roads.revision).unwrap_or(0)
     }
+    fn current_road_mesh_revision(&self) -> u64 {
+        if let Some(sim)=self.sim.as_ref() {
+            let roads_revision=sim.roads.geometry_revision;
+            let terrain_revision=sim.terrain.revision;
+            if self.road_mesh_seen_roads_revision.get()!=roads_revision
+                || self.road_mesh_seen_terrain_revision.get()!=terrain_revision {
+                self.road_mesh_revision_serial.set(self.road_mesh_revision_serial.get().wrapping_add(1));
+                self.road_mesh_seen_roads_revision.set(roads_revision);
+                self.road_mesh_seen_terrain_revision.set(terrain_revision);
+            }
+        }
+        self.road_mesh_revision_serial.get()
+    }
+
     #[func]
     fn get_road_geometry_revision(&self) -> i64 {
-        self.sim.as_ref().map(|s|
-            (((s.roads.geometry_revision as u64) << 32) | s.terrain.revision as u64) as i64
-        ).unwrap_or(0)
+        self.current_road_mesh_revision() as i64
     }
     #[func]
     fn request_road_mesh_buffer(&mut self) {
         let _snapshot_scope = sim::ProfileScope::new("RustBridge/request_road_mesh_snapshot");
         let Some(sim) = self.sim.as_ref() else { return; };
-        let revision = ((sim.roads.geometry_revision as u64) << 32) | sim.terrain.revision as u64;
+        let revision = self.current_road_mesh_revision();
         if revision == self.road_mesh_requested_revision { return; }
         let job = RoadMeshJob {
             revision,
@@ -1454,9 +1472,7 @@ impl CityBridge {
 
     #[func]
     fn poll_road_mesh_buffer(&mut self) -> VarDictionary {
-        let current_revision=self.sim.as_ref()
-            .map(|sim|((sim.roads.geometry_revision as u64)<<32)|sim.terrain.revision as u64)
-            .unwrap_or(u64::MAX);
+        let current_revision=if self.sim.is_some(){self.current_road_mesh_revision()}else{u64::MAX};
         if self.road_mesh_pending_result.as_ref()
             .is_some_and(|result|result.revision!=current_revision) {
             self.road_mesh_pending_result=None;
@@ -1509,9 +1525,7 @@ impl CityBridge {
 
     #[func]
     fn acknowledge_road_mesh_chunk(&mut self, revision: i64, chunk_x: i32, chunk_z: i32, signature: i64) {
-        let current=self.sim.as_ref().map(|sim|
-            (((sim.roads.geometry_revision as u64)<<32)|sim.terrain.revision as u64) as i64
-        ).unwrap_or(0);
+        let current=if self.sim.is_some(){self.current_road_mesh_revision() as i64}else{0};
         if current!=revision{return;}
         self.road_mesh_chunk_signatures.insert((chunk_x,chunk_z),signature as u64);
     }
