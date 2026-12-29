@@ -1723,11 +1723,13 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - [x] Use the indexed node-pick query in the road editor preview.
 - [x] Align junction curb feet to the same cross-section boundaries as straight-road curbs.
 - [x] Move road geometry generation to a revision-aware background worker using immutable graph/terrain snapshots.
-- [x] Partition road meshes into 256 m spatial chunks and retain unchanged chunk MeshInstances; transfer only changed chunk meshes and removals.
-- [ ] Generate only dirty chunk geometry from local segment/junction invalidation instead of regenerating the full snapshot before chunk diffing.
+- [x] Partition road meshes into 256 m spatial ownership chunks and retain unchanged chunk MeshInstances.
+- [x] Generate only chunks whose segment/profile/endpoint-junction/terrain signatures changed; remove chunks that no longer own geometry.
+- [x] Acknowledge chunk signatures only after successful main-thread application, and cap uploads/removals at two chunks per frame.
 - [ ] Generate and invalidate near/mid/far road LODs independently by spatial region.
+- [ ] Replace full graph/terrain snapshot cloning and whole-graph signature scans with lower-cost immutable/COW snapshots or explicit dirty-chunk propagation.
 - [x] Generate material-surface tangents on the road worker and upload them directly, retaining a fallback for malformed legacy data.
 - [x] Keep the previous valid mesh visible while work is pending and reject stale worker results by geometry revision.
 - [x] Profile snapshot-copy cost separately from background geometry generation.
-- [ ] Bound main-thread mesh uploads and tangent-generation work across frames.
+- [x] Bound main-thread mesh uploads to two changed/removed chunks per frame; tangent generation is performed by the worker.
 - [ ] Profile large disconnected and connected networks in Godot before and after the renderer changes.
