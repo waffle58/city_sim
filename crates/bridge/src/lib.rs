@@ -399,7 +399,7 @@ fn generate_surface_tangents(
     }
     let mut output=Vec::with_capacity(positions.len()*4);
     for i in 0..positions.len() {
-        let normal=normals[i].normalized();
+        let normal=if normals[i].length_squared()>1e-10 { normals[i].normalized() } else { Vector3::new(0.0,1.0,0.0) };
         let projected=tangent_sum[i]-normal*normal.dot(tangent_sum[i]);
         let tangent=if projected.length_squared()>1e-10 {
             projected.normalized()
@@ -420,7 +420,7 @@ fn generate_surface_tangents(
 #[cfg(test)]
 mod road_tangent_tests {
     use super::generate_surface_tangents;
-    use godot::builtin::{Vector2, Vector3};
+    use super::*;
 
     #[test]
     fn worker_tangents_are_finite_orthogonal_and_four_components_per_vertex() {
@@ -796,15 +796,10 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain) -> RoadMeshD
     let yellow_marking_tangents=generate_surface_tangents(&yellow_marking_positions,&yellow_marking_normals,&yellow_marking_uvs,&yellow_marking_indices);
     RoadMeshData {
             asphalt_positions, asphalt_normals, asphalt_uvs, asphalt_indices, asphalt_tangents,
-            asphalt_tangents,
             concrete_positions, concrete_normals, concrete_uvs, concrete_indices, concrete_tangents,
-            concrete_tangents,
             sidewalk_positions, sidewalk_normals, sidewalk_uvs, sidewalk_indices, sidewalk_tangents,
-            sidewalk_tangents,
             marking_positions, marking_normals, marking_uvs, marking_indices, marking_tangents,
-            marking_tangents,
             yellow_marking_positions, yellow_marking_normals, yellow_marking_uvs, yellow_marking_indices, yellow_marking_tangents,
-            yellow_marking_tangents,
             sidewalk_cap_positions, sidewalk_cap_normals, sidewalk_cap_uvs, sidewalk_cap_indices,
     }
 }
