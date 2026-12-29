@@ -20,13 +20,13 @@ fn meet(p:P,d:P,q:P,e:P)->Option<(f32,f32)>{
 }
 #[derive(Clone)]
 struct Arm{
- seg:u32, dir:P, plus:f32, minus:f32, walk_plus:(f32,f32), walk_minus:(f32,f32),
+ seg:u32, dir:P, plus:f32, minus:f32, curb_plus:f32, curb_minus:f32, walk_plus:(f32,f32), walk_minus:(f32,f32),
  trim:f32, walk_plus_trim:f32, walk_minus_trim:f32, mouth:P, mouth_dir:P, height:f32,
 }
 impl Arm{fn point(&self,o:f32)->P{add(self.mouth,mul(normal(self.mouth_dir),o))}}
 #[derive(Clone,Debug,PartialEq)]
 pub struct JunctionCorner{
- pub road:Vec<[f32;3]>, pub walk_inner:Vec<[f32;3]>, pub walk_outer:Vec<[f32;3]>,
+ pub road:Vec<[f32;3]>, pub curb_inner:Vec<[f32;3]>, pub walk_inner:Vec<[f32;3]>, pub walk_outer:Vec<[f32;3]>,
  pub curb_height:f32, pub curb_width:f32,
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -176,7 +176,7 @@ mod boundary_tests {
     }
 
     fn test_arm(mouth:P,dir:P)->Arm{
-        Arm{seg:0,dir,plus:2.0,minus:2.0,walk_plus:(2.0,4.0),walk_minus:(2.0,4.0),
+        Arm{seg:0,dir,plus:2.0,minus:2.0,curb_plus:2.2,curb_minus:2.2,walk_plus:(2.0,4.0),walk_minus:(2.0,4.0),
             trim:3.0,walk_plus_trim:3.0,walk_minus_trim:3.0,mouth,mouth_dir:dir,height:0.0}
     }
 
@@ -249,10 +249,10 @@ impl Roads{
    let side=|s:u8|{
     let cs=profile.cross_section_on(s);
     let w=if s==0{profile.left_carriageway_width()}else{profile.right_carriageway_width()};
-    (w,(cs.sidewalk_inner.abs(),cs.sidewalk_outer.abs()))
+    (w,cs.curb_inner.abs(),(cs.sidewalk_inner.abs(),cs.sidewalk_outer.abs()))
    };
    let (plus,minus)=if at_a{(side(0),side(1))}else{(side(1),side(0))};
-   arms.push(Arm{seg:sid,dir,plus:plus.0,minus:minus.0,walk_plus:plus.1,walk_minus:minus.1,
+   arms.push(Arm{seg:sid,dir,plus:plus.0,minus:minus.0,curb_plus:plus.1,curb_minus:minus.1,walk_plus:plus.2,walk_minus:minus.2,
     trim:0.0,walk_plus_trim:0.0,walk_minus_trim:0.0,mouth:node,mouth_dir:dir,height:0.0});
    if let Some(tr)=terrain{node_heights.push(self.height_at_distance(sid,if at_a{0.0}else{seg.length},tr));}
   }
@@ -380,6 +380,7 @@ pub fn junction_triangles(&self,node_id:u32,terrain:&Terrain)->Option<Vec<Juncti
    let b_walk=shifted_arm(b,(b.walk_minus_trim-b.trim).max(0.0));
    out.push(JunctionCorner{
     road:corner_curve(a,a.plus,b,b.minus),
+    curb_inner:corner_curve(a,a.curb_plus,b,b.curb_minus),
     walk_inner:sidewalk_curve(&a_walk,a.walk_plus.0,&b_walk,b.walk_minus.0),
     walk_outer:sidewalk_curve(&a_walk,a.walk_plus.1,&b_walk,b.walk_minus.1),
     curb_height:pa.curb_height,curb_width:pa.curb_width,
