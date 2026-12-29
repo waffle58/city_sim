@@ -269,8 +269,12 @@ pub struct Roads {
     pub next_segment_id: u32,
     #[serde(skip)]
     pub revision: u32,
+    /// Changes only when rendered road geometry or its profile changes.
+    /// Isolated node placement updates `revision` but not this counter.
     #[serde(skip)]
-    adjacency: Vec<Vec<u32>>,
+    pub geometry_revision: u32,
+    #[serde(skip)]
+    adjacency: Vec<Vec<u32>>
     #[serde(skip)]
     node_map: HashMap<u32, usize>,
     #[serde(skip)]
@@ -287,7 +291,8 @@ impl Default for Roads {
             next_node_id: 0,
             next_segment_id: 0,
             revision: 0,
-            adjacency: Vec::new(),
+            geometry_revision: 0,
+            adjacency: Vec::new()
             node_map: HashMap::new(),
             seg_map: HashMap::new(),
         }
@@ -574,6 +579,7 @@ impl Roads {
         profile.id = id;
         self.profiles[index] = profile;
         self.revision += 1;
+        self.geometry_revision += 1;
         Ok(())
     }
 
@@ -595,6 +601,7 @@ impl Roads {
         let Some(seg) = self.get_segment_mut(segment_id) else { return false; };
         seg.profile_id = profile_id;
         self.revision += 1;
+        self.geometry_revision += 1;
         true
     }
 
@@ -825,6 +832,7 @@ impl Roads {
         }
         self.seg_map.insert(id, idx);
         self.revision += 1;
+        self.geometry_revision += 1;
         Ok(id)
     }
 
@@ -878,6 +886,7 @@ impl Roads {
         }
         self.cleanup_orphans();
         self.revision += 1;
+        self.geometry_revision += 1;
         true
     }
 
@@ -941,6 +950,7 @@ impl Roads {
         }
         self.rebake_all();
         self.revision += 1;
+        self.geometry_revision += 1;
         moved_count
     }
 
@@ -974,6 +984,7 @@ impl Roads {
         }
         self.rebake_one(seg_id);
         self.revision += 1;
+        self.geometry_revision += 1;
         true
     }
 
