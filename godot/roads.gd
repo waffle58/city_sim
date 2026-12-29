@@ -1,6 +1,6 @@
 extends Node3D
 
-## Builds one batched road mesh with shared, reusable surface materials.
+## Builds revision-aware spatial road mesh chunks with shared surface materials.
 ## Rust remains authoritative for road profiles, sampled geometry, terrain
 ## height, and lane allocation. Godot owns the visual material catalogue.
 
@@ -19,7 +19,6 @@ var pending_chunk_updates: Array[Dictionary] = []
 var pending_chunk_removals: Array[Dictionary] = []
 var pending_update_index := 0
 var pending_removal_index := 0
-var pending_chunk_revision: int = -1
 var asphalt_material: Material
 var concrete_material: Material
 var marking_material: Material
@@ -71,7 +70,6 @@ func _process_profiled(_delta: float) -> void:
 		pending_chunk_removals.clear()
 		pending_update_index = 0
 		pending_removal_index = 0
-		pending_chunk_revision = rev
 
 	# Retry if the worker queue was full; the bridge deduplicates accepted revisions.
 	bridge.request_road_mesh_buffer()
