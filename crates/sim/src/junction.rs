@@ -73,6 +73,24 @@ fn shallow_sidewalk_extra(width_a:f32,width_b:f32,angle_degrees:f32)->f32{
 fn shifted_arm(a:&Arm,extra:f32)->Arm{
  let mut out=a.clone(); out.mouth=add(a.mouth,mul(a.mouth_dir,extra)); out
 }
+fn shifted_arm_with_frame(
+    roads:&Roads,terrain:&Terrain,node_id:u32,arm:&Arm,extra:f32,
+)->Arm{
+    let mut out=shifted_arm(arm,extra);
+    let Some(segment)=roads.get_segment(arm.seg) else{return out;};
+    let at_a=segment.a==node_id;
+    let current_distance=if at_a{arm.trim}else{segment.length-arm.trim};
+    let distance=if at_a{current_distance+extra}else{current_distance-extra}
+        .clamp(0.0,segment.length);
+    let (mouth,tangent,left,miter_scale)=roads.cross_section_frame(arm.seg,distance);
+    out.mouth=mouth;
+    out.mouth_dir=if at_a{tangent}else{mul(tangent,-1.0)};
+    out.mouth_left=if at_a{left}else{mul(left,-1.0)};
+    out.mouth_miter_scale=miter_scale;
+    out.height=roads.height_at_distance(arm.seg,distance,terrain);
+    out
+}
+
 fn convex_hull(mut pts:Vec<([f32;3],usize)>)->Vec<([f32;3],usize)>{
  pts.sort_by(|a,b|a.0[0].total_cmp(&b.0[0]).then(a.0[2].total_cmp(&b.0[2])));
  pts.dedup_by(|a,b|(a.0[0]-b.0[0]).abs()<1e-5&&(a.0[2]-b.0[2]).abs()<1e-5);
@@ -416,8 +434,8 @@ pub fn junction_triangles(&self,node_id:u32,terrain:&Terrain)->Option<Vec<Juncti
    // Do not conceal incompatible curb profiles by taking their maximum.
    if (pa.curb_height-pb.curb_height).abs()>0.02 || (pa.curb_width-pb.curb_width).abs()>0.02{return None;}
    if a.walk_plus.1-a.walk_plus.0<=1e-3||b.walk_minus.1-b.walk_minus.0<=1e-3{continue;}
-   let a_walk=shifted_arm(a,(a.walk_plus_trim-a.trim).max(0.0));
-   let b_walk=shifted_arm(b,(b.walk_minus_trim-b.trim).max(0.0));
+   let a_walk=shifted_arm_with_frame(self,terrain,node_id,a,(a.walk_plus_trim-a.trim).max(0.0));
+   let b_walk=shifted_arm_with_frame(self,terrain,node_id,b,(b.walk_minus_trim-b.trim).max(0.0));
    out.push(JunctionCorner{
     road:corner_curve(a,a.plus,b,b.minus),
     curb_inner:corner_curve(a,a.curb_plus,b,b.curb_minus),
