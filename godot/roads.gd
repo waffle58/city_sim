@@ -15,6 +15,11 @@ const YELLOW_MARKING_MATERIAL_PATH := "res://assets/road/materials/markings/yell
 
 var last_rev := -1
 var chunk_instances: Dictionary = {}
+var pending_chunk_updates: Array[Dictionary] = []
+var pending_chunk_removals: Array[Dictionary] = []
+var pending_update_index := 0
+var pending_removal_index := 0
+var pending_chunk_revision: int = -1
 var asphalt_material: Material
 var concrete_material: Material
 var marking_material: Material
@@ -62,17 +67,24 @@ func _process_profiled(_delta: float) -> void:
 	var rev: int = bridge.get_road_geometry_revision()
 	if rev != last_rev:
 		last_rev = rev
+		pending_chunk_updates.clear()
+		pending_chunk_removals.clear()
+		pending_update_index = 0
+		pending_removal_index = 0
+		pending_chunk_revision = rev
+
 	# Retry if the worker queue was full; the bridge deduplicates accepted revisions.
 	bridge.request_road_mesh_buffer()
-
-	# Geometry generation runs on the Rust worker. Keep the last valid mesh
-	# visible while a replacement is being prepared.
 	var data: Dictionary = bridge.poll_road_mesh_buffer()
-	if data.is_empty():
-		return
-	if int(data.get("revision", -1)) != bridge.get_road_geometry_revision():
-		return
-	_rebuild_profiled(data)
+	if not data.is_empty() and int(data.get("revision", -1)) == rev:
+		for chunk_data in data.get("chunks", []):
+			chunk_data["revision"] = rev
+			pending_chunk_updates.append(chunk_data)
+		for removed_data in data.get("removed_chunks", []):
+			removed_data["revision"] = rev
+			pending_chunk_removals.append(removed_data)
+
+	_process_pending_chunk_uploads(rev)
 
 func _add_surface(mesh: ArrayMesh, data: Dictionary, prefix: String, material: Material) -> void:
 	var positions: PackedVector3Array = data.get(prefix + "_positions", PackedVector3Array())
@@ -107,53 +119,76 @@ func _add_surface(mesh: ArrayMesh, data: Dictionary, prefix: String, material: M
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(surface_index, material)
 
-func _rebuild_profiled(data: Dictionary) -> void:
+func _process_pending_chunk_uploads(revision: int) -> void:
 	var started_usec := Time.get_ticks_usec()
-	var worker_ms: float = float(data.get("worker_ms", 0.0))
+	var processed := 0
 	var vertex_count := 0
 	var index_count := 0
-	var changed_count := 0
-	var chunks: Array = data.get("chunks", [])
-	for chunk_data in chunks:
-		var chunk_key := Vector2i(int(chunk_data.get("chunk_x", 0)), int(chunk_data.get("chunk_z", 0)))
-		var mesh := ArrayMesh.new()
-		_add_surface(mesh, chunk_data, "asphalt", asphalt_material)
-		_add_surface(mesh, chunk_data, "concrete", concrete_material)
-		_add_surface(mesh, chunk_data, "sidewalk", concrete_material)
-		_add_surface(mesh, chunk_data, "sidewalk_cap", sidewalk_cap_material)
-		_add_surface(mesh, chunk_data, "marking", marking_material)
-		_add_surface(mesh, chunk_data, "yellow_marking", yellow_marking_material)
-		for prefix in ["asphalt", "concrete", "sidewalk", "sidewalk_cap", "marking", "yellow_marking"]:
-			vertex_count += (chunk_data.get(prefix + "_positions", PackedVector3Array()) as PackedVector3Array).size()
-			index_count += (chunk_data.get(prefix + "_indices", PackedInt32Array()) as PackedInt32Array).size()
-		if mesh.get_surface_count() == 0:
-			_remove_chunk(chunk_key)
-			continue
-		var instance: MeshInstance3D = chunk_instances.get(chunk_key)
-		if instance == null:
-			instance = MeshInstance3D.new()
-			instance.name = "RoadChunk_%d_%d" % [chunk_key.x, chunk_key.y]
-			add_child(instance)
-			chunk_instances[chunk_key] = instance
-		instance.mesh = mesh
-		changed_count += 1
+	while processed < MAX_CHUNK_UPLOADS_PER_FRAME:
+		if pending_update_index < pending_chunk_updates.size():
+			var chunk_data: Dictionary = pending_chunk_updates[pending_update_index]
+			pending_update_index += 1
+			if int(chunk_data.get("revision", -1)) != revision:
+				continue
+			var chunk_key := Vector2i(int(chunk_data.get("chunk_x", 0)), int(chunk_data.get("chunk_z", 0)))
+			var counts := _apply_chunk_mesh(chunk_key, chunk_data)
+			vertex_count += counts.x
+			index_count += counts.y
+			bridge.acknowledge_road_mesh_chunk(revision, chunk_key.x, chunk_key.y, int(chunk_data.get("chunk_signature", 0)))
+			processed += 1
+		elif pending_removal_index < pending_chunk_removals.size():
+			var removed_data: Dictionary = pending_chunk_removals[pending_removal_index]
+			pending_removal_index += 1
+			if int(removed_data.get("revision", -1)) != revision:
+				continue
+			var removed_key := Vector2i(int(removed_data.get("chunk_x", 0)), int(removed_data.get("chunk_z", 0)))
+			_remove_chunk(removed_key)
+			bridge.acknowledge_road_mesh_chunk_removed(revision, removed_key.x, removed_key.y)
+			processed += 1
+		else:
+			break
 
-	var removed_chunks: Array = data.get("removed_chunks", [])
-	for removed in removed_chunks:
-		_remove_chunk(Vector2i(int(removed.get("chunk_x", 0)), int(removed.get("chunk_z", 0))))
+	if pending_update_index >= pending_chunk_updates.size():
+		pending_chunk_updates.clear()
+		pending_update_index = 0
+	if pending_removal_index >= pending_chunk_removals.size():
+		pending_chunk_removals.clear()
+		pending_removal_index = 0
 
-	var assigned_usec := Time.get_ticks_usec()
-	if changed_count == 0 and removed_chunks.is_empty():
-		return
-	var metrics := {
-		"changed_chunks": changed_count,
-		"removed_chunks": removed_chunks.size(),
-		"vertices_uploaded": vertex_count,
-		"triangles_uploaded": int(index_count / 3),
-		"worker_generation_ms": worker_ms,
-		"mesh_upload_ms": float(assigned_usec - started_usec) / 1000.0
-	}
-	PerformanceMonitor.record_event("road_mesh_chunk_update", metrics)
+	if processed > 0:
+		PerformanceMonitor.record_event("road_mesh_chunk_upload", {
+			"processed_chunks": processed,
+			"vertices_uploaded": vertex_count,
+			"triangles_uploaded": int(index_count / 3),
+			"upload_ms": float(Time.get_ticks_usec() - started_usec) / 1000.0
+		})
+
+func _apply_chunk_mesh(chunk_key: Vector2i, data: Dictionary) -> Vector2i:
+	var mesh := ArrayMesh.new()
+	_add_surface(mesh, data, "asphalt", asphalt_material)
+	_add_surface(mesh, data, "concrete", concrete_material)
+	_add_surface(mesh, data, "sidewalk", concrete_material)
+	_add_surface(mesh, data, "sidewalk_cap", sidewalk_cap_material)
+	_add_surface(mesh, data, "marking", marking_material)
+	_add_surface(mesh, data, "yellow_marking", yellow_marking_material)
+
+	var vertex_count := 0
+	var index_count := 0
+	for prefix in ["asphalt", "concrete", "sidewalk", "sidewalk_cap", "marking", "yellow_marking"]:
+		vertex_count += (data.get(prefix + "_positions", PackedVector3Array()) as PackedVector3Array).size()
+		index_count += (data.get(prefix + "_indices", PackedInt32Array()) as PackedInt32Array).size()
+
+	if mesh.get_surface_count() == 0:
+		_remove_chunk(chunk_key)
+		return Vector2i(vertex_count, index_count)
+	var instance: MeshInstance3D = chunk_instances.get(chunk_key)
+	if instance == null:
+		instance = MeshInstance3D.new()
+		instance.name = "RoadChunk_%d_%d" % [chunk_key.x, chunk_key.y]
+		add_child(instance)
+		chunk_instances[chunk_key] = instance
+	instance.mesh = mesh
+	return Vector2i(vertex_count, index_count)
 
 func _remove_chunk(chunk_key: Vector2i) -> void:
 	var instance: MeshInstance3D = chunk_instances.get(chunk_key)
