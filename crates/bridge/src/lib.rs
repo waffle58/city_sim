@@ -965,6 +965,30 @@ mod road_chunk_invalidation_tests {
     }
 }
 
+#[cfg(test)]
+mod road_chunk_build_tests {
+    use super::*;
+
+    #[test]
+    fn filtered_chunk_build_omits_disconnected_distant_roads() {
+        let mut roads=sim::Roads::default();
+        let a=roads.add_node([0.0,0.0]);
+        let b=roads.add_node([50.0,0.0]);
+        roads.add_segment(a,b,0).unwrap();
+        let c=roads.add_node([1200.0,0.0]);
+        let d=roads.add_node([1250.0,0.0]);
+        roads.add_segment(c,d,0).unwrap();
+        let terrain=sim::Terrain::default_world();
+
+        let near=build_road_mesh_data(&roads,&terrain,Some((0,0)));
+        let far=build_road_mesh_data(&roads,&terrain,Some((4,0)));
+        assert!(!near.asphalt_positions.is_empty());
+        assert!(!far.asphalt_positions.is_empty());
+        assert!(near.asphalt_positions.iter().all(|p|p.x<256.0));
+        assert!(far.asphalt_positions.iter().all(|p|p.x>=1024.0));
+    }
+}
+
 fn road_mesh_data_to_dictionary(data: RoadMeshData) -> VarDictionary {
     let mut out = VarDictionary::new();
     out.set("asphalt_positions", &PackedVector3Array::from(data.asphalt_positions.as_slice()));
