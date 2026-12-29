@@ -8,7 +8,7 @@ use crate::terrain::Terrain;
 
 
 const SAVE_VERSION: u32 = 20;
-// Version: 0.04-21-MasterFollowup-PreAlpha
+// Version: 0.04-22-124-RoadJoinTextureFixes-PreAlpha
 const CITIZENS_PER_SHARD: usize = 10_000;
 
 #[derive(Serialize, Deserialize)]

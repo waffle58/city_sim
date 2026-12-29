@@ -4,7 +4,7 @@ use crate::terrain::Terrain;
 
 const CORNER_RADIUS: f32 = 3.0;
 const MAX_TRIM_SHARE: f32 = 0.55;
-const BEND_MIN_DEGREES: f32 = 5.0;
+const BEND_MIN_DEGREES: f32 = 0.25;
 const CORNER_STEPS: usize = 8;
 const LANE_STEPS: usize = 12;
 type P = [f32; 2];
@@ -200,6 +200,43 @@ mod boundary_tests {
 
 
     #[test]
+    fn near_straight_bend_threshold_rejects_only_numerical_noise(){
+        let mut roads=Roads::default();
+        let west=roads.add_node([-30.0,0.0]);
+        let bend=roads.add_node([0.0,0.0]);
+        let angle=0.5f32.to_radians();
+        let east=roads.add_node([30.0*angle.cos(),30.0*angle.sin()]);
+        roads.add_segment(west,bend,0).unwrap();
+        roads.add_segment(bend,east,0).unwrap();
+        assert!(roads.junction_outline(bend).is_some(),"a visible shallow bend needs a shared patch");
+
+        let mut almost_straight=Roads::default();
+        let west=almost_straight.add_node([-30.0,0.0]);
+        let bend=almost_straight.add_node([0.0,0.0]);
+        let angle=0.1f32.to_radians();
+        let east=almost_straight.add_node([30.0*angle.cos(),30.0*angle.sin()]);
+        almost_straight.add_segment(west,bend,0).unwrap();
+        almost_straight.add_segment(bend,east,0).unwrap();
+        assert!(almost_straight.junction_outline(bend).is_none(),
+            "sub-threshold directional noise should not create a patch");
+    }
+
+    #[test]
+    fn shallow_two_arm_bend_is_distinguished_from_full_intersections(){
+        let mut roads=Roads::default();
+        let west=roads.add_node([-30.0,0.0]);
+        let bend=roads.add_node([0.0,0.0]);
+        let angle=2.0f32.to_radians();
+        let east=roads.add_node([30.0*angle.cos(),30.0*angle.sin()]);
+        roads.add_segment(west,bend,0).unwrap();
+        roads.add_segment(bend,east,0).unwrap();
+        assert!(roads.is_shallow_two_arm_bend(bend));
+        let branch=roads.add_node([0.0,30.0]);
+        roads.add_segment(bend,branch,0).unwrap();
+        assert!(!roads.is_shallow_two_arm_bend(bend));
+    }
+
+    #[test]
     fn junction_curb_foot_matches_each_approach_cross_section_endpoint() {
         let mut roads=Roads::default();
         let center=roads.add_node([0.0,0.0]);
@@ -320,6 +357,23 @@ mod boundary_tests {
 }
 
 impl Roads{
+ /// True for a two-arm bend that receives a small shared surface patch rather
+ /// than a branch intersection. The bridge keeps its road markings continuous
+ /// through this narrow bend class.
+ pub fn is_shallow_two_arm_bend(&self,node_id:u32)->bool{
+  let neighbors=self.neighbors(node_id);
+  if neighbors.len()!=2{return false;}
+  let mut directions=Vec::with_capacity(2);
+  for (_,segment_id) in neighbors{
+   let Some(segment)=self.get_segment(segment_id)else{return false;};
+   let at_a=segment.a==node_id;
+   let (_,tangent)=self.centerline_at(segment_id,if at_a{0.0}else{segment.length});
+   directions.push(if at_a{tangent}else{mul(tangent,-1.0)});
+  }
+  let angle=(-dot(directions[0],directions[1])).clamp(-1.0,1.0).acos().to_degrees();
+  angle>=BEND_MIN_DEGREES&&angle<5.0
+ }
+
  fn solve_junction(&self,node_id:u32,terrain:Option<&Terrain>)->Option<(Vec<Arm>,f32)>{
   let node=self.get_node(node_id)?.pos; let neighbors=self.neighbors(node_id);
   if neighbors.len()<2{return None;}
