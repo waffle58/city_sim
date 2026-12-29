@@ -13,6 +13,9 @@ const CONCRETE_MATERIAL_PATH := "res://assets/road/materials/concrete/default/ma
 const MARKING_MATERIAL_PATH := "res://assets/road/materials/markings/default/material.tres"
 const YELLOW_MARKING_MATERIAL_PATH := "res://assets/road/materials/markings/yellow/material.tres"
 
+# Bound main-thread mesh resource updates to avoid frame spikes.
+const MAX_CHUNK_UPLOADS_PER_FRAME := 2
+
 var last_rev := -1
 var chunk_instances: Dictionary = {}
 var pending_chunk_updates: Array[Dictionary] = []
