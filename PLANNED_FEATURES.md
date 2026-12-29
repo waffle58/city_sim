@@ -1722,8 +1722,9 @@ The merged PR #91 improved the sampling grid and introduced linear reconstructio
 - [x] Add revision-keyed spatial indexes for node and segment snapping queries.
 - [x] Use the indexed node-pick query in the road editor preview.
 - [x] Align junction curb feet to the same cross-section boundaries as straight-road curbs.
-- [ ] Move road geometry generation to a revision-aware background worker using immutable graph/terrain snapshots.
+- [x] Move road geometry generation to a revision-aware background worker using immutable graph/terrain snapshots.
 - [ ] Partition road meshes into spatial chunks with local dirty-region invalidation.
 - [ ] Generate and invalidate near/mid/far road LODs independently by spatial region.
-- [ ] Bound main-thread mesh uploads and reject stale asynchronous results.
+- [x] Keep the previous valid mesh visible while work is pending and reject stale worker results by geometry revision.
+- [ ] Bound main-thread mesh uploads and tangent-generation work across frames.
 - [ ] Profile large disconnected and connected networks in Godot before and after the renderer changes.
