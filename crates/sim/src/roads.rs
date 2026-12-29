@@ -1282,13 +1282,21 @@ fn stale_spatial_revision()->Cell<u32>{Cell::new(u32::MAX)}
 
     /// Stable node IDs whose positions fall inside the supplied world-space box.
     pub fn node_ids_in_aabb(&self,min:[f32;2],max:[f32;2])->Vec<u32>{
-        self.node_candidates_aabb(min,max)
+        self.node_candidates_aabb(min,max).into_iter().filter(|id|{
+            self.get_node(*id).is_some_and(|node|
+                node.pos[0]>=min[0]&&node.pos[0]<=max[0]
+                &&node.pos[1]>=min[1]&&node.pos[1]<=max[1])
+        }).collect()
     }
 
     /// Stable segment IDs with at least one baked sample inside the supplied box.
     /// Callers should expand the box by a sample interval before exact filtering.
     pub fn segment_ids_in_aabb(&self,min:[f32;2],max:[f32;2])->Vec<u32>{
-        self.segment_candidates_aabb(min,max)
+        self.segment_candidates_aabb(min,max).into_iter().filter(|id|{
+            self.get_segment(*id).is_some_and(|segment|segment.samples.iter().any(|sample|
+                sample[0]>=min[0]&&sample[0]<=max[0]
+                &&sample[1]>=min[1]&&sample[1]<=max[1]))
+        }).collect()
     }
 
     pub fn pick_node(&self, pos: [f32; 2], radius: f32) -> Option<u32> {
