@@ -8,6 +8,7 @@
 - Added regression tests for local node/segment picking, index rebuild after node movement, exact nearest-segment behavior, and curb-profile orientation.
 - Road mesh generation and tangent-basis generation now run on a dedicated Rust worker from an immutable Roads/Terrain snapshot. The previous valid mesh remains visible while work is pending; results are tagged with the geometry revision and stale results are discarded. Godot mesh resource creation and upload remain on the main thread.
 - Snapshot-copy time is separately profiled so the remaining main-thread handoff cost can be measured.
+- Worker output is partitioned into 256 m world-space mesh chunks. The bridge hashes chunk geometry and only transfers changed chunks plus removals to Godot; unchanged chunk MeshInstances are retained, giving independent chunk bounds/culling and avoiding needless main-thread uploads. Geometry generation still evaluates the full snapshot before chunk diffing.
 - The worker currently rebuilds the complete road mesh from each accepted snapshot. Spatial mesh chunks, local invalidation, and LOD-specific rebuilds remain the next renderer milestone in this same integrated PR.
 
 # Project Updates
