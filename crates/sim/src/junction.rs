@@ -27,7 +27,7 @@ impl Arm{fn point(&self,o:f32)->P{add(self.mouth,mul(self.mouth_left,o*self.mout
 #[derive(Clone,Debug,PartialEq)]
 pub struct JunctionCorner{
  pub road:Vec<[f32;3]>, pub curb_inner:Vec<[f32;3]>, pub walk_inner:Vec<[f32;3]>, pub walk_outer:Vec<[f32;3]>,
- pub curb_height:f32, pub curb_width:f32,
+ pub curb_height:f32, pub curb_height_end:f32, pub curb_width:f32,
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Turn{Left,Through,Right}
@@ -423,7 +423,7 @@ pub fn junction_triangles(&self,node_id:u32,terrain:&Terrain)->Option<Vec<Juncti
     curb_inner:corner_curve(a,a.curb_plus,b,b.curb_minus),
     walk_inner:sidewalk_curve(&a_walk,a.walk_plus.0,&b_walk,b.walk_minus.0),
     walk_outer:sidewalk_curve(&a_walk,a.walk_plus.1,&b_walk,b.walk_minus.1),
-    curb_height:pa.curb_height,curb_width:pa.curb_width,
+    curb_height:pa.curb_height,curb_height_end:pb.curb_height,curb_width:pa.curb_width,
    });
   }
   Some(out)
