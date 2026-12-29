@@ -766,8 +766,8 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
             // A shallow two-arm bend owns a small shared patch, but its lane/edge
             // markings remain continuous across that patch instead of stopping
             // at the patch mouth like markings at a branching intersection.
-            let line_start = if roads.is_shallow_two_arm_bend(seg.a) { 0.0 } else { geometry_start };
-            let line_end = if roads.is_shallow_two_arm_bend(seg.b) { seg.length } else { geometry_end };
+            let line_start = if road_trim_nodes.contains(&seg.a) && roads.is_shallow_two_arm_bend(seg.a) { 0.0 } else { geometry_start };
+            let line_end = if road_trim_nodes.contains(&seg.b) && roads.is_shallow_two_arm_bend(seg.b) { seg.length } else { geometry_end };
             macro_rules! add_marking {
                 ($style:expr, $color:expr, $offset:expr, $half:expr) => {{
                     if $color == "yellow" {
