@@ -371,27 +371,103 @@ fn run_sunfield_worker(
 }
 
 
+fn generate_surface_tangents(
+    positions: &[Vector3], normals: &[Vector3], uvs: &[Vector2], indices: &[i32],
+) -> Vec<f32> {
+    if positions.is_empty() || normals.len() != positions.len() || uvs.len() != positions.len() {
+        return Vec::new();
+    }
+    let mut tangent_sum = vec![Vector3::new(0.0, 0.0, 0.0); positions.len()];
+    let mut bitangent_sum = vec![Vector3::new(0.0, 0.0, 0.0); positions.len()];
+    for tri in indices.chunks_exact(3) {
+        let ids = [tri[0], tri[1], tri[2]];
+        if ids.iter().any(|&id| id < 0 || id as usize >= positions.len()) { continue; }
+        let i0=ids[0] as usize; let i1=ids[1] as usize; let i2=ids[2] as usize;
+        let e1=positions[i1]-positions[i0]; let e2=positions[i2]-positions[i0];
+        let du1=uvs[i1].x-uvs[i0].x; let dv1=uvs[i1].y-uvs[i0].y;
+        let du2=uvs[i2].x-uvs[i0].x; let dv2=uvs[i2].y-uvs[i0].y;
+        let determinant=du1*dv2-du2*dv1;
+        if !determinant.is_finite() || determinant.abs()<1e-8 { continue; }
+        let reciprocal=1.0/determinant;
+        let tangent=(e1*dv2-e2*dv1)*reciprocal;
+        let bitangent=(e2*du1-e1*du2)*reciprocal;
+        if !tangent.is_finite() || !bitangent.is_finite() { continue; }
+        for index in [i0,i1,i2] {
+            tangent_sum[index]+=tangent;
+            bitangent_sum[index]+=bitangent;
+        }
+    }
+    let mut output=Vec::with_capacity(positions.len()*4);
+    for i in 0..positions.len() {
+        let normal=normals[i].normalized();
+        let projected=tangent_sum[i]-normal*normal.dot(tangent_sum[i]);
+        let tangent=if projected.length_squared()>1e-10 {
+            projected.normalized()
+        } else {
+            let axis=if normal.y.abs()<0.9 {
+                Vector3::new(0.0,1.0,0.0)
+            } else {
+                Vector3::new(1.0,0.0,0.0)
+            };
+            normal.cross(axis).normalized()
+        };
+        let handedness=if normal.cross(tangent).dot(bitangent_sum[i])<0.0{-1.0}else{1.0};
+        output.extend_from_slice(&[tangent.x,tangent.y,tangent.z,handedness]);
+    }
+    output
+}
+
+#[cfg(test)]
+mod road_tangent_tests {
+    use super::generate_surface_tangents;
+    use godot::builtin::{Vector2, Vector3};
+
+    #[test]
+    fn worker_tangents_are_finite_orthogonal_and_four_components_per_vertex() {
+        let positions=[
+            Vector3::new(0.0,0.0,0.0),
+            Vector3::new(1.0,0.0,0.0),
+            Vector3::new(0.0,0.0,1.0),
+        ];
+        let normals=[Vector3::new(0.0,1.0,0.0);3];
+        let uvs=[Vector2::new(0.0,0.0),Vector2::new(1.0,0.0),Vector2::new(0.0,1.0)];
+        let tangents=generate_surface_tangents(&positions,&normals,&uvs,&[0,1,2]);
+        assert_eq!(tangents.len(),12);
+        for tangent in tangents.chunks_exact(4) {
+            assert!(tangent.iter().all(|value|value.is_finite()));
+            assert!((tangent[1]).abs()<1e-5);
+            assert!((tangent[0]*tangent[0]+tangent[1]*tangent[1]+tangent[2]*tangent[2]-1.0).abs()<1e-5);
+            assert!(tangent[3].abs()==1.0);
+        }
+    }
+}
+
 struct RoadMeshData {
     asphalt_positions: Vec<Vector3>,
     asphalt_normals: Vec<Vector3>,
     asphalt_uvs: Vec<Vector2>,
     asphalt_indices: Vec<i32>,
+    asphalt_tangents: Vec<f32>,
     concrete_positions: Vec<Vector3>,
     concrete_normals: Vec<Vector3>,
     concrete_uvs: Vec<Vector2>,
     concrete_indices: Vec<i32>,
+    concrete_tangents: Vec<f32>,
     sidewalk_positions: Vec<Vector3>,
     sidewalk_normals: Vec<Vector3>,
     sidewalk_uvs: Vec<Vector2>,
     sidewalk_indices: Vec<i32>,
+    sidewalk_tangents: Vec<f32>,
     marking_positions: Vec<Vector3>,
     marking_normals: Vec<Vector3>,
     marking_uvs: Vec<Vector2>,
     marking_indices: Vec<i32>,
+    marking_tangents: Vec<f32>,
     yellow_marking_positions: Vec<Vector3>,
     yellow_marking_normals: Vec<Vector3>,
     yellow_marking_uvs: Vec<Vector2>,
     yellow_marking_indices: Vec<i32>,
+    yellow_marking_tangents: Vec<f32>,
     sidewalk_cap_positions: Vec<Vector3>,
     sidewalk_cap_normals: Vec<Vector3>,
     sidewalk_cap_uvs: Vec<Vector2>,
@@ -713,12 +789,22 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain) -> RoadMeshD
         }
 
 
+    let asphalt_tangents=generate_surface_tangents(&asphalt_positions,&asphalt_normals,&asphalt_uvs,&asphalt_indices);
+    let concrete_tangents=generate_surface_tangents(&concrete_positions,&concrete_normals,&concrete_uvs,&concrete_indices);
+    let sidewalk_tangents=generate_surface_tangents(&sidewalk_positions,&sidewalk_normals,&sidewalk_uvs,&sidewalk_indices);
+    let marking_tangents=generate_surface_tangents(&marking_positions,&marking_normals,&marking_uvs,&marking_indices);
+    let yellow_marking_tangents=generate_surface_tangents(&yellow_marking_positions,&yellow_marking_normals,&yellow_marking_uvs,&yellow_marking_indices);
     RoadMeshData {
-            asphalt_positions, asphalt_normals, asphalt_uvs, asphalt_indices,
-            concrete_positions, concrete_normals, concrete_uvs, concrete_indices,
-            sidewalk_positions, sidewalk_normals, sidewalk_uvs, sidewalk_indices,
-            marking_positions, marking_normals, marking_uvs, marking_indices,
-            yellow_marking_positions, yellow_marking_normals, yellow_marking_uvs, yellow_marking_indices,
+            asphalt_positions, asphalt_normals, asphalt_uvs, asphalt_indices, asphalt_tangents,
+            asphalt_tangents,
+            concrete_positions, concrete_normals, concrete_uvs, concrete_indices, concrete_tangents,
+            concrete_tangents,
+            sidewalk_positions, sidewalk_normals, sidewalk_uvs, sidewalk_indices, sidewalk_tangents,
+            sidewalk_tangents,
+            marking_positions, marking_normals, marking_uvs, marking_indices, marking_tangents,
+            marking_tangents,
+            yellow_marking_positions, yellow_marking_normals, yellow_marking_uvs, yellow_marking_indices, yellow_marking_tangents,
+            yellow_marking_tangents,
             sidewalk_cap_positions, sidewalk_cap_normals, sidewalk_cap_uvs, sidewalk_cap_indices,
     }
 }
@@ -729,22 +815,27 @@ fn road_mesh_data_to_dictionary(data: RoadMeshData) -> VarDictionary {
     out.set("asphalt_normals", &PackedVector3Array::from(data.asphalt_normals.as_slice()));
     out.set("asphalt_uvs", &PackedVector2Array::from(data.asphalt_uvs.as_slice()));
     out.set("asphalt_indices", &PackedInt32Array::from(data.asphalt_indices.as_slice()));
+    out.set("asphalt_tangents", &PackedFloat32Array::from(data.asphalt_tangents.as_slice()));
     out.set("concrete_positions", &PackedVector3Array::from(data.concrete_positions.as_slice()));
     out.set("concrete_normals", &PackedVector3Array::from(data.concrete_normals.as_slice()));
     out.set("concrete_uvs", &PackedVector2Array::from(data.concrete_uvs.as_slice()));
     out.set("concrete_indices", &PackedInt32Array::from(data.concrete_indices.as_slice()));
+    out.set("concrete_tangents", &PackedFloat32Array::from(data.concrete_tangents.as_slice()));
     out.set("sidewalk_positions", &PackedVector3Array::from(data.sidewalk_positions.as_slice()));
     out.set("sidewalk_normals", &PackedVector3Array::from(data.sidewalk_normals.as_slice()));
     out.set("sidewalk_uvs", &PackedVector2Array::from(data.sidewalk_uvs.as_slice()));
     out.set("sidewalk_indices", &PackedInt32Array::from(data.sidewalk_indices.as_slice()));
+    out.set("sidewalk_tangents", &PackedFloat32Array::from(data.sidewalk_tangents.as_slice()));
     out.set("marking_positions", &PackedVector3Array::from(data.marking_positions.as_slice()));
     out.set("marking_normals", &PackedVector3Array::from(data.marking_normals.as_slice()));
     out.set("marking_uvs", &PackedVector2Array::from(data.marking_uvs.as_slice()));
     out.set("marking_indices", &PackedInt32Array::from(data.marking_indices.as_slice()));
+    out.set("marking_tangents", &PackedFloat32Array::from(data.marking_tangents.as_slice()));
     out.set("yellow_marking_positions", &PackedVector3Array::from(data.yellow_marking_positions.as_slice()));
     out.set("yellow_marking_normals", &PackedVector3Array::from(data.yellow_marking_normals.as_slice()));
     out.set("yellow_marking_uvs", &PackedVector2Array::from(data.yellow_marking_uvs.as_slice()));
     out.set("yellow_marking_indices", &PackedInt32Array::from(data.yellow_marking_indices.as_slice()));
+    out.set("yellow_marking_tangents", &PackedFloat32Array::from(data.yellow_marking_tangents.as_slice()));
     out.set("sidewalk_cap_positions", &PackedVector3Array::from(data.sidewalk_cap_positions.as_slice()));
     out.set("sidewalk_cap_normals", &PackedVector3Array::from(data.sidewalk_cap_normals.as_slice()));
     out.set("sidewalk_cap_uvs", &PackedVector2Array::from(data.sidewalk_cap_uvs.as_slice()));
