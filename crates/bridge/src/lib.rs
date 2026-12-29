@@ -1154,7 +1154,9 @@ impl CityBridge {
             Ok(s) => {
                 godot_print!("bridge: loaded {} civs from {}", s.civs(), path);
                 self.sim = Some(s);
-                self.road_mesh_requested_revision = u32::MAX;
+                self.road_mesh_requested_revision = u64::MAX;
+                self.road_mesh_seen_roads_revision.set(u32::MAX);
+                self.road_mesh_seen_terrain_revision.set(u32::MAX);
                 self.road_mesh_chunk_signatures.clear();
                 self.road_mesh_pending_result = None;
                 self.loaded_path = Some(path);
@@ -1532,9 +1534,7 @@ impl CityBridge {
 
     #[func]
     fn acknowledge_road_mesh_chunk_removed(&mut self, revision: i64, chunk_x: i32, chunk_z: i32) {
-        let current=self.sim.as_ref().map(|sim|
-            (((sim.roads.geometry_revision as u64)<<32)|sim.terrain.revision as u64) as i64
-        ).unwrap_or(0);
+        let current=if self.sim.is_some(){self.current_road_mesh_revision() as i64}else{0};
         if current!=revision{return;}
         self.road_mesh_chunk_signatures.remove(&(chunk_x,chunk_z));
     }
