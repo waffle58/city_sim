@@ -182,12 +182,20 @@ fn append_marking_pattern(
 }
 
 fn curb_profile_point(t: f32) -> (f32, f32) {
-    // Rounded curb face: move outward early, then rise into the sidewalk.
-    // This is shared by approach curbs and junction returns.
+    // The lower bevel rolls roadward before rising into the sidewalk.
     let angle = t.clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2;
-    (angle.sin(), 1.0 - angle.cos())
+    (1.0 - angle.cos(), angle.sin())
 }
 
+#[cfg(test)]
+mod curb_profile_tests {
+ use super::curb_profile_point;
+ #[test] fn rounded_curb_profile_rolls_roadward_before_reaching_sidewalk(){
+  let a=curb_profile_point(0.0);let m=curb_profile_point(0.5);let b=curb_profile_point(1.0);
+  assert!(a.0.abs()<1e-6&&a.1.abs()<1e-6);assert!(m.0<0.5&&m.1>0.5);
+  assert!((b.0-1.0).abs()<1e-6&&(b.1-1.0).abs()<1e-6);
+ }
+}
 fn append_curb_strip(
     roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32,
     start: f32, end: f32, inner_offset: f32, outer_offset: f32,
@@ -1282,25 +1290,15 @@ impl CityBridge {
                     let v=|p:[f32;3],lift:f32|Vector3::new(p[0],p[1]+ROAD_OFFSET_Y+lift,p[2]);
                     for i in 1..corner.road.len(){
                         let (r0,r1)=(corner.road[i-1],corner.road[i]);
+                        let (c0,c1)=(corner.curb_inner[i-1],corner.curb_inner[i]);
                         let (a0,a1)=(corner.walk_inner[i-1],corner.walk_inner[i]);
                         let (b0,b1)=(corner.walk_outer[i-1],corner.walk_outer[i]);
-                        // Build a shaped curb profile instead of a flat vertical slab.
-                        // The lower edge is pulled toward the roadway by the configured
-                        // curb width; the upper bevel rounds into the sidewalk surface.
-                        let curb_base = |road:[f32;3], inner:[f32;3]| {
-                            let dx=road[0]-inner[0]; let dz=road[2]-inner[2];
-                            let distance=(dx*dx+dz*dz).sqrt();
-                            let inset=corner.curb_width.min(distance*0.8);
-                            let scale=if distance>1e-5 {inset/distance}else{0.0};
-                            [inner[0]+dx*scale,inner[1],inner[2]+dz*scale]
-                        };
-                        let c0=curb_base(r0,a0); let c1=curb_base(r1,a1);
                         // Asphalt owns the apron up to the curb's road-side foot;
                         // it must not continue underneath the bevel or sidewalk.
                         push_quad(&mut asphalt_positions,&mut asphalt_normals,&mut asphalt_uvs,&mut asphalt_indices,
                             [v(r0,0.002),v(r1,0.002),v(c1,0.002),v(c0,0.002)]);
                         // Use the same rounded cross-section as straight-road curbs.
-                        // The arc bulges toward the sidewalk before rising to its top.
+                        // The explicit curb-foot path matches each approach cross-section.
                         const PROFILE_STEPS: usize = 8;
                         for step in 0..PROFILE_STEPS {
                             let (x0,y0)=curb_profile_point(step as f32/PROFILE_STEPS as f32);
