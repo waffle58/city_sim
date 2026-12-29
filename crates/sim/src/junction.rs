@@ -188,7 +188,7 @@ mod boundary_tests {
         let east=roads.add_node([40.0,0.0]);
         let north=roads.add_node([0.0,40.0]);
         let west=roads.add_node([-40.0,0.0]);
-        roads.add_segment(center,east,0).unwrap();
+        roads.add_curved_segment(center,east,0,[15.0,25.0],[30.0,15.0]).unwrap();
         roads.add_segment(center,north,0).unwrap();
         roads.add_segment(center,west,0).unwrap();
         let terrain=Terrain::default_world();
@@ -200,8 +200,15 @@ mod boundary_tests {
             let b=&arms[(index+1)%arms.len()];
             let start=corner.curb_inner.first().unwrap();
             let end=corner.curb_inner.last().unwrap();
-            let expected_start=a.point(a.curb_plus);
-            let expected_end=b.point(-b.curb_minus);
+            let expected_from_frame=|arm:&Arm,offset:f32|{
+                let segment=roads.get_segment(arm.seg).unwrap();
+                let distance=if segment.a==center{arm.trim}else{segment.length-arm.trim};
+                let (center_pos,_tangent,left,miter_scale)=roads.cross_section_frame(arm.seg,distance);
+                let arm_left=if segment.a==center{left}else{mul(left,-1.0)};
+                add(center_pos,mul(arm_left,offset*miter_scale))
+            };
+            let expected_start=expected_from_frame(a,a.curb_plus);
+            let expected_end=expected_from_frame(b,-b.curb_minus);
             assert!((start[0]-expected_start[0]).abs()<1e-4);
             assert!((start[2]-expected_start[1]).abs()<1e-4);
             assert!((end[0]-expected_end[0]).abs()<1e-4);
