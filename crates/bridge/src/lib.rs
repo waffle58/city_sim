@@ -912,7 +912,7 @@ fn road_mesh_data_to_dictionary(data: RoadMeshData) -> VarDictionary {
 
 fn run_road_mesh_worker(
     requests: std::sync::mpsc::Receiver<RoadMeshJob>,
-    results: std::sync::mpsc::Sender<RoadMeshResult>,
+    results: std::sync::mpsc::SyncSender<RoadMeshResult>,
 ) {
     use std::sync::mpsc::TryRecvError;
     while let Ok(mut job) = requests.recv() {
