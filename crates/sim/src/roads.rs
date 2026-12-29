@@ -1084,6 +1084,23 @@ fn stale_spatial_revision()->Cell<u32>{Cell::new(u32::MAX)}
         (p, tangent)
     }
 
+    /// Shared cross-section frame for road strips and junction returns.
+    /// Keeping the miter direction/scale here guarantees their mouth vertices coincide.
+    pub fn cross_section_frame(&self, seg_id:u32, distance:f32)->([f32;2],[f32;2],[f32;2],f32){
+        let (center,tangent)=self.centerline_at(seg_id,distance);
+        let (_,prev_tangent)=self.centerline_at(seg_id,(distance-0.2).max(0.0));
+        let (_,next_tangent)=self.centerline_at(seg_id,distance+0.2);
+        let prev_left=[-prev_tangent[1],prev_tangent[0]];
+        let next_left=[-next_tangent[1],next_tangent[0]];
+        let mx=prev_left[0]+next_left[0];
+        let my=prev_left[1]+next_left[1];
+        let length=(mx*mx+my*my).sqrt();
+        let left=if length>1e-5{[mx/length,my/length]}else{[-tangent[1],tangent[0]]};
+        let dot=(left[0]*-tangent[1]+left[1]*tangent[0]).abs();
+        let scale=if dot>0.35{(1.0/dot).min(2.0)}else{1.0};
+        (center,tangent,left,scale)
+    }
+
     pub fn height_at_distance(&self, seg_id: u32, d: f32, terrain: &Terrain) -> f32 {
         let Some(seg) = self.get_segment(seg_id) else { return 0.0; };
         let t = if seg.length > 0.0 { (d / seg.length).clamp(0.0, 1.0) } else { 0.0 };
