@@ -1255,8 +1255,8 @@ fn stale_spatial_revision()->Cell<u32>{Cell::new(u32::MAX)}
 
         let end=[origin[0]+dx*max_range,origin[1]+dy*max_range];
         let candidates=self.segment_candidates_aabb(
-            [origin[0].min(end[0]),origin[1].min(end[1])],
-            [origin[0].max(end[0]),origin[1].max(end[1])]);
+            [origin[0].min(end[0])-0.5,origin[1].min(end[1])-0.5],
+            [origin[0].max(end[0])+0.5,origin[1].max(end[1])+0.5]);
         for seg_id in candidates {
             let Some(seg)=self.get_segment(seg_id) else{continue;};
             if seg.samples.len() < 2 { continue; }
@@ -1405,7 +1405,15 @@ fn stale_spatial_revision()->Cell<u32>{Cell::new(u32::MAX)}
         let mut crossings = Vec::new();
         if new_samples.len() < 2 { return crossings; }
         let new_total = *new_sample_dist.last().unwrap_or(&0.0);
-        for seg in &self.segments {
+        // Both baked polylines have <= 0.25 m sample spacing. A half-metre
+        // candidate radius is conservative for detecting every crossing while
+        // avoiding comparisons against unrelated roads across the whole city.
+        let mut candidate_ids = HashSet::new();
+        for &sample in new_samples {
+            candidate_ids.extend(self.segment_candidates(sample, 0.5));
+        }
+        for seg_id in candidate_ids {
+            let Some(seg) = self.get_segment(seg_id) else { continue; };
             if seg.samples.len() < 2 { continue; }
             for i in 0..new_samples.len() - 1 {
                 let p1 = new_samples[i];
@@ -1497,7 +1505,12 @@ fn stale_spatial_revision()->Cell<u32>{Cell::new(u32::MAX)}
     }
 
     fn has_collinear_overlap(&self, samples: &[[f32; 2]]) -> bool {
-        for existing in &self.segments {
+        let mut candidate_ids = HashSet::new();
+        for &sample in samples {
+            candidate_ids.extend(self.segment_candidates(sample, 0.5));
+        }
+        for segment_id in candidate_ids {
+            let Some(existing) = self.get_segment(segment_id) else { continue; };
             for p in samples.windows(2) {
                 for q in existing.samples.windows(2) {
                     if Self::line_segments_overlap(p[0], p[1], q[0], q[1]) {
