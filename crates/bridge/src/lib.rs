@@ -31,6 +31,31 @@ fn push_quad(positions:&mut Vec<Vector3>,normals:&mut Vec<Vector3>,uvs:&mut Vec<
  indices.extend_from_slice(&[base,base+1,base+2,base,base+2,base+3]);
 }
 
+fn push_quad_uv(
+    positions:&mut Vec<Vector3>,normals:&mut Vec<Vector3>,uvs:&mut Vec<Vector2>,
+    indices:&mut Vec<i32>,mut q:[Vector3;4],mut quad_uv:[Vector2;4],
+){
+    let mut n=(q[2]-q[0]).cross(q[3]-q[1]);
+    if !n.is_finite()||n.length_squared()<=1e-10{return;}
+    if n.y>1e-5{q.swap(1,3);quad_uv.swap(1,3);n=-n;}
+    let base=positions.len() as i32;
+    let normal=if n.y < -1e-5{-n.normalized()}else{n.normalized()};
+    for i in 0..4{positions.push(q[i]);normals.push(normal);uvs.push(quad_uv[i]);}
+    indices.extend_from_slice(&[base,base+1,base+2,base,base+2,base+3]);
+}
+
+fn push_quad_with_normals_uv(
+    positions:&mut Vec<Vector3>,normals:&mut Vec<Vector3>,uvs:&mut Vec<Vector2>,
+    indices:&mut Vec<i32>,mut q:[Vector3;4],mut vertex_normals:[Vector3;4],mut quad_uv:[Vector2;4],
+){
+    let face=(q[2]-q[0]).cross(q[3]-q[1]);
+    if !face.x.is_finite()||!face.y.is_finite()||!face.z.is_finite()||face.length_squared()<=1e-10{return;}
+    if face.y>1e-5{q.swap(1,3);vertex_normals.swap(1,3);quad_uv.swap(1,3);}
+    let base=positions.len() as i32;
+    for i in 0..4{positions.push(q[i]);normals.push(vertex_normals[i].normalized());uvs.push(quad_uv[i]);}
+    indices.extend_from_slice(&[base,base+1,base+2,base,base+2,base+3]);
+}
+
 fn push_quad_with_normals(
     positions:&mut Vec<Vector3>,normals:&mut Vec<Vector3>,uvs:&mut Vec<Vector2>,
     indices:&mut Vec<i32>,mut q:[Vector3;4],mut vertex_normals:[Vector3;4],
@@ -136,6 +161,30 @@ fn append_lane_arrow_marking(
 }
 
 
+fn full_dash_intervals(start:f32,end:f32,dash_length:f32,period:f32)->Vec<(f32,f32)>{
+    if !start.is_finite()||!end.is_finite()||!dash_length.is_finite()||!period.is_finite()
+        || end<=start||dash_length<=0.0||period<=0.0{return Vec::new();}
+    let mut intervals=Vec::new();
+    let mut dash=(start/period).ceil()*period;
+    while dash+dash_length<=end{
+        if dash>=start{intervals.push((dash,dash+dash_length));}
+        dash+=period;
+    }
+    intervals
+}
+
+#[cfg(test)]
+mod marking_pattern_tests{
+    use super::full_dash_intervals;
+    #[test]
+    fn clipped_dash_fragments_are_omitted_without_resetting_phase(){
+        assert!(full_dash_intervals(0.1,5.9,3.0,6.0).is_empty());
+        assert_eq!(full_dash_intervals(0.0,9.0,3.0,6.0),vec![(0.0,3.0),(6.0,9.0)]);
+        assert_eq!(full_dash_intervals(3.1,15.0,3.0,6.0),vec![(6.0,9.0),(12.0,15.0)]);
+        assert!(full_dash_intervals(6.01,8.99,3.0,6.0).is_empty());
+    }
+}
+
 fn append_marking_pattern(
     roads: &sim::Roads, terrain: &sim::Terrain, seg_id: u32,
     start: f32, end: f32, offset: f32, half_width: f32, style: &str,
@@ -178,11 +227,8 @@ fn append_marking_pattern(
             append(start, end, offset + 0.11);
         }
         "dashed" => {
-            let mut d = start;
-            while d < end {
-                let dash_end = (d + 3.0).min(end);
-                append(d, dash_end, offset);
-                d += 6.0;
+            for (dash_start,dash_end) in full_dash_intervals(start,end,3.0,6.0){
+                append(dash_start,dash_end,offset);
             }
         }
         _ => {}
@@ -717,8 +763,11 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
 
             // Keep the marking geometry independent from asphalt. A profile
             // chooses style and color for each marking family.
-            let line_start = geometry_start;
-            let line_end = geometry_end;
+            // A shallow two-arm bend owns a small shared patch, but its lane/edge
+            // markings remain continuous across that patch instead of stopping
+            // at the patch mouth like markings at a branching intersection.
+            let line_start = if road_trim_nodes.contains(&seg.a) && roads.is_shallow_two_arm_bend(seg.a) { 0.0 } else { geometry_start };
+            let line_end = if road_trim_nodes.contains(&seg.b) && roads.is_shallow_two_arm_bend(seg.b) { seg.length } else { geometry_end };
             macro_rules! add_marking {
                 ($style:expr, $color:expr, $offset:expr, $half:expr) => {{
                     if $color == "yellow" {
@@ -767,11 +816,35 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
         // the approach trims above. This keeps the road/patch handoff atomic.
         for corner in junction_corners {
                     let v=|p:[f32;3],lift:f32|Vector3::new(p[0],p[1]+ROAD_OFFSET_Y+lift,p[2]);
+                    let distance_xz=|a:[f32;3],b:[f32;3]|((b[0]-a[0]).powi(2)+(b[2]-a[2]).powi(2)).sqrt();
+                    let curb_total:f32=corner.curb_inner.windows(2).map(|pair|distance_xz(pair[0],pair[1])).sum::<f32>().max(0.001);
+                    let sidewalk_total:f32=corner.walk_inner.windows(2).map(|pair|distance_xz(pair[0],pair[1])).sum::<f32>().max(0.001);
+                    let mut curb_distance=0.0f32;
+                    let mut sidewalk_distance=0.0f32;
                     for i in 1..corner.road.len(){
                         let (r0,r1)=(corner.road[i-1],corner.road[i]);
                         let (c0,c1)=(corner.curb_inner[i-1],corner.curb_inner[i]);
                         let (a0,a1)=(corner.walk_inner[i-1],corner.walk_inner[i]);
                         let (b0,b1)=(corner.walk_outer[i-1],corner.walk_outer[i]);
+                        let curb_t0=curb_distance/curb_total;
+                        curb_distance+=distance_xz(c0,c1);
+                        let curb_t1=curb_distance/curb_total;
+                        let walk_t0=sidewalk_distance/sidewalk_total;
+                        sidewalk_distance+=distance_xz(a0,a1);
+                        let walk_t1=sidewalk_distance/sidewalk_total;
+                        let lerp=|a:f32,b:f32,t:f32|a+(b-a)*t;
+                        let curb_v0=lerp(corner.curb_start_v,corner.curb_end_v,curb_t0);
+                        let curb_v1=lerp(corner.curb_start_v,corner.curb_end_v,curb_t1);
+                        let walk_v0=lerp(corner.walk_start_v,corner.walk_end_v,walk_t0);
+                        let walk_v1=lerp(corner.walk_start_v,corner.walk_end_v,walk_t1);
+                        let curb_inner_u0=lerp(corner.curb_start_inner_u,corner.curb_end_inner_u,curb_t0);
+                        let curb_outer_u0=lerp(corner.curb_start_outer_u,corner.curb_end_outer_u,curb_t0);
+                        let curb_inner_u1=lerp(corner.curb_start_inner_u,corner.curb_end_inner_u,curb_t1);
+                        let curb_outer_u1=lerp(corner.curb_start_outer_u,corner.curb_end_outer_u,curb_t1);
+                        let walk_inner_u0=lerp(corner.walk_start_inner_u,corner.walk_end_inner_u,walk_t0);
+                        let walk_outer_u0=lerp(corner.walk_start_outer_u,corner.walk_end_outer_u,walk_t0);
+                        let walk_inner_u1=lerp(corner.walk_start_inner_u,corner.walk_end_inner_u,walk_t1);
+                        let walk_outer_u1=lerp(corner.walk_start_outer_u,corner.walk_end_outer_u,walk_t1);
                         // Asphalt owns the apron up to the curb's road-side foot;
                         // it must not continue underneath the bevel or sidewalk.
                         push_quad(&mut asphalt_positions,&mut asphalt_normals,&mut asphalt_uvs,&mut asphalt_indices,
@@ -803,17 +876,27 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                             };
                             let t0=step as f32/PROFILE_STEPS as f32;
                             let t1=(step+1) as f32/PROFILE_STEPS as f32;
-                            push_quad_with_normals(
+                            let profile_u0=curb_inner_u0+(curb_outer_u0-curb_inner_u0)*x0;
+                            let profile_u1=curb_inner_u0+(curb_outer_u0-curb_inner_u0)*x1;
+                            let profile_u0_end=curb_inner_u1+(curb_outer_u1-curb_inner_u1)*x0;
+                            let profile_u1_end=curb_inner_u1+(curb_outer_u1-curb_inner_u1)*x1;
+                            push_quad_with_normals_uv(
                                 &mut concrete_positions,&mut concrete_normals,&mut concrete_uvs,&mut concrete_indices,
                                 [p00v,p01v,p11v,p10v],
                                 [
                                     profile_normal(c0,a0,curb_height0,t0),profile_normal(c1,a1,curb_height1,t0),
                                     profile_normal(c1,a1,curb_height1,t1),profile_normal(c0,a0,curb_height0,t1),
                                 ],
+                                [Vector2::new(lerp(curb_v0,walk_v0,y0),profile_u0),
+                                 Vector2::new(lerp(curb_v1,walk_v1,y0),profile_u0_end),
+                                 Vector2::new(lerp(curb_v1,walk_v1,y1),profile_u1_end),
+                                 Vector2::new(lerp(curb_v0,walk_v0,y1),profile_u1)],
                             );
                         }
-                        push_quad(&mut sidewalk_positions,&mut sidewalk_normals,&mut sidewalk_uvs,&mut sidewalk_indices,
-                            [v(a0,curb_height0),v(a1,curb_height1),v(b1,curb_height1),v(b0,curb_height0)]);
+                        push_quad_uv(&mut sidewalk_positions,&mut sidewalk_normals,&mut sidewalk_uvs,&mut sidewalk_indices,
+                            [v(a0,curb_height0),v(a1,curb_height1),v(b1,curb_height1),v(b0,curb_height0)],
+                            [Vector2::new(walk_inner_u0,walk_v0),Vector2::new(walk_inner_u1,walk_v1),
+                             Vector2::new(walk_outer_u1,walk_v1),Vector2::new(walk_outer_u0,walk_v0)]);
                     }
         }
         for triangle in junction_triangles {

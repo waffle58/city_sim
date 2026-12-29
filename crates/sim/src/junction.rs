@@ -4,7 +4,7 @@ use crate::terrain::Terrain;
 
 const CORNER_RADIUS: f32 = 3.0;
 const MAX_TRIM_SHARE: f32 = 0.55;
-const BEND_MIN_DEGREES: f32 = 5.0;
+const BEND_MIN_DEGREES: f32 = 0.25;
 const CORNER_STEPS: usize = 8;
 const LANE_STEPS: usize = 12;
 type P = [f32; 2];
@@ -28,6 +28,12 @@ impl Arm{fn point(&self,o:f32)->P{add(self.mouth,mul(self.mouth_left,o*self.mout
 pub struct JunctionCorner{
  pub road:Vec<[f32;3]>, pub curb_inner:Vec<[f32;3]>, pub walk_inner:Vec<[f32;3]>, pub walk_outer:Vec<[f32;3]>,
  pub curb_height:f32, pub curb_height_end:f32,
+ pub curb_start_v:f32, pub curb_end_v:f32,
+ pub curb_start_inner_u:f32, pub curb_start_outer_u:f32,
+ pub curb_end_inner_u:f32, pub curb_end_outer_u:f32,
+ pub walk_start_v:f32, pub walk_end_v:f32,
+ pub walk_start_inner_u:f32, pub walk_start_outer_u:f32,
+ pub walk_end_inner_u:f32, pub walk_end_outer_u:f32,
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Turn{Left,Through,Right}
@@ -200,6 +206,58 @@ mod boundary_tests {
 
 
     #[test]
+    fn near_straight_bend_threshold_rejects_only_numerical_noise(){
+        let mut roads=Roads::default();
+        let west=roads.add_node([-30.0,0.0]);
+        let bend=roads.add_node([0.0,0.0]);
+        let angle=0.5f32.to_radians();
+        let east=roads.add_node([30.0*angle.cos(),30.0*angle.sin()]);
+        roads.add_segment(west,bend,0).unwrap();
+        roads.add_segment(bend,east,0).unwrap();
+        assert!(roads.junction_outline(bend).is_some(),"a visible shallow bend needs a shared patch");
+
+        let mut almost_straight=Roads::default();
+        let west=almost_straight.add_node([-30.0,0.0]);
+        let bend=almost_straight.add_node([0.0,0.0]);
+        let angle=0.1f32.to_radians();
+        let east=almost_straight.add_node([30.0*angle.cos(),30.0*angle.sin()]);
+        almost_straight.add_segment(west,bend,0).unwrap();
+        almost_straight.add_segment(bend,east,0).unwrap();
+        assert!(almost_straight.junction_outline(bend).is_none(),
+            "sub-threshold directional noise should not create a patch");
+    }
+
+    #[test]
+    fn near_straight_join_does_not_trigger_long_sidewalk_runout(){
+        let mut roads=Roads::default();
+        let west=roads.add_node([-30.0,0.0]);
+        let bend=roads.add_node([0.0,0.0]);
+        let angle=2.0f32.to_radians();
+        let east=roads.add_node([30.0*angle.cos(),30.0*angle.sin()]);
+        let segment=roads.add_segment(west,bend,0).unwrap();
+        roads.add_segment(bend,east,0).unwrap();
+        let road_trim=roads.junction_trim_distance(bend,segment).unwrap();
+        let sidewalk_trim=roads.junction_sidewalk_trim_distance(bend,segment,0).unwrap();
+        assert!((road_trim-sidewalk_trim).abs()<1e-5,
+            "shallow continuous bends should not consume long sidewalk run-outs");
+    }
+
+    #[test]
+    fn shallow_two_arm_bend_is_distinguished_from_full_intersections(){
+        let mut roads=Roads::default();
+        let west=roads.add_node([-30.0,0.0]);
+        let bend=roads.add_node([0.0,0.0]);
+        let angle=2.0f32.to_radians();
+        let east=roads.add_node([30.0*angle.cos(),30.0*angle.sin()]);
+        roads.add_segment(west,bend,0).unwrap();
+        roads.add_segment(bend,east,0).unwrap();
+        assert!(roads.is_shallow_two_arm_bend(bend));
+        let branch=roads.add_node([0.0,30.0]);
+        roads.add_segment(bend,branch,0).unwrap();
+        assert!(!roads.is_shallow_two_arm_bend(bend));
+    }
+
+    #[test]
     fn junction_curb_foot_matches_each_approach_cross_section_endpoint() {
         let mut roads=Roads::default();
         let center=roads.add_node([0.0,0.0]);
@@ -320,6 +378,23 @@ mod boundary_tests {
 }
 
 impl Roads{
+ /// True for a two-arm bend that receives a small shared surface patch rather
+ /// than a branch intersection. The bridge keeps its road markings continuous
+ /// through this narrow bend class.
+ pub fn is_shallow_two_arm_bend(&self,node_id:u32)->bool{
+  let neighbors=self.neighbors(node_id);
+  if neighbors.len()!=2{return false;}
+  let mut directions=Vec::with_capacity(2);
+  for (_,segment_id) in neighbors{
+   let Some(segment)=self.get_segment(segment_id)else{return false;};
+   let at_a=segment.a==node_id;
+   let (_,tangent)=self.centerline_at(segment_id,if at_a{0.0}else{segment.length});
+   directions.push(if at_a{tangent}else{mul(tangent,-1.0)});
+  }
+  let angle=(-dot(directions[0],directions[1])).clamp(-1.0,1.0).acos().to_degrees();
+  angle>=BEND_MIN_DEGREES&&angle<5.0
+ }
+
  fn solve_junction(&self,node_id:u32,terrain:Option<&Terrain>)->Option<(Vec<Arm>,f32)>{
   let node=self.get_node(node_id)?.pos; let neighbors=self.neighbors(node_id);
   if neighbors.len()<2{return None;}
@@ -370,7 +445,7 @@ impl Roads{
    let angle=dot(arms[i].dir,arms[j].dir).clamp(-1.0,1.0).acos().to_degrees();
    let width_a=(arms[i].walk_plus.1-arms[i].walk_plus.0).abs();
    let width_b=(arms[j].walk_minus.1-arms[j].walk_minus.0).abs();
-   if angle<30.0 && width_a>1e-3 && width_b>1e-3{
+   if angle>=5.0 && angle<30.0 && width_a>1e-3 && width_b>1e-3{
     // A shallow approach needs a full-width tangent-based run-out to open the inside corner.
     // Cap each side independently so short approaches cannot be consumed.
     let requested_extra=shallow_sidewalk_extra(width_a,width_b,angle);
@@ -466,12 +541,26 @@ pub fn junction_triangles(&self,node_id:u32,terrain:&Terrain)->Option<Vec<Juncti
    if a.walk_plus.1-a.walk_plus.0<=1e-3||b.walk_minus.1-b.walk_minus.0<=1e-3{continue;}
    let a_walk=shifted_arm_with_frame(self,terrain,node_id,a,(a.walk_plus_trim-a.trim).max(0.0));
    let b_walk=shifted_arm_with_frame(self,terrain,node_id,b,(b.walk_minus_trim-b.trim).max(0.0));
+   let segment_a=self.get_segment(a.seg)?;
+   let segment_b=self.get_segment(b.seg)?;
+   let a_at_a=segment_a.a==node_id;
+   let b_at_a=segment_b.a==node_id;
+   let a_sign=if a_at_a{1.0}else{-1.0};
+   let b_sign=if b_at_a{-1.0}else{1.0};
    out.push(JunctionCorner{
     road:corner_curve(a,a.plus,b,b.minus),
     curb_inner:corner_curve(a,a.curb_plus,b,b.curb_minus),
     walk_inner:sidewalk_curve(&a_walk,a.walk_plus.0,&b_walk,b.walk_minus.0),
     walk_outer:sidewalk_curve(&a_walk,a.walk_plus.1,&b_walk,b.walk_minus.1),
     curb_height:pa.curb_height,curb_height_end:pb.curb_height,
+    curb_start_v:if a_at_a{a.trim}else{segment_a.length-a.trim},
+    curb_end_v:if b_at_a{segment_b.length-b.trim}else{b.trim},
+    curb_start_inner_u:a_sign*a.curb_plus,curb_start_outer_u:a_sign*a.walk_plus.0,
+    curb_end_inner_u:b_sign*b.curb_minus,curb_end_outer_u:b_sign*b.walk_minus.0,
+    walk_start_v:if a_at_a{a.walk_plus_trim}else{segment_a.length-a.walk_plus_trim},
+    walk_end_v:if b_at_a{segment_b.length-b.walk_minus_trim}else{b.walk_minus_trim},
+    walk_start_inner_u:a_sign*a.walk_plus.0,walk_start_outer_u:a_sign*a.walk_plus.1,
+    walk_end_inner_u:b_sign*b.walk_minus.0,walk_end_outer_u:b_sign*b.walk_minus.1,
    });
   }
   Some(out)

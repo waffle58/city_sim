@@ -2,6 +2,16 @@
 
 This is the authoritative forward plan. Historical release notes remain archived below; the active 0.04 sequence takes precedence where older notes conflict.
 
+## Current PR work
+
+### PR 124 (in progress): `0.04-22-124-RoadJoinTextureFixes-PreAlpha` — Shallow road joins and junction texture continuity
+- Generate a shared two-arm bend patch for shallow but visible directional changes while keeping exact/nearly exact collinear joins as ordinary continuous roads. Validate below, at, and above the 0.25-degree cutoff, including asymmetric profiles, curved approaches, mild grades, and short segments.
+- Keep asphalt, curb, and sidewalk boundaries owned by the same sampled connection geometry. Confirm no triangular wedges, overlaps, z-fighting, or sidewalk/curb discontinuities.
+- Preserve road edge and lane markings through shallow two-arm bends without applying branch-intersection marking rules. Verify dashed phase behavior at both ends of the bend.
+- Use curve-following metric UVs for junction sidewalks and rounded curb faces, with stable across-surface orientation and consistent tiling at approach mouths. Preserve curb profile subdivisions and shape.
+- Keep dashed phase anchored to segment origin and omit any dashed interval clipped by junction trimming. Validate trim intersections at dash starts, dash ends, and dash middles; verify solid/double markings are unchanged.
+- Run focused regression tests, `cargo test --workspace`, bridge/GDExtension build, Godot 4.7.2 parse/runtime, and visual checks before merge.
+
 ## Release numbering and bookkeeping
 
 - Release identifier format: `VERSION-RELEASE_PR-GITHUB_PR-PreAlpha`.
