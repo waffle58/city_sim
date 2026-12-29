@@ -14,7 +14,7 @@ const MARKING_MATERIAL_PATH := "res://assets/road/materials/markings/default/mat
 const YELLOW_MARKING_MATERIAL_PATH := "res://assets/road/materials/markings/yellow/material.tres"
 
 var last_rev := -1
-var mesh_instance: MeshInstance3D
+var chunk_instances: Dictionary = {}
 var asphalt_material: Material
 var concrete_material: Material
 var marking_material: Material
@@ -22,8 +22,6 @@ var yellow_marking_material: Material
 var sidewalk_cap_material: Material
 
 func _ready() -> void:
-	mesh_instance = MeshInstance3D.new()
-	add_child(mesh_instance)
 
 	asphalt_material = load(ASPHALT_MATERIAL_PATH) as Material
 	concrete_material = load(CONCRETE_MATERIAL_PATH) as Material
@@ -112,27 +110,54 @@ func _add_surface(mesh: ArrayMesh, data: Dictionary, prefix: String, material: M
 func _rebuild_profiled(data: Dictionary) -> void:
 	var started_usec := Time.get_ticks_usec()
 	var worker_ms: float = float(data.get("worker_ms", 0.0))
-	var mesh := ArrayMesh.new()
-	_add_surface(mesh, data, "asphalt", asphalt_material)
-	_add_surface(mesh, data, "concrete", concrete_material)
-	_add_surface(mesh, data, "sidewalk", concrete_material)
-	_add_surface(mesh, data, "sidewalk_cap", sidewalk_cap_material)
-	_add_surface(mesh, data, "marking", marking_material)
-	_add_surface(mesh, data, "yellow_marking", yellow_marking_material)
-	var built_usec := Time.get_ticks_usec()
-	mesh_instance.mesh = mesh if mesh.get_surface_count() > 0 else null
-	var assigned_usec := Time.get_ticks_usec()
 	var vertex_count := 0
 	var index_count := 0
-	for prefix in ["asphalt", "concrete", "sidewalk", "sidewalk_cap", "marking", "yellow_marking"]:
-		vertex_count += (data.get(prefix + "_positions", PackedVector3Array()) as PackedVector3Array).size()
-		index_count += (data.get(prefix + "_indices", PackedInt32Array()) as PackedInt32Array).size()
+	var changed_count := 0
+	var chunks: Array = data.get("chunks", [])
+	for chunk_data in chunks:
+		var chunk_key := Vector2i(int(chunk_data.get("chunk_x", 0)), int(chunk_data.get("chunk_z", 0)))
+		var mesh := ArrayMesh.new()
+		_add_surface(mesh, chunk_data, "asphalt", asphalt_material)
+		_add_surface(mesh, chunk_data, "concrete", concrete_material)
+		_add_surface(mesh, chunk_data, "sidewalk", concrete_material)
+		_add_surface(mesh, chunk_data, "sidewalk_cap", sidewalk_cap_material)
+		_add_surface(mesh, chunk_data, "marking", marking_material)
+		_add_surface(mesh, chunk_data, "yellow_marking", yellow_marking_material)
+		for prefix in ["asphalt", "concrete", "sidewalk", "sidewalk_cap", "marking", "yellow_marking"]:
+			vertex_count += (chunk_data.get(prefix + "_positions", PackedVector3Array()) as PackedVector3Array).size()
+			index_count += (chunk_data.get(prefix + "_indices", PackedInt32Array()) as PackedInt32Array).size()
+		if mesh.get_surface_count() == 0:
+			_remove_chunk(chunk_key)
+			continue
+		var instance: MeshInstance3D = chunk_instances.get(chunk_key)
+		if instance == null:
+			instance = MeshInstance3D.new()
+			instance.name = "RoadChunk_%d_%d" % [chunk_key.x, chunk_key.y]
+			add_child(instance)
+			chunk_instances[chunk_key] = instance
+		instance.mesh = mesh
+		changed_count += 1
+
+	var removed_chunks: Array = data.get("removed_chunks", [])
+	for removed in removed_chunks:
+		_remove_chunk(Vector2i(int(removed.get("chunk_x", 0)), int(removed.get("chunk_z", 0))))
+
+	var assigned_usec := Time.get_ticks_usec()
+	if changed_count == 0 and removed_chunks.is_empty():
+		return
 	var metrics := {
-		"vertices": vertex_count,
-		"triangles": int(index_count / 3),
+		"changed_chunks": changed_count,
+		"removed_chunks": removed_chunks.size(),
+		"vertices_uploaded": vertex_count,
+		"triangles_uploaded": int(index_count / 3),
 		"worker_generation_ms": worker_ms,
-		"mesh_build_ms": float(built_usec - started_usec) / 1000.0,
-		"mesh_assign_ms": float(assigned_usec - built_usec) / 1000.0,
-		"total_ms": float(assigned_usec - started_usec) / 1000.0
+		"mesh_upload_ms": float(assigned_usec - started_usec) / 1000.0
 	}
-	PerformanceMonitor.record_event("road_mesh_rebuild", metrics)
+	PerformanceMonitor.record_event("road_mesh_chunk_update", metrics)
+
+func _remove_chunk(chunk_key: Vector2i) -> void:
+	var instance: MeshInstance3D = chunk_instances.get(chunk_key)
+	if instance == null:
+		return
+	chunk_instances.erase(chunk_key)
+	instance.queue_free()
