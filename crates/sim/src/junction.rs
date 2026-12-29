@@ -5,7 +5,7 @@ use crate::terrain::Terrain;
 const CORNER_RADIUS: f32 = 3.0;
 const MAX_TRIM_SHARE: f32 = 0.55;
 const BEND_MIN_DEGREES: f32 = 0.25;
-const CORNER_STEPS: usize = 8;
+const CORNER_STEPS: usize = 32;
 const LANE_STEPS: usize = 12;
 type P = [f32; 2];
 fn add(a:P,b:P)->P{[a[0]+b[0],a[1]+b[1]]}

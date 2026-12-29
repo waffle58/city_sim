@@ -4,6 +4,12 @@ This is the authoritative forward plan. Historical release notes remain archived
 
 ## Current PR work
 
+### PR 125 (in progress): `0.04-23-125-RoadMarkingAndSurfaceTiling-PreAlpha` — Road marking phase and junction surface tiling
+- Keep dash phase continuous across compatible degree-two road connections, while stopping phase propagation at branches and profile changes.
+- Preserve solid, double, dashed, and none marking styles for center and lane markings.
+- Tile junction sidewalk and curb textures at physical-distance scale; avoid endpoint interpolation that stretches texture over long returns.
+- Increase junction curve sampling and curb tessellation for smoother close-range geometry.
+
 ### PR 124 (in progress): `0.04-22-124-RoadJoinTextureFixes-PreAlpha` — Shallow road joins and junction texture continuity
 - Generate a shared two-arm bend patch for shallow but visible directional changes while keeping exact/nearly exact collinear joins as ordinary continuous roads. Validate below, at, and above the 0.25-degree cutoff, including asymmetric profiles, curved approaches, mild grades, and short segments.
 - Keep asphalt, curb, and sidewalk boundaries owned by the same sampled connection geometry. Confirm no triangular wedges, overlaps, z-fighting, or sidewalk/curb discontinuities.

@@ -1,3 +1,12 @@
+## [PR #125: Road marking phase and junction surface tiling](https://github.com/waffle58/city_sim/pull/125)
+
+**Status: implementation in progress; validation pending.**
+
+- Anchor dashed marking intervals to accumulated distance along compatible connected road segments, including reversed segment orientation, so joins do not restart dash spacing.
+- Preserve explicit profile semantics for solid, double, dashed, and absent center/lane markings.
+- Increase junction return sampling and curb profile resolution; use fixed physical-distance UV progression rather than stretching the whole sidewalk/curb return between endpoint coordinates.
+- Increase straight curb longitudinal/profile tessellation to reduce close-range faceting while retaining the rounded profile.
+
 ## [PR #124: Shallow road joins and junction surface continuity](https://github.com/waffle58/city_sim/pull/124)
 
 **Status: implementation on `fix/124-road-joins-and-junction-textures`; validation pending.**
