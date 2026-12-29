@@ -1,3 +1,13 @@
+## [PR #126: Physical sidewalk joints and curb sizing](https://github.com/waffle58/city_sim/pull/126)
+
+**Status: implementation in progress; validation pending.**
+
+- Add fixed-distance transverse placeholder joints to straight and curved sidewalk surfaces, with joints spanning the local sidewalk cross-section.
+- Add a continuous longitudinal placeholder joint along the curb/sidewalk boundary on straight roads and intersection returns.
+- Keep joint geometry separate from sidewalk UVs so placeholder cracks can later be replaced with normal-map detail.
+- Clamp curb miter expansion at tight bends to prevent visible curb widening around the apex.
+- Preserve existing marking profile semantics; continuous marking joins remain a separate follow-up where per-segment endpoints still expose seams.
+
 ## [PR #125: Road marking phase and junction surface tiling](https://github.com/waffle58/city_sim/pull/125)
 
 **Status: implementation in progress; validation pending.**
