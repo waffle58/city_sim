@@ -878,6 +878,36 @@ fn split_road_mesh_into_chunks(data: RoadMeshData) -> Vec<RoadMeshChunk> {
     output
 }
 
+#[cfg(test)]
+mod road_chunk_tests {
+    use super::*;
+
+    fn sample_mesh() -> RoadMeshData {
+        let mut data=RoadMeshData::default();
+        data.asphalt_positions=vec![
+            Vector3::new(1.0,0.0,1.0),Vector3::new(2.0,0.0,1.0),Vector3::new(1.0,0.0,2.0),
+            Vector3::new(300.0,0.0,1.0),Vector3::new(301.0,0.0,1.0),Vector3::new(300.0,0.0,2.0),
+        ];
+        data.asphalt_normals=vec![Vector3::new(0.0,1.0,0.0);6];
+        data.asphalt_uvs=vec![Vector2::new(0.0,0.0);6];
+        data.asphalt_indices=vec![0,1,2,3,4,5];
+        data
+    }
+
+    #[test]
+    fn chunk_split_keeps_triangles_in_their_world_regions_and_hashes_stably() {
+        let first=split_road_mesh_into_chunks(sample_mesh());
+        let second=split_road_mesh_into_chunks(sample_mesh());
+        assert_eq!(first.len(),2);
+        assert_eq!((first[0].x,first[0].z),(0,0));
+        assert_eq!((first[1].x,first[1].z),(1,0));
+        assert_eq!(first[0].data.asphalt_indices.len(),3);
+        assert_eq!(first[1].data.asphalt_indices.len(),3);
+        assert_eq!(first[0].hash,second[0].hash);
+        assert_eq!(first[1].hash,second[1].hash);
+    }
+}
+
 fn road_mesh_data_to_dictionary(data: RoadMeshData) -> VarDictionary {
     let mut out = VarDictionary::new();
     out.set("asphalt_positions", &PackedVector3Array::from(data.asphalt_positions.as_slice()));
