@@ -513,13 +513,30 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
         let mut junction_corners = Vec::new();
         let mut road_trim_nodes = HashSet::new();
         let mut sidewalk_trim_nodes = HashSet::new();
-        let selected_endpoints:HashSet<u32>=if let Some(key)=chunk_filter {
-            roads.segments.iter().filter_map(|segment|{
-                let midpoint=roads.centerline_at(segment.id,segment.length*0.5).0;
-                (road_chunk_key(midpoint)==key).then_some([segment.a,segment.b])
-            }).flatten().collect()
-        } else { HashSet::new() };
-        for node in &roads.nodes {
+        let selected_segment_ids:Vec<u32>=if let Some(key)=chunk_filter {
+            let min=[key.0 as f32*ROAD_RENDER_CHUNK_SIZE,key.1 as f32*ROAD_RENDER_CHUNK_SIZE];
+            let max=[min[0]+ROAD_RENDER_CHUNK_SIZE,min[1]+ROAD_RENDER_CHUNK_SIZE];
+            roads.segment_ids_in_aabb([min[0]-0.5,min[1]-0.5],[max[0]+0.5,max[1]+0.5])
+                .into_iter().filter(|segment_id|roads.get_segment(*segment_id).is_some_and(|segment|{
+                    road_chunk_key(roads.centerline_at(segment.id,segment.length*0.5).0)==key
+                })).collect()
+        } else { roads.segments.iter().map(|segment|segment.id).collect() };
+        let selected_endpoints:HashSet<u32>=selected_segment_ids.iter().filter_map(|segment_id|
+            roads.get_segment(*segment_id).map(|segment|[segment.a,segment.b])
+        ).flatten().collect();
+        let node_ids:Vec<u32>=if let Some(key)=chunk_filter {
+            let min=[key.0 as f32*ROAD_RENDER_CHUNK_SIZE,key.1 as f32*ROAD_RENDER_CHUNK_SIZE];
+            let max=[min[0]+ROAD_RENDER_CHUNK_SIZE,min[1]+ROAD_RENDER_CHUNK_SIZE];
+            let mut ids:HashSet<u32>=roads.node_ids_in_aabb(min,max).into_iter()
+                .filter(|node_id|roads.get_node(*node_id).is_some_and(|node|road_chunk_key(node.pos)==key))
+                .collect();
+            ids.extend(selected_endpoints.iter().copied());
+            let mut ordered:Vec<u32>=ids.into_iter().collect();
+            ordered.sort_unstable();
+            ordered
+        } else { roads.nodes.iter().map(|node|node.id).collect() };
+        for node_id in node_ids {
+            let Some(node)=roads.get_node(node_id) else {continue;};
             let owns_patch=chunk_filter.map_or(true,|key|road_chunk_key(node.pos)==key);
             let needed_for_trim=chunk_filter.map_or(true,|_|selected_endpoints.contains(&node.id));
             if !owns_patch&&!needed_for_trim {continue;}
@@ -585,11 +602,8 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
             }
         };
 
-        for seg in &roads.segments {
-            if chunk_filter.is_some_and(|key|{
-                let midpoint=roads.centerline_at(seg.id,seg.length*0.5).0;
-                road_chunk_key(midpoint)!=key
-            }) {continue;}
+        for segment_id in selected_segment_ids {
+            let Some(seg)=roads.get_segment(segment_id) else {continue;};
             // Full junction patches own their footprint. Trim every road layer
             // at the actual centerline/convex-footprint exit, independently at
             // each endpoint; two-arm bends return zero trim.
