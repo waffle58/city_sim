@@ -918,6 +918,53 @@ fn road_chunk_signatures(
     hashers.into_iter().map(|(key,hasher)|(key,hasher.finish())).collect()
 }
 
+#[cfg(test)]
+mod road_chunk_invalidation_tests {
+    use super::*;
+
+    #[test]
+    fn disconnected_road_changes_only_its_owned_chunk_signature() {
+        let mut roads=sim::Roads::default();
+        let a=roads.add_node([10.0,10.0]);
+        let b=roads.add_node([30.0,10.0]);
+        roads.add_segment(a,b,0).unwrap();
+        let terrain=sim::Terrain::default_world();
+        let before=road_chunk_signatures(&roads,&terrain);
+        let original_key=road_chunk_key(roads.centerline_at(0,10.0).0);
+
+        let c=roads.add_node([1200.0,1200.0]);
+        let d=roads.add_node([1240.0,1200.0]);
+        roads.add_segment(c,d,0).unwrap();
+        let after=road_chunk_signatures(&roads,&terrain);
+        let distant_key=road_chunk_key(roads.centerline_at(1,20.0).0);
+
+        assert_eq!(before.get(&original_key),after.get(&original_key));
+        assert!(after.contains_key(&distant_key));
+        assert_ne!(original_key,distant_key);
+    }
+
+    #[test]
+    fn adding_a_junction_arm_invalidates_existing_approach_chunks() {
+        let mut roads=sim::Roads::default();
+        let center=roads.add_node([10.0,10.0]);
+        let west=roads.add_node([-990.0,10.0]);
+        let north=roads.add_node([10.0,1010.0]);
+        roads.add_segment(center,west,0).unwrap();
+        roads.add_segment(center,north,0).unwrap();
+        let terrain=sim::Terrain::default_world();
+        let before=road_chunk_signatures(&roads,&terrain);
+        let west_key=road_chunk_key(roads.centerline_at(0,500.0).0);
+
+        let east=roads.add_node([1010.0,10.0]);
+        roads.add_segment(center,east,0).unwrap();
+        let after=road_chunk_signatures(&roads,&terrain);
+
+        assert_ne!(before.get(&west_key),after.get(&west_key),
+            "an added junction arm changes the old approach's trim/return");
+        assert!(after.contains_key(&road_chunk_key(roads.get_node(center).unwrap().pos)));
+    }
+}
+
 fn road_mesh_data_to_dictionary(data: RoadMeshData) -> VarDictionary {
     let mut out = VarDictionary::new();
     out.set("asphalt_positions", &PackedVector3Array::from(data.asphalt_positions.as_slice()));
