@@ -6,7 +6,8 @@
 - Added an explicit junction curb-inner boundary derived from each approach's road cross-section. Junction curb returns now use the same curb-foot location as straight approaches, including shoulder offsets, addressing the inferred-width mismatch that could leave a seam.
 - Reversed the shared rounded curb profile so the lower bevel rolls roadward before reaching the sidewalk, for both straight and junction curbs.
 - Added regression tests for local node/segment picking, index rebuild after node movement, exact nearest-segment behavior, and curb-profile orientation.
-- Road mesh generation now runs on a dedicated Rust worker from an immutable Roads/Terrain snapshot. The previous valid mesh remains visible while work is pending; results are tagged with the geometry revision and stale results are discarded. Godot mesh resource creation and tangent generation remain on the main thread.
+- Road mesh generation and tangent-basis generation now run on a dedicated Rust worker from an immutable Roads/Terrain snapshot. The previous valid mesh remains visible while work is pending; results are tagged with the geometry revision and stale results are discarded. Godot mesh resource creation and upload remain on the main thread.
+- Snapshot-copy time is separately profiled so the remaining main-thread handoff cost can be measured.
 - The worker currently rebuilds the complete road mesh from each accepted snapshot. Spatial mesh chunks, local invalidation, and LOD-specific rebuilds remain the next renderer milestone in this same integrated PR.
 
 # Project Updates
