@@ -50,13 +50,54 @@ fn corner_curve(a:&Arm,ao:f32,b:&Arm,bo:f32)->Vec<[f32;3]>{
  let chord=sub(p2,p0);
  let limit=2.0*(dot(chord,chord).sqrt()+a.trim+b.trim);
  let control=match meet(p0,mul(a.mouth_dir,-1.0),p2,mul(b.mouth_dir,-1.0)){
-  Some((t,_s)) if t>0.0&&t<limit=>sub(p0,mul(a.mouth_dir,t)),
+  Some((t,s)) if t>0.0&&t<limit&&s>0.0&&s<limit=>sub(p0,mul(a.mouth_dir,t)),
   _=>mul(add(p0,p2),0.5),
  };
  (0..=CORNER_STEPS).map(|i|{
   let u=i as f32/CORNER_STEPS as f32; let p=bezier(p0,control,p2,u);
   [p[0],a.height*(1.0-u)+b.height*u,p[1]]
  }).collect()
+}
+// Build a parallel curve at a signed outward distance from `base`.
+// Positive distances move from the carriageway toward the sidewalk outer edge;
+// negative distances move roadward. Returns None if offsetting folds a step.
+fn offset_corner_curve(
+ base:&[[f32;3]],start_dist:f32,end_dist:f32,start_outward:P,end_outward:P,
+)->Option<Vec<[f32;3]>>{
+ if base.len()<2{return None;}
+ let norm=|v:P|->Option<P>{
+  let len=dot(v,v).sqrt();
+  if len>1e-5{Some([v[0]/len,v[1]/len])}else{None}
+ };
+ let outward_of=|a:[f32;3],b:[f32;3]|->Option<P>{
+  let t=norm([b[0]-a[0],b[2]-a[2]])?;
+  Some([t[1],-t[0]])
+ };
+ let mut out=Vec::with_capacity(base.len());
+ let last=base.len()-1;
+ for i in 0..base.len(){
+  let u=i as f32/last as f32;
+  let dist=start_dist+(end_dist-start_dist)*u;
+  let n=if i==0{
+   norm(start_outward).or_else(||outward_of(base[0],base[1]))?
+  }else if i==last{
+   norm(end_outward).or_else(||outward_of(base[last-1],base[last]))?
+  }else{
+   let n0=outward_of(base[i-1],base[i])?;
+   let n1=outward_of(base[i],base[i+1])?;
+   let bisector=norm(add(n0,n1)).unwrap_or(n0);
+   let cos_half=dot(bisector,n0).abs();
+   let miter=if cos_half>0.35{(1.0/cos_half).min(1.5)}else{1.0};
+   mul(bisector,miter)
+  };
+  out.push([base[i][0]+n[0]*dist,base[i][1],base[i][2]+n[1]*dist]);
+ }
+ for i in 0..last{
+  let bt=[base[i+1][0]-base[i][0],base[i+1][2]-base[i][2]];
+  let ot=[out[i+1][0]-out[i][0],out[i+1][2]-out[i][2]];
+  if dot(bt,ot)<=1e-6{return None;}
+ }
+ Some(out)
 }
 // Sidewalk returns use bounded cubic handles so shallow-angle connectors
 // become nearly straight instead of following a distant tangent intersection.
@@ -375,6 +416,60 @@ mod boundary_tests {
         assert_eq!(arm.mouth,[4.0,5.0]);
         assert_eq!(shifted.mouth,[16.0,5.0]);
     }
+
+    #[test]
+    fn intersection_and_hard_bend_curb_width_stays_uniform_at_apex(){
+        let terrain=Terrain::default_world();
+        let assert_uniform=|roads:&Roads,node:u32,label:&str|{
+            let expected=roads.get_profile(0).unwrap().curb_width;
+            let corners=roads.junction_corners(node,&terrain).unwrap();
+            assert!(!corners.is_empty());
+            for (ci,corner) in corners.iter().enumerate(){
+                let mut min_w=f32::INFINITY;
+                let mut max_w=0.0f32;
+                for i in 0..corner.curb_inner.len(){
+                    let a=corner.curb_inner[i];
+                    let b=corner.walk_inner[i];
+                    let w=((b[0]-a[0]).powi(2)+(b[2]-a[2]).powi(2)).sqrt();
+                    min_w=min_w.min(w);
+                    max_w=max_w.max(w);
+                }
+                assert!(min_w>=expected*0.85 && max_w<=expected*1.15,
+                    "{label} corner {ci}: curb width drifted at apex: min={min_w:.4} max={max_w:.4} expected={expected:.4}");
+            }
+        };
+
+        let mut cross=Roads::default();
+        let c=cross.add_node([0.0,0.0]);
+        for target in [[40.0,0.0],[0.0,40.0],[-40.0,0.0],[0.0,-40.0]]{
+            let n=cross.add_node(target);
+            cross.add_segment(c,n,0).unwrap();
+        }
+        assert_uniform(&cross,c,"4-arm 90deg");
+
+        let mut bend=Roads::default();
+        let west=bend.add_node([-40.0,0.0]);
+        let pivot=bend.add_node([0.0,0.0]);
+        let north=bend.add_node([0.0,40.0]);
+        bend.add_segment(west,pivot,0).unwrap();
+        bend.add_segment(pivot,north,0).unwrap();
+        assert_uniform(&bend,pivot,"90deg hard bend");
+
+        let mut fork=Roads::default();
+        let hub=fork.add_node([0.0,0.0]);
+        let main_w=fork.add_node([-50.0,0.0]);
+        let main_e=fork.add_node([50.0,0.0]);
+        let angle=20.0f32.to_radians();
+        let branch=fork.add_node([50.0*angle.cos(),50.0*angle.sin()]);
+        fork.add_segment(main_w,hub,0).unwrap();
+        let seg_e=fork.add_segment(hub,main_e,0).unwrap();
+        fork.add_segment(hub,branch,0).unwrap();
+        assert_uniform(&fork,hub,"20deg shallow fork");
+        let corners=fork.junction_corners(hub,&terrain).unwrap();
+        let seg_e_trim=fork.junction_sidewalk_trim_distance(hub,seg_e,0).unwrap();
+        assert!(corners.iter().any(|corner|(corner.curb_start_v-seg_e_trim).abs()<1e-3 || (corner.curb_end_v-seg_e_trim).abs()<1e-3),
+            "shallow fork curb_start_v/curb_end_v must align with sidewalk trim distance");
+    }
 }
 
 impl Roads{
@@ -539,6 +634,8 @@ pub fn junction_triangles(&self,node_id:u32,terrain:&Terrain)->Option<Vec<Juncti
    // Do not conceal incompatible curb profiles by taking their maximum.
    if (pa.curb_height-pb.curb_height).abs()>0.02 || (pa.curb_width-pb.curb_width).abs()>0.02{return None;}
    if a.walk_plus.1-a.walk_plus.0<=1e-3||b.walk_minus.1-b.walk_minus.0<=1e-3{continue;}
+   let a_shifted=a.walk_plus_trim>a.trim+1e-4;
+   let b_shifted=b.walk_minus_trim>b.trim+1e-4;
    let a_walk=shifted_arm_with_frame(self,terrain,node_id,a,(a.walk_plus_trim-a.trim).max(0.0));
    let b_walk=shifted_arm_with_frame(self,terrain,node_id,b,(b.walk_minus_trim-b.trim).max(0.0));
    let segment_a=self.get_segment(a.seg)?;
@@ -547,18 +644,43 @@ pub fn junction_triangles(&self,node_id:u32,terrain:&Terrain)->Option<Vec<Juncti
    let b_at_a=segment_b.a==node_id;
    let a_sign=if a_at_a{1.0}else{-1.0};
    let b_sign=if b_at_a{-1.0}else{1.0};
+   let curb_w_a=(a.walk_plus.0-a.curb_plus).max(0.0);
+   let curb_w_b=(b.walk_minus.0-b.curb_minus).max(0.0);
+   let (curb_inner,walk_inner,walk_outer,curb_start_v,curb_end_v)=if a_shifted||b_shifted{
+    // Shallow-angle corners pull the sidewalk back past the carriageway trim.
+    // Offset the curb foot roadward from walk_inner so the curb stays constant-width
+    // instead of stretching diagonally between mismatched curves.
+    let wi=sidewalk_curve(&a_walk,a.walk_plus.0,&b_walk,b.walk_minus.0);
+    let ci=offset_corner_curve(&wi,-curb_w_a,-curb_w_b,a_walk.mouth_left,mul(b_walk.mouth_left,-1.0))
+     .unwrap_or_else(||sidewalk_curve(&a_walk,a.curb_plus,&b_walk,b.curb_minus));
+    let wo=sidewalk_curve(&a_walk,a.walk_plus.1,&b_walk,b.walk_minus.1);
+    let csv=if a_at_a{a.walk_plus_trim}else{segment_a.length-a.walk_plus_trim};
+    let cev=if b_at_a{b.walk_minus_trim}else{segment_b.length-b.walk_minus_trim};
+    (ci,wi,wo,csv,cev)
+   }else{
+    // Regular intersections and bends share exact arm mouths. Offset walk_inner
+    // from curb_inner so the curb stays uniform around the apex; fall back to
+    // the matching corner_curve only on extreme hairpins where an offset folds.
+    let ci=corner_curve(a,a.curb_plus,b,b.curb_minus);
+    let wi=offset_corner_curve(&ci,curb_w_a,curb_w_b,a.mouth_left,mul(b.mouth_left,-1.0))
+     .unwrap_or_else(||corner_curve(a,a.walk_plus.0,b,b.walk_minus.0));
+    let wo=corner_curve(a,a.walk_plus.1,b,b.walk_minus.1);
+    let csv=if a_at_a{a.trim}else{segment_a.length-a.trim};
+    let cev=if b_at_a{b.trim}else{segment_b.length-b.trim};
+    (ci,wi,wo,csv,cev)
+   };
    out.push(JunctionCorner{
     road:corner_curve(a,a.plus,b,b.minus),
-    curb_inner:corner_curve(a,a.curb_plus,b,b.curb_minus),
-    walk_inner:sidewalk_curve(&a_walk,a.walk_plus.0,&b_walk,b.walk_minus.0),
-    walk_outer:sidewalk_curve(&a_walk,a.walk_plus.1,&b_walk,b.walk_minus.1),
+    curb_inner,
+    walk_inner,
+    walk_outer,
     curb_height:pa.curb_height,curb_height_end:pb.curb_height,
-    curb_start_v:if a_at_a{a.trim}else{segment_a.length-a.trim},
-    curb_end_v:if b_at_a{segment_b.length-b.trim}else{b.trim},
+    curb_start_v,
+    curb_end_v,
     curb_start_inner_u:a_sign*a.curb_plus,curb_start_outer_u:a_sign*a.walk_plus.0,
     curb_end_inner_u:b_sign*b.curb_minus,curb_end_outer_u:b_sign*b.walk_minus.0,
     walk_start_v:if a_at_a{a.walk_plus_trim}else{segment_a.length-a.walk_plus_trim},
-    walk_end_v:if b_at_a{segment_b.length-b.walk_minus_trim}else{b.walk_minus_trim},
+    walk_end_v:if b_at_a{b.walk_minus_trim}else{segment_b.length-b.walk_minus_trim},
     walk_start_inner_u:a_sign*a.walk_plus.0,walk_start_outer_u:a_sign*a.walk_plus.1,
     walk_end_inner_u:b_sign*b.walk_minus.0,walk_end_outer_u:b_sign*b.walk_minus.1,
    });
