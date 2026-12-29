@@ -473,6 +473,7 @@ struct RoadMeshData {
     sidewalk_cap_normals: Vec<Vector3>,
     sidewalk_cap_uvs: Vec<Vector2>,
     sidewalk_cap_indices: Vec<i32>,
+    sidewalk_cap_tangents: Vec<f32>,
 }
 struct RoadMeshJob { revision: u32, roads: sim::Roads, terrain: sim::Terrain }
 struct RoadMeshChunk { x: i32, z: i32, hash: u64, data: RoadMeshData }
@@ -803,6 +804,7 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain) -> RoadMeshD
             marking_positions, marking_normals, marking_uvs, marking_indices, marking_tangents,
             yellow_marking_positions, yellow_marking_normals, yellow_marking_uvs, yellow_marking_indices, yellow_marking_tangents,
             sidewalk_cap_positions, sidewalk_cap_normals, sidewalk_cap_uvs, sidewalk_cap_indices,
+            sidewalk_cap_tangents: Vec::new(),
     }
 }
 
@@ -1333,8 +1335,9 @@ impl CityBridge {
         if result.revision != current_revision { return VarDictionary::new(); }
 
         let current_keys:HashSet<(i32,i32)>=result.chunks.iter().map(|chunk|(chunk.x,chunk.z)).collect();
-        let removed:Vec<(i32,i32)>=self.road_mesh_chunk_hashes.keys()
+        let mut removed:Vec<(i32,i32)>=self.road_mesh_chunk_hashes.keys()
             .filter(|key|!current_keys.contains(key)).copied().collect();
+        removed.sort_unstable();
         let mut next_hashes=HashMap::with_capacity(result.chunks.len());
         let mut changed_chunks=Array::<VarDictionary>::new();
         for chunk in result.chunks {
