@@ -475,9 +475,9 @@ struct RoadMeshData {
     sidewalk_cap_indices: Vec<i32>,
     sidewalk_cap_tangents: Vec<f32>,
 }
-struct RoadMeshJob { revision: u32, roads: sim::Roads, terrain: sim::Terrain, known_signatures: HashMap<(i32,i32),u64> }
+struct RoadMeshJob { revision: u64, roads: sim::Roads, terrain: sim::Terrain, known_signatures: HashMap<(i32,i32),u64> }
 struct RoadMeshChunk { x: i32, z: i32, data: RoadMeshData }
-struct RoadMeshResult { revision: u32, duration_ms: f64, chunks: Vec<RoadMeshChunk>, signatures: HashMap<(i32,i32),u64>, removed: Vec<(i32,i32)> }
+struct RoadMeshResult { revision: u64, duration_ms: f64, chunks: Vec<RoadMeshChunk>, signatures: HashMap<(i32,i32),u64>, removed: Vec<(i32,i32)> }
 
 fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter: Option<(i32,i32)>) -> RoadMeshData {
     let _profile_scope = sim::ProfileScope::new("RustWorker/build_road_mesh_data");
@@ -832,6 +832,7 @@ fn hash_profile_input(profile:&RoadProfile,hasher:&mut std::collections::hash_ma
     use std::hash::{Hash,Hasher};
     profile.id.hash(hasher);
     profile.width.to_bits().hash(hasher);
+    profile.lanes.hash(hasher);
     profile.lane_count_on(0).hash(hasher);
     profile.lane_count_on(1).hash(hasher);
     profile.sidewalk_width_on(0).to_bits().hash(hasher);
@@ -877,6 +878,21 @@ fn hash_segment_input(roads:&sim::Roads,segment_id:u32,hasher:&mut std::collecti
     if let Some(profile)=roads.get_profile(segment.profile_id){hash_profile_input(profile,hasher);}
 }
 
+fn hash_junction_input(
+    roads:&sim::Roads,node_id:u32,hasher:&mut std::collections::hash_map::DefaultHasher,
+){
+    use std::hash::{Hash,Hasher};
+    let Some(node)=roads.get_node(node_id) else{return;};
+    let mut neighbors=roads.neighbors(node_id);
+    neighbors.sort_by_key(|(_,segment_id)|*segment_id);
+    neighbors.len().hash(hasher);
+    if neighbors.len()<2{return;}
+    node.id.hash(hasher);
+    node.pos[0].to_bits().hash(hasher);
+    node.pos[1].to_bits().hash(hasher);
+    for (_,segment_id) in neighbors{hash_segment_input(roads,segment_id,hasher);}
+}
+
 fn road_chunk_signatures(
     roads:&sim::Roads,terrain:&sim::Terrain,
 )->HashMap<(i32,i32),u64>{
@@ -884,22 +900,20 @@ fn road_chunk_signatures(
     let mut hashers:HashMap<(i32,i32),std::collections::hash_map::DefaultHasher>=HashMap::new();
     for segment in &roads.segments {
         let midpoint=roads.centerline_at(segment.id,segment.length*0.5).0;
-        let key=road_chunk_key(midpoint);
-        let hasher=hashers.entry(key).or_default();
+        let hasher=hashers.entry(road_chunk_key(midpoint)).or_default();
         terrain.revision.hash(hasher);
         hash_segment_input(roads,segment.id,hasher);
+        // Endpoint topology affects segment trimming. A newly attached or
+        // removed approach must dirty the owning segment chunk as well as the
+        // chunk that owns the junction patch.
+        hash_junction_input(roads,segment.a,hasher);
+        hash_junction_input(roads,segment.b,hasher);
     }
-    // Junction patches are owned by the chunk containing their graph node.
-    // Include all approach profiles and geometry in that chunk's signature.
     for node in &roads.nodes {
-        let neighbors=roads.neighbors(node.id);
-        if neighbors.len()<2{continue;}
+        if roads.neighbors(node.id).len()<2{continue;}
         let hasher=hashers.entry(road_chunk_key(node.pos)).or_default();
         terrain.revision.hash(hasher);
-        node.id.hash(hasher);
-        node.pos[0].to_bits().hash(hasher);
-        node.pos[1].to_bits().hash(hasher);
-        for (_,segment_id) in neighbors{hash_segment_input(roads,segment_id,hasher);}
+        hash_junction_input(roads,node.id,hasher);
     }
     hashers.into_iter().map(|(key,hasher)|(key,hasher.finish())).collect()
 }
@@ -995,7 +1009,7 @@ struct CityBridge {
     sunfield_caster_revision: u32,
     road_mesh_request_tx: std::sync::mpsc::SyncSender<RoadMeshJob>,
     road_mesh_result_rx: std::sync::mpsc::Receiver<RoadMeshResult>,
-    road_mesh_requested_revision: u32,
+    road_mesh_requested_revision: u64,
     road_mesh_chunk_signatures: HashMap<(i32,i32),u64>,
     base: Base<Node>,
 }
@@ -1028,7 +1042,7 @@ impl INode for CityBridge {
             sunfield_caster_revision: 0,
             road_mesh_request_tx,
             road_mesh_result_rx,
-            road_mesh_requested_revision: u32::MAX,
+            road_mesh_requested_revision: u64::MAX,
             road_mesh_chunk_signatures: HashMap::new(),
             base,
         }
@@ -1336,14 +1350,16 @@ impl CityBridge {
         self.sim.as_ref().map(|s| s.roads.revision).unwrap_or(0)
     }
     #[func]
-    fn get_road_geometry_revision(&self) -> u32 {
-        self.sim.as_ref().map(|s| s.roads.geometry_revision).unwrap_or(0)
+    fn get_road_geometry_revision(&self) -> i64 {
+        self.sim.as_ref().map(|s|
+            (((s.roads.geometry_revision as u64) << 32) | s.terrain.revision as u64) as i64
+        ).unwrap_or(0)
     }
     #[func]
     fn request_road_mesh_buffer(&mut self) {
         let _snapshot_scope = sim::ProfileScope::new("RustBridge/request_road_mesh_snapshot");
         let Some(sim) = self.sim.as_ref() else { return; };
-        let revision = sim.roads.geometry_revision;
+        let revision = ((sim.roads.geometry_revision as u64) << 32) | sim.terrain.revision as u64;
         if revision == self.road_mesh_requested_revision { return; }
         let job = RoadMeshJob {
             revision,
@@ -1363,7 +1379,7 @@ impl CityBridge {
     #[func]
     fn poll_road_mesh_buffer(&mut self) -> VarDictionary {
         let current_revision = self.sim.as_ref()
-            .map(|sim| sim.roads.geometry_revision).unwrap_or(u32::MAX);
+            .map(|sim| ((sim.roads.geometry_revision as u64) << 32) | sim.terrain.revision as u64).unwrap_or(u64::MAX);
         let mut newest = None;
         while let Ok(result) = self.road_mesh_result_rx.try_recv() {
             newest = Some(result);
