@@ -1,3 +1,9 @@
+## 0.04-19-GodotFix-PreAlpha — Restore road chunk upload limit constant
+
+- Declared `MAX_CHUNK_UPLOADS_PER_FRAME` in `godot/roads.gd` with a value of `2`, matching the incremental renderer's documented per-frame upload/removal budget.
+- This restores the missing GDScript symbol used by `_process_pending_chunk_uploads()`; it does not alter chunk scheduling or worker behavior.
+- Validation: source-level declaration/reference check only. Godot parsing and runtime loading remain pending user verification.
+
 ## 0.04-18-BridgeFix-PreAlpha — Fix curb-strip UV type mismatch
 
 - Renamed the curb surface's lateral direction vector to `lateral_dir`, preventing it from shadowing the scalar lateral offset used as the second UV coordinate.
