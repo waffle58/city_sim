@@ -4,7 +4,7 @@
 
 - Lower the near-straight two-arm bend cutoff from 5 degrees to 0.25 degrees so shallow but visible changes in direction receive a shared patch instead of leaving a wedge-shaped seam. Exact and near-exact straight joins remain ordinary continuous roads.
 - Preserve edge and lane marking geometry through this shallow two-arm bend class; branch intersections continue to use the existing trimmed marking behavior.
-- Give curved junction sidewalks and rounded curb geometry curve-following metric UVs using cumulative path distance and across-surface distance. This replaces diagonal world-XZ projection on those surfaces while retaining the existing high-resolution rounded curb profile.
+- Give curved junction sidewalks and rounded curb geometry curve-following metric UVs. Interpolate both along-path phase and across-surface coordinates between the actual approach-side UVs at each end, replacing diagonal world-XZ projection while retaining the existing high-resolution rounded curb profile.
 - Preserve dashed marking phase relative to each segment origin and omit dash intervals clipped by the visible geometry range; never emit tiny partial dash fragments at junction mouths.
 - Add focused regression tests for shallow-bend threshold behavior, bend classification, and clipped/full dash intervals.
 - Human-readable version: `0.04-22-124-RoadJoinTextureFixes-PreAlpha`. Numeric save-format version is unchanged.
