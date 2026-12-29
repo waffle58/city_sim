@@ -10,7 +10,7 @@ This is the authoritative forward plan. Historical release notes remain archived
 - Tile junction sidewalk and curb textures at physical-distance scale; avoid endpoint interpolation that stretches texture over long returns.
 - Increase junction curve sampling and curb tessellation for smoother close-range geometry.
 
-### PR 124 (in progress): `0.04-22-124-RoadJoinTextureFixes-PreAlpha` — Shallow road joins and junction texture continuity
+### PR 124 (merged): `0.04-22-124-RoadJoinTextureFixes-PreAlpha` — Shallow road joins and junction texture continuity
 - Generate a shared two-arm bend patch for shallow but visible directional changes while keeping exact/nearly exact collinear joins as ordinary continuous roads. Validate below, at, and above the 0.25-degree cutoff, including asymmetric profiles, curved approaches, mild grades, and short segments.
 - Keep asphalt, curb, and sidewalk boundaries owned by the same sampled connection geometry. Confirm no triangular wedges, overlaps, z-fighting, or sidewalk/curb discontinuities.
 - Preserve road edge and lane markings through shallow two-arm bends without applying branch-intersection marking rules. Verify dashed phase behavior at both ends of the bend.

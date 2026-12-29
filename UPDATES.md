@@ -9,7 +9,7 @@
 
 ## [PR #124: Shallow road joins and junction surface continuity](https://github.com/waffle58/city_sim/pull/124)
 
-**Status: implementation on `fix/124-road-joins-and-junction-textures`; validation pending.**
+**Status: merged; user visual check passed.**
 
 - Lower the near-straight two-arm bend cutoff from 5 degrees to 0.25 degrees so shallow but visible changes in direction receive a shared patch instead of leaving a wedge-shaped seam. Exact and near-exact straight joins remain ordinary continuous roads.
 - Preserve edge and lane marking geometry through this shallow two-arm bend class; branch intersections continue to use the existing trimmed marking behavior.
