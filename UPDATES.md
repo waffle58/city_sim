@@ -1,5 +1,17 @@
 # Project Updates
 
+## 2026-12-28 — PR 121: Separate road geometry invalidation from node edits
+
+**What changed**
+- Split the road graph revision from the rendered-geometry revision. Adding an isolated road point still invalidates editor snapping/preview data, but no longer forces the renderer to regenerate every road mesh.
+- Cache the packed road-node buffer in the road editor and refresh it only when the graph revision changes, avoiding repeated full-buffer transfers and scans during one input/preview update.
+- Switch the road renderer to the geometry revision so only changes that affect visible road geometry trigger a full mesh rebuild.
+
+**Performance scope and validation limits**
+- This removes unnecessary whole-network rebuilds for node-only placement. Committing a segment still rebuilds the current monolithic road mesh; incremental segment/junction mesh rebuilding remains necessary if segment commits continue to hitch on large networks.
+- Existing performance scopes around road mesh rebuilding and bridge geometry fetch can measure that remaining cost. Cargo tests/build, GDExtension build, and Godot runtime profiling have not been run here.
+
+
 ## 2026-12-28 — PR 120: Shared rounded curb profile and stronger shallow-angle trim
 
 **What changed**
