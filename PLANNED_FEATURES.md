@@ -17,6 +17,12 @@ The immediate priority is reliable at-grade road intersections and the geometry 
 
 Keep horizontal alignment, vertical profile, graph topology, lane/cross-section geometry, junction surface generation, and terrain modification as separate concerns. The current terrain renderer, chunking, and terrain ray-picking already exist; do not schedule a duplicate renderer/picking rewrite. Full non-flat terrain sources, editing, and persistence follow the intersection and interchange foundations.
 
+### Low-priority follow-up — intermittent road chunk visibility
+
+- One first-use auto-intersection briefly left roughly half of an existing road invisible, while its debug lines remained present. Editing the affected section immediately restored its rendered mesh.
+- The behavior was not reproducible in subsequent intersection attempts, so treat this as an intermittent renderer/chunk-refresh observation rather than a confirmed geometry defect.
+- Revisit if it recurs or during renderer stress testing. Check dirty-chunk invalidation, chunk ownership at junctions, asynchronous result ordering, and mesh replacement/retirement; verify that edits and intersections cannot leave a valid road segment without its visible mesh.
+
 ### PR 1 (107): `0.04-1-107-PreAlpha` — Editor road-node shadow cleanup
 **Status: merged on 2026-12-28; runtime validation not performed.**
 
