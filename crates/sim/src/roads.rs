@@ -1542,8 +1542,18 @@ impl Roads {
         // samples their length every 8 m. Expand by half that interval to ensure
         // a crossing between index samples still retrieves the owning segment.
         let mut candidate_ids = HashSet::new();
-        for &sample in new_samples {
-            candidate_ids.extend(self.segment_candidates(sample, ROAD_SEGMENT_INDEX_PADDING));
+        for pair in new_samples.windows(2) {
+            let a = pair[0];
+            let b = pair[1];
+            let dx = b[0] - a[0];
+            let dy = b[1] - a[1];
+            let length = (dx * dx + dy * dy).sqrt();
+            let steps = (length / ROAD_SEGMENT_INDEX_SPACING).ceil().max(1.0) as usize;
+            for step in 0..=steps {
+                let t = step as f32 / steps as f32;
+                let sample = [a[0] + dx * t, a[1] + dy * t];
+                candidate_ids.extend(self.segment_candidates(sample, ROAD_SEGMENT_INDEX_PADDING));
+            }
         }
         for seg_id in candidate_ids {
             let Some(seg) = self.get_segment(seg_id) else { continue; };
@@ -1639,8 +1649,18 @@ impl Roads {
 
     fn has_collinear_overlap(&self, samples: &[[f32; 2]]) -> bool {
         let mut candidate_ids = HashSet::new();
-        for &sample in samples {
-            candidate_ids.extend(self.segment_candidates(sample, ROAD_SEGMENT_INDEX_PADDING));
+        for pair in samples.windows(2) {
+            let a = pair[0];
+            let b = pair[1];
+            let dx = b[0] - a[0];
+            let dy = b[1] - a[1];
+            let length = (dx * dx + dy * dy).sqrt();
+            let steps = (length / ROAD_SEGMENT_INDEX_SPACING).ceil().max(1.0) as usize;
+            for step in 0..=steps {
+                let t = step as f32 / steps as f32;
+                let sample = [a[0] + dx * t, a[1] + dy * t];
+                candidate_ids.extend(self.segment_candidates(sample, ROAD_SEGMENT_INDEX_PADDING));
+            }
         }
         for segment_id in candidate_ids {
             let Some(existing) = self.get_segment(segment_id) else { continue; };
