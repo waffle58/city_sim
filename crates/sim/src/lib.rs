@@ -1,6 +1,9 @@
 //crates/sim/src
 mod junction;
+pub mod mapdata;
+pub mod mapimport;
 mod names;
+mod ocean;
 mod pathfinding;
 pub mod profiling;
 mod random;
@@ -10,15 +13,17 @@ mod sim;
 mod spatial;
 pub mod sun_field;
 mod terrain;
+mod terrain_lod;
 mod tunables;
+mod water;
 
 pub use self::junction::{JunctionCorner, LaneConnection, Turn};
 pub use self::pathfinding::{find_path, segment_cost};
 pub use self::profiling::{drain_profile_samples, ProfileSample, ProfileScope};
 pub use self::random::stable_random;
 pub use self::roads::{
-    CurveType, ElevationMode, JunctionTriangle, RoadDirection, RoadNode, RoadProfile, RoadSegment,
-    RoadSideCrossSection, Roads, TerrainRequest,
+    CurveType, DeadEnd, ElevationMode, JunctionTriangle, RoadDirection, RoadGrader, RoadNode,
+    RoadProfile, RoadSegment, RoadSideCrossSection, Roads,
 };
 pub use self::sim::{
     Civ, DeadCiv, InspectView, PopStats, Sim, Site, EVENT_SPAWN_AT_NODE, EVENT_SPAWN_AT_NODE_END,
@@ -29,6 +34,7 @@ pub use self::terrain::{
     CellEdit, ChunkMesh, EditSource, Terrain, TerrainBrushMode, TerrainEditBatch, TerrainSaveData,
     TerrainSource,
 };
+pub use self::terrain_lod::TileId;
 pub use self::tunables::Tunables;
 
 pub const TICKS_PER_SECOND: f64 = 20.0;
@@ -38,6 +44,9 @@ pub const TERRAIN_CELLS: u32 = 512;
 /// World metres represented by one raw terrain height unit.
 pub const HEIGHT_UNIT: f32 = 0.05;
 pub const TERRAIN_CHUNK_CELLS: u32 = 16;
+/// Elevation of untouched ground in a new world, leaving room to dig below it.
+pub const GROUND_LEVEL_M: f32 = 500.0;
+pub const TERRAIN_GROUND_LEVEL: u16 = (GROUND_LEVEL_M / HEIGHT_UNIT) as u16;
 
 #[cfg(test)]
 mod tests {
@@ -173,7 +182,7 @@ mod tests {
         assert_eq!(a.dead_civ_death_tick, b.dead_civ_death_tick);
         assert_eq!(a.civ_pos, b.civ_pos);
         assert_eq!(a.civ_target, b.civ_target);
-        assert_eq!(a.terrain.heights, b.terrain.heights);
+        assert_eq!(a.terrain.heights_vec(), b.terrain.heights_vec());
         assert_eq!(a.terrain.edits.len(), b.terrain.edits.len());
 
         for _ in 0..200 {

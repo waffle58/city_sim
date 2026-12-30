@@ -20,6 +20,7 @@ var contour_mi: MeshInstance3D
 var last_rev := -1
 var last_terrain_rev := -1
 var contour_refresh_usec := 0
+var contour_center := Vector2.INF
 
 func _ready() -> void:
 	lane_mi = _make_lines_node(Color(1.0, 0.55, 0.0))
@@ -74,10 +75,15 @@ func _process_profiled(_delta: float) -> void:
 	if show_contours:
 		var terrain_rev: int = bridge.get_terrain_revision()
 		var now_usec := Time.get_ticks_usec()
-		if terrain_rev != last_terrain_rev and now_usec - contour_refresh_usec >= 500_000:
+		var camera := get_viewport().get_camera_3d()
+		var focus: Vector3 = camera.focus_point() if camera != null else Vector3.ZERO
+		# Contours only cover a window around the view, so follow the camera.
+		var moved := Vector2(focus.x, focus.z).distance_to(contour_center) > 256.0
+		if (terrain_rev != last_terrain_rev or moved) and now_usec - contour_refresh_usec >= 500_000:
 			last_terrain_rev = terrain_rev
+			contour_center = Vector2(focus.x, focus.z)
 			contour_refresh_usec = now_usec
-			_apply_lines(contour_mi, bridge.get_terrain_contour_lines(contour_interval_m))
+			_apply_lines(contour_mi, bridge.get_terrain_contour_lines(contour_interval_m, focus.x, focus.z))
 
 func _rebuild() -> void:
 	var data: Dictionary = bridge.get_debug_paths_buffer()

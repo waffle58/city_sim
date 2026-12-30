@@ -1,7 +1,7 @@
 use crate::names;
 use crate::random::stable_random;
-use crate::roads::Roads;
-use crate::terrain::{EditSource, Terrain};
+use crate::roads::{RoadGrader, Roads};
+use crate::terrain::Terrain;
 //use crate::terrain::Terrain;
 use crate::tunables::Tunables;
 use serde::{Deserialize, Serialize};
@@ -30,7 +30,6 @@ pub const EVENT_SPAWN_AT_NODE: u64 = 21;
 pub const EVENT_SPAWN_AT_NODE_END: u64 = 22;
 pub const MAX_CIV_ID: u32 = 999_999_999;
 
-#[derive(Serialize, Deserialize)]
 pub struct Sim {
     pub world_seed: u64,
     pub tick_count: u64,
@@ -57,7 +56,6 @@ pub struct Sim {
     pub(crate) next_growth_tick: u64,
     pub(crate) next_death_tick: u64,
     pub civ_target: Vec<[f32; 2]>,
-    #[serde(skip)]
     pub civ_route: Vec<CivRoute>,
     pub dead_civ_ids: Vec<u32>,
     pub dead_civ_eq: Vec<f32>,
@@ -67,6 +65,7 @@ pub struct Sim {
     pub next_site_id: u32,
     pub terrain: Terrain,
     pub roads: Roads,
+    pub(crate) road_grader: RoadGrader,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Site {
@@ -110,17 +109,29 @@ impl Sim {
     }
 
     pub fn new_with_tunables(world_seed: u64, tunables: Tunables) -> Self {
-        let terrain = Terrain::default_world();
+        let mut sim = Self::new_world(world_seed, tunables, Terrain::default_world());
 
-        let mut roads = Roads::default();
-        {
-            let ext = terrain.extent();
-            let road_y = ext[1] + (ext[3] - ext[1]) * 0.1;
-            let entry = roads.add_node([ext[0] + 20.0, road_y]);
-            let exit = roads.add_node([ext[2] - 20.0, road_y]);
-            let _ = roads.add_segment(entry, exit, 0);
+        let ext = sim.terrain.extent();
+        let half_x = ((ext[2] - ext[0]) * 0.5).min(512.0);
+        let half_z = ((ext[3] - ext[1]) * 0.5).min(512.0);
+        let middle = [(ext[0] + ext[2]) * 0.5, (ext[1] + ext[3]) * 0.5];
+        let road_z = middle[1] - half_z * 0.8;
+        let entry = sim.roads.add_node([middle[0] - half_x + 20.0, road_z]);
+        let exit = sim.roads.add_node([middle[0] + half_x - 20.0, road_z]);
+        let _ = sim.roads.add_segment(entry, exit, 0);
+        sim.sync_roads_terrain();
+
+        for _ in 0..sim.tunables.starting_citizens {
+            if sim.spawn_civ(false).is_none() {
+                break;
+            }
         }
+        sim.bulk_form_couples(sim.tunables.initial_couple_percent);
+        sim
+    }
 
+    /// An empty city on the given terrain: no roads and no citizens.
+    pub fn new_world(world_seed: u64, tunables: Tunables, terrain: Terrain) -> Self {
         let mut sim = Sim {
             world_seed,
             tick_count: 0,
@@ -152,29 +163,13 @@ impl Sim {
             sites: Vec::new(),
             next_site_id: 0,
             terrain,
-            roads,
+            roads: Roads::default(),
+            road_grader: RoadGrader::default(),
             tunables,
         };
-        /*let site_specs: [(f32, f32, u8); 10] = [
-            (-60.0, -60.0, 0), (-60.0,  60.0, 0),
-            ( 60.0, -60.0, 0), ( 60.0,  60.0, 0),
-            (-40.0,   0.0, 1), (  0.0, -40.0, 1), ( 40.0,   0.0, 1),
-            (  0.0,  40.0, 2), (-80.0,   0.0, 2),
-            ( 80.0,   0.0, 3),
-        ];*/
-        for _ in 0..sim.tunables.starting_citizens {
-            if sim.spawn_civ(false).is_none() {
-                break;
-            }
-        }
-        /*for (x, y, kind) in site_specs {
-            sim.sites.push(Site { id: sim.next_site_id, pos: [x, y], kind });
-            sim.next_site_id += 1;
-        }*/
         sim.next_growth_tick = sim.tick_count + sim.roll_growth_interval(sim.tick_count);
         sim.next_death_tick = sim.tick_count + sim.roll_death_interval(sim.tick_count);
         sim.next_couple_tick = sim.tick_count + sim.roll_couple_interval(sim.tick_count);
-        sim.bulk_form_couples(sim.tunables.initial_couple_percent);
         sim
     }
 
@@ -550,24 +545,7 @@ impl Sim {
         }
     }
     pub fn sync_roads_terrain(&mut self) {
-        let road_sources: std::collections::HashSet<EditSource> = self
-            .terrain
-            .edits
-            .iter()
-            .filter_map(|b| match b.source {
-                EditSource::RoadCarve(_) => Some(b.source),
-                _ => None,
-            })
-            .collect();
-        for s in road_sources {
-            self.terrain.revert_source(s);
-        }
-        // Apply current requests.
-        let requests = self.roads.terrain_requests(&self.terrain);
-        for r in requests {
-            self.terrain
-                .apply_edit(EditSource::RoadCarve(r.segment_id), &r.cells);
-        }
+        self.road_grader.sync(&self.roads, &mut self.terrain);
     }
     pub fn site_count(&self) -> u32 {
         self.sites.len() as u32
@@ -818,6 +796,19 @@ impl Sim {
 
     pub fn add_road_node(&mut self, pos: [f32; 2]) -> u32 {
         self.roads.add_node(pos)
+    }
+
+    /// Abandon a road placement: rejoin roads it split and drop unused nodes.
+    pub fn cancel_road_nodes(&mut self, node_ids: &[u32]) -> u32 {
+        let geometry_revision = self.roads.geometry_revision;
+        let removed = self.roads.cancel_nodes(node_ids);
+        if self.roads.geometry_revision != geometry_revision {
+            for r in &mut self.civ_route {
+                *r = CivRoute::default();
+            }
+            self.sync_roads_terrain();
+        }
+        removed
     }
 
     /// Add a straight road segment between two existing nodes.
@@ -1342,20 +1333,19 @@ mod road_id_tests {
         sim.roads.segments.clear();
         sim.roads.rebuild_adjacency();
         sim.terrain = Terrain::flat(64, 64, 1.0, 0);
-        let center_index = (32 * sim.terrain.cols + 32) as usize;
-        sim.terrain.heights[center_index] = 200;
+        sim.terrain.set_raw(32, 32, 200);
         let a = sim.add_road_node([-20.0, 0.0]);
         let b = sim.add_road_node([20.0, 0.0]);
         let segment = sim.add_road_segment(a, b, 0).unwrap();
-        let initial_cut = sim.terrain.heights[center_index];
+        let initial_cut = sim.terrain.raw_at(32, 32);
         assert!(initial_cut < 200);
 
         sim.terrain
             .apply_edit(crate::terrain::EditSource::PlayerBrush(1), &[(32, 32, 300)]);
         sim.sync_roads_terrain();
-        assert!(sim.terrain.heights[center_index] < 300);
+        assert!(sim.terrain.raw_at(32, 32) < 300);
         assert!(sim.delete_road_segment(segment));
-        assert_eq!(sim.terrain.heights[center_index], 300);
+        assert_eq!(sim.terrain.raw_at(32, 32), 300);
     }
 
     #[test]

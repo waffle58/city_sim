@@ -1,4 +1,7 @@
 //crates/bridge/src
+mod dead_end_mesh;
+mod map_importer;
+
 use godot::classes::Node;
 use godot::prelude::*;
 use sim::Sim;
@@ -1184,6 +1187,38 @@ mod marking_pattern_tests {
         );
     }
     #[test]
+    fn turnaround_mesh_closes_a_road_end_and_vanishes_when_extended() {
+        let mut roads = sim::Roads::default();
+        let a = roads.add_node([-10.0, 0.0]);
+        let b = roads.add_node([10.0, 0.0]);
+        roads.add_segment(a, b, 0).unwrap();
+        roads.rebuild_adjacency();
+        let terrain = sim::Terrain::default_world();
+        let reach = |roads: &sim::Roads| {
+            build_road_mesh_data(roads, &terrain, None)
+                .asphalt_positions
+                .iter()
+                .fold(f32::MIN, |max, p| max.max(p.x))
+        };
+        assert!(
+            reach(&roads) > 12.0,
+            "carriageway should round past the node"
+        );
+
+        let c = roads.add_node([30.0, 0.0]);
+        roads.add_segment(b, c, 0).unwrap();
+        roads.rebuild_adjacency();
+        let mesh = build_road_mesh_data(&roads, &terrain, None);
+        assert!(
+            !mesh
+                .asphalt_positions
+                .iter()
+                .any(|p| (p.x - 10.0).abs() < 3.0 && p.z.abs() < 0.1),
+            "the old turnaround hub should be gone"
+        );
+    }
+
+    #[test]
     fn terrain_blend_strip_follows_the_profile_and_zero_disables_it() {
         let mut roads = sim::Roads::default();
         let a = roads.add_node([-10.0, 0.0]);
@@ -1297,7 +1332,7 @@ mod marking_pattern_tests {
                         .iter()
                         .any(|point| (point.x - mouth[0]).abs() < 1e-4
                             && (point.z - mouth[1]).abs() < 1e-4
-                            && (point.y - 0.085).abs() < 1e-4),
+                            && (point.y - sim::GROUND_LEVEL_M - 0.085).abs() < 1e-4),
                     "approach marking must terminate at its trimmed bend mouth"
                 );
             }
@@ -1471,7 +1506,7 @@ mod marking_pattern_tests {
                 .iter()
                 .any(|point| point.x.abs() < 1.0
                     && point.z.abs() < 1.0
-                    && (point.y - 0.055).abs() < 1e-4),
+                    && (point.y - sim::GROUND_LEVEL_M - 0.055).abs() < 1e-4),
             "the shared patch should fill the subdegree road join"
         );
     }
@@ -1626,6 +1661,15 @@ fn append_marking_pattern(
     }
 }
 
+/// Append a polyline as the line-segment pairs the debug overlay draws.
+fn push_debug_path(lines: &mut Vec<Vector3>, points: &[[f32; 3]], lift: f32) {
+    for pair in points.windows(2) {
+        for p in pair {
+            lines.push(Vector3::new(p[0], p[1] + lift, p[2]));
+        }
+    }
+}
+
 fn curb_profile_point(t: f32) -> (f32, f32) {
     // The lower bevel rolls roadward before rising into the sidewalk.
     let angle = t.clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2;
@@ -1712,7 +1756,7 @@ mod sidewalk_joint_tests {
         let bend_mesh = build_road_mesh_data(&bend, &terrain, None);
         // Corner transverse joints sit at sidewalk height (ROAD_OFFSET_Y + curb_height + 0.004).
         let profile = bend.get_profile(0).unwrap();
-        let joint_y = 0.055 + profile.curb_height + 0.004;
+        let joint_y = sim::GROUND_LEVEL_M + 0.055 + profile.curb_height + 0.004;
         let corner_joint_verts = bend_mesh
             .sidewalk_positions
             .iter()
@@ -1760,7 +1804,6 @@ mod sidewalk_joint_tests {
             let p0 = cross_mesh.sidewalk_positions[i0];
             let p1 = cross_mesh.sidewalk_positions[i1];
             let p2 = cross_mesh.sidewalk_positions[i2];
-            let joint_y = 0.055 + profile.curb_height + 0.004;
             if [p0.y, p1.y, p2.y]
                 .iter()
                 .all(|y| (*y - joint_y).abs() < 1e-4)
@@ -1791,7 +1834,8 @@ mod sidewalk_joint_tests {
         let b = roads.add_node([20.0, 0.0]);
         roads.add_segment(a, b, 0).unwrap();
         let mesh = build_road_mesh_data(&roads, &sim::Terrain::default_world(), None);
-        let joint_height = 0.055 + roads.get_profile(0).unwrap().curb_height + 0.004;
+        let joint_height =
+            sim::GROUND_LEVEL_M + 0.055 + roads.get_profile(0).unwrap().curb_height + 0.004;
         assert!(
             mesh.sidewalk_positions
                 .iter()
@@ -2651,6 +2695,84 @@ fn build_road_mesh_data(
             );
         }
 
+        let start_dead_end = roads.dead_end(seg.a, terrain);
+        let end_dead_end = roads.dead_end(seg.b, terrain);
+        for end in [start_dead_end, end_dead_end].iter().flatten() {
+            let (surface_positions, surface_normals, surface_uvs, surface_indices) =
+                if profile.surface == "concrete" {
+                    (
+                        &mut concrete_positions,
+                        &mut concrete_normals,
+                        &mut concrete_uvs,
+                        &mut concrete_indices,
+                    )
+                } else {
+                    (
+                        &mut asphalt_positions,
+                        &mut asphalt_normals,
+                        &mut asphalt_uvs,
+                        &mut asphalt_indices,
+                    )
+                };
+            let mut carriageway = dead_end_mesh::Batch {
+                positions: surface_positions,
+                normals: surface_normals,
+                uvs: surface_uvs,
+                indices: surface_indices,
+            };
+            // Concrete is shared by several layers, so those are built apart.
+            let mut concrete = dead_end_mesh::Mesh::default();
+            let (line_positions, line_normals, line_uvs, line_indices) =
+                if profile.edge_marking_color == "yellow" {
+                    (
+                        &mut yellow_marking_positions,
+                        &mut yellow_marking_normals,
+                        &mut yellow_marking_uvs,
+                        &mut yellow_marking_indices,
+                    )
+                } else {
+                    (
+                        &mut marking_positions,
+                        &mut marking_normals,
+                        &mut marking_uvs,
+                        &mut marking_indices,
+                    )
+                };
+            dead_end_mesh::append(
+                end,
+                profile,
+                terrain,
+                &mut dead_end_mesh::Batches {
+                    carriageway: carriageway.reborrow(),
+                    concrete: concrete.batch(),
+                    sidewalk: dead_end_mesh::Batch {
+                        positions: &mut sidewalk_positions,
+                        normals: &mut sidewalk_normals,
+                        uvs: &mut sidewalk_uvs,
+                        indices: &mut sidewalk_indices,
+                    },
+                    blend: dead_end_mesh::Batch {
+                        positions: &mut terrain_blend_positions,
+                        normals: &mut terrain_blend_normals,
+                        uvs: &mut terrain_blend_uvs,
+                        indices: &mut terrain_blend_indices,
+                    },
+                    edge_line: dead_end_mesh::Batch {
+                        positions: line_positions,
+                        normals: line_normals,
+                        uvs: line_uvs,
+                        indices: line_indices,
+                    },
+                },
+            );
+            concrete.append_to(
+                &mut concrete_positions,
+                &mut concrete_normals,
+                &mut concrete_uvs,
+                &mut concrete_indices,
+            );
+        }
+
         let left_walk_inner = left_section.sidewalk_inner;
         let left_walk_outer = left_section.sidewalk_outer;
         if (left_walk_outer - left_walk_inner).abs() > 0.001 {
@@ -2737,65 +2859,45 @@ fn build_road_mesh_data(
             );
         }
 
-        if left_sidewalk > 0.001 && sidewalk_start_trim_left == 0.0 && sidewalk_end_trim_left == 0.0
-        {
-            append_sidewalk_end_cap(
-                roads,
-                terrain,
-                seg.id,
-                geometry_start,
+        for (width, section, start_trim, end_trim) in [
+            (
+                left_sidewalk,
                 left_section,
-                profile.curb_height,
-                false,
-                &mut sidewalk_cap_positions,
-                &mut sidewalk_cap_normals,
-                &mut sidewalk_cap_uvs,
-                &mut sidewalk_cap_indices,
-            );
-            append_sidewalk_end_cap(
-                roads,
-                terrain,
-                seg.id,
-                geometry_end,
-                left_section,
-                profile.curb_height,
-                true,
-                &mut sidewalk_cap_positions,
-                &mut sidewalk_cap_normals,
-                &mut sidewalk_cap_uvs,
-                &mut sidewalk_cap_indices,
-            );
-        }
-        if right_sidewalk > 0.001
-            && sidewalk_start_trim_right == 0.0
-            && sidewalk_end_trim_right == 0.0
-        {
-            append_sidewalk_end_cap(
-                roads,
-                terrain,
-                seg.id,
-                geometry_start,
+                sidewalk_start_trim_left,
+                sidewalk_end_trim_left,
+            ),
+            (
+                right_sidewalk,
                 right_section,
-                profile.curb_height,
-                false,
-                &mut sidewalk_cap_positions,
-                &mut sidewalk_cap_normals,
-                &mut sidewalk_cap_uvs,
-                &mut sidewalk_cap_indices,
-            );
-            append_sidewalk_end_cap(
-                roads,
-                terrain,
-                seg.id,
-                geometry_end,
-                right_section,
-                profile.curb_height,
-                true,
-                &mut sidewalk_cap_positions,
-                &mut sidewalk_cap_normals,
-                &mut sidewalk_cap_uvs,
-                &mut sidewalk_cap_indices,
-            );
+                sidewalk_start_trim_right,
+                sidewalk_end_trim_right,
+            ),
+        ] {
+            if width <= 0.001 || start_trim != 0.0 || end_trim != 0.0 {
+                continue;
+            }
+            // A dead end's turnaround continues the sidewalk instead.
+            for (distance, is_end, turnaround) in [
+                (geometry_start, false, start_dead_end),
+                (geometry_end, true, end_dead_end),
+            ] {
+                if turnaround.is_some() {
+                    continue;
+                }
+                append_sidewalk_end_cap(
+                    roads,
+                    terrain,
+                    seg.id,
+                    distance,
+                    section,
+                    profile.curb_height,
+                    is_end,
+                    &mut sidewalk_cap_positions,
+                    &mut sidewalk_cap_normals,
+                    &mut sidewalk_cap_uvs,
+                    &mut sidewalk_cap_indices,
+                );
+            }
         }
 
         // Keep the marking geometry independent from asphalt. A profile
@@ -3485,7 +3587,7 @@ fn hash_terrain_region(
     for cy in first_y..=last_y {
         for cx in first_x..=last_x {
             let index = (cy * terrain.chunks_x() + cx) as usize;
-            (cx, cy, terrain.chunk_revision[index]).hash(hasher);
+            (cx, cy, terrain.chunk_revision(index)).hash(hasher);
         }
     }
 }
@@ -4158,6 +4260,10 @@ impl CityBridge {
         let world_depth = (terrain.rows.saturating_sub(1) as f32) * terrain.cell_size;
         let width = (world_width / SUNFIELD_CELL_SIZE).ceil() as usize + 1;
         let height = (world_depth / SUNFIELD_CELL_SIZE).ceil() as usize + 1;
+        // The dense shadow grid cannot cover a large map.
+        if width.saturating_mul(height) > 4_200_000 {
+            return false;
+        }
         let cell_size = SUNFIELD_CELL_SIZE;
         let origin = terrain.origin;
         let mut heights = Vec::with_capacity(width.saturating_mul(height));
@@ -4966,7 +5072,7 @@ impl CityBridge {
     }
 
     #[func]
-    fn remove_orphan_road_nodes(&mut self, node_ids: PackedInt32Array) -> i32 {
+    fn cancel_road_nodes(&mut self, node_ids: PackedInt32Array) -> i32 {
         let Some(sim) = self.sim.as_mut() else {
             return 0;
         };
@@ -4976,7 +5082,14 @@ impl CityBridge {
                 (id >= 0).then_some(id as u32)
             })
             .collect();
-        sim.roads.remove_orphan_nodes(&ids) as i32
+        sim.cancel_road_nodes(&ids) as i32
+    }
+    #[func]
+    fn prune_orphan_road_nodes(&mut self) -> i32 {
+        let Some(sim) = self.sim.as_mut() else {
+            return 0;
+        };
+        sim.roads.prune_orphan_nodes() as i32
     }
     /// 3 floats per node: x, y, id. For debug rendering / picking.
     /// id as f32 is exact up to 16M — more than enough.
@@ -5063,22 +5176,44 @@ impl CityBridge {
             return 0;
         }
         let index = (cy as u32 * s.terrain.chunks_x() + cx as u32) as usize;
-        s.terrain.chunk_revision.get(index).copied().unwrap_or(0)
+        s.terrain.chunk_revision(index)
+    }
+
+    /// (level, x, z) triplets of the terrain tiles to draw from a camera
+    /// position, farthest first.
+    #[func]
+    fn select_terrain_tiles(&self, camera: Vector3) -> PackedInt32Array {
+        let Some(s) = &self.sim else {
+            return PackedInt32Array::new();
+        };
+        let distance = |id: &sim::TileId| {
+            let size = s.terrain.cell_size * (sim::TERRAIN_CHUNK_CELLS << id.level) as f32;
+            let x = s.terrain.origin[0] + (id.x as f32 + 0.5) * size - camera.x;
+            let z = s.terrain.origin[1] + (id.z as f32 + 0.5) * size - camera.z;
+            x * x + z * z
+        };
+        let mut selected = s.terrain.select_tiles([camera.x, camera.y, camera.z]);
+        selected.sort_by(|a, b| distance(b).total_cmp(&distance(a)));
+        let tiles: Vec<i32> = selected
+            .iter()
+            .flat_map(|id| [id.level as i32, id.x, id.z])
+            .collect();
+        PackedInt32Array::from(tiles.as_slice())
     }
 
     #[func]
-    fn get_terrain_chunk(&self, cx: i32, cy: i32) -> VarDictionary {
+    fn get_terrain_tile(&self, level: i32, x: i32, z: i32) -> VarDictionary {
         let Some(s) = &self.sim else {
             return VarDictionary::new();
         };
-        if cx < 0
-            || cy < 0
-            || (cx as u32) >= s.terrain.chunks_x()
-            || (cy as u32) >= s.terrain.chunks_y()
-        {
+        if !(0..=15).contains(&level) {
             return VarDictionary::new();
         }
-        let m = s.terrain.chunk_mesh(cx as u32, cy as u32);
+        let m = s.terrain.tile_mesh(sim::TileId {
+            level: level as u32,
+            x,
+            z,
+        });
 
         let positions: Vec<Vector3> = m
             .positions
@@ -5105,19 +5240,60 @@ impl CityBridge {
             "lod4_indices",
             &PackedInt32Array::from(m.lod4_indices.as_slice()),
         );
-        let base_x = cx as u32 * sim::TERRAIN_CHUNK_CELLS;
-        let base_y = cy as u32 * sim::TERRAIN_CHUNK_CELLS;
-        let cells_x = sim::TERRAIN_CHUNK_CELLS.min((s.terrain.cols - 1).saturating_sub(base_x));
-        let cells_y = sim::TERRAIN_CHUNK_CELLS.min((s.terrain.rows - 1).saturating_sub(base_y));
+        out.set("lod2_error", m.lod2_error);
+        out.set("lod4_error", m.lod4_error);
+        let size = s.terrain.cell_size * (sim::TERRAIN_CHUNK_CELLS << level) as f32;
         out.set(
             "chunk_origin",
             Vector3::new(
-                s.terrain.origin[0] + (base_x as f32 + cells_x as f32 * 0.5) * s.terrain.cell_size,
+                s.terrain.origin[0] + (x as f32 + 0.5) * size,
                 0.0,
-                s.terrain.origin[1] + (base_y as f32 + cells_y as f32 * 0.5) * s.terrain.cell_size,
+                s.terrain.origin[1] + (z as f32 + 0.5) * size,
             ),
         );
         out
+    }
+
+    /// [min_x, min_z, max_x, max_z] of the buildable area.
+    #[func]
+    fn get_terrain_extent(&self) -> Vector4 {
+        self.sim.as_ref().map_or(Vector4::ZERO, |s| {
+            let e = s.terrain.extent();
+            Vector4::new(e[0], e[1], e[2], e[3])
+        })
+    }
+
+    /// [min_x, min_z, max_x, max_z] of everything drawn.
+    #[func]
+    fn get_terrain_world_extent(&self) -> Vector4 {
+        self.sim.as_ref().map_or(Vector4::ZERO, |s| {
+            let e = s.terrain.world_extent();
+            Vector4::new(e[0], e[1], e[2], e[3])
+        })
+    }
+
+    /// Water surface height in metres, or -1 for a dry world.
+    #[func]
+    fn get_terrain_water_level(&self) -> f32 {
+        self.sim
+            .as_ref()
+            .and_then(|s| s.terrain.map())
+            .and_then(|map| map.water_level_m)
+            .unwrap_or(-1.0)
+    }
+
+    /// Lake and river surfaces as a world-space triangle list.
+    #[func]
+    fn get_terrain_water_surface(&self) -> PackedVector3Array {
+        self.sim.as_ref().and_then(|s| s.terrain.map()).map_or_else(
+            PackedVector3Array::new,
+            |map| {
+                map.water_surface
+                    .iter()
+                    .map(|&[x, y, z]| Vector3::new(x, y, z))
+                    .collect()
+            },
+        )
     }
 
     #[func]
@@ -5163,13 +5339,18 @@ impl CityBridge {
             .unwrap_or(-1.0)
     }
     #[func]
-    fn get_terrain_contour_lines(&self, interval_m: f32) -> PackedVector3Array {
+    fn get_terrain_contour_lines(
+        &self,
+        interval_m: f32,
+        center_x: f32,
+        center_z: f32,
+    ) -> PackedVector3Array {
         let Some(sim) = &self.sim else {
             return PackedVector3Array::new();
         };
         let lines: Vec<Vector3> = sim
             .terrain
-            .contour_segments(interval_m, 128)
+            .contour_segments(interval_m, 128, [center_x, center_z])
             .iter()
             .map(|point| Vector3::new(point[0], point[1], point[2]))
             .collect();
@@ -5507,6 +5688,15 @@ impl CityBridge {
                 let b = pair[1];
                 sidewalk_lines.push(Vector3::new(a[0], a[1] + H_OFF, a[2]));
                 sidewalk_lines.push(Vector3::new(b[0], b[1] + H_OFF, b[2]));
+            }
+        }
+
+        for node in &sim.roads.nodes {
+            for connection in sim.roads.dead_end_lane_connections(node.id, &sim.terrain) {
+                push_debug_path(&mut lane_lines, &connection.points, H_OFF);
+            }
+            if let Some(points) = sim.roads.dead_end_sidewalk_loop(node.id, &sim.terrain) {
+                push_debug_path(&mut sidewalk_lines, &points, H_OFF);
             }
         }
 

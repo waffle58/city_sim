@@ -36,6 +36,11 @@ ssao_radius = 1.0
 ssao_intensity = 1.0
 ssao_power = 1.5
 ssao_detail = 0.2
+fog_enabled = true
+fog_light_color = Color(0.66, 0.75, 0.86, 1)
+fog_density = 1.2e-05
+fog_aerial_perspective = 0.6
+fog_sky_affect = 0.0
 
 [sub_resource type="BoxMesh" id="BoxMesh_xvvda"]
 

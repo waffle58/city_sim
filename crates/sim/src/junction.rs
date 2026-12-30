@@ -87,6 +87,7 @@ pub enum Turn {
     Left,
     Through,
     Right,
+    UTurn,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct LaneConnection {
@@ -838,6 +839,7 @@ impl Roads {
                         Turn::Left => 0,
                         Turn::Right => outs.len() - 1,
                         Turn::Through => rank.min(outs.len() - 1),
+                        Turn::UTurn => unreachable!("junctions skip the arriving arm"),
                     };
                     let (to_lane, p3) = outs[index];
                     let a = [p0[0], p0[2]];

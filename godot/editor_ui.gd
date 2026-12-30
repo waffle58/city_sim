@@ -1082,7 +1082,7 @@ func _make_checkbox(label: String, cb: Callable) -> CheckBox:
 	c.focus_mode = Control.FOCUS_NONE; c.toggled.connect(cb); return c
 
 func _set_curve_kind(kind: int) -> void:
-	if road_editor: road_editor.curve_kind = kind
+	if road_editor: road_editor.set_curve_kind(kind)
 	_refresh_road_panel()
 
 func _on_snap_node_toggled(pressed: bool) -> void:

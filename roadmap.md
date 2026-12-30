@@ -55,16 +55,17 @@ behind the flag.
 **Terrain.** The working map is flat, 512×512 cells at 2 m per cell
 (1.024×1.024 km), rendered in 1,024 32 m chunks. Rust owns quantized 5 cm
 heights, localized edit history, per-chunk revisions, and stitched 2×/4× LOD
-indices; Godot queues only dirty chunks and uploads at most eight per frame.
+indices keyed by their height error; Godot queues only dirty chunks and uploads at most eight per frame.
 Raise/lower, smooth, stroke-start flatten, swept stroke, and broad level
 brushes operate in metres; the preview reports radius, elevation, and slope.
 Strokes can be undone in the current session. DebugPaths includes contour
 overlays. Version 21+ saves the terrain source and edit batches; older saves
 load the flat default. Generated grass/soil/rock PBR maps are placeholders
 intended for replacement with authored assets.
-The eventual world footprint is up to 100×100 km, not a dense 2 m heightfield:
-large maps require tiled source data, active chunk residency, far-field LOD,
-and explicit memory/render budgets before the supported extent is increased.
+The world footprint is 80×80 km with up to 40×40 km playable. It is not a dense
+2 m heightfield: a city is created from the menu (flat or imported heightmap),
+heights are layered (fine near the playable square, 64 m then 128 m further
+out), only edited ground is stored, and rendering streams quadtree tiles.
 
 **Roads.** Nodes + segments (straight, quadratic Bézier, cubic Bézier, and circular arc), save-owned
 `RoadProfile` records with stable IDs, and `ElevationMode` (`Follow`, `Fixed`).
@@ -78,8 +79,8 @@ geometry helpers (`lane_point`, `default_lane`, `nearest_lane`,
 `distance_along`, `centerline_at`) and sidewalk helpers (`sidewalk_point`,
 `sidewalk_side_for_direction`) use profile data. `find_path` is Dijkstra
 with integer costs and respects one-way profiles. `terrain_requests`/
-`sync_roads_terrain` produce localized, reversible cuts for Follow roads;
-Fixed roads do not carve. Godot renders
+`sync_roads_terrain` produce localized, reversible cut-and-fill grading for
+Follow roads; Fixed roads do not grade. Godot renders
 revision-aware spatial road chunks using shared asphalt, concrete, and marking
 materials; changed chunks are built on a worker and uploaded over multiple
 frames. A terrain-textured transition strip runs from each sidewalk/shoulder
@@ -270,11 +271,20 @@ Grouped by area. Pick whatever matches the current work.
   (seg_id), &cells)`, reverts on delete. Adding variants is ~30 lines of match
   arms + a `terrain_requests` body per variant.
 
-- **Follow-road grading and carving** — *implemented*. Cached profiles are
-  smoothed and limited to a 12% grade when endpoint elevations allow; localized
-  road-owned cuts are reverted/reapplied after terrain and profile changes.
-  Follow roads do not fill low terrain. Bridge/Tunnel modes and configurable
-  grade/cut-fill controls remain future work.
+- **Follow-road grading** — *implemented*. Road heights are solved across the
+  whole network from natural (uncarved) ground, smoothed, grade-limited to 12%
+  where fixed-elevation connections allow, and level across junctions. Terrain
+  is cut and filled to a flat bed with 1:1.5 banks (at most 32 m wide), and
+  restored when the road is removed. Grading is incremental: only changed roads
+  and the chunks they touch are rebuilt (the height solve is still
+  network-wide). Terrain LODs keep graded blocks at full resolution.
+  Bridge/Tunnel modes, retaining walls, and configurable grade/cut-fill
+  controls remain future work.
+
+- **Dead ends** — *foundation implemented*. A degree-one road end draws a
+  rounded turnaround cap with looping sidewalks, plus U-turn lane connections
+  (`Roads::dead_end_lane_connections`) and a sidewalk loop in debug paths.
+  Traffic and civs do not use them yet. Extending the road removes the cap.
 
 ### Terrain — editing
 
@@ -311,9 +321,15 @@ Grouped by area. Pick whatever matches the current work.
 
 ### Terrain — large-world scale
 
-- **100×100 km world footprint.** This is the long-term maximum map extent, not a promise that the whole map is resident at high resolution. The 1.024 km working map is the current sculpting slice; profile a 2×2 km test before selecting the next resident-map size.
-- **Scalable terrain representation.** A uniform dense heightfield at current 2 m spacing is not viable at 100 km. Use stable world/chunk coordinates, tiled source data, bounded active residency, streaming, and a quadtree or equivalent distance LOD with high detail near the active area and coarser far-field coverage. Keep simulation coordinates independent of loaded chunks.
-- **Scale validation gates.** Measure memory, startup, camera traversal, edits, road updates, texture transitions, and save/load at each map-size step. A 100 km map is not supported until the streaming/LOD path is visually crack-free and remains within measured CPU, GPU, and memory budgets.
+- **80×80 km world, 40×40 km playable.** Implemented: heightmap import with an
+  adjustable playable square, sparse edited-terrain tiles, layered base data
+  saved as `terrain/map.bin`, and quadtree render tiles with skirts.
+- **Still open.** Distant impostors, elevation/biome colouring and haze, hidden
+  data outside the playable square (river spawn points), real water, and
+  measuring memory, startup, traversal, road updates and save/load with a
+  full 40 km playable map and real source data.
+- **Watch at scale.** The road mesh worker clones roads and terrain per
+  revision, and a long road builds as one chunk mesh.
 
 ### Terrain — rendering
 
@@ -428,7 +444,7 @@ Settle before writing the matching code.
 
 | Decision | Current placeholder | Notes |
 |---|---|---|
-| Units / scale | working map: 2.0 m cells, 512×512 cells (1.024×1.024 km); long-term footprint: up to 100×100 km | Expand only with measured chunk residency, texture and LOD budgets; never allocate a uniform 2 m grid over the full footprint |
+| Units / scale | 2.0 m cells; 1–40 km playable inside an 80×80 km world | Never allocate a uniform 2 m grid over the full footprint |
 | Height resolution | `HEIGHT_UNIT = 0.05` (u16, max ~3276 units) | |
 | Terrain source | `TerrainSource::Flat { level: 0 }` | Add tiled 16-bit heightmap sources with explicit horizontal/vertical scale and nodata rules |
 | Terrain in saves | source descriptor + edit batches in v21 city saves | Reusable map package separate from city-specific sculpt deltas |
@@ -437,7 +453,7 @@ Settle before writing the matching code.
 | Road curve control | two world-pos control points | optional next: offsets relative to endpoints |
 | Placement rules | node/road snaps plus configurable angle, grid, distance, trajectory, tangent, and curve assists | profile direction is configurable; maximum-grade constraints and elevation-aware placement remain open |
 | Road ids | persistent IDs with lookup maps | Audit remaining ID/index assumptions; core refactor landed in PR #3 |
-| Road/terrain contract | Follow roads use a cached 12% grade-limited profile and reversible cut-only edits; fixed roads do not carve | Add configurable grade and cut/fill controls; validate shoulder/curb behavior |
+| Road/terrain contract | Follow roads use a cached network-wide 12% grade-limited profile and reversible cut-and-fill edits; fixed roads do not grade | Add configurable grade and cut/fill controls; validate shoulder/curb behavior |
 | Pathfinding costs | length × speed + height | add slope, turn costs, one-way |
 | Citizen mode | Walker only (sidewalk) | add `Driver` when vehicles land |
 | Route persistence | not saved | recompute on load / road change |
@@ -458,21 +474,18 @@ item is one self-contained round.
    stochastic grass-albedo tiling are implemented. Validate imported maps,
    world-space scale, chunk seams, and GPU cost before adding paint layers.
 
-2. **Road grading and carving.** Follow grading and localized reversible cuts
-   are implemented. Add configurable grade and cut/fill limits while keeping
+2. **Road grading and carving.** Follow grading and localized reversible
+   cut-and-fill are implemented. Add configurable grade and cut/fill limits while keeping
    edits localized and preserving different-profile junction behavior.
 
 3. **Sculpting precision and history.** Add redo and grade/terrace tools,
    improve undo bounds, and validate brush behavior on uneven/partial chunks.
 
-4. **Reusable maps and import.** Define a versioned tiled heightmap package,
-   explicit metre scales, nodata rules, save references, and a tested import
-   path. Keep city-specific edits distinct from source map data.
+4. **Reusable maps.** Heightmap import is implemented; a map package shared
+   between cities, separate from city edits, is still open.
 
-5. **Scale gates and streaming.** Profile a 2×2 km map, then larger staged
-   footprints. Implement tile residency and far-field LOD before claiming
-   support beyond the measured resident-map budget; 100×100 km remains the
-   long-term extent.
+5. **Scale validation.** Measure a full 40 km playable map with real source
+   data against CPU, GPU and memory budgets.
 
 6. **Road intersection topology.** Improve segment splitting and junction
    generation as a separate road milestone; retain the existing profiles,

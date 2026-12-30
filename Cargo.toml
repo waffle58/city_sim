@@ -1,3 +1,13 @@
 [workspace]
 members = ["crates/sim", "crates/runner", "crates/bridge", "crates/xtask"]
 resolver = "2"
+
+# Map import and the simulation loop over millions of items; unoptimised they stall.
+[profile.dev.package.sim]
+opt-level = 2
+
+[profile.dev.package.png]
+opt-level = 2
+
+[profile.dev.package.fdeflate]
+opt-level = 2

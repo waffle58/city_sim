@@ -81,20 +81,17 @@ fn follow_roads_limit_grade_and_request_localized_terrain_cuts() {
         "largest sampled grade was {max_step}; profile: {heights:?}"
     );
 
-    let requests = roads.terrain_requests(&terrain);
-    let center_cut = requests
-        .iter()
-        .flat_map(|request| request.cells.iter())
-        .find(|(x, y, _)| *x == 32 && *y == 32)
-        .map(|(_, _, height)| *height)
-        .expect("the raised terrain under the road should be cut");
-    assert!(center_cut < terrain.heights[(32 * terrain.cols + 32) as usize]);
-    assert!(requests
-        .iter()
-        .all(|request| request.segment_id == segment_id));
+    let requests_height = |terrain: &Terrain| terrain.raw_at(32, 32);
+    let mut grader = RoadGrader::default();
+    grader.sync(&roads, &mut terrain);
+    assert!(
+        requests_height(&terrain) < 200,
+        "the raised terrain under the road should be cut"
+    );
 
     roads.segments[0].elevation = ElevationMode::Fixed { a: 0.0, b: 0.0 };
-    assert!(roads.terrain_requests(&terrain).is_empty());
+    grader.sync(&roads, &mut terrain);
+    assert_eq!(terrain.raw_at(32, 32), 200);
 }
 
 #[test]
@@ -1112,4 +1109,19 @@ fn junction_trim_distance_finds_boundary_and_ignores_non_junctions() {
     bend.add_segment(corner, b, 0).unwrap();
     bend.rebuild_adjacency();
     assert!(bend.junction_trim_distance(corner, segment).is_some());
+}
+
+#[test]
+fn aabb_query_finds_a_long_straight_road_with_no_sample_inside() {
+    let mut roads = Roads::default();
+    let a = roads.add_node([-492.0, -409.6]);
+    let b = roads.add_node([492.0, -409.6]);
+    let segment = roads.add_segment(a, b, 0).unwrap();
+    assert_eq!(
+        roads.segment_ids_in_aabb([0.0, -512.0], [256.0, -256.0]),
+        vec![segment]
+    );
+    assert!(roads
+        .segment_ids_in_aabb([0.0, -256.0], [256.0, 0.0])
+        .is_empty());
 }

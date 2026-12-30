@@ -235,21 +235,29 @@ func _handle_key(event: InputEventKey) -> void:
 		get_viewport().set_input_as_handled()
 
 func _reset_chain() -> void:
-	_cleanup_pending_nodes()
+	_cancel_pending_nodes()
+	if bridge != null:
+		bridge.prune_orphan_road_nodes()
 	last_node = -1
 	curve_state = 0
 	curve_a = -1
 	curve_b = -1
 
-func _cleanup_pending_nodes() -> void:
-	if bridge != null and not pending_created_nodes.is_empty():
+func set_curve_kind(kind: int) -> void:
+	if kind == curve_kind: return
+	_reset_chain()
+	curve_kind = kind
+
+# Undoes placements from index `first` onwards, rejoining any roads they split.
+func _cancel_pending_nodes(first: int = 0) -> void:
+	if bridge != null and pending_created_nodes.size() > first:
 		var ids := PackedInt32Array()
-		for node_id in pending_created_nodes:
-			ids.append(node_id)
-		var removed: int = bridge.remove_orphan_road_nodes(ids)
+		for i in range(first, pending_created_nodes.size()):
+			ids.append(pending_created_nodes[i])
+		var removed: int = bridge.cancel_road_nodes(ids)
 		if removed > 0:
 			print("cleaned %d cancelled road node(s)" % removed)
-	pending_created_nodes.clear()
+	pending_created_nodes.resize(mini(first, pending_created_nodes.size()))
 
 func _handle_mouse(event: InputEventMouseButton) -> void:
 	if bridge == null: return
@@ -547,6 +555,7 @@ func _apply_grid_snap(pos: Vector2, anchor: Vector2, constrain_length: bool) -> 
 	)
 
 func _handle_straight_click(pos: Vector2) -> void:
+	var pending_mark := pending_created_nodes.size()
 	var new_node := _new_node(pos)
 	if last_node >= 0:
 		var result: Dictionary = bridge.add_road_segment(last_node, new_node, auto_intersect_enabled, selected_profile_id)
@@ -556,9 +565,11 @@ func _handle_straight_click(pos: Vector2) -> void:
 				print("road: %d segments (%d auto-intersections)" % [count, count - 1])
 			else:
 				print("road: segment %d (%d -> %d)" % [result.get("last_id", -1), last_node, new_node])
-			_cleanup_pending_nodes()
+			pending_created_nodes.clear()
 		else:
 			print("road: segment failed (may already exist)")
+			_cancel_pending_nodes(pending_mark)
+			return
 	last_node = new_node
 
 func _handle_cubic_click(pos: Vector2) -> void:
@@ -589,13 +600,10 @@ func _handle_cubic_click(pos: Vector2) -> void:
 					print("cubic: %d segments (%d auto-intersections)" % [count, count - 1])
 				else:
 					print("cubic: segment %d (A=%d B=%d)" % [result.get("last_id", -1), curve_a, curve_b])
-				_cleanup_pending_nodes()
+				pending_created_nodes.clear()
 			else:
 				print("cubic: failed")
-			curve_state = 0
-			curve_a = -1
-			curve_b = -1
-			last_node = -1
+			_reset_chain()
 
 func _handle_quadratic_click(pos: Vector2) -> void:
 	match curve_state:
@@ -620,13 +628,10 @@ func _handle_quadratic_click(pos: Vector2) -> void:
 					print("quad: %d segments (%d auto-intersections)" % [count, count - 1])
 				else:
 					print("quad: segment %d (A=%d B=%d)" % [result.get("last_id", -1), curve_a, curve_b])
-				_cleanup_pending_nodes()
+				pending_created_nodes.clear()
 			else:
 				print("quad: failed")
-			curve_state = 0
-			curve_a = -1
-			curve_b = -1
-			last_node = -1
+			_reset_chain()
 
 func _handle_arc_click(pos: Vector2) -> void:
 	match curve_state:
@@ -651,13 +656,10 @@ func _handle_arc_click(pos: Vector2) -> void:
 					print("arc: %d segments (%d auto-intersections)" % [count, count - 1])
 				else:
 					print("arc: segment %d (A=%d B=%d)" % [result.get("last_id", -1), curve_a, curve_b])
-				_cleanup_pending_nodes()
+				pending_created_nodes.clear()
 			else:
 				print("arc: invalid three-point arc or segment")
-			curve_state = 0
-			curve_a = -1
-			curve_b = -1
-			last_node = -1
+			_reset_chain()
 
 func _snap_ctrl(node_id: int, pos: Vector2) -> Vector2:
 	if not curve_snap_enabled or node_id < 0:
@@ -696,6 +698,7 @@ func _new_node(pos: Vector2) -> int:
 		var d: float = seg_info.get("d", 0.0)
 		var new_node: int = bridge.split_road_segment(seg_id, d)
 		if new_node >= 0:
+			pending_created_nodes.append(new_node)
 			print("road: %s -> split seg %d at d=%.1f -> node %d at (%.1f, %.1f)" % [snap_kind, seg_id, d, new_node, placed_pos.x, placed_pos.y])
 			return new_node
 	var id: int = bridge.add_road_node(placed_pos.x, placed_pos.y)

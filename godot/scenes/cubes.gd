@@ -1,5 +1,8 @@
 extends MultiMeshInstance3D
 
+const Session := preload("res://session.gd")
+
+## Used when main.tscn is run directly, without the menu.
 @export var save_path := "res://../saves/bridge-test"
 
 @onready var bridge: Node = get_node_or_null("../CityBridge")
@@ -14,7 +17,8 @@ func _ready() -> void:
 	if bridge == null:
 		push_error("CityBridge not found")
 		return
-	bridge.init_world(ProjectSettings.globalize_path(save_path))
+	var chosen: String = Session.save_path
+	bridge.init_world(chosen if chosen != "" else ProjectSettings.globalize_path(save_path))
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	_sync_civs()
 	print("cubes ready: %d civs" % multimesh.instance_count)

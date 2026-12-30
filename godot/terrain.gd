@@ -1,14 +1,22 @@
 extends Node3D
 
-## Per-chunk terrain renderer. Rust owns height data and chunk revisions;
-## Godot retains unchanged MeshInstances and only rebuilds dirty chunks.
+## Quadtree terrain renderer. Rust owns height data and picks tiles by camera
+## distance; Godot keeps unchanged MeshInstances, builds a few tiles per frame,
+## and keeps an old tile until its replacements are ready.
 
 @export var bridge_path: NodePath = "../CityBridge"
 @export var terrain_material: Material
-@export var lod2_distance: float = 120.0
-@export var lod4_distance: float = 300.0
+## Godot picks a LOD once its height error (metres) covers under a pixel. These
+## floors stop near-flat chunks from switching right in front of the camera.
+@export var lod2_min_error: float = 0.25
+@export var lod4_min_error: float = 0.6
 
-const MAX_TERRAIN_CHUNKS_PER_FRAME := 8
+const MAX_TILES_PER_FRAME := 48
+const BUILD_BUDGET_USEC := 4000
+const RESELECT_INTERVAL := 0.2
+const MAX_TILE_LEVEL := 15
+## Tiles at this level and coarser are too far away to cast shadows.
+const NO_SHADOW_LEVEL := 3
 const BRUSH_MODE_RAISE := 0
 const BRUSH_MODE_LOWER := 1
 const BRUSH_MODE_SMOOTH := 2
@@ -18,11 +26,18 @@ const BRUSH_MODE_LEVEL := 4
 @onready var bridge: Node = get_node_or_null(bridge_path)
 @onready var camera: Camera3D = get_viewport().get_camera_3d()
 var last_rev := -1
-var last_chunk_count := Vector2i(-1, -1)
-var chunks: Dictionary = {} # Vector2i -> MeshInstance3D
-var chunk_revisions: Dictionary = {} # Vector2i -> int
-var queued_chunks: Array[Vector2i] = []
-var queued_chunk_set: Dictionary = {}
+# Tiles are keyed Vector3i(level, x, z).
+var tiles: Dictionary = {} # key -> MeshInstance3D
+var desired: Dictionary = {} # key -> true
+var missing: Dictionary = {} # desired tiles not built yet
+var missing_above: Dictionary = {} # key -> missing tiles at or under it
+var hidden: Dictionary = {} # built desired tiles waiting for old ones to go
+var retiring: Dictionary = {} # built tiles no longer wanted, kept until replaced
+var build_queue: Array[Vector3i] = []
+var rebuild_queue: Dictionary = {} # key -> true, for tiles whose ground changed
+var selected_at := Vector3.INF
+var reselect_cooldown := 0.0
+var selection_dirty := false
 var active_terrain_material: Material
 var lighting_diagnostic_material: StandardMaterial3D
 var lighting_diagnostic_enabled := false
@@ -63,11 +78,71 @@ func _ready() -> void:
 		fallback.cull_mode = BaseMaterial3D.CULL_DISABLED
 		active_terrain_material = fallback
 	_create_brush_preview()
+	# CityBridge loads the world in a sibling's _ready.
+	_create_water.call_deferred()
 	print("Terrain renderer using the scene material with active scene lighting.")
 func set_lighting_diagnostic(enabled: bool) -> void:
 	lighting_diagnostic_enabled = enabled
-	for instance: MeshInstance3D in chunks.values():
+	for instance: MeshInstance3D in tiles.values():
 		instance.material_override = lighting_diagnostic_material if enabled else active_terrain_material
+
+func _create_water() -> void:
+	if bridge == null:
+		return
+	var level: float = bridge.get_terrain_water_level()
+	var surface: PackedVector3Array = bridge.get_terrain_water_surface()
+	var shaded := active_terrain_material as ShaderMaterial
+	if shaded != null:
+		var extent: Vector4 = bridge.get_terrain_world_extent()
+		var imported: bool = extent != bridge.get_terrain_extent()
+		shaded.set_shader_parameter("sea_level", level if level >= 0.0 else -100000.0)
+		shaded.set_shader_parameter("forest_amount", 1.0 if imported else 0.0)
+	var material := _water_material()
+	if level >= 0.0:
+		var extent: Vector4 = bridge.get_terrain_world_extent()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(extent.z - extent.x, extent.w - extent.y)
+		_add_water("Sea", plane, material).position = Vector3(
+			(extent.x + extent.z) * 0.5, level, (extent.y + extent.w) * 0.5)
+	if not surface.is_empty():
+		var normals := PackedVector3Array()
+		normals.resize(surface.size())
+		normals.fill(Vector3.UP)
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = surface
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		_add_water("LakesAndRivers", mesh, material)
+
+func _water_material() -> StandardMaterial3D:
+	var ripples := NoiseTexture2D.new()
+	ripples.noise = FastNoiseLite.new()
+	ripples.seamless = true
+	ripples.as_normal_map = true
+	ripples.bump_strength = 3.0
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.07, 0.21, 0.30)
+	material.roughness = 0.12
+	material.metallic = 0.15
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.normal_enabled = true
+	material.normal_texture = ripples
+	material.normal_scale = 0.25
+	material.uv1_triplanar = true
+	material.uv1_world_triplanar = true
+	material.uv1_scale = Vector3.ONE / 120.0
+	return material
+
+func _add_water(node_name: String, mesh: Mesh, material: Material) -> MeshInstance3D:
+	var water := MeshInstance3D.new()
+	water.name = node_name
+	water.mesh = mesh
+	water.material_override = material
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(water)
+	return water
 
 func _create_brush_preview() -> void:
 	var ring_mesh := TorusMesh.new()
@@ -220,14 +295,13 @@ func _process(_delta: float) -> void:
 	PerformanceMonitor.end_scope("Godot/terrain._process", profile_started)
 
 func _process_profiled(_delta: float) -> void:
-	if bridge == null:
+	if bridge == null or camera == null:
 		return
 	var rev: int = bridge.get_terrain_revision()
-	var count: Vector2i = bridge.get_terrain_chunk_count()
-	if rev != last_rev or count != last_chunk_count:
+	if rev != last_rev:
 		last_rev = rev
-		last_chunk_count = count
-		_queue_changed_chunks(count)
+		_queue_dirty_tiles()
+		selection_dirty = true
 	_update_brush_preview()
 	if brush_active:
 		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
@@ -237,93 +311,184 @@ func _process_profiled(_delta: float) -> void:
 			if brush_elapsed >= BRUSH_DAB_INTERVAL:
 				_apply_brush_dab(minf(brush_elapsed, 0.1))
 				brush_elapsed = 0.0
-	_rebuild_queued_chunks()
+	reselect_cooldown -= _delta
+	var eye := camera.global_position
+	var step := maxf(16.0, camera.orbit_distance() * 0.08)
+	if reselect_cooldown <= 0.0 and (selection_dirty or selected_at.distance_to(eye) > step):
+		_reselect_tiles(eye)
+	_build_queued_tiles()
 
-func _rebuild_changed_chunks(count: Vector2i) -> void:
-	var profile_started := PerformanceMonitor.begin_scope("Godot/terrain._rebuild_changed_chunks")
-	_rebuild_changed_chunks_profiled(count)
-	PerformanceMonitor.end_scope("Godot/terrain._rebuild_changed_chunks", profile_started)
-
-func _rebuild_changed_chunks_profiled(count: Vector2i) -> void:
-	_queue_changed_chunks(count)
-	_rebuild_queued_chunks()
-
-func _queue_changed_chunks(count: Vector2i) -> void:
-	if count.x <= 0 or count.y <= 0:
+func _queue_dirty_tiles() -> void:
+	var count: Vector2i = bridge.get_terrain_chunk_count()
+	if count.x <= 0:
 		return
 	var dirty_indices: PackedInt32Array = bridge.get_dirty_terrain_chunks()
 	for index in dirty_indices:
-		var key := Vector2i(index % count.x, int(index / count.x))
-		if not queued_chunk_set.has(key):
-			queued_chunks.push_back(key)
-			queued_chunk_set[key] = true
+		var cx := index % count.x
+		var cz := index / count.x
+		for level in range(MAX_TILE_LEVEL + 1):
+			var key := Vector3i(level, cx >> level, cz >> level)
+			if tiles.has(key):
+				rebuild_queue[key] = true
+		bridge.acknowledge_terrain_chunk(cx, cz, bridge.get_terrain_chunk_revision(cx, cz))
 
-func _rebuild_queued_chunks() -> void:
-	var started_usec := Time.get_ticks_usec()
-	var rebuilt := 0
-	var triangles := 0
-	while rebuilt < MAX_TERRAIN_CHUNKS_PER_FRAME and not queued_chunks.is_empty():
-		var key: Vector2i = queued_chunks.pop_front()
-		queued_chunk_set.erase(key)
-		var revision: int = bridge.get_terrain_chunk_revision(key.x, key.y)
-		if chunk_revisions.get(key, -1) == revision:
-			continue
+func _reselect_tiles(eye: Vector3) -> void:
+	var started := PerformanceMonitor.begin_scope("GodotToRust/select_terrain_tiles")
+	var picked: PackedInt32Array = bridge.select_terrain_tiles(eye)
+	PerformanceMonitor.end_scope("GodotToRust/select_terrain_tiles", started)
+	selected_at = eye
+	selection_dirty = false
+	reselect_cooldown = RESELECT_INTERVAL
 
-		var bridge_started := PerformanceMonitor.begin_scope("GodotToRust/get_terrain_chunk")
-		var data: Dictionary = bridge.get_terrain_chunk(key.x, key.y)
-		PerformanceMonitor.end_scope("GodotToRust/get_terrain_chunk", bridge_started)
-		var positions: PackedVector3Array = data.get("positions", PackedVector3Array())
-		var indices: PackedInt32Array = data.get("indices", PackedInt32Array())
-		var chunk_origin: Vector3 = data.get("chunk_origin", Vector3.ZERO)
-		if positions.is_empty() or indices.is_empty():
-			if chunks.has(key):
-				chunks[key].queue_free()
-				chunks.erase(key)
-			chunk_revisions[key] = revision
-			bridge.acknowledge_terrain_chunk(key.x, key.y, revision)
-			continue
-
-		for position_index in range(positions.size()):
-			positions[position_index] -= chunk_origin
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = positions
-		arrays[Mesh.ARRAY_NORMAL] = data.get("normals", PackedVector3Array())
-		arrays[Mesh.ARRAY_TEX_UV] = data.get("uvs", PackedVector2Array())
-		arrays[Mesh.ARRAY_INDEX] = indices
-
-		var lods := {}
-		var lod2: PackedInt32Array = data.get("lod2_indices", PackedInt32Array())
-		var lod4: PackedInt32Array = data.get("lod4_indices", PackedInt32Array())
-		if not lod2.is_empty() and lod2.size() < indices.size():
-			lods[lod2_distance] = lod2
-		if not lod4.is_empty() and lod4.size() < lod2.size():
-			lods[lod4_distance] = lod4
-
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
-		if mesh.get_surface_count() > 0:
-			mesh.surface_set_material(0, active_terrain_material)
-
-		var instance: MeshInstance3D = chunks.get(key)
+	desired = {}
+	missing = {}
+	missing_above = {}
+	hidden = {}
+	var wanted: Array[Vector3i] = []
+	# Rust orders tiles farthest first, so pop_back() builds the nearest first.
+	for i in range(0, picked.size(), 3):
+		var key := Vector3i(picked[i], picked[i + 1], picked[i + 2])
+		desired[key] = true
+		var instance: MeshInstance3D = tiles.get(key)
 		if instance == null:
-			instance = MeshInstance3D.new()
-			add_child(instance)
-			chunks[key] = instance
-		instance.mesh = mesh
-		instance.position = chunk_origin
-		instance.material_override = lighting_diagnostic_material if lighting_diagnostic_enabled else active_terrain_material
-		instance.set_surface_override_material(0, active_terrain_material)
+			missing[key] = true
+			_count_missing(key, 1)
+			wanted.append(key)
+		elif not instance.visible:
+			hidden[key] = true
 
-		chunk_revisions[key] = revision
-		bridge.acknowledge_terrain_chunk(key.x, key.y, revision)
-		rebuilt += 1
-		triangles += int(indices.size() / 3)
+	retiring = {}
+	for key: Vector3i in tiles.keys():
+		if desired.has(key):
+			continue
+		# A tile that never got shown covers nothing, so drop it straight away.
+		if tiles[key].visible:
+			retiring[key] = true
+		else:
+			_drop_tile(key)
 
-	if rebuilt > 0:
-		var elapsed_ms := float(Time.get_ticks_usec() - started_usec) / 1000.0
+	build_queue = wanted
+	_swap_finished_tiles()
+
+## The containing tile one level up.
+func _parent(key: Vector3i) -> Vector3i:
+	return Vector3i(key.x + 1, floori(key.y * 0.5), floori(key.z * 0.5))
+
+func _count_missing(key: Vector3i, change: int) -> void:
+	while key.x <= MAX_TILE_LEVEL:
+		var count: int = missing_above.get(key, 0) + change
+		if count > 0:
+			missing_above[key] = count
+		else:
+			missing_above.erase(key)
+		key = _parent(key)
+
+## Whether the tile or a coarser one containing it is in the set.
+func _is_under(key: Vector3i, keys: Dictionary) -> bool:
+	while key.x <= MAX_TILE_LEVEL:
+		if keys.has(key):
+			return true
+		key = _parent(key)
+	return false
+
+## Free retiring tiles whose area is fully built, then show what replaces them.
+func _swap_finished_tiles() -> void:
+	for key: Vector3i in retiring.keys():
+		if not missing_above.has(key) and not _is_under(key, missing):
+			retiring.erase(key)
+			_drop_tile(key)
+	var retiring_above := {}
+	for key: Vector3i in retiring:
+		while key.x <= MAX_TILE_LEVEL and not retiring_above.has(key):
+			retiring_above[key] = true
+			key = _parent(key)
+	for key: Vector3i in hidden.keys():
+		if not retiring_above.has(key) and not _is_under(key, retiring):
+			tiles[key].visible = true
+			hidden.erase(key)
+
+func _drop_tile(key: Vector3i) -> void:
+	tiles[key].queue_free()
+	tiles.erase(key)
+	rebuild_queue.erase(key)
+
+func _build_queued_tiles() -> void:
+	if rebuild_queue.is_empty() and build_queue.is_empty():
+		return
+	var started_usec := Time.get_ticks_usec()
+	var built := 0
+	var triangles := 0
+	var added := false
+	while built < MAX_TILES_PER_FRAME and (built == 0 or Time.get_ticks_usec() - started_usec < BUILD_BUDGET_USEC):
+		var key: Vector3i
+		if not rebuild_queue.is_empty():
+			key = rebuild_queue.keys()[0]
+			rebuild_queue.erase(key)
+		elif not build_queue.is_empty():
+			key = build_queue.pop_back()
+			added = true
+		else:
+			break
+		triangles += _build_tile(key)
+		if missing.erase(key):
+			_count_missing(key, -1)
+			hidden[key] = true
+		built += 1
+	if added:
+		_swap_finished_tiles()
+
+	if built > 0:
 		PerformanceMonitor.record_event("terrain_chunk_upload", {
-			"processed_chunks": rebuilt,
+			"processed_chunks": built,
 			"triangles_uploaded": triangles,
-			"upload_ms": elapsed_ms
+			"upload_ms": float(Time.get_ticks_usec() - started_usec) / 1000.0
 		})
+
+## Create or refresh one tile's mesh, returning its triangle count.
+func _build_tile(key: Vector3i) -> int:
+	var bridge_started := PerformanceMonitor.begin_scope("GodotToRust/get_terrain_tile")
+	var data: Dictionary = bridge.get_terrain_tile(key.x, key.y, key.z)
+	PerformanceMonitor.end_scope("GodotToRust/get_terrain_tile", bridge_started)
+	var positions: PackedVector3Array = data.get("positions", PackedVector3Array())
+	var indices: PackedInt32Array = data.get("indices", PackedInt32Array())
+	var chunk_origin: Vector3 = data.get("chunk_origin", Vector3.ZERO)
+
+	var instance: MeshInstance3D = tiles.get(key)
+	if instance == null:
+		instance = MeshInstance3D.new()
+		# New tiles stay hidden until _swap_finished_tiles clears their area.
+		instance.visible = false
+		if key.x >= NO_SHADOW_LEVEL:
+			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(instance)
+		tiles[key] = instance
+	if positions.is_empty() or indices.is_empty():
+		instance.mesh = null
+		return 0
+
+	for position_index in range(positions.size()):
+		positions[position_index] -= chunk_origin
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = positions
+	arrays[Mesh.ARRAY_NORMAL] = data.get("normals", PackedVector3Array())
+	arrays[Mesh.ARRAY_TEX_UV] = data.get("uvs", PackedVector2Array())
+	arrays[Mesh.ARRAY_INDEX] = indices
+
+	var lods := {}
+	var lod2: PackedInt32Array = data.get("lod2_indices", PackedInt32Array())
+	var lod4: PackedInt32Array = data.get("lod4_indices", PackedInt32Array())
+	var lod2_key := maxf(data.get("lod2_error", 0.0), lod2_min_error)
+	if not lod2.is_empty() and lod2.size() < indices.size():
+		lods[lod2_key] = lod2
+	if not lod4.is_empty() and lod4.size() < lod2.size():
+		lods[maxf(data.get("lod4_error", 0.0), maxf(lod4_min_error, lod2_key * 2.0))] = lod4
+
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
+	if mesh.get_surface_count() > 0:
+		mesh.surface_set_material(0, active_terrain_material)
+	instance.mesh = mesh
+	instance.position = chunk_origin
+	instance.material_override = lighting_diagnostic_material if lighting_diagnostic_enabled else active_terrain_material
+	return indices.size() / 3

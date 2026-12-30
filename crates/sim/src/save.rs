@@ -1,6 +1,7 @@
+use crate::mapdata::MapData;
 use crate::roads::Roads;
 use crate::sim::{CivRoute, Sim};
-use crate::terrain::{Terrain, TerrainSaveData};
+use crate::terrain::{Terrain, TerrainSaveData, TerrainSource};
 use crate::tunables::Tunables;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -9,6 +10,7 @@ use std::path::Path;
 const SAVE_VERSION: u32 = 23;
 // Version: 0.04-24-126-SidewalkSlabJointsAndCurbContinuity-PreAlpha
 const CITIZENS_PER_SHARD: usize = 10_000;
+const MAP_FILE: &str = "terrain/map.bin";
 
 #[derive(Serialize, Deserialize)]
 struct Meta {
@@ -288,6 +290,15 @@ impl Sim {
         let terrain_dir = tmp_path.join("terrain");
         fs::create_dir_all(&terrain_dir)?;
         write_json(&terrain_dir.join("data.json"), &self.terrain.save_data())?;
+        if let Some(map) = self.terrain.map() {
+            // The map never changes, so later saves link it instead of
+            // rewriting what can be well over 100 MB.
+            let (previous, next) = (final_path.join(MAP_FILE), tmp_path.join(MAP_FILE));
+            let reusable = MapData::file_id(&previous).is_ok_and(|id| id == map.id);
+            if !reusable || fs::hard_link(&previous, &next).is_err() {
+                map.write(&next)?;
+            }
+        }
         save_shards(
             &alive_dir,
             &self.civ_ids,
@@ -360,7 +371,13 @@ impl Sim {
         let mut roads: Roads = read_json(&root.join("roads/data.json"))?;
         let terrain = if meta.version >= 21 {
             let data: TerrainSaveData = read_json(&root.join("terrain/data.json"))?;
-            Terrain::from_save_data(data)
+            let map = match data.source {
+                TerrainSource::Map => {
+                    Some(std::sync::Arc::new(MapData::read(&root.join(MAP_FILE))?))
+                }
+                TerrainSource::Flat { .. } => None,
+            };
+            Terrain::from_save_data(data, map)
                 .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?
         } else {
             Terrain::default_world()
@@ -376,6 +393,8 @@ impl Sim {
             )
         })?;
         roads.rebuild_adjacency();
+        // A save taken mid-placement can contain nodes with no road.
+        roads.prune_orphan_nodes();
         roads.revision = roads.revision.max(1);
         if sites_shard.ids.len() != sites_shard.xs.len()
             || sites_shard.ids.len() != sites_shard.ys.len()
@@ -515,6 +534,7 @@ impl Sim {
             civ_route: vec![CivRoute::default(); n],
             terrain,
             roads,
+            road_grader: Default::default(),
         };
         sim.sync_roads_terrain();
         Ok(sim)

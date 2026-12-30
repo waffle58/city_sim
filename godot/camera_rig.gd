@@ -9,8 +9,10 @@ extends Camera3D
 @export var pan_sensitivity := 0.0025
 @export var zoom_fraction := 0.12
 @export var min_distance := 12.0
-@export var max_distance := 500.0
-@export var terrain_pick_max_distance := 10000.0
+@export var max_distance := 60000.0
+@export var terrain_pick_max_distance := 200000.0
+## Far enough to see the horizon scenery of a 300 km map.
+@export var view_distance := 400000.0
 
 @onready var city_bridge: Node = get_parent().get_node_or_null("CityBridge")
 @export_range(0.0, 20.0, 1.0) var min_pitch_deg := 5.0
@@ -29,6 +31,7 @@ var _previous_mouse_mode := Input.MOUSE_MODE_VISIBLE
 
 func _ready() -> void:
 	fov = city_fov
+	far = view_distance
 	# Derive the initial orbit from the camera's actual forward direction and
 	# intersect that ray with the ground plane. This avoids sign mistakes when
 	# converting between camera position and its orbit focus.
@@ -38,6 +41,15 @@ func _ready() -> void:
 	var downward := maxf(-forward.y, sin(deg_to_rad(min_pitch_deg)))
 	_distance = clampf(global_position.y / downward, min_distance, max_distance)
 	_focus_point = global_position + forward * _distance
+	_apply_camera_transform()
+	# CityBridge readies after the camera, so wait for the world to exist.
+	_lift_to_ground.call_deferred()
+
+## The scene places the camera relative to y = 0; lift it onto the terrain.
+func _lift_to_ground() -> void:
+	if city_bridge == null:
+		return
+	_focus_point.y += float(city_bridge.get_terrain_height(_focus_point.x, _focus_point.z))
 	_apply_camera_transform()
 
 func _process(delta: float) -> void:
@@ -58,8 +70,7 @@ func _process_profiled(delta: float) -> void:
 		var speed := move_speed * (_distance / 100.0)
 		if Input.is_key_pressed(KEY_SHIFT):
 			speed *= fast_mult
-		_focus_point += Basis(Vector3.UP, _yaw) * move.normalized() * speed * delta
-		_apply_camera_transform()
+		_pan(Basis(Vector3.UP, _yaw) * move.normalized() * speed * delta)
 
 	# R/F raise or lower the orbit focus and camera together. This is separate
 	# from mouse pitch, so the camera can gain altitude without changing aim.
@@ -135,15 +146,36 @@ func _input(event: InputEvent) -> void:
 				var right := Vector3(cos(_yaw), 0.0, -sin(_yaw))
 				var forward := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
 				var pan_scale := maxf(_distance, 10.0) * pan_sensitivity
-				_focus_point += (-right * event.relative.x + forward * event.relative.y) * pan_scale
-				_apply_camera_transform()
+				_pan((-right * event.relative.x + forward * event.relative.y) * pan_scale)
 			get_viewport().set_input_as_handled()
+
+## Move the focus horizontally, keeping its height above the ground.
+func _pan(offset: Vector3) -> void:
+	var before := _ground_height(_focus_point)
+	_focus_point += offset
+	_focus_point.y += _ground_height(_focus_point) - before
+	_apply_camera_transform()
+
+func _ground_height(point: Vector3) -> float:
+	if city_bridge == null:
+		return 0.0
+	return float(city_bridge.get_terrain_height(point.x, point.z))
+
+## Distance from the camera to the point it orbits.
+func orbit_distance() -> float:
+	return _distance
+
+func focus_point() -> Vector3:
+	return _focus_point
 
 func _apply_camera_transform() -> void:
 	rotation = Vector3(-deg_to_rad(_pitch_deg), _yaw, 0.0)
 	# The camera sits behind its focus along local +Z (the camera's backward
 	# axis). Subtracting this vector put the camera below the map.
 	global_position = _focus_point + global_transform.basis.z * _distance
+	global_position.y = maxf(global_position.y, _ground_height(global_position) + 2.0)
+	# A larger near plane when zoomed out keeps distant depth precise.
+	near = clampf(_distance * 0.002, 0.1, 40.0)
 
 func _dolly(direction: float) -> void:
 	var factor := 1.0 - zoom_fraction if direction > 0.0 else 1.0 + zoom_fraction
