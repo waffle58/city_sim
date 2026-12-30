@@ -1,12 +1,12 @@
 use crate::roads::Roads;
 use crate::sim::{CivRoute, Sim};
-use crate::terrain::Terrain;
+use crate::terrain::{Terrain, TerrainSaveData};
 use crate::tunables::Tunables;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
-const SAVE_VERSION: u32 = 20;
+const SAVE_VERSION: u32 = 21;
 // Version: 0.04-24-126-SidewalkSlabJointsAndCurbContinuity-PreAlpha
 const CITIZENS_PER_SHARD: usize = 10_000;
 
@@ -285,6 +285,9 @@ impl Sim {
         let roads_dir = tmp_path.join("roads");
         fs::create_dir_all(&roads_dir)?;
         write_json(&roads_dir.join("data.json"), &self.roads)?;
+        let terrain_dir = tmp_path.join("terrain");
+        fs::create_dir_all(&terrain_dir)?;
+        write_json(&terrain_dir.join("data.json"), &self.terrain.save_data())?;
         save_shards(
             &alive_dir,
             &self.civ_ids,
@@ -339,7 +342,7 @@ impl Sim {
         let root = Path::new(dir);
         let meta: Meta = read_json(&root.join("meta.json"))?;
 
-        if !matches!(meta.version, 17 | 18 | 19 | SAVE_VERSION) {
+        if !matches!(meta.version, 17 | 18 | 19 | 20 | SAVE_VERSION) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 format!(
@@ -355,6 +358,13 @@ impl Sim {
         let household_shard: HouseholdShard = read_json(&root.join("households/data.json"))?;
         let sites_shard: SitesShard = read_json(&root.join("sites/data.json"))?;
         let mut roads: Roads = read_json(&root.join("roads/data.json"))?;
+        let terrain = if meta.version >= 21 {
+            let data: TerrainSaveData = read_json(&root.join("terrain/data.json"))?;
+            Terrain::from_save_data(data)
+                .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?
+        } else {
+            Terrain::default_world()
+        };
         // Legacy saves stored carriageway-only width; current saves store the
         // full cross-section budget.
         migrate_legacy_road_widths(&mut roads, meta.version);
@@ -503,7 +513,7 @@ impl Sim {
             civ_pos: alive.pos,
             civ_target: alive.target,
             civ_route: vec![CivRoute::default(); n],
-            terrain: Terrain::default_world(),
+            terrain,
             roads,
         };
         sim.sync_roads_terrain();

@@ -11,6 +11,7 @@ enum Mode { Home = -1, Road = 0, Select = 1, Destruction = 2, Terrain = 3 }
 @export var road_editor_path: NodePath = "../RoadEditor"
 @export var select_editor_path: NodePath = "../SelectEditor"
 @export var destruction_editor_path: NodePath = "../DestructionEditor"
+@export var terrain_editor_path: NodePath = "../Terrain"
 
 signal mode_changed(new_mode: int)
 
@@ -20,6 +21,7 @@ var current_mode: int = Mode.Home
 @onready var road_editor: Node = get_node_or_null(road_editor_path)
 @onready var select_editor: Node = get_node_or_null(select_editor_path)
 @onready var destruction_editor: Node = get_node_or_null(destruction_editor_path)
+@onready var terrain_editor: Node = get_node_or_null(terrain_editor_path)
 
 func _ready() -> void:
 	set_mode(Mode.Home)
@@ -35,6 +37,8 @@ func set_mode(mode: int) -> void:
 		select_editor.set_active(mode == Mode.Select)
 	if destruction_editor and destruction_editor.has_method("set_active"):
 		destruction_editor.set_active(mode == Mode.Destruction)
+	if terrain_editor and terrain_editor.has_method("set_active"):
+		terrain_editor.set_active(mode == Mode.Terrain)
 	print("editor mode: ", _mode_name(mode))
 
 func _mode_name(mode: int) -> String:
@@ -80,8 +84,5 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			set_mode(Mode.Home if current_mode == Mode.Destruction else Mode.Destruction)
 			get_viewport().set_input_as_handled()
 		KEY_T:
-			if current_mode == Mode.Terrain:
-				set_mode(Mode.Home)
-			else:
-				print("terrain mode: not yet implemented")
+			set_mode(Mode.Home if current_mode == Mode.Terrain else Mode.Terrain)
 			get_viewport().set_input_as_handled()

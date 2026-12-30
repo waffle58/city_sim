@@ -4,6 +4,7 @@ extends CanvasLayer
 @export var editor_modes_path: NodePath = "../EditorModes"
 @export var road_editor_path: NodePath = "../RoadEditor"
 @export var select_editor_path: NodePath = "../SelectEditor"
+@export var terrain_editor_path: NodePath = "../Terrain"
 @export var world_environment_path: NodePath = "../WorldEnvironment"
 @export var sun_light_path: NodePath = "../DirectionalLight3D"
 @export var shadow_test_tool_path: NodePath = "../ShadowTestTool"
@@ -12,6 +13,7 @@ extends CanvasLayer
 @onready var editor_modes: Node = get_node_or_null(editor_modes_path)
 @onready var road_editor: Node = get_node_or_null(road_editor_path)
 @onready var select_editor: Node = get_node_or_null(select_editor_path)
+@onready var terrain_editor: Node = get_node_or_null(terrain_editor_path)
 @onready var world_environment: WorldEnvironment = get_node_or_null(world_environment_path) as WorldEnvironment
 @onready var sun_light: DirectionalLight3D = get_node_or_null(sun_light_path) as DirectionalLight3D
 @onready var shadow_test_tool: Node = get_node_or_null(shadow_test_tool_path)
@@ -72,6 +74,10 @@ var move_grid_size_input: SpinBox
 var move_distance_increment_input: SpinBox
 var move_distance_increment_slider: HSlider
 var select_info_label: Label
+var terrain_tool_option: OptionButton
+var terrain_radius_input: SpinBox
+var terrain_strength_input: SpinBox
+var terrain_status_label: Label
 var profile_option: OptionButton
 var profile_name_input: LineEdit
 var profile_category_input: LineEdit
@@ -157,7 +163,6 @@ func _build_toolbar() -> void:
 	hbox.add_child(btn_destruction)
 	btn_terrain = _make_mode_button("Terrain", MODE_TERRAIN)
 	btn_terrain.tooltip_text = "Terrain mode (T)"
-	btn_terrain.disabled = true
 	hbox.add_child(btn_terrain)
 	graphics_button = Button.new()
 	graphics_button.text = "Graphics"
@@ -992,7 +997,67 @@ func _build_destruction_panel() -> void:
 	context_box.add_child(lbl)
 
 func _build_terrain_panel() -> void:
-	var lbl := Label.new(); lbl.text = "Terrain mode\n(not yet implemented)"; context_box.add_child(lbl)
+	var title := Label.new()
+	title.text = "Terrain sculpting"
+	context_box.add_child(title)
+	var hint := Label.new()
+	hint.text = "Left-drag to sculpt. The radius is shown in metres at the cursor. Ctrl+Z undoes the last stroke."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	context_box.add_child(hint)
+
+	var tool_label := Label.new()
+	tool_label.text = "Brush operation"
+	context_box.add_child(tool_label)
+	terrain_tool_option = OptionButton.new()
+	terrain_tool_option.add_item("Raise")
+	terrain_tool_option.add_item("Lower")
+	terrain_tool_option.add_item("Smooth")
+	terrain_tool_option.add_item("Flatten to stroke-start elevation")
+	terrain_tool_option.item_selected.connect(func(_index: int): _configure_terrain_brush())
+	context_box.add_child(terrain_tool_option)
+
+	var radius_label := Label.new()
+	radius_label.text = "Brush radius (m)"
+	context_box.add_child(radius_label)
+	terrain_radius_input = _make_spin(2.0, 256.0, 1.0)
+	terrain_radius_input.value = 12.0
+	terrain_radius_input.value_changed.connect(func(_value: float): _configure_terrain_brush())
+	context_box.add_child(terrain_radius_input)
+
+	var strength_label := Label.new()
+	strength_label.text = "Strength (m/s for raise/lower; blend/s for smooth/flatten)"
+	strength_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	context_box.add_child(strength_label)
+	terrain_strength_input = _make_spin(0.5, 10.0, 0.05)
+	terrain_strength_input.value = 1.0
+	terrain_strength_input.value_changed.connect(func(_value: float): _configure_terrain_brush())
+	context_box.add_child(terrain_strength_input)
+
+	var undo_button := Button.new()
+	undo_button.text = "Undo last terrain stroke"
+	undo_button.focus_mode = Control.FOCUS_NONE
+	undo_button.pressed.connect(_undo_terrain_stroke)
+	context_box.add_child(undo_button)
+	terrain_status_label = Label.new()
+	terrain_status_label.text = "Height data is stored in 5 cm steps. Save the city with Ctrl+S."
+	terrain_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	context_box.add_child(terrain_status_label)
+	_configure_terrain_brush()
+
+func _configure_terrain_brush() -> void:
+	if terrain_editor == null or terrain_tool_option == null:
+		return
+	terrain_editor.configure_brush(
+		terrain_tool_option.selected,
+		terrain_radius_input.value,
+		terrain_strength_input.value,
+	)
+
+func _undo_terrain_stroke() -> void:
+	if terrain_editor != null and terrain_editor.undo_last_stroke():
+		terrain_status_label.text = "Last terrain stroke undone."
+	else:
+		terrain_status_label.text = "No terrain stroke to undo."
 
 func _make_toggle_button(label: String, cb: Callable) -> Button:
 	var b := Button.new(); b.text = label; b.toggle_mode = true

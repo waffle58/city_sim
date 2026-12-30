@@ -7,11 +7,12 @@ features, open design decisions, and a suggested order of work.
 or a task tracker, not here. This file is for "we thought about this, chose
 not to do it yet, here's the context for when we come back."
 
-Last source reconciliation: 2026-12-29. Some older deferrals are retained as
-history; implemented items are marked below and should not be scheduled again.
+Last source reconciliation: 2026-12-30. This roadmap is an implementation
+plan, not a record of superseded feature requests. Verify source state before
+reopening a completed item.
 
 ---
-## Road placement preview (current)
+## Road placement (current)
 
 Road placement supports straight, quadratic, cubic, and circular-arc previews,
 node/road/angle/grid/distance/trajectory snaps, and selected curve handles.
@@ -21,12 +22,12 @@ and a camera-facing measurement label. The label reports path length and
 bearing; circular-arc placement also reports radius and diameter. A separate
 angle-protractor graphic remains deferred.
 
-## Current-state corrections (2026-12-29)
+## Current-state corrections (2026-12-30)
 
 The snapshot and some deferred/known-issue entries below are historical and
 must not be treated as current implementation truth. Current corrections:
 
-- The save writer emits version **20**. The loader accepts versions 17-20; only version 18 needs the legacy road-width migration.
+- The save writer emits version **21**. The loader accepts versions 17-21; only version 18 needs the legacy road-width migration. Version 21 saves terrain source metadata and edit batches.
 - Persistent road IDs and ID-to-storage lookup are implemented. Road and node deletion, orphan cleanup, and node movement are also implemented; do not schedule the old index-ID refactor or basic delete/move work again.
 - Road geometry includes straight, quadratic Bézier, cubic Bézier, and circular-arc support. Simple drag and selected-handle workflows exist; interaction polish can still be improved.
 - Automatic intersections have initial implementation/scaffolding, but intersection behavior is still work in progress. The target is a robust, fully modeled intersection system rather than treating shared nodes as finished intersections.
@@ -36,6 +37,10 @@ must not be treated as current implementation truth. Current corrections:
 - `camera_rig.gd::pick_ground()` raycasts against the rendered terrain triangles through the bridge; the former flat-plane picker is obsolete.
 - `spawn_civ_at_node` resolves persistent node IDs and has tests for compaction and invalid IDs.
 - Terrain rendering already compares per-chunk revisions and only fetches/rebuilds changed chunks. Distance-based LOD index buffers are used; chunk visibility culling and streaming remain future work.
+- Terrain brush mode is enabled with raise, lower, smooth, and stroke-start flatten tools; radius and strength are metre-based, cursor readouts show elevation/slope, Ctrl+Z undoes a stroke, and dirty chunk uploads are bounded to four per frame. Terrain LOD edge strips retain shared boundary vertices.
+- The default working map is now 1.024 km square at 2 m sample spacing, split into 64 m terrain chunks. This is a practical sculpting/profiling map, not the final scale.
+- Terrain source is still flat-only; heightmap import, reusable map packages, terrain texturing, redo, and road grading/carving remain unfinished. Follow-elevation roads conform to terrain; terrain edits invalidate only road chunks whose sampled terrain regions changed, after a brush stroke ends. Roads do not yet carve terrain.
+- SunField remains a disabled legacy experiment. It is not part of the production terrain renderer and should not be revived as a terrain feature without a separate, testable design.
 - Household save cross-reference validation is deferred until household work resumes. Simulation events remain intentionally disabled.
 
 ## Project state (snapshot)
@@ -47,11 +52,17 @@ Save files are hand-built shards (not `Sim`'s serde derive). Default
 `sim_events_enabled = 0` — movement only; growth/death/couple/EQ-drift are
 behind the flag.
 
-**Terrain.** Current baseline is a flat green world, 256×256 cells at 2.0 sim units per cell (512×512 m), rendered as 256 chunks of 16×16 cells each via `terrain.gd`. This is a prototype scale, not the intended map-size ceiling. The terrain roadmap targets 16×16 km as the first large-map scale, an eventual 80×80 km casual-mode maximum, and a developer-mode override beyond that. Large extents must use chunk residency/streaming and distance-based terrain LOD rather than allocating and rendering the entire map at the current sample density.
-Editing API exists (`apply_edit`, `revert_source`, `reset_to_source`,
-`has_edits`) with edit-source tagging (`PlayerBrush`, `RoadCarve`) for
-revert-by-source. `chunk_revision: Vec<u32>` tracks per-chunk dirty state.
-Not saved.
+**Terrain.** The working map is flat, 512×512 cells at 2 m per cell
+(1.024×1.024 km), rendered in 256 64 m chunks. Rust owns quantized 5 cm
+heights, localized edit history, per-chunk revisions, and stitched 2×/4× LOD
+indices; Godot queues only dirty chunks and uploads at most four per frame.
+Raise/lower, smooth, and stroke-start flatten brushes operate in metres;
+the preview reports radius, elevation, and slope. Strokes can be undone in
+the current session. Version 21 saves the terrain source and edit batches;
+older saves load the flat default. The only source is currently flat.
+The eventual world footprint is up to 100×100 km, not a dense 2 m heightfield:
+large maps require tiled source data, active chunk residency, far-field LOD,
+and explicit memory/render budgets before the supported extent is increased.
 
 **Roads.** Nodes + segments (straight, quadratic Bézier, cubic Bézier, and circular arc), save-owned
 `RoadProfile` records with stable IDs, and `ElevationMode` (`Follow`, `Fixed`).
@@ -84,19 +95,20 @@ while inspecting. Press `Esc` to deselect. `P` toggles neon debug lines
 
 **HUD.** Sprinkle civs (random or at road nodes), save button.
 
-**Save format.** Version 20. `meta.json` + `sites/` + `households/` +
-`roads/` + `citizens/alive/<shard>/` + `citizens/dead/<shard>/`. Atomic swap
+**Save format.** Version 21. `meta.json` + `sites/` + `households/` +
+`roads/` + `terrain/` + `citizens/alive/<shard>/` + `citizens/dead/<shard>/`. Atomic swap
 via `.tmp` → `.bak`. `load` validates column lengths, household CSR, sites
-lengths. Terrain is not saved (reloads flat). Roads are saved (types, nodes,
-segments); samples/tangents/adjacency/revision are `#[serde(skip)]` and
-rebuilt on load.
+lengths. Terrain source and edit batches are saved in v21. Roads are saved
+(types, nodes, segments); samples/tangents/adjacency/revision are
+`#[serde(skip)]` and rebuilt on load.
 
 ---
 
-## Known issues (from the original notes; verify against current source)
+## Known issues (legacy inventory; verify against current source)
 
-Ordered by original priority from the notes. Some may be addressed by
-later rounds; check the code before assuming.
+This inventory predates recent work and is not an authoritative current bug
+list. Terrain and road items below are reconciled where known; validate the
+remaining items against current source before scheduling them.
 
 1. **O(n) scans everywhere.** `household_ids.iter().position`,
    `civ_ids.iter().position`, `household_eq_mean`, `add_member`/`remove_member`
@@ -152,11 +164,10 @@ later rounds; check the code before assuming.
     Terrain heights are integers (`u16`) specifically to keep sim-side terrain
     logic exact.
 
-14. **Terrain and roads not fully saved.** Terrain not saved at all (flat
-    default on load). Roads save types/nodes/segments but no intersection
-    metadata, no terrain carving state. Carving re-applied via
-    `sync_roads_terrain()` on load. See "Deferred" for the terrain-save shard
-    design.
+14. **Terrain and roads not fully saved.** Terrain source and edit batches are
+    saved in v21. Reusable map packages/imported heightmaps and road-carving
+    state are not implemented. Roads still lack explicit intersection
+    metadata.
 
 15. **Routes not saved.** `civ_route` is `#[serde(skip)]`. Loaded citizens
     start with empty routes; they recompute on next target-arrival. Fine for
@@ -255,31 +266,32 @@ Grouped by area. Pick whatever matches the current work.
 
 ### Terrain — editing
 
-- **Terrain brush tool.** Raise/lower cells with radius; drag to sculpt.
-  Needs: bridge `apply_edit_terrain(source_id, cells)` function, Godot-side
-  brush (cursor, size, strength, raise/lower toggle, undo stack in editor).
-  Infrastructure exists: `terrain.apply_edit(EditSource, cells)`,
-  `revert_source`, `has_edits`, `reset_to_source`.
+- **Advanced sculpting tools.** Raise, lower, smooth, and flatten are
+  implemented. Continue with adjustable falloff/brush profiles, explicit
+  elevation targets, grade-to-slope, terrace/plateau, volume-aware smoothing,
+  redo, and a bounded undo history. Keep world-metre readouts and visible
+  radius/elevation/slope feedback; make precision operations optional rather
+  than forcing a rigid building grid.
 
 - **Terrain chunk-revision selective rebuild** — *implemented*. After a terrain
   revision changes, `terrain.gd` compares per-chunk counters and requests mesh
-  data only for changed chunks. Terrain brush editing still needs this path.
+  data only for changed chunks. Dirty chunk IDs avoid scanning the whole map;
+  mesh uploads are budgeted per frame. Each coarse LOD retains all shared edge
+  vertices to avoid cracks. Neighbor-aware LOD transition quality still needs
+  visual validation on uneven terrain.
 
 - **Reset terrain to source.** `reset_to_source()` exists; needs a UI button
   and a bridge call.
 
 ### Terrain — save and source
 
-- **Terrain save shard.** Terrain is not saved (`default_world()` on load).
-  Two choices:
-  - **Delta form:** save `TerrainSource` name + parameter + `edits: Vec
-    <TerrainEditBatch>`. Rebuild = apply source then replay edits. Small.
-  - **Full state:** save `heights: Vec<u16>` + `edits` verbatim. Larger but
-    simple.
-  Recommended: delta form. `TerrainSource` and `TerrainEditBatch` are
-  `Serialize`. A `terrain/data.json` shard with `{source, edits}` plus a
-  reconstruction path (`reset_to_source` then replay edits) is ~30 lines.
-  Bump `SAVE_VERSION`.
+- **Reusable map packages and heightmap import.** City saves currently contain
+  the terrain source descriptor and edit batches. Add a separate reusable map
+  asset with a versioned manifest, dimensions, horizontal/vertical scale,
+  world origin, nodata handling, and content hash. Import tiled 16-bit
+  heightmaps first; validate dimensions and units before allocating. City
+  saves should reference the map asset and store only city-specific edits,
+  with an explicit embed/copy option so a save cannot silently lose its map.
 
 - **Terrain heightmap file loading.** `TerrainSource::Heightmap { data:
   Vec<u16>, cols, rows }` variant. Load once, rebuild `heights` from it.
@@ -287,24 +299,26 @@ Grouped by area. Pick whatever matches the current work.
 
 ### Terrain — large-world scale
 
-- **Large playable maps.** The current 512×512 m terrain is only a prototype baseline. The first serious target is 16×16 km; the eventual casual-mode maximum is 80×80 km, with developer mode permitted to exceed that limit. These are world extents, not fully resident high-resolution grids.
-- **Scalable terrain representation.** A uniform dense heightfield at current spacing is not viable at those extents. Use stable world/chunk coordinates, bounded active residency, chunk streaming, and distance-based LOD with high detail near the active area and coarser far-field coverage. Keep simulation/world coordinates independent of which chunks are loaded.
-- **Scale validation.** Measure generation, streaming, memory, LOD transitions, terrain edits, save/load, and camera traversal at 16 km; establish a tested path toward 80 km and separately stress-test developer-mode overrides. Do not mark a size supported based only on successful map allocation.
+- **100×100 km world footprint.** This is the long-term maximum map extent, not a promise that the whole map is resident at high resolution. The 1.024 km working map is the current sculpting slice; profile a 2×2 km test before selecting the next resident-map size.
+- **Scalable terrain representation.** A uniform dense heightfield at current 2 m spacing is not viable at 100 km. Use stable world/chunk coordinates, tiled source data, bounded active residency, streaming, and a quadtree or equivalent distance LOD with high detail near the active area and coarser far-field coverage. Keep simulation coordinates independent of loaded chunks.
+- **Scale validation gates.** Measure memory, startup, camera traversal, edits, road updates, texture transitions, and save/load at each map-size step. A 100 km map is not supported until the streaming/LOD path is visually crack-free and remains within measured CPU, GPU, and memory budgets.
 
 ### Terrain — rendering
 
-- **Terrain streaming and visibility culling.** The current renderer creates
-  the fixed world chunks and supplies distance-based LOD index buffers, but
-  does not stream chunks or cull them by visibility. Add those when map scale
-  or profiling justifies them.
+- **Terrain streaming and visibility culling.** Frustum culling is supplied by
+  chunk mesh instances; the renderer still creates every chunk in the current
+  resident map. Add map-tile streaming and far-field coverage before growing
+  beyond the profiled working-map scale.
 
 - **Terrain normals from smoothed heights.** `vertex_normal` uses one-sided
   differences at edges (fine for flat terrain). For elevation, edge normals
   from actual neighbours are more accurate. Improvement, not bug.
 
-- **Terrain textures / materials.** Currently a single flat green
-  `StandardMaterial3D`. Future: layered materials by height/slope, splatmaps,
-  UV-based textures. Needs UVs (`uvs` field exists but unused).
+- **Terrain textures / materials.** Currently a flat green `StandardMaterial3D`.
+  UVs now use world metres and remain continuous across chunks. Plan
+  world-space, scale-stable layers blended by height and slope, with optional
+  user paint/splat data and a restrained transition/wear model; avoid map-wide
+  normalized UVs that stretch as map dimensions change.
 
 ### Citizens — pathfinding and movement
 
@@ -402,16 +416,16 @@ Settle before writing the matching code.
 
 | Decision | Current placeholder | Notes |
 |---|---|---|
-| Units / scale | current prototype: 2.0 m cells, 256×256 cells (512×512 m); roadmap target: 16×16 km first, 80×80 km casual maximum, developer override beyond | Define scalable sample density, chunk residency, and LOD; do not assume a dense uniform grid |
+| Units / scale | working map: 2.0 m cells, 512×512 cells (1.024×1.024 km); long-term footprint: up to 100×100 km | Expand only with measured chunk residency, texture and LOD budgets; never allocate a uniform 2 m grid over the full footprint |
 | Height resolution | `HEIGHT_UNIT = 0.05` (u16, max ~3276 units) | |
-| Terrain source | `TerrainSource::Flat { level: 0 }` | plan: 16-bit grayscale heightmap file |
-| Terrain in saves | not saved | static → save name/hash; sculpted → save deltas |
+| Terrain source | `TerrainSource::Flat { level: 0 }` | Add tiled 16-bit heightmap sources with explicit horizontal/vertical scale and nodata rules |
+| Terrain in saves | source descriptor + edit batches in v21 city saves | Reusable map package separate from city-specific sculpt deltas |
 | Terrain layers | elevation only | water level, buildable flag from slope (cheap adds) |
 | Road shape | straight + cubic Bézier | curve variant `CurveType` extensible (Arc, Clothoid) |
 | Road curve control | two world-pos control points | optional next: offsets relative to endpoints |
 | Placement rules | node/road snaps plus configurable angle, grid, distance, trajectory, tangent, and curve assists | profile direction is configurable; maximum-grade constraints and elevation-aware placement remain open |
 | Road ids | persistent IDs with lookup maps | Audit remaining ID/index assumptions; core refactor landed in PR #3 |
-| Road carving | not implemented | `EditSource::RoadCarve(seg_id)` seam ready |
+| Road/terrain contract | Follow roads conform to terrain; fixed roads do not | Add grade limits, automatic cut/fill, shoulder/curb continuity, and reversible road-owned terrain edits |
 | Pathfinding costs | length × speed + height | add slope, turn costs, one-way |
 | Citizen mode | Walker only (sidewalk) | add `Driver` when vehicles land |
 | Route persistence | not saved | recompute on load / road change |
@@ -428,38 +442,33 @@ Settle before writing the matching code.
 Roughly in order of "unblocks the most / smallest first", not strict. Each
 item is one self-contained round.
 
-1. **Terrain editing** — brush tool in Godot; bridge exposes `apply_edit`
-   with `PlayerBrush` source. Unblocks terrain save decisions, unblocks
-   Bridge/Tunnel visual sense.
+1. **Terrain material prototype.** Add a small, license-compatible material
+   set; test world-space scale, height/slope transitions, chunk seams, and
+   cost before adding paint layers or many texture samples.
 
-2. **Terrain save shard** — decide static vs delta (delta recommended), add
-   `terrain/data.json`, bump `SAVE_VERSION`. Then editing survives reload.
+2. **Road grading and carving.** Define the Follow/Fixed/grade-limited contract,
+   reversible road-owned terrain edits, and cut/fill limits. Keep terrain
+   edits localized and preserve different-profile junction behavior.
 
-3. **Bridge / Tunnel elevation modes** — new `ElevationMode` variants,
-   `terrain_requests` returning carve cells, `height_at_distance` arms.
-   `sync_roads_terrain` already calls through.
+3. **Sculpting precision and history.** Add redo and grade/terrace tools,
+   improve undo bounds, and validate brush behavior on uneven/partial chunks.
 
-4. **Automatic intersections** (Cities 2 style) — segment-segment math,
-   splitting, node creation. Nice-to-have upgrade from node snapping.
+4. **Reusable maps and import.** Define a versioned tiled heightmap package,
+   explicit metre scales, nodata rules, save references, and a tested import
+   path. Keep city-specific edits distinct from source map data.
 
-5. **Road ghost preview + angle markers** — UX improvement for placement.
-   Also introduces the "preview segment" infrastructure that future tools
-   (buildings, terrain brush) will reuse.
+5. **Scale gates and streaming.** Profile a 2×2 km map, then larger staged
+   footprints. Implement tile residency and far-field LOD before claiming
+   support beyond the measured resident-map budget; 100×100 km remains the
+   long-term extent.
 
-6. **Per-civ lane vs sidewalk mode** — `CivMode` column, branch in
-   `sample_route`. Turns lanes into real traffic once vehicles exist.
+6. **Road intersection topology.** Improve segment splitting and junction
+   generation as a separate road milestone; retain the existing profiles,
+   placement aids, previews, and debug paths.
 
-7. **Building system** — `Site` becomes a real building type with properties
-   (workers, residents, production). Spawn points derive from buildings.
-   Long-horizon item; most of the above lands before it.
-
-8. **Events re-enable** — flip `sim_events_enabled` in the Godot default
-   config, once the citizen buffer resize path is verified. Growth, death,
-   couple all work but need testing in the live view.
-
-9. **Sim architecture refactors** — O(n) scans, tick sub-functions, buffer
-   reuse, thread the sim if needed. Do these when performance or code clarity
-   becomes the bottleneck, not before.
+7. **Vehicles/buildings and simulation priorities.** Build on actual gameplay
+   requirements; defer lane simulation, buildings, and sim threading until
+   measurements and feature dependencies justify them.
 
 ---
 
@@ -479,8 +488,9 @@ item is one self-contained round.
   Avoid global find/replace for "node" (Godot's own `Node`, `RoadNode`,
   `get_node_or_null` all legitimately contain "node").
 
-- **Save version bumps freely in dev.** Every schema change, bump. No
-  migrations. Old saves are recreated.
+- **Save version bumps freely in dev.** Every schema change, bump and preserve
+  tested loaders for supported versions; do not imply that old saves are
+  recreated unless the loader actually rejects them.
 
 - **Rebuild the bridge + full Godot restart for every bridge edit.**
   `reloadable = true` is not auto-reload. A failed `cargo build` leaves the

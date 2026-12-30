@@ -3170,6 +3170,7 @@ fn hash_segment_input(
 
 fn hash_junction_input(
     roads: &sim::Roads,
+    terrain: &sim::Terrain,
     node_id: u32,
     hasher: &mut std::collections::hash_map::DefaultHasher,
 ) {
@@ -3186,33 +3187,131 @@ fn hash_junction_input(
     node.id.hash(hasher);
     node.pos[0].to_bits().hash(hasher);
     node.pos[1].to_bits().hash(hasher);
+    let mut radius = 8.0f32;
+    let mut uses_terrain = false;
     for (_, segment_id) in neighbors {
         hash_segment_input(roads, segment_id, hasher);
+        if let Some(segment) = roads.get_segment(segment_id) {
+            uses_terrain |= matches!(segment.elevation, sim::ElevationMode::Follow);
+            if let Some(profile) = roads.get_profile(segment.profile_id) {
+                radius = radius.max(
+                    profile.width
+                        + profile.sidewalk_width_on(0)
+                        + profile.sidewalk_width_on(1)
+                        + profile.shoulder_width_on(0)
+                        + profile.shoulder_width_on(1),
+                );
+            }
+        }
+    }
+    if uses_terrain {
+        hash_terrain_region(
+            terrain,
+            [
+                node.pos[0] - radius,
+                node.pos[1] - radius,
+                node.pos[0] + radius,
+                node.pos[1] + radius,
+            ],
+            hasher,
+        );
+    }
+}
+
+fn hash_terrain_region(
+    terrain: &sim::Terrain,
+    bounds: [f32; 4],
+    hasher: &mut std::collections::hash_map::DefaultHasher,
+) {
+    use std::hash::Hash;
+    if bounds.iter().any(|value| !value.is_finite()) || !terrain.cell_size.is_finite() {
+        return;
+    }
+    let extent = terrain.extent();
+    let min_x = bounds[0].max(extent[0]);
+    let min_y = bounds[1].max(extent[1]);
+    let max_x = bounds[2].min(extent[2]);
+    let max_y = bounds[3].min(extent[3]);
+    if min_x > max_x || min_y > max_y {
+        return;
+    }
+    let chunk_size = terrain.cell_size * sim::TERRAIN_CHUNK_CELLS as f32;
+    if chunk_size <= 0.0 {
+        return;
+    }
+    let first_x = ((min_x - terrain.origin[0]) / chunk_size).floor() as u32;
+    let first_y = ((min_y - terrain.origin[1]) / chunk_size).floor() as u32;
+    let last_x =
+        (((max_x - terrain.origin[0]) / chunk_size).floor() as u32).min(terrain.chunks_x() - 1);
+    let last_y =
+        (((max_y - terrain.origin[1]) / chunk_size).floor() as u32).min(terrain.chunks_y() - 1);
+    for cy in first_y..=last_y {
+        for cx in first_x..=last_x {
+            let index = (cy * terrain.chunks_x() + cx) as usize;
+            (cx, cy, terrain.chunk_revision[index]).hash(hasher);
+        }
+    }
+}
+
+fn hash_segment_terrain(
+    roads: &sim::Roads,
+    terrain: &sim::Terrain,
+    segment_id: u32,
+    hasher: &mut std::collections::hash_map::DefaultHasher,
+) {
+    let Some(segment) = roads.get_segment(segment_id) else {
+        return;
+    };
+    if !matches!(segment.elevation, sim::ElevationMode::Follow) {
+        return;
+    }
+    let Some(profile) = roads.get_profile(segment.profile_id) else {
+        return;
+    };
+    let radius = profile.width
+        + profile.sidewalk_width_on(0)
+        + profile.sidewalk_width_on(1)
+        + profile.shoulder_width_on(0)
+        + profile.shoulder_width_on(1);
+    let step = (terrain.cell_size * sim::TERRAIN_CHUNK_CELLS as f32 * 0.5).max(terrain.cell_size);
+    let sample_count = (segment.length / step).ceil().max(1.0) as u32;
+    for sample in 0..=sample_count {
+        let distance = segment.length * sample as f32 / sample_count as f32;
+        let center = roads.centerline_at(segment_id, distance).0;
+        hash_terrain_region(
+            terrain,
+            [
+                center[0] - radius,
+                center[1] - radius,
+                center[0] + radius,
+                center[1] + radius,
+            ],
+            hasher,
+        );
     }
 }
 
 fn road_chunk_signatures(roads: &sim::Roads, terrain: &sim::Terrain) -> HashMap<(i32, i32), u64> {
-    use std::hash::{Hash, Hasher};
+    use std::hash::Hasher;
     let mut hashers: HashMap<(i32, i32), std::collections::hash_map::DefaultHasher> =
         HashMap::new();
     for segment in &roads.segments {
         let midpoint = roads.centerline_at(segment.id, segment.length * 0.5).0;
         let hasher = hashers.entry(road_chunk_key(midpoint)).or_default();
-        terrain.revision.hash(hasher);
         hash_segment_input(roads, segment.id, hasher);
+        hash_segment_terrain(roads, terrain, segment.id, hasher);
         // Endpoint topology affects segment trimming. A newly attached or
         // removed approach must dirty the owning segment chunk as well as the
         // chunk that owns the junction patch.
-        hash_junction_input(roads, segment.a, hasher);
-        hash_junction_input(roads, segment.b, hasher);
+        hash_junction_input(roads, terrain, segment.a, hasher);
+        hash_junction_input(roads, terrain, segment.b, hasher);
     }
     for node in &roads.nodes {
         if roads.neighbors(node.id).len() < 2 {
             continue;
         }
         let hasher = hashers.entry(road_chunk_key(node.pos)).or_default();
-        terrain.revision.hash(hasher);
-        hash_junction_input(roads, node.id, hasher);
+        hash_junction_input(roads, terrain, node.id, hasher);
     }
     hashers
         .into_iter()
@@ -3243,6 +3342,43 @@ mod road_chunk_invalidation_tests {
         assert_eq!(before.get(&original_key), after.get(&original_key));
         assert!(after.contains_key(&distant_key));
         assert_ne!(original_key, distant_key);
+    }
+
+    #[test]
+    fn terrain_edit_invalidates_only_roads_using_the_edited_region() {
+        let mut roads = sim::Roads::default();
+        let west_a = roads.add_node([-220.0, 0.0]);
+        let west_b = roads.add_node([-180.0, 0.0]);
+        let east_a = roads.add_node([100.0, 0.0]);
+        let east_b = roads.add_node([140.0, 0.0]);
+        roads.add_segment(west_a, west_b, 0).unwrap();
+        roads.add_segment(east_a, east_b, 0).unwrap();
+        let mut terrain = sim::Terrain::default_world();
+        let before = road_chunk_signatures(&roads, &terrain);
+        let west_key = road_chunk_key([-200.0, 0.0]);
+        let east_key = road_chunk_key([120.0, 0.0]);
+
+        terrain.set_raw(156, 256, 100);
+        let after = road_chunk_signatures(&roads, &terrain);
+
+        assert_ne!(before.get(&west_key), after.get(&west_key));
+        assert_eq!(before.get(&east_key), after.get(&east_key));
+    }
+
+    #[test]
+    fn terrain_edits_do_not_invalidate_fixed_elevation_roads() {
+        let mut roads = sim::Roads::default();
+        let a = roads.add_node([-220.0, 0.0]);
+        let b = roads.add_node([-180.0, 0.0]);
+        roads.add_segment(a, b, 0).unwrap();
+        roads.segments[0].elevation = sim::ElevationMode::Fixed { a: 0.0, b: 0.0 };
+        let mut terrain = sim::Terrain::default_world();
+        let before = road_chunk_signatures(&roads, &terrain);
+
+        terrain.set_raw(156, 256, 100);
+        let after = road_chunk_signatures(&roads, &terrain);
+
+        assert_eq!(before, after);
     }
 
     #[test]
@@ -3491,6 +3627,7 @@ struct CityBridge {
     road_mesh_revision_serial: std::cell::Cell<u64>,
     road_mesh_seen_roads_revision: std::cell::Cell<u32>,
     road_mesh_seen_terrain_revision: std::cell::Cell<u32>,
+    terrain_stroke_id: Option<i64>,
     road_mesh_chunk_signatures: HashMap<(i32, i32), u64>,
     road_mesh_pending_result: Option<RoadMeshResult>,
     base: Base<Node>,
@@ -3531,6 +3668,7 @@ impl INode for CityBridge {
             road_mesh_revision_serial: std::cell::Cell::new(0),
             road_mesh_seen_roads_revision: std::cell::Cell::new(u32::MAX),
             road_mesh_seen_terrain_revision: std::cell::Cell::new(u32::MAX),
+            terrain_stroke_id: None,
             road_mesh_chunk_signatures: HashMap::new(),
             road_mesh_pending_result: None,
             base,
@@ -3880,12 +4018,15 @@ impl CityBridge {
             let roads_revision = sim.roads.geometry_revision;
             let terrain_revision = sim.terrain.revision;
             if self.road_mesh_seen_roads_revision.get() != roads_revision
-                || self.road_mesh_seen_terrain_revision.get() != terrain_revision
+                || (self.terrain_stroke_id.is_none()
+                    && self.road_mesh_seen_terrain_revision.get() != terrain_revision)
             {
                 self.road_mesh_revision_serial
                     .set(self.road_mesh_revision_serial.get().wrapping_add(1));
                 self.road_mesh_seen_roads_revision.set(roads_revision);
-                self.road_mesh_seen_terrain_revision.set(terrain_revision);
+                if self.terrain_stroke_id.is_none() {
+                    self.road_mesh_seen_terrain_revision.set(terrain_revision);
+                }
             }
         }
         self.road_mesh_revision_serial.get()
@@ -4584,6 +4725,35 @@ impl CityBridge {
         }
     }
     #[func]
+    fn get_dirty_terrain_chunks(&self) -> PackedInt32Array {
+        let Some(sim) = &self.sim else {
+            return PackedInt32Array::new();
+        };
+        let indices: Vec<i32> = sim
+            .terrain
+            .dirty_chunk_indices()
+            .map(|index| index as i32)
+            .collect();
+        PackedInt32Array::from(indices.as_slice())
+    }
+
+    #[func]
+    fn acknowledge_terrain_chunk(&mut self, cx: i32, cy: i32, revision: u32) {
+        let Some(sim) = self.sim.as_mut() else {
+            return;
+        };
+        if cx < 0
+            || cy < 0
+            || (cx as u32) >= sim.terrain.chunks_x()
+            || (cy as u32) >= sim.terrain.chunks_y()
+        {
+            return;
+        }
+        let index = (cy as u32 * sim.terrain.chunks_x() + cx as u32) as usize;
+        sim.terrain.acknowledge_chunk_upload(index, revision);
+    }
+
+    #[func]
     fn get_terrain_chunk_revision(&self, cx: i32, cy: i32) -> u32 {
         let Some(s) = &self.sim else {
             return 0;
@@ -4638,6 +4808,18 @@ impl CityBridge {
             "lod4_indices",
             &PackedInt32Array::from(m.lod4_indices.as_slice()),
         );
+        let base_x = cx as u32 * sim::TERRAIN_CHUNK_CELLS;
+        let base_y = cy as u32 * sim::TERRAIN_CHUNK_CELLS;
+        let cells_x = sim::TERRAIN_CHUNK_CELLS.min((s.terrain.cols - 1).saturating_sub(base_x));
+        let cells_y = sim::TERRAIN_CHUNK_CELLS.min((s.terrain.rows - 1).saturating_sub(base_y));
+        out.set(
+            "chunk_origin",
+            Vector3::new(
+                s.terrain.origin[0] + (base_x as f32 + cells_x as f32 * 0.5) * s.terrain.cell_size,
+                0.0,
+                s.terrain.origin[1] + (base_y as f32 + cells_y as f32 * 0.5) * s.terrain.cell_size,
+            ),
+        );
         out
     }
 
@@ -4675,6 +4857,94 @@ impl CityBridge {
             .as_ref()
             .map(|s| s.terrain.height_at(x, z))
             .unwrap_or(0.0)
+    }
+    #[func]
+    fn get_terrain_slope_degrees(&self, x: f32, z: f32) -> f32 {
+        self.sim
+            .as_ref()
+            .and_then(|s| s.terrain.slope_degrees_at(x, z))
+            .unwrap_or(-1.0)
+    }
+    #[func]
+    fn apply_terrain_brush(
+        &mut self,
+        stroke_id: i64,
+        x: f32,
+        z: f32,
+        radius_m: f32,
+        strength: f32,
+        mode: i32,
+        target_height_m: f32,
+    ) -> i32 {
+        if stroke_id < 0 {
+            godot_error!("apply_terrain_brush: stroke id must be non-negative");
+            return -1;
+        }
+        if self.terrain_stroke_id != Some(stroke_id) {
+            godot_error!("apply_terrain_brush: begin the matching terrain stroke first");
+            return -1;
+        }
+        let mode = match mode {
+            0 => sim::TerrainBrushMode::Raise,
+            1 => sim::TerrainBrushMode::Lower,
+            2 => sim::TerrainBrushMode::Smooth,
+            3 => sim::TerrainBrushMode::Flatten,
+            _ => {
+                godot_error!("apply_terrain_brush: unsupported brush mode {mode}");
+                return -1;
+            }
+        };
+        let Some(sim) = self.sim.as_mut() else {
+            godot_error!("apply_terrain_brush: no sim loaded");
+            return -1;
+        };
+        sim.terrain.apply_brush(
+            sim::EditSource::PlayerBrush(stroke_id as u64),
+            [x, z],
+            radius_m,
+            strength,
+            mode,
+            target_height_m,
+        ) as i32
+    }
+
+    #[func]
+    fn begin_terrain_stroke(&mut self, stroke_id: i64) -> bool {
+        if stroke_id < 0 || self.sim.is_none() || self.terrain_stroke_id.is_some() {
+            return false;
+        }
+        let _ = self.current_road_mesh_revision();
+        self.terrain_stroke_id = Some(stroke_id);
+        true
+    }
+
+    #[func]
+    fn finish_terrain_stroke(&mut self, stroke_id: i64) -> bool {
+        if self.terrain_stroke_id != Some(stroke_id) {
+            return false;
+        }
+        self.terrain_stroke_id = None;
+        let _ = self.current_road_mesh_revision();
+        true
+    }
+
+    #[func]
+    fn undo_terrain_stroke(&mut self, stroke_id: i64) -> bool {
+        if stroke_id < 0 {
+            godot_error!("undo_terrain_stroke: stroke id must be non-negative");
+            return false;
+        }
+        let Some(sim) = self.sim.as_mut() else {
+            godot_error!("undo_terrain_stroke: no sim loaded");
+            return false;
+        };
+        if self.terrain_stroke_id == Some(stroke_id) {
+            self.terrain_stroke_id = None;
+        }
+        let revision = sim.terrain.revision;
+        sim.terrain
+            .revert_source(sim::EditSource::PlayerBrush(stroke_id as u64));
+        sim.terrain.revision != revision
     }
     #[func]
     fn spawn_civs(&mut self, n: i32) -> i32 {

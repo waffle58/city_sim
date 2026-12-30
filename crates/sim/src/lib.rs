@@ -26,17 +26,18 @@ pub use self::sim::{
 pub use self::spatial::SpatialGrid;
 pub use self::sun_field::{SunField, SunFieldError};
 pub use self::terrain::{
-    CellEdit, ChunkMesh, EditSource, Terrain, TerrainEditBatch, TerrainSource,
+    CellEdit, ChunkMesh, EditSource, Terrain, TerrainBrushMode, TerrainEditBatch, TerrainSaveData,
+    TerrainSource,
 };
 pub use self::tunables::Tunables;
 
 pub const TICKS_PER_SECOND: f64 = 20.0;
 /// Horizontal distance between terrain samples in world metres.
 pub const TERRAIN_CELL_SIZE: f32 = 2.0;
-pub const TERRAIN_CELLS: u32 = 256;
+pub const TERRAIN_CELLS: u32 = 512;
 /// World metres represented by one raw terrain height unit.
 pub const HEIGHT_UNIT: f32 = 0.05;
-pub const TERRAIN_CHUNK_CELLS: u32 = 16;
+pub const TERRAIN_CHUNK_CELLS: u32 = 32;
 
 #[cfg(test)]
 mod tests {
@@ -154,6 +155,8 @@ mod tests {
             a.tick();
         }
         assert!(a.dead_civs() > 0, "test needs at least one death");
+        a.terrain
+            .apply_edit(EditSource::PlayerBrush(99), &[(20, 30, 200), (21, 30, 180)]);
 
         let path = std::env::temp_dir().join("city_sim_test_save");
         let _ = std::fs::remove_dir_all(&path);
@@ -170,6 +173,8 @@ mod tests {
         assert_eq!(a.dead_civ_death_tick, b.dead_civ_death_tick);
         assert_eq!(a.civ_pos, b.civ_pos);
         assert_eq!(a.civ_target, b.civ_target);
+        assert_eq!(a.terrain.heights, b.terrain.heights);
+        assert_eq!(a.terrain.edits.len(), b.terrain.edits.len());
 
         for _ in 0..200 {
             a.tick();
