@@ -1,0 +1,31 @@
+[gd_resource type="ShaderMaterial" load_steps=11 format=3]
+
+[ext_resource type="Shader" path="res://assets/terrain/materials/shared/terrain_surface.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="res://assets/terrain/materials/grass/default/albedo.png" id="2_grass_albedo"]
+[ext_resource type="Texture2D" path="res://assets/terrain/materials/grass/default/normal.png" id="3_grass_normal"]
+[ext_resource type="Texture2D" path="res://assets/terrain/materials/grass/default/orm.png" id="4_grass_orm"]
+[ext_resource type="Texture2D" path="res://assets/terrain/materials/soil/default/albedo.png" id="5_soil_albedo"]
+[ext_resource type="Texture2D" path="res://assets/terrain/materials/soil/default/normal.png" id="6_soil_normal"]
+[ext_resource type="Texture2D" path="res://assets/terrain/materials/soil/default/orm.png" id="7_soil_orm"]
+[ext_resource type="Texture2D" path="res://assets/terrain/materials/rock/default/albedo.png" id="8_rock_albedo"]
+[ext_resource type="Texture2D" path="res://assets/terrain/materials/rock/default/normal.png" id="9_rock_normal"]
+[ext_resource type="Texture2D" path="res://assets/terrain/materials/rock/default/orm.png" id="10_rock_orm"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/grass_albedo = ExtResource("2_grass_albedo")
+shader_parameter/grass_normal = ExtResource("3_grass_normal")
+shader_parameter/grass_orm = ExtResource("4_grass_orm")
+shader_parameter/soil_albedo = ExtResource("5_soil_albedo")
+shader_parameter/soil_normal = ExtResource("6_soil_normal")
+shader_parameter/soil_orm = ExtResource("7_soil_orm")
+shader_parameter/rock_albedo = ExtResource("8_rock_albedo")
+shader_parameter/rock_normal = ExtResource("9_rock_normal")
+shader_parameter/rock_orm = ExtResource("10_rock_orm")
+shader_parameter/texture_world_size = 8.0
+shader_parameter/normal_strength = 0.28
+shader_parameter/soil_slope_start = 0.18
+shader_parameter/soil_slope_end = 0.52
+shader_parameter/rock_slope_start = 0.58
+shader_parameter/rock_slope_end = 0.82
+shader_parameter/albedo_tint = Vector3(1, 1, 1)

@@ -27,7 +27,7 @@ angle-protractor graphic remains deferred.
 The snapshot and some deferred/known-issue entries below are historical and
 must not be treated as current implementation truth. Current corrections:
 
-- The save writer emits version **21**. The loader accepts versions 17-21; only version 18 needs the legacy road-width migration. Version 21 saves terrain source metadata and edit batches.
+- The save writer emits version **23**. The loader accepts versions 17-23; only version 18 needs the legacy road-width migration. Version 21 introduced terrain source metadata and edit batches; version 22 added configurable road-to-terrain blend widths; version 23 adds a signed terrain-relative height offset to road profiles.
 - Persistent road IDs and ID-to-storage lookup are implemented. Road and node deletion, orphan cleanup, and node movement are also implemented; do not schedule the old index-ID refactor or basic delete/move work again.
 - Road geometry includes straight, quadratic Bézier, cubic Bézier, and circular-arc support. Simple drag and selected-handle workflows exist; interaction polish can still be improved.
 - Automatic intersections have initial implementation/scaffolding, but intersection behavior is still work in progress. The target is a robust, fully modeled intersection system rather than treating shared nodes as finished intersections.
@@ -37,9 +37,9 @@ must not be treated as current implementation truth. Current corrections:
 - `camera_rig.gd::pick_ground()` raycasts against the rendered terrain triangles through the bridge; the former flat-plane picker is obsolete.
 - `spawn_civ_at_node` resolves persistent node IDs and has tests for compaction and invalid IDs.
 - Terrain rendering already compares per-chunk revisions and only fetches/rebuilds changed chunks. Distance-based LOD index buffers are used; chunk visibility culling and streaming remain future work.
-- Terrain brush mode is enabled with raise, lower, smooth, and stroke-start flatten tools; radius and strength are metre-based, cursor readouts show elevation/slope, Ctrl+Z undoes a stroke, and dirty chunk uploads are bounded to four per frame. Terrain LOD edge strips retain shared boundary vertices.
-- The default working map is now 1.024 km square at 2 m sample spacing, split into 64 m terrain chunks. This is a practical sculpting/profiling map, not the final scale.
-- Terrain source is still flat-only; heightmap import, reusable map packages, terrain texturing, redo, and road grading/carving remain unfinished. Follow-elevation roads conform to terrain; terrain edits invalidate only road chunks whose sampled terrain regions changed, after a brush stroke ends. Roads do not yet carve terrain.
+- Terrain brush mode includes raise, lower, smooth, stroke-start flatten, and broad level tools; swept strokes update through one bridge call, cursor readouts show elevation/slope, Ctrl+Z undoes a stroke, and dirty chunk uploads are bounded to eight per frame. DebugPaths can display terrain contours with C. Terrain LOD edge strips retain shared boundary vertices.
+- The default working map is 1.024 km square at 2 m sample spacing, split into 32 m terrain chunks. This is a practical sculpting/profiling map, not the final scale.
+- Terrain has a muted slope-blended grass/soil/rock shader, generated placeholder PBR maps, and stochastic grass-albedo tiling with a neutral tint. Smooth-brush kernel width scales with brush radius. Follow roads use a cached, 12%-grade-limited profile (endpoints can require a steeper grade) and localized, reversible cut-only terrain edits; terrain strokes resync those edits. Curved sidewalk corners now receive the same terrain transition coverage as straight approaches. Heightmap import, reusable map packages, redo, configurable grade controls, and automatic fill remain unfinished.
 - SunField remains a disabled legacy experiment. It is not part of the production terrain renderer and should not be revived as a terrain feature without a separate, testable design.
 - Household save cross-reference validation is deferred until household work resumes. Simulation events remain intentionally disabled.
 
@@ -53,13 +53,15 @@ Save files are hand-built shards (not `Sim`'s serde derive). Default
 behind the flag.
 
 **Terrain.** The working map is flat, 512×512 cells at 2 m per cell
-(1.024×1.024 km), rendered in 256 64 m chunks. Rust owns quantized 5 cm
+(1.024×1.024 km), rendered in 1,024 32 m chunks. Rust owns quantized 5 cm
 heights, localized edit history, per-chunk revisions, and stitched 2×/4× LOD
-indices; Godot queues only dirty chunks and uploads at most four per frame.
-Raise/lower, smooth, and stroke-start flatten brushes operate in metres;
-the preview reports radius, elevation, and slope. Strokes can be undone in
-the current session. Version 21 saves the terrain source and edit batches;
-older saves load the flat default. The only source is currently flat.
+indices; Godot queues only dirty chunks and uploads at most eight per frame.
+Raise/lower, smooth, stroke-start flatten, swept stroke, and broad level
+brushes operate in metres; the preview reports radius, elevation, and slope.
+Strokes can be undone in the current session. DebugPaths includes contour
+overlays. Version 21+ saves the terrain source and edit batches; older saves
+load the flat default. Generated grass/soil/rock PBR maps are placeholders
+intended for replacement with authored assets.
 The eventual world footprint is up to 100×100 km, not a dense 2 m heightfield:
 large maps require tiled source data, active chunk residency, far-field LOD,
 and explicit memory/render budgets before the supported extent is increased.
@@ -67,8 +69,8 @@ and explicit memory/render budgets before the supported extent is increased.
 **Roads.** Nodes + segments (straight, quadratic Bézier, cubic Bézier, and circular arc), save-owned
 `RoadProfile` records with stable IDs, and `ElevationMode` (`Follow`, `Fixed`).
 Profiles hold independently editable width, lane count, direction, speed limit,
-surface key, sidewalk width, shoulder width, display name, and a decorative UI
-category. The category does not constrain profile behavior. New saves start
+surface key, sidewalk width, shoulder width, terrain blend width, display name,
+terrain-relative height offset, and a decorative UI category. The category does not constrain profile behavior. New saves start
 with game-provided profile templates; existing saves retain their own profile
 collection. Profile edits and segment assignments are saved with the city.
 Roads support straight, quadratic, cubic, and circular-arc geometry. Lane
@@ -76,10 +78,17 @@ geometry helpers (`lane_point`, `default_lane`, `nearest_lane`,
 `distance_along`, `centerline_at`) and sidewalk helpers (`sidewalk_point`,
 `sidewalk_side_for_direction`) use profile data. `find_path` is Dijkstra
 with integer costs and respects one-way profiles. `terrain_requests`/
-`sync_roads_terrain` seam in place for future carving. Godot renders
+`sync_roads_terrain` produce localized, reversible cuts for Follow roads;
+Fixed roads do not carve. Godot renders
 revision-aware spatial road chunks using shared asphalt, concrete, and marking
 materials; changed chunks are built on a worker and uploaded over multiple
-frames.
+frames. A terrain-textured transition strip runs from each sidewalk/shoulder
+edge to sampled terrain; the profile width can be set to zero for shared
+foundations. Follow roads use a cached smoothed profile with a 12% grade cap
+(unless endpoint elevations require more), then cut terrain that would
+intersect the road corridor. These are cut-only edits; fill, configurable grade
+limits, and Bridge/Tunnel modes remain future work. Terrain strokes and road
+profile changes resync the reversible road-owned edits.
 
 **Citizens.** Struct-of-arrays, deterministic hash-based randomness. Path
 following implemented via `civ_route: Vec<CivRoute>` (route state transient —
@@ -95,10 +104,11 @@ while inspecting. Press `Esc` to deselect. `P` toggles neon debug lines
 
 **HUD.** Sprinkle civs (random or at road nodes), save button.
 
-**Save format.** Version 21. `meta.json` + `sites/` + `households/` +
+**Save format.** Version 23. `meta.json` + `sites/` + `households/` +
 `roads/` + `terrain/` + `citizens/alive/<shard>/` + `citizens/dead/<shard>/`. Atomic swap
 via `.tmp` → `.bak`. `load` validates column lengths, household CSR, sites
-lengths. Terrain source and edit batches are saved in v21. Roads are saved
+lengths. Terrain source and edit batches are saved in v21; terrain blend
+widths on road profiles are saved in v22; terrain offsets are saved in v23. Roads are saved
 (types, nodes, segments); samples/tangents/adjacency/revision are
 `#[serde(skip)]` and rebuilt on load.
 
@@ -244,8 +254,8 @@ Grouped by area. Pick whatever matches the current work.
   work.
 
 - **Road deletion** — *implemented*. Stable IDs, adjacency/index updates,
-  and orphan cleanup are in the current path. Actual road terrain carving
-  remains deferred.
+  orphan cleanup, and reversion of road-owned terrain cuts are in the current
+  path.
 
 - **Node drag-to-move** — *implemented*. Rust updates connected curve controls
   and rebakes geometry; the editor exposes node movement in Select mode.
@@ -260,9 +270,11 @@ Grouped by area. Pick whatever matches the current work.
   (seg_id), &cells)`, reverts on delete. Adding variants is ~30 lines of match
   arms + a `terrain_requests` body per variant.
 
-- **Terrain carving.** `EditSource::RoadCarve(seg_id)` exists in the terrain
-  edit API; `sync_roads_terrain` reverts and re-applies. No road type
-  currently emits `TerrainRequest`s. Real carving lands with Bridge/Tunnel.
+- **Follow-road grading and carving** — *implemented*. Cached profiles are
+  smoothed and limited to a 12% grade when endpoint elevations allow; localized
+  road-owned cuts are reverted/reapplied after terrain and profile changes.
+  Follow roads do not fill low terrain. Bridge/Tunnel modes and configurable
+  grade/cut-fill controls remain future work.
 
 ### Terrain — editing
 
@@ -425,7 +437,7 @@ Settle before writing the matching code.
 | Road curve control | two world-pos control points | optional next: offsets relative to endpoints |
 | Placement rules | node/road snaps plus configurable angle, grid, distance, trajectory, tangent, and curve assists | profile direction is configurable; maximum-grade constraints and elevation-aware placement remain open |
 | Road ids | persistent IDs with lookup maps | Audit remaining ID/index assumptions; core refactor landed in PR #3 |
-| Road/terrain contract | Follow roads conform to terrain; fixed roads do not | Add grade limits, automatic cut/fill, shoulder/curb continuity, and reversible road-owned terrain edits |
+| Road/terrain contract | Follow roads use a cached 12% grade-limited profile and reversible cut-only edits; fixed roads do not carve | Add configurable grade and cut/fill controls; validate shoulder/curb behavior |
 | Pathfinding costs | length × speed + height | add slope, turn costs, one-way |
 | Citizen mode | Walker only (sidewalk) | add `Driver` when vehicles land |
 | Route persistence | not saved | recompute on load / road change |
@@ -442,13 +454,13 @@ Settle before writing the matching code.
 Roughly in order of "unblocks the most / smallest first", not strict. Each
 item is one self-contained round.
 
-1. **Terrain material prototype.** Add a small, license-compatible material
-   set; test world-space scale, height/slope transitions, chunk seams, and
-   cost before adding paint layers or many texture samples.
+1. **Terrain material prototype.** The slope-blended placeholder set and
+   stochastic grass-albedo tiling are implemented. Validate imported maps,
+   world-space scale, chunk seams, and GPU cost before adding paint layers.
 
-2. **Road grading and carving.** Define the Follow/Fixed/grade-limited contract,
-   reversible road-owned terrain edits, and cut/fill limits. Keep terrain
-   edits localized and preserve different-profile junction behavior.
+2. **Road grading and carving.** Follow grading and localized reversible cuts
+   are implemented. Add configurable grade and cut/fill limits while keeping
+   edits localized and preserving different-profile junction behavior.
 
 3. **Sculpting precision and history.** Add redo and grade/terrace tools,
    improve undo bounds, and validate brush behavior on uneven/partial chunks.

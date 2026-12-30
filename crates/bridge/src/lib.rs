@@ -17,6 +17,82 @@ fn road_grade_normal(
     Vector3::new(-slope * tangent[0], 1.0, -slope * tangent[1]).normalized()
 }
 
+fn append_terrain_blend_strip(
+    roads: &sim::Roads,
+    terrain: &sim::Terrain,
+    seg_id: u32,
+    start: f32,
+    end: f32,
+    inner_offset: f32,
+    side_sign: f32,
+    width: f32,
+    inner_height_offset: f32,
+    positions: &mut Vec<Vector3>,
+    normals: &mut Vec<Vector3>,
+    uvs: &mut Vec<Vector2>,
+    indices: &mut Vec<i32>,
+) {
+    if end <= start || width <= 0.001 {
+        return;
+    }
+
+    let steps = (((end - start) / 0.5).ceil() as usize).max(1);
+    let base = positions.len() as i32;
+    for i in 0..=steps {
+        let distance = start + (end - start) * i as f32 / steps as f32;
+        let (center, _tangent, left, miter_scale) =
+            road_cross_section_frame(roads, seg_id, distance);
+        let road_height = roads.height_at_distance(seg_id, distance, terrain) + inner_height_offset;
+        let inner_x = center[0] + left[0] * inner_offset * miter_scale;
+        let inner_z = center[1] + left[1] * inner_offset * miter_scale;
+        let outer_offset = inner_offset + side_sign * width;
+        let outer_x = center[0] + left[0] * outer_offset * miter_scale;
+        let outer_z = center[1] + left[1] * outer_offset * miter_scale;
+        let outer_height = terrain.height_at_mesh_surface(outer_x, outer_z) + 0.012;
+
+        positions.push(Vector3::new(inner_x, road_height, inner_z));
+        positions.push(Vector3::new(outer_x, outer_height, outer_z));
+        uvs.push(Vector2::new(inner_x, inner_z));
+        uvs.push(Vector2::new(outer_x, outer_z));
+        normals.extend_from_slice(&[Vector3::UP, Vector3::UP]);
+    }
+
+    for i in 0..steps {
+        let a = base + (i * 2) as i32;
+        let b = a + 1;
+        let c = a + 2;
+        let d = a + 3;
+        if side_sign > 0.0 {
+            indices.extend_from_slice(&[a, c, b, b, c, d]);
+        } else {
+            indices.extend_from_slice(&[a, b, c, b, d, c]);
+        }
+    }
+
+    for i in 0..=steps {
+        let index = base as usize + i * 2;
+        let previous = if i == 0 { index } else { index - 2 };
+        let next = if i == steps { index } else { index + 2 };
+        let inner = positions[index];
+        let outer = positions[index + 1];
+        let along =
+            (positions[next] + positions[next + 1] - positions[previous] - positions[previous + 1])
+                * 0.5;
+        let across = outer - inner;
+        let mut normal = across.cross(along);
+        if normal.y < 0.0 {
+            normal = -normal;
+        }
+        if normal.length_squared() <= 1e-8 {
+            normal = Vector3::UP;
+        } else {
+            normal = normal.normalized();
+        }
+        normals[index] = normal;
+        normals[index + 1] = normal;
+    }
+}
+
 /// Emit a quad only when it has a finite, non-degenerate normal.
 fn push_quad(
     positions: &mut Vec<Vector3>,
@@ -1108,6 +1184,83 @@ mod marking_pattern_tests {
         );
     }
     #[test]
+    fn terrain_blend_strip_follows_the_profile_and_zero_disables_it() {
+        let mut roads = sim::Roads::default();
+        let a = roads.add_node([-10.0, 0.0]);
+        let b = roads.add_node([10.0, 0.0]);
+        roads.add_segment(a, b, 0).unwrap();
+        let terrain = sim::Terrain::default_world();
+        let mesh = build_road_mesh_data(&roads, &terrain, None);
+        assert!(!mesh.terrain_blend_positions.is_empty());
+        assert_eq!(
+            mesh.terrain_blend_positions.len(),
+            mesh.terrain_blend_normals.len()
+        );
+        assert_eq!(
+            mesh.terrain_blend_positions.len(),
+            mesh.terrain_blend_uvs.len()
+        );
+        assert!(!mesh.terrain_blend_indices.is_empty());
+        assert!(
+            mesh.terrain_blend_normals
+                .iter()
+                .all(|normal| { (normal.length() - 1.0).abs() < 1e-4 && normal.y > 0.0 })
+        );
+        for triangle in mesh.terrain_blend_indices.chunks_exact(3) {
+            let a = mesh.terrain_blend_positions[triangle[0] as usize];
+            let b = mesh.terrain_blend_positions[triangle[1] as usize];
+            let c = mesh.terrain_blend_positions[triangle[2] as usize];
+            let cross_y = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z);
+            assert!(cross_y < 0.0, "transition faces must point upward");
+        }
+        for index in (1..mesh.terrain_blend_positions.len()).step_by(2) {
+            let outer = mesh.terrain_blend_positions[index];
+            assert!(
+                (outer.y - 0.012 - terrain.height_at_mesh_surface(outer.x, outer.z)).abs() < 1e-4
+            );
+        }
+        let inner_y = mesh.terrain_blend_positions[0].y;
+        let outer_y = mesh.terrain_blend_positions[1].y;
+        assert!(inner_y > outer_y, "the strip must slope down to terrain");
+
+        let mut profile = roads.get_profile(0).unwrap().clone();
+        profile.terrain_blend_width = 0.0;
+        roads.update_profile(0, profile).unwrap();
+        let disabled = build_road_mesh_data(&roads, &terrain, None);
+        assert!(disabled.terrain_blend_positions.is_empty());
+        assert!(disabled.terrain_blend_indices.is_empty());
+    }
+
+    #[test]
+    fn terrain_blend_continues_around_curved_sidewalk_corners() {
+        let mut roads = sim::Roads::default();
+        let west = roads.add_node([-30.0, 0.0]);
+        let bend = roads.add_node([0.0, 0.0]);
+        let north = roads.add_node([0.0, 30.0]);
+        roads.add_segment(west, bend, 0).unwrap();
+        roads.add_segment(bend, north, 0).unwrap();
+        let terrain = sim::Terrain::default_world();
+        let corners = roads.junction_corners(bend, &terrain).unwrap();
+        let mesh = build_road_mesh_data(&roads, &terrain, None);
+
+        assert!(!corners.is_empty());
+        assert!(!mesh.terrain_blend_indices.is_empty());
+        assert!(
+            corners.iter().any(|corner| {
+                corner.walk_outer.iter().any(|point| {
+                    let expected_y = point[1] + super::ROAD_OFFSET_Y + corner.curb_height;
+                    mesh.terrain_blend_positions.iter().any(|position| {
+                        (position.x - point[0]).abs() < 1e-3
+                            && (position.y - expected_y).abs() < 1e-3
+                            && (position.z - point[2]).abs() < 1e-3
+                    })
+                })
+            }),
+            "corner transition strips should share their inner edge with the sidewalk arc"
+        );
+    }
+
+    #[test]
     fn bend_edge_markings_follow_curved_connectors_between_trimmed_mouths() {
         let mut roads = sim::Roads::default();
         let terrain = sim::Terrain::default_world();
@@ -2110,6 +2263,10 @@ struct RoadMeshData {
     sidewalk_uvs: Vec<Vector2>,
     sidewalk_indices: Vec<i32>,
     sidewalk_tangents: Vec<f32>,
+    terrain_blend_positions: Vec<Vector3>,
+    terrain_blend_normals: Vec<Vector3>,
+    terrain_blend_uvs: Vec<Vector2>,
+    terrain_blend_indices: Vec<i32>,
     marking_positions: Vec<Vector3>,
     marking_normals: Vec<Vector3>,
     marking_uvs: Vec<Vector2>,
@@ -2162,6 +2319,10 @@ fn build_road_mesh_data(
     let mut sidewalk_normals: Vec<Vector3> = Vec::new();
     let mut sidewalk_uvs: Vec<Vector2> = Vec::new();
     let mut sidewalk_indices: Vec<i32> = Vec::new();
+    let mut terrain_blend_positions: Vec<Vector3> = Vec::new();
+    let mut terrain_blend_normals: Vec<Vector3> = Vec::new();
+    let mut terrain_blend_uvs: Vec<Vector2> = Vec::new();
+    let mut terrain_blend_indices: Vec<i32> = Vec::new();
     let mut marking_positions: Vec<Vector3> = Vec::new();
     let mut marking_normals: Vec<Vector3> = Vec::new();
     let mut marking_uvs: Vec<Vector2> = Vec::new();
@@ -2555,6 +2716,27 @@ fn build_road_mesh_data(
             );
         }
 
+        for (section, start, end) in [
+            (left_section, sidewalk_left_start, sidewalk_left_end),
+            (right_section, sidewalk_right_start, sidewalk_right_end),
+        ] {
+            append_terrain_blend_strip(
+                roads,
+                terrain,
+                seg.id,
+                start,
+                end,
+                section.sidewalk_outer,
+                section.sign,
+                profile.terrain_blend_width,
+                ROAD_OFFSET_Y + profile.curb_height,
+                &mut terrain_blend_positions,
+                &mut terrain_blend_normals,
+                &mut terrain_blend_uvs,
+                &mut terrain_blend_indices,
+            );
+        }
+
         if left_sidewalk > 0.001 && sidewalk_start_trim_left == 0.0 && sidewalk_end_trim_left == 0.0
         {
             append_sidewalk_end_cap(
@@ -2745,6 +2927,14 @@ fn build_road_mesh_data(
     // Render the same junction geometry whose successful construction enabled
     // the approach trims above. This keeps the road/patch handoff atomic.
     for corner in junction_corners {
+        let blend_width_at = |segment_id| {
+            roads
+                .get_segment(segment_id)
+                .and_then(|segment| roads.get_profile(segment.profile_id))
+                .map_or(0.0, |profile| profile.terrain_blend_width)
+        };
+        let blend_width_start = blend_width_at(corner.road_start_segment);
+        let blend_width_end = blend_width_at(corner.road_end_segment);
         let v = |p: [f32; 3], lift: f32| Vector3::new(p[0], p[1] + ROAD_OFFSET_Y + lift, p[2]);
         let distance_xz =
             |a: [f32; 3], b: [f32; 3]| ((b[0] - a[0]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
@@ -2888,6 +3078,45 @@ fn build_road_mesh_data(
                     Vector2::new(walk_outer_u0, walk_v0),
                 ],
             );
+
+            let blend_width0 =
+                blend_width_start + (blend_width_end - blend_width_start) * longitudinal_t0;
+            let blend_width1 =
+                blend_width_start + (blend_width_end - blend_width_start) * longitudinal_t1;
+            let walk_width0 = distance_xz(a0, b0);
+            let walk_width1 = distance_xz(a1, b1);
+            if blend_width0.max(blend_width1) > 0.001 && walk_width0 > 0.001 && walk_width1 > 0.001
+            {
+                let extension = |inner: [f32; 3], outer: [f32; 3], width: f32| {
+                    let length = distance_xz(inner, outer).max(0.001);
+                    [
+                        outer[0] + (outer[0] - inner[0]) / length * width,
+                        outer[1],
+                        outer[2] + (outer[2] - inner[2]) / length * width,
+                    ]
+                };
+                let terrain0 = extension(a0, b0, blend_width0);
+                let terrain1 = extension(a1, b1, blend_width1);
+                let inner0 = v(b0, curb_height0);
+                let inner1 = v(b1, curb_height1);
+                let outer0 = Vector3::new(
+                    terrain0[0],
+                    terrain.height_at_mesh_surface(terrain0[0], terrain0[2]) + 0.012,
+                    terrain0[2],
+                );
+                let outer1 = Vector3::new(
+                    terrain1[0],
+                    terrain.height_at_mesh_surface(terrain1[0], terrain1[2]) + 0.012,
+                    terrain1[2],
+                );
+                push_quad(
+                    &mut terrain_blend_positions,
+                    &mut terrain_blend_normals,
+                    &mut terrain_blend_uvs,
+                    &mut terrain_blend_indices,
+                    [inner0, inner1, outer1, outer0],
+                );
+            }
 
             // Continuous longitudinal placeholder joint at the curb/sidewalk boundary.
             let seam_outer = |a: [f32; 3], b: [f32; 3]| {
@@ -3064,6 +3293,10 @@ fn build_road_mesh_data(
         sidewalk_uvs,
         sidewalk_indices,
         sidewalk_tangents,
+        terrain_blend_positions,
+        terrain_blend_normals,
+        terrain_blend_uvs,
+        terrain_blend_indices,
         marking_positions,
         marking_normals,
         marking_uvs,
@@ -3107,6 +3340,8 @@ fn hash_profile_input(
     profile.median_width.to_bits().hash(hasher);
     profile.curb_height.to_bits().hash(hasher);
     profile.curb_width.to_bits().hash(hasher);
+    profile.terrain_blend_width.to_bits().hash(hasher);
+    profile.terrain_offset.to_bits().hash(hasher);
     profile.surface.hash(hasher);
     profile.center_marking_style.hash(hasher);
     profile.center_marking_color.hash(hasher);
@@ -3194,12 +3429,14 @@ fn hash_junction_input(
         if let Some(segment) = roads.get_segment(segment_id) {
             uses_terrain |= matches!(segment.elevation, sim::ElevationMode::Follow);
             if let Some(profile) = roads.get_profile(segment.profile_id) {
+                uses_terrain |= profile.terrain_blend_width > 0.0;
                 radius = radius.max(
                     profile.width
                         + profile.sidewalk_width_on(0)
                         + profile.sidewalk_width_on(1)
                         + profile.shoulder_width_on(0)
-                        + profile.shoulder_width_on(1),
+                        + profile.shoulder_width_on(1)
+                        + profile.terrain_blend_width,
                 );
             }
         }
@@ -3262,17 +3499,20 @@ fn hash_segment_terrain(
     let Some(segment) = roads.get_segment(segment_id) else {
         return;
     };
-    if !matches!(segment.elevation, sim::ElevationMode::Follow) {
-        return;
-    }
     let Some(profile) = roads.get_profile(segment.profile_id) else {
         return;
     };
+    if !matches!(segment.elevation, sim::ElevationMode::Follow)
+        && profile.terrain_blend_width <= 0.0
+    {
+        return;
+    }
     let radius = profile.width
         + profile.sidewalk_width_on(0)
         + profile.sidewalk_width_on(1)
         + profile.shoulder_width_on(0)
-        + profile.shoulder_width_on(1);
+        + profile.shoulder_width_on(1)
+        + profile.terrain_blend_width;
     let step = (terrain.cell_size * sim::TERRAIN_CHUNK_CELLS as f32 * 0.5).max(terrain.cell_size);
     let sample_count = (segment.length / step).ceil().max(1.0) as u32;
     for sample in 0..=sample_count {
@@ -3366,7 +3606,26 @@ mod road_chunk_invalidation_tests {
     }
 
     #[test]
-    fn terrain_edits_do_not_invalidate_fixed_elevation_roads() {
+    fn terrain_edits_do_not_invalidate_fixed_roads_without_a_terrain_blend() {
+        let mut roads = sim::Roads::default();
+        let a = roads.add_node([-220.0, 0.0]);
+        let b = roads.add_node([-180.0, 0.0]);
+        roads.add_segment(a, b, 0).unwrap();
+        roads.segments[0].elevation = sim::ElevationMode::Fixed { a: 0.0, b: 0.0 };
+        let mut profile = roads.get_profile(0).unwrap().clone();
+        profile.terrain_blend_width = 0.0;
+        roads.update_profile(0, profile).unwrap();
+        let mut terrain = sim::Terrain::default_world();
+        let before = road_chunk_signatures(&roads, &terrain);
+
+        terrain.set_raw(156, 256, 100);
+        let after = road_chunk_signatures(&roads, &terrain);
+
+        assert_eq!(before, after);
+    }
+
+    #[test]
+    fn terrain_edits_invalidate_fixed_roads_with_a_terrain_blend() {
         let mut roads = sim::Roads::default();
         let a = roads.add_node([-220.0, 0.0]);
         let b = roads.add_node([-180.0, 0.0]);
@@ -3378,7 +3637,7 @@ mod road_chunk_invalidation_tests {
         terrain.set_raw(156, 256, 100);
         let after = road_chunk_signatures(&roads, &terrain);
 
-        assert_eq!(before, after);
+        assert_ne!(before, after);
     }
 
     #[test]
@@ -3491,6 +3750,22 @@ fn road_mesh_data_to_dictionary(data: RoadMeshData) -> VarDictionary {
     out.set(
         "sidewalk_tangents",
         &PackedFloat32Array::from(data.sidewalk_tangents.as_slice()),
+    );
+    out.set(
+        "terrain_blend_positions",
+        &PackedVector3Array::from(data.terrain_blend_positions.as_slice()),
+    );
+    out.set(
+        "terrain_blend_normals",
+        &PackedVector3Array::from(data.terrain_blend_normals.as_slice()),
+    );
+    out.set(
+        "terrain_blend_uvs",
+        &PackedVector2Array::from(data.terrain_blend_uvs.as_slice()),
+    );
+    out.set(
+        "terrain_blend_indices",
+        &PackedInt32Array::from(data.terrain_blend_indices.as_slice()),
     );
     out.set(
         "marking_positions",
@@ -4500,6 +4775,8 @@ impl CityBridge {
             item.set("left_shoulder_width", profile.shoulder_width_on(0));
             item.set("right_shoulder_width", profile.shoulder_width_on(1));
             item.set("median_width", profile.median_width);
+            item.set("terrain_blend_width", profile.terrain_blend_width);
+            item.set("terrain_offset", profile.terrain_offset);
             item.set("carriageway_width", profile.carriageway_width());
             item.set("lane_width", profile.lane_width());
             item.set("center_marking_style", profile.center_marking_style.clone());
@@ -4529,6 +4806,7 @@ impl CityBridge {
         shoulders: Vector2,
         markings: PackedStringArray,
         curb: Vector2,
+        terrain_adjustments: Vector2,
     ) -> i64 {
         let Some(sim) = self.sim.as_mut() else {
             return -1;
@@ -4558,6 +4836,8 @@ impl CityBridge {
             left_shoulder_width: Some(shoulders.x),
             right_shoulder_width: Some(shoulders.y),
             median_width: 0.0,
+            terrain_blend_width: terrain_adjustments.x,
+            terrain_offset: terrain_adjustments.y,
             center_marking_style: markings[0].to_string(),
             center_marking_color: markings[1].to_string(),
             lane_marking_style: markings[2].to_string(),
@@ -4591,6 +4871,7 @@ impl CityBridge {
         shoulders: Vector2,
         markings: PackedStringArray,
         curb: Vector2,
+        terrain_adjustments: Vector2,
     ) -> bool {
         if id < 0 {
             return false;
@@ -4623,6 +4904,8 @@ impl CityBridge {
         profile.right_sidewalk_width = Some(sidewalks.y);
         profile.left_shoulder_width = Some(shoulders.x);
         profile.right_shoulder_width = Some(shoulders.y);
+        profile.terrain_blend_width = terrain_adjustments.x;
+        profile.terrain_offset = terrain_adjustments.y;
         profile.center_marking_style = markings[0].to_string();
         profile.center_marking_color = markings[1].to_string();
         profile.lane_marking_style = markings[2].to_string();
@@ -4680,6 +4963,20 @@ impl CityBridge {
             return 0;
         };
         sim.roads.remove_trailing_orphan_nodes() as i32
+    }
+
+    #[func]
+    fn remove_orphan_road_nodes(&mut self, node_ids: PackedInt32Array) -> i32 {
+        let Some(sim) = self.sim.as_mut() else {
+            return 0;
+        };
+        let ids: Vec<u32> = (0..node_ids.len())
+            .filter_map(|index| {
+                let id = node_ids[index];
+                (id >= 0).then_some(id as u32)
+            })
+            .collect();
+        sim.roads.remove_orphan_nodes(&ids) as i32
     }
     /// 3 floats per node: x, y, id. For debug rendering / picking.
     /// id as f32 is exact up to 16M — more than enough.
@@ -4855,7 +5152,7 @@ impl CityBridge {
     fn get_terrain_height(&self, x: f32, z: f32) -> f32 {
         self.sim
             .as_ref()
-            .map(|s| s.terrain.height_at(x, z))
+            .map(|s| s.terrain.height_at_mesh_surface(x, z))
             .unwrap_or(0.0)
     }
     #[func]
@@ -4866,22 +5163,38 @@ impl CityBridge {
             .unwrap_or(-1.0)
     }
     #[func]
-    fn apply_terrain_brush(
+    fn get_terrain_contour_lines(&self, interval_m: f32) -> PackedVector3Array {
+        let Some(sim) = &self.sim else {
+            return PackedVector3Array::new();
+        };
+        let lines: Vec<Vector3> = sim
+            .terrain
+            .contour_segments(interval_m, 128)
+            .iter()
+            .map(|point| Vector3::new(point[0], point[1], point[2]))
+            .collect();
+        PackedVector3Array::from(lines.as_slice())
+    }
+
+    #[func]
+    fn apply_terrain_brush_sweep(
         &mut self,
         stroke_id: i64,
-        x: f32,
-        z: f32,
+        start_x: f32,
+        start_z: f32,
+        end_x: f32,
+        end_z: f32,
         radius_m: f32,
         strength: f32,
         mode: i32,
         target_height_m: f32,
     ) -> i32 {
         if stroke_id < 0 {
-            godot_error!("apply_terrain_brush: stroke id must be non-negative");
+            godot_error!("apply_terrain_brush_sweep: stroke id must be non-negative");
             return -1;
         }
         if self.terrain_stroke_id != Some(stroke_id) {
-            godot_error!("apply_terrain_brush: begin the matching terrain stroke first");
+            godot_error!("apply_terrain_brush_sweep: begin the matching terrain stroke first");
             return -1;
         }
         let mode = match mode {
@@ -4889,18 +5202,20 @@ impl CityBridge {
             1 => sim::TerrainBrushMode::Lower,
             2 => sim::TerrainBrushMode::Smooth,
             3 => sim::TerrainBrushMode::Flatten,
+            4 => sim::TerrainBrushMode::Level,
             _ => {
-                godot_error!("apply_terrain_brush: unsupported brush mode {mode}");
+                godot_error!("apply_terrain_brush_sweep: unsupported brush mode {mode}");
                 return -1;
             }
         };
         let Some(sim) = self.sim.as_mut() else {
-            godot_error!("apply_terrain_brush: no sim loaded");
+            godot_error!("apply_terrain_brush_sweep: no sim loaded");
             return -1;
         };
-        sim.terrain.apply_brush(
+        sim.terrain.apply_brush_sweep(
             sim::EditSource::PlayerBrush(stroke_id as u64),
-            [x, z],
+            [start_x, start_z],
+            [end_x, end_z],
             radius_m,
             strength,
             mode,
@@ -4924,6 +5239,17 @@ impl CityBridge {
             return false;
         }
         self.terrain_stroke_id = None;
+        let Some(sim) = self.sim.as_mut() else {
+            return false;
+        };
+        if sim
+            .terrain
+            .edits
+            .iter()
+            .any(|batch| batch.source == sim::EditSource::PlayerBrush(stroke_id as u64))
+        {
+            sim.sync_roads_terrain();
+        }
         let _ = self.current_road_mesh_revision();
         true
     }
@@ -4944,7 +5270,11 @@ impl CityBridge {
         let revision = sim.terrain.revision;
         sim.terrain
             .revert_source(sim::EditSource::PlayerBrush(stroke_id as u64));
-        sim.terrain.revision != revision
+        let changed = sim.terrain.revision != revision;
+        if changed {
+            sim.sync_roads_terrain();
+        }
+        changed
     }
     #[func]
     fn spawn_civs(&mut self, n: i32) -> i32 {

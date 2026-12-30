@@ -31,14 +31,13 @@ fn workspace_root() -> PathBuf {
 fn run_cargo(subcommand: &str, args: &[&str]) -> bool {
     println!("\n==> cargo {subcommand} {}", args.join(" "));
 
-    match Command::new("cargo")
-        .arg(subcommand)
-        .args(args)
-        .status()
-    {
+    match Command::new("cargo").arg(subcommand).args(args).status() {
         Ok(status) if status.success() => true,
         Ok(status) => {
-            eprintln!("\nCommand failed: cargo {subcommand} {} (status: {status})", args.join(" "));
+            eprintln!(
+                "\nCommand failed: cargo {subcommand} {} (status: {status})",
+                args.join(" ")
+            );
             false
         }
         Err(error) => {

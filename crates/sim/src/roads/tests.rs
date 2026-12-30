@@ -63,6 +63,41 @@ fn malformed_duplicate_road_ids_are_rejected() {
 }
 
 #[test]
+fn follow_roads_limit_grade_and_request_localized_terrain_cuts() {
+    let mut terrain = Terrain::flat(64, 64, 1.0, 0);
+    terrain.set_raw(32, 32, 200);
+    let mut roads = Roads::default();
+    let a = roads.add_node([-20.0, 0.0]);
+    let b = roads.add_node([20.0, 0.0]);
+    let segment_id = roads.add_segment(a, b, 0).unwrap();
+
+    let heights = roads.profile(segment_id, &terrain, 1.0);
+    let max_step = heights
+        .windows(2)
+        .map(|pair| (pair[1].1 - pair[0].1).abs() / (pair[1].0 - pair[0].0).max(0.001))
+        .fold(0.0f32, f32::max);
+    assert!(
+        max_step <= FOLLOW_ROAD_MAX_GRADE + 0.051,
+        "largest sampled grade was {max_step}; profile: {heights:?}"
+    );
+
+    let requests = roads.terrain_requests(&terrain);
+    let center_cut = requests
+        .iter()
+        .flat_map(|request| request.cells.iter())
+        .find(|(x, y, _)| *x == 32 && *y == 32)
+        .map(|(_, _, height)| *height)
+        .expect("the raised terrain under the road should be cut");
+    assert!(center_cut < terrain.heights[(32 * terrain.cols + 32) as usize]);
+    assert!(requests
+        .iter()
+        .all(|request| request.segment_id == segment_id));
+
+    roads.segments[0].elevation = ElevationMode::Fixed { a: 0.0, b: 0.0 };
+    assert!(roads.terrain_requests(&terrain).is_empty());
+}
+
+#[test]
 fn shared_curve_evaluation_and_derivatives_match_endpoints() {
     let curves = vec![
         None,
@@ -405,6 +440,8 @@ fn profile_ids_remain_stable_when_profiles_are_removed() {
         left_shoulder_width: None,
         right_shoulder_width: None,
         median_width: 0.0,
+        terrain_blend_width: 0.0,
+        terrain_offset: 0.0,
         center_marking_style: "none".into(),
         center_marking_color: "yellow".into(),
         lane_marking_style: "dashed".into(),
@@ -468,6 +505,17 @@ fn legacy_road_type_save_data_normalizes_to_stable_profiles() {
     assert!(roads.validate_ids().is_ok());
     roads.rebuild_adjacency();
     assert_eq!(roads.next_profile_id, 2);
+}
+
+#[test]
+fn legacy_road_profiles_default_terrain_blend_width() {
+    let profile = RoadProfile::default_profiles().remove(0);
+    let mut value = serde_json::to_value(profile).unwrap();
+    value.as_object_mut().unwrap().remove("terrain_blend_width");
+    value.as_object_mut().unwrap().remove("terrain_offset");
+    let loaded: RoadProfile = serde_json::from_value(value).unwrap();
+    assert_eq!(loaded.terrain_blend_width, 1.5);
+    assert_eq!(loaded.terrain_offset, 0.0);
 }
 
 #[test]

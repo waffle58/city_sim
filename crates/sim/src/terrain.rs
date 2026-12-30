@@ -35,6 +35,7 @@ pub enum TerrainBrushMode {
     Lower,
     Smooth,
     Flatten,
+    Level,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -551,8 +552,8 @@ impl Terrain {
         }
     }
 
-    /// Apply one localized, smooth-falloff brush dab. Strength is metres for
-    /// raise/lower and a blend fraction for smooth/flatten.
+    /// Apply one localized brush dab. Strength is metres for raise/lower and a
+    /// blend fraction for smooth/flatten/level.
     pub fn apply_brush(
         &mut self,
         source: EditSource,
@@ -562,7 +563,33 @@ impl Terrain {
         mode: TerrainBrushMode,
         target_height_m: f32,
     ) -> usize {
-        if center.iter().any(|value| !value.is_finite())
+        self.apply_brush_sweep(
+            source,
+            center,
+            center,
+            radius_m,
+            strength,
+            mode,
+            target_height_m,
+        )
+    }
+
+    /// Apply a single brush operation over the capsule swept between two
+    /// cursor positions, evaluating each terrain vertex only once.
+    pub fn apply_brush_sweep(
+        &mut self,
+        source: EditSource,
+        start: [f32; 2],
+        end: [f32; 2],
+        radius_m: f32,
+        strength: f32,
+        mode: TerrainBrushMode,
+        target_height_m: f32,
+    ) -> usize {
+        if start
+            .iter()
+            .chain(end.iter())
+            .any(|value| !value.is_finite())
             || !radius_m.is_finite()
             || radius_m <= 0.0
             || !strength.is_finite()
@@ -575,27 +602,36 @@ impl Terrain {
         }
 
         let bounds = self.extent();
-        if center[0] + radius_m < bounds[0]
-            || center[0] - radius_m > bounds[2]
-            || center[1] + radius_m < bounds[1]
-            || center[1] - radius_m > bounds[3]
+        if start[0].max(end[0]) + radius_m < bounds[0]
+            || start[0].min(end[0]) - radius_m > bounds[2]
+            || start[1].max(end[1]) + radius_m < bounds[1]
+            || start[1].min(end[1]) - radius_m > bounds[3]
         {
             return 0;
         }
-        let min_x = (((center[0] - radius_m - self.origin[0]) / self.cell_size).floor() as i32)
+        let min_x = (((start[0].min(end[0]) - radius_m - self.origin[0]) / self.cell_size).floor()
+            as i32)
             .clamp(0, self.cols as i32 - 1) as u32;
-        let max_x = (((center[0] + radius_m - self.origin[0]) / self.cell_size).ceil() as i32)
+        let max_x = (((start[0].max(end[0]) + radius_m - self.origin[0]) / self.cell_size).ceil()
+            as i32)
             .clamp(0, self.cols as i32 - 1) as u32;
-        let min_y = (((center[1] - radius_m - self.origin[1]) / self.cell_size).floor() as i32)
+        let min_y = (((start[1].min(end[1]) - radius_m - self.origin[1]) / self.cell_size).floor()
+            as i32)
             .clamp(0, self.rows as i32 - 1) as u32;
-        let max_y = (((center[1] + radius_m - self.origin[1]) / self.cell_size).ceil() as i32)
+        let max_y = (((start[1].max(end[1]) + radius_m - self.origin[1]) / self.cell_size).ceil()
+            as i32)
             .clamp(0, self.rows as i32 - 1) as u32;
 
-        let strength = if matches!(mode, TerrainBrushMode::Smooth | TerrainBrushMode::Flatten) {
+        let strength = if matches!(
+            mode,
+            TerrainBrushMode::Smooth | TerrainBrushMode::Flatten | TerrainBrushMode::Level
+        ) {
             strength.min(1.0)
         } else {
             strength
         };
+        let sweep = [end[0] - start[0], end[1] - start[1]];
+        let sweep_length_squared = sweep[0] * sweep[0] + sweep[1] * sweep[1];
         let target_units = (target_height_m / HEIGHT_UNIT)
             .round()
             .clamp(0.0, u16::MAX as f32);
@@ -604,29 +640,55 @@ impl Terrain {
             for x in min_x..=max_x {
                 let world_x = self.origin[0] + x as f32 * self.cell_size;
                 let world_y = self.origin[1] + y as f32 * self.cell_size;
-                let distance = (world_x - center[0]).hypot(world_y - center[1]);
+                let along = if sweep_length_squared > 1e-8 {
+                    (((world_x - start[0]) * sweep[0] + (world_y - start[1]) * sweep[1])
+                        / sweep_length_squared)
+                        .clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let nearest_x = start[0] + sweep[0] * along;
+                let nearest_y = start[1] + sweep[1] * along;
+                let distance = (world_x - nearest_x).hypot(world_y - nearest_y);
                 if distance > radius_m {
                     continue;
                 }
                 let t = (distance / radius_m).clamp(0.0, 1.0);
-                let falloff = 1.0 - t * t * (3.0 - 2.0 * t);
+                let falloff = match mode {
+                    TerrainBrushMode::Level if t <= 0.8 => 1.0,
+                    TerrainBrushMode::Level => {
+                        let edge = ((t - 0.8) / 0.2).clamp(0.0, 1.0);
+                        1.0 - edge * edge * (3.0 - 2.0 * edge)
+                    }
+                    _ => 1.0 - t * t * (3.0 - 2.0 * t),
+                };
                 let old = self.heights[self.index(x, y)] as f32;
                 let next = match mode {
                     TerrainBrushMode::Raise => old + strength * falloff / HEIGHT_UNIT,
                     TerrainBrushMode::Lower => old - strength * falloff / HEIGHT_UNIT,
                     TerrainBrushMode::Smooth => {
-                        let mut sum = 0.0;
-                        let mut count = 0.0;
-                        for offset_y in -1..=1 {
-                            for offset_x in -1..=1 {
-                                sum += self.raw_at(x as i32 + offset_x, y as i32 + offset_y) as f32;
-                                count += 1.0;
+                        let kernel_step =
+                            ((radius_m / self.cell_size) * 0.25).ceil().clamp(1.0, 32.0) as i32;
+                        let weights = [1.0, 4.0, 6.0, 4.0, 1.0];
+                        let mut weighted_sum = 0.0;
+                        let mut total_weight = 0.0;
+                        for offset_y in -2..=2 {
+                            for offset_x in -2..=2 {
+                                let weight = weights[(offset_x + 2) as usize]
+                                    * weights[(offset_y + 2) as usize];
+                                let sample = self.raw_at(
+                                    x as i32 + offset_x * kernel_step,
+                                    y as i32 + offset_y * kernel_step,
+                                ) as f32;
+                                weighted_sum += sample * weight;
+                                total_weight += weight;
                             }
                         }
-                        let average = sum / count;
+                        let average = weighted_sum / total_weight;
                         old + (average - old) * strength * falloff
                     }
                     TerrainBrushMode::Flatten => old + (target_units - old) * strength * falloff,
+                    TerrainBrushMode::Level => old + (target_units - old) * strength * falloff,
                 }
                 .round()
                 .clamp(0.0, u16::MAX as f32) as u16;
@@ -651,6 +713,84 @@ impl Terrain {
             *r = r.wrapping_add(1);
         }
         self.dirty_chunk_indices = (0..self.chunk_revision.len()).collect();
+    }
+
+    /// Return marching-squares contour segments in world coordinates. The
+    /// level count is bounded so debug overlays remain usable on tall maps.
+    pub fn contour_segments(&self, spacing_m: f32, max_levels: usize) -> Vec<[f32; 3]> {
+        if self.cols < 2
+            || self.rows < 2
+            || !spacing_m.is_finite()
+            || spacing_m <= 0.0
+            || max_levels == 0
+        {
+            return Vec::new();
+        }
+        let min_height = *self.heights.iter().min().unwrap_or(&0) as f32 * HEIGHT_UNIT;
+        let max_height = *self.heights.iter().max().unwrap_or(&0) as f32 * HEIGHT_UNIT;
+        if max_height - min_height < spacing_m {
+            return Vec::new();
+        }
+        let spacing = spacing_m.max((max_height - min_height) / max_levels as f32);
+        let mut lines = Vec::new();
+        for y in 0..self.rows - 1 {
+            for x in 0..self.cols - 1 {
+                let wx = self.origin[0] + x as f32 * self.cell_size;
+                let wz = self.origin[1] + y as f32 * self.cell_size;
+                let corners = [
+                    [wx, wz, self.raw_at(x as i32, y as i32) as f32 * HEIGHT_UNIT],
+                    [
+                        wx + self.cell_size,
+                        wz,
+                        self.raw_at(x as i32 + 1, y as i32) as f32 * HEIGHT_UNIT,
+                    ],
+                    [
+                        wx + self.cell_size,
+                        wz + self.cell_size,
+                        self.raw_at(x as i32 + 1, y as i32 + 1) as f32 * HEIGHT_UNIT,
+                    ],
+                    [
+                        wx,
+                        wz + self.cell_size,
+                        self.raw_at(x as i32, y as i32 + 1) as f32 * HEIGHT_UNIT,
+                    ],
+                ];
+                let cell_min = corners
+                    .iter()
+                    .map(|corner| corner[2])
+                    .fold(f32::INFINITY, f32::min);
+                let cell_max = corners
+                    .iter()
+                    .map(|corner| corner[2])
+                    .fold(f32::NEG_INFINITY, f32::max);
+                if cell_max - cell_min < 1e-5 {
+                    continue;
+                }
+                let first_level = (cell_min / spacing).ceil() as i32;
+                let last_level = (cell_max / spacing).floor() as i32;
+                for level_index in first_level..=last_level {
+                    let level = level_index as f32 * spacing;
+                    let mut crossings = Vec::with_capacity(4);
+                    for edge in 0..4 {
+                        let a = corners[edge];
+                        let b = corners[(edge + 1) % 4];
+                        if (a[2] < level && b[2] >= level) || (a[2] >= level && b[2] < level) {
+                            let t = (level - a[2]) / (b[2] - a[2]);
+                            crossings.push([
+                                a[0] + (b[0] - a[0]) * t,
+                                level + 0.02,
+                                a[1] + (b[1] - a[1]) * t,
+                            ]);
+                        }
+                    }
+                    for pair in crossings.chunks_exact(2) {
+                        lines.push(pair[0]);
+                        lines.push(pair[1]);
+                    }
+                }
+            }
+        }
+        lines
     }
 
     /// Bilinear-interpolated world height in metres at a world position in metres.
@@ -1263,6 +1403,109 @@ mod tests {
     }
 
     #[test]
+    fn smooth_brush_uses_a_broader_kernel_for_large_radii() {
+        let mut local = Terrain::flat(24, 24, 1.0, 0);
+        let mut broad = local.clone();
+        let center = [
+            local.origin[0] + 12.0 * local.cell_size,
+            local.origin[1] + 12.0 * local.cell_size,
+        ];
+        for y in 11..=13 {
+            for x in 11..=13 {
+                local.set_raw(x, y, 200);
+                broad.set_raw(x, y, 200);
+            }
+        }
+
+        local.apply_brush(
+            EditSource::PlayerBrush(4),
+            center,
+            2.0,
+            1.0,
+            TerrainBrushMode::Smooth,
+            0.0,
+        );
+        broad.apply_brush(
+            EditSource::PlayerBrush(5),
+            center,
+            8.0,
+            1.0,
+            TerrainBrushMode::Smooth,
+            0.0,
+        );
+
+        assert!(
+            broad.raw_at(12, 12) < local.raw_at(12, 12),
+            "a broad smoothing brush should use a wider neighborhood"
+        );
+    }
+
+    #[test]
+    fn swept_raise_brush_shapes_a_continuous_ridge_in_one_dab() {
+        let mut terrain = Terrain::flat(32, 32, 1.0, 0);
+        let start = [terrain.origin[0] + 8.0, terrain.origin[1] + 16.0];
+        let end = [terrain.origin[0] + 24.0, terrain.origin[1] + 16.0];
+        let changed = terrain.apply_brush_sweep(
+            EditSource::PlayerBrush(3),
+            start,
+            end,
+            3.0,
+            1.0,
+            TerrainBrushMode::Raise,
+            0.0,
+        );
+
+        assert!(changed > 0);
+        assert_eq!(terrain.raw_at(16, 16), 20);
+        assert_eq!(terrain.raw_at(8, 16), 20);
+        assert_eq!(terrain.raw_at(16, 18), 5);
+        assert_eq!(terrain.raw_at(16, 20), 0);
+    }
+
+    #[test]
+    fn level_brush_keeps_a_broad_flat_interior_and_softens_the_edge() {
+        let mut terrain = Terrain::flat(32, 32, 1.0, 0);
+        let center = [terrain.origin[0] + 16.0, terrain.origin[1] + 16.0];
+        for y in 4..=28 {
+            for x in 4..=28 {
+                terrain.set_raw(x, y, (x * 2 + y) as u16);
+            }
+        }
+
+        terrain.apply_brush(
+            EditSource::PlayerBrush(4),
+            center,
+            10.0,
+            1.0,
+            TerrainBrushMode::Level,
+            5.0,
+        );
+
+        assert_eq!(terrain.raw_at(16, 16), 100);
+        assert_eq!(terrain.raw_at(17, 16), 100);
+        assert_ne!(terrain.raw_at(25, 16), 100);
+        assert_eq!(terrain.raw_at(26, 16), 68);
+    }
+
+    #[test]
+    fn contour_lines_trace_height_transitions_in_world_space() {
+        let mut terrain = Terrain::flat(8, 8, 2.0, 0);
+        terrain.set_raw(4, 4, 100);
+
+        let lines = terrain.contour_segments(1.0, 128);
+
+        assert!(!lines.is_empty());
+        assert_eq!(lines.len() % 2, 0);
+        assert!(lines.iter().all(|point| {
+            point[0] >= terrain.origin[0]
+                && point[0] <= terrain.extent()[2]
+                && point[2] >= terrain.origin[1]
+                && point[2] <= terrain.extent()[3]
+        }));
+        assert!(lines.iter().any(|point| (point[1] - 1.02).abs() < 1e-4));
+    }
+
+    #[test]
     fn reset_to_source_clears_all() {
         let mut t = Terrain::flat(4, 4, 1.0, 5);
         t.apply_edit(EditSource::PlayerBrush(1), &[(1, 1, 50)]);
@@ -1275,7 +1518,7 @@ mod tests {
 
     #[test]
     fn chunk_revision_tracks_only_touched_chunks() {
-        // 40x40 cells with chunk 32 → 2x2 chunks
+        // 40x40 cells with chunk 16 → 3x3 chunks
         let mut t = Terrain::flat(40, 40, 1.0, 0);
         let (cx, cy) = (t.chunks_x(), t.chunks_y());
         let before: Vec<u32> = t.chunk_revision.clone();
@@ -1298,9 +1541,9 @@ mod tests {
         }
         assert_eq!(terrain.dirty_chunk_indices().count(), 0);
 
-        terrain.apply_edit(EditSource::PlayerBrush(1), &[(32, 32, 10)]);
+        terrain.apply_edit(EditSource::PlayerBrush(1), &[(16, 16, 10)]);
         let dirty: std::collections::BTreeSet<_> = terrain.dirty_chunk_indices().collect();
-        assert_eq!(dirty, [0, 1, 2, 3].into_iter().collect());
+        assert_eq!(dirty, [0, 1, 3, 4].into_iter().collect());
         terrain.acknowledge_chunk_upload(0, 0);
         assert!(terrain.dirty_chunk_indices().any(|index| index == 0));
         let current_revision = terrain.chunk_revision[0];
@@ -1312,7 +1555,7 @@ mod tests {
     fn chunk_revision_invalidates_all_chunks_sharing_boundary_vertices() {
         let mut terrain = Terrain::flat(64, 64, 1.0, 0);
         let before = terrain.chunk_revision.clone();
-        terrain.set_raw(32, 32, 25);
+        terrain.set_raw(16, 16, 25);
         let chunks_x = terrain.chunks_x();
         for cy in 0..terrain.chunks_y() {
             for cx in 0..chunks_x {
@@ -1353,7 +1596,7 @@ mod tests {
         let left = terrain.chunk_mesh(0, 0);
         let right = terrain.chunk_mesh(1, 0);
         assert_eq!(left.uvs[1][0] - left.uvs[0][0], 2.0);
-        let left_edge = left.uvs[32];
+        let left_edge = left.uvs[16];
         let right_edge = right.uvs[0];
         assert_eq!(left_edge, right_edge);
     }
@@ -1403,17 +1646,17 @@ mod tests {
 
     #[test]
     fn partial_edge_chunk_lods_preserve_edges_and_cover_the_surface() {
-        let terrain = Terrain::flat(42, 50, 1.0, 0);
+        let terrain = Terrain::flat(26, 34, 1.0, 0);
         let mesh = terrain.chunk_mesh(1, 1);
-        assert_eq!(mesh.positions.len(), 11 * 19);
+        assert_eq!(mesh.positions.len(), 11 * 17);
 
         for indices in [&mesh.lod2_indices, &mesh.lod4_indices] {
             let used: std::collections::HashSet<_> = indices.iter().copied().collect();
             for (x, y) in (0..=10)
                 .map(|x| (x, 0))
-                .chain((0..=10).map(|x| (x, 18)))
-                .chain((0..=18).map(|y| (0, y)))
-                .chain((0..=18).map(|y| (10, y)))
+                .chain((0..=10).map(|x| (x, 16)))
+                .chain((0..=16).map(|y| (0, y)))
+                .chain((0..=16).map(|y| (10, y)))
             {
                 let vertex_index = (y * 11 + x) as i32;
                 assert!(used.contains(&vertex_index));
@@ -1428,7 +1671,7 @@ mod tests {
                     ((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])).abs() * 0.5
                 })
                 .sum();
-            assert!((area - 180.0).abs() < 1e-4);
+            assert!((area - 160.0).abs() < 1e-4);
         }
     }
 

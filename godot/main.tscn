@@ -13,6 +13,7 @@
 [ext_resource type="Script" uid="uid://b4i460lb8p36m" path="res://select_editor.gd" id="11_efxa6"]
 [ext_resource type="Script" uid="uid://b0x03rtas6q1t" path="res://destruction_editor.gd" id="12_dg77c"]
 [ext_resource type="Script" path="res://shadow_test_tool.gd" id="13_shadowtest"]
+[ext_resource type="Material" path="res://assets/terrain/materials/default/material.tres" id="14_terrain_material"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_city"]
 sky_top_color = Color(0.22, 0.34, 0.52, 1)
@@ -51,10 +52,6 @@ transform_format = 1
 visible_instance_count = 0
 mesh = SubResource("BoxMesh_ig7tw")
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7mycd"]
-cull_mode = 0
-albedo_color = Color(0.68, 0.75, 0.63, 1)
-
 [node name="Main" type="Node3D" unique_id=894683745]
 
 [node name="Camera3D" type="Camera3D" parent="." unique_id=1373982964]
@@ -90,7 +87,7 @@ script = ExtResource("4_1bvp3")
 
 [node name="Terrain" type="Node3D" parent="." unique_id=437817331]
 script = ExtResource("5_lquwl")
-terrain_material = SubResource("StandardMaterial3D_7mycd")
+terrain_material = ExtResource("14_terrain_material")
 
 [node name="Hud" type="CanvasLayer" parent="." unique_id=269849285]
 script = ExtResource("6_7mycd")

@@ -37,7 +37,7 @@ pub const TERRAIN_CELL_SIZE: f32 = 2.0;
 pub const TERRAIN_CELLS: u32 = 512;
 /// World metres represented by one raw terrain height unit.
 pub const HEIGHT_UNIT: f32 = 0.05;
-pub const TERRAIN_CHUNK_CELLS: u32 = 32;
+pub const TERRAIN_CHUNK_CELLS: u32 = 16;
 
 #[cfg(test)]
 mod tests {

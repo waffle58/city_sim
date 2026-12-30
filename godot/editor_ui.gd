@@ -98,6 +98,8 @@ var profile_lane_color_option: OptionButton
 var profile_edge_color_option: OptionButton
 var profile_curb_height_input: SpinBox
 var profile_curb_width_input: SpinBox
+var profile_terrain_blend_width_input: SpinBox
+var profile_terrain_offset_input: SpinBox
 var profile_status_label: Label
 var profile_cache: Array = []
 var selected_profile_id: int = -1
@@ -524,6 +526,8 @@ func _clear_context_box() -> void:
 	profile_edge_color_option = null
 	profile_curb_height_input = null
 	profile_curb_width_input = null
+	profile_terrain_blend_width_input = null
+	profile_terrain_offset_input = null
 	profile_status_label = null
 	profile_editor_box = null
 	profile_editor_toggle = null
@@ -613,6 +617,10 @@ func _build_road_panel() -> void:
 	profile_right_shoulder_input = _make_spin(0.0, 20.0, 0.25)
 	profile_curb_height_input = _make_spin(0.0, 0.5, 0.01)
 	profile_curb_width_input = _make_spin(0.0, 0.5, 0.01)
+	profile_terrain_blend_width_input = _make_spin(0.0, 20.0, 0.25)
+	profile_terrain_blend_width_input.tooltip_text = "Terrain-textured transition strip beyond the sidewalk/shoulder. Set to 0 for shared city-block foundations."
+	profile_terrain_offset_input = _make_spin(-50.0, 50.0, 0.25)
+	profile_terrain_offset_input.tooltip_text = "Height above (+) or below (-) sampled terrain for Follow-elevation roads."
 	profile_direction_option = OptionButton.new()
 	profile_direction_option.add_item("Two-way"); profile_direction_option.set_item_metadata(0, "two_way")
 	profile_direction_option.add_item("One-way A to B"); profile_direction_option.set_item_metadata(1, "one_way_a_to_b")
@@ -634,6 +642,8 @@ func _build_road_panel() -> void:
 	_add_profile_row("Sidewalk left / right", profile_left_sidewalk_input, "Right", profile_right_sidewalk_input)
 	_add_profile_row("Shoulder left / right", profile_left_shoulder_input, "Right", profile_right_shoulder_input)
 	_add_profile_row("Curb height / width", profile_curb_height_input, "Width", profile_curb_width_input)
+	_add_profile_row("Terrain blend width (m)", profile_terrain_blend_width_input)
+	_add_profile_row("Road height vs terrain (m)", profile_terrain_offset_input)
 	profile_editor_box.add_child(HSeparator.new())
 	var marking_title := Label.new(); marking_title.text = "Road markings"; profile_editor_box.add_child(marking_title)
 	_add_profile_row("Center style / color", profile_center_style_option, "Color", profile_center_color_option)
@@ -738,7 +748,7 @@ func _create_new_profile_from_selection() -> void:
 	var values := _profile_values()
 	values[0] = _unique_profile_name("New Profile")
 	var args := _profile_commit_arguments(values)
-	var new_id: int = bridge.create_road_profile(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11])
+	var new_id: int = bridge.create_road_profile(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11], args[12])
 	if new_id >= 0:
 		_reload_road_profiles(new_id)
 		profile_status_label.text = "New profile created. Rename and edit it, then save the city (Ctrl+S) to persist it."
@@ -777,6 +787,8 @@ func _on_profile_selected(index: int) -> void:
 	profile_right_shoulder_input.value = float(profile.get("right_shoulder_width", 0.25))
 	profile_curb_height_input.value = float(profile.get("curb_height", 0.15))
 	profile_curb_width_input.value = float(profile.get("curb_width", 0.15))
+	profile_terrain_blend_width_input.value = float(profile.get("terrain_blend_width", 1.5))
+	profile_terrain_offset_input.value = float(profile.get("terrain_offset", 0.0))
 	_select_option_value(profile_center_style_option, str(profile.get("center_marking_style", "dashed")))
 	_select_option_value(profile_center_color_option, str(profile.get("center_marking_color", "yellow")))
 	_select_option_value(profile_lane_style_option, str(profile.get("lane_marking_style", "dashed")))
@@ -815,7 +827,8 @@ func _profile_values() -> Array:
 		str(profile_lane_style_option.get_item_metadata(profile_lane_style_option.selected)),
 		str(profile_lane_color_option.get_item_metadata(profile_lane_color_option.selected)),
 		str(profile_edge_color_option.get_item_metadata(profile_edge_color_option.selected)),
-		profile_curb_height_input.value, profile_curb_width_input.value
+		profile_curb_height_input.value, profile_curb_width_input.value,
+		profile_terrain_blend_width_input.value, profile_terrain_offset_input.value
 	]
 
 func _on_profile_lane_counts_changed(_value: float) -> void:
@@ -891,7 +904,7 @@ func _profile_commit_arguments(values: Array) -> Array:
 		values[0], values[1], values[2], values[3], values[4], values[5],
 		values[6], values[7], Vector2(values[8], values[9]), Vector2(values[10], values[11]),
 		PackedStringArray([values[12], values[13], values[14], values[15], values[16]]),
-		Vector2(values[17], values[18])
+		Vector2(values[17], values[18]), Vector2(values[19], values[20])
 	]
 
 func _commit_profile_update() -> void:
@@ -899,7 +912,7 @@ func _commit_profile_update() -> void:
 		return
 	var values := _profile_values()
 	var args := _profile_commit_arguments(values)
-	if bridge.update_road_profile(selected_profile_id, args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11]):
+	if bridge.update_road_profile(selected_profile_id, args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11], args[12]):
 		_reload_road_profiles(selected_profile_id)
 		profile_status_label.text = "Existing profile updated; all roads using it are affected. Save the city (Ctrl+S) to persist it."
 	else:
@@ -911,7 +924,7 @@ func _commit_profile_duplicate() -> void:
 	var values := _profile_values()
 	values[0] = _unique_profile_name(str(values[0]) + " Copy")
 	var args := _profile_commit_arguments(values)
-	var new_id: int = bridge.create_road_profile(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11])
+	var new_id: int = bridge.create_road_profile(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10], args[11], args[12])
 	if new_id >= 0:
 		_reload_road_profiles(new_id)
 		profile_status_label.text = "Duplicate created. Existing roads are unchanged; assign the new profile where needed. Save the city (Ctrl+S) to persist it."
@@ -1013,23 +1026,24 @@ func _build_terrain_panel() -> void:
 	terrain_tool_option.add_item("Lower")
 	terrain_tool_option.add_item("Smooth")
 	terrain_tool_option.add_item("Flatten to stroke-start elevation")
+	terrain_tool_option.add_item("Level broad area (soft edge)")
 	terrain_tool_option.item_selected.connect(func(_index: int): _configure_terrain_brush())
 	context_box.add_child(terrain_tool_option)
 
 	var radius_label := Label.new()
 	radius_label.text = "Brush radius (m)"
 	context_box.add_child(radius_label)
-	terrain_radius_input = _make_spin(2.0, 256.0, 1.0)
+	terrain_radius_input = _make_spin(2.0, 512.0, 1.0)
 	terrain_radius_input.value = 12.0
 	terrain_radius_input.value_changed.connect(func(_value: float): _configure_terrain_brush())
 	context_box.add_child(terrain_radius_input)
 
 	var strength_label := Label.new()
-	strength_label.text = "Strength (m/s for raise/lower; blend/s for smooth/flatten)"
+	strength_label.text = "Strength (m/s for raise/lower; blend/s for other tools)"
 	strength_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	context_box.add_child(strength_label)
-	terrain_strength_input = _make_spin(0.5, 10.0, 0.05)
-	terrain_strength_input.value = 1.0
+	terrain_strength_input = _make_spin(0.5, 50.0, 0.5)
+	terrain_strength_input.value = 4.0
 	terrain_strength_input.value_changed.connect(func(_value: float): _configure_terrain_brush())
 	context_box.add_child(terrain_strength_input)
 

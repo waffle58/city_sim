@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
-const SAVE_VERSION: u32 = 21;
+const SAVE_VERSION: u32 = 23;
 // Version: 0.04-24-126-SidewalkSlabJointsAndCurbContinuity-PreAlpha
 const CITIZENS_PER_SHARD: usize = 10_000;
 
@@ -342,7 +342,7 @@ impl Sim {
         let root = Path::new(dir);
         let meta: Meta = read_json(&root.join("meta.json"))?;
 
-        if !matches!(meta.version, 17 | 18 | 19 | 20 | SAVE_VERSION) {
+        if !matches!(meta.version, 17 | 18 | 19 | 20 | 21 | 22 | SAVE_VERSION) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 format!(

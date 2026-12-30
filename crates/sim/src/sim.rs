@@ -803,6 +803,7 @@ impl Sim {
     ) -> Result<(), String> {
         self.roads.update_profile(id, profile)?;
         self.invalidate_road_routes();
+        self.sync_roads_terrain();
         Ok(())
     }
 
@@ -810,6 +811,7 @@ impl Sim {
         let changed = self.roads.set_segment_profile(segment_id, profile_id);
         if changed {
             self.invalidate_road_routes();
+            self.sync_roads_terrain();
         }
         changed
     }
@@ -819,8 +821,7 @@ impl Sim {
     }
 
     /// Add a straight road segment between two existing nodes.
-    /// Calls `sync_roads_terrain` so future Bridge/Tunnel roads re-carve terrain
-    /// without the caller remembering. No-op today (Follow/Fixed emit no requests).
+    /// Calls `sync_roads_terrain` so Follow roads carve their terrain corridor.
     pub fn add_road_segment(&mut self, a: u32, b: u32, profile_id: u32) -> Result<u32, String> {
         let id = self.roads.add_segment(a, b, profile_id)?;
         self.sync_roads_terrain();
@@ -1333,6 +1334,29 @@ pub struct PopStats {
 #[cfg(test)]
 mod road_id_tests {
     use super::*;
+
+    #[test]
+    fn terrain_sync_reapplies_road_cuts_without_overwriting_brush_edits() {
+        let mut sim = Sim::new(9);
+        sim.roads.nodes.clear();
+        sim.roads.segments.clear();
+        sim.roads.rebuild_adjacency();
+        sim.terrain = Terrain::flat(64, 64, 1.0, 0);
+        let center_index = (32 * sim.terrain.cols + 32) as usize;
+        sim.terrain.heights[center_index] = 200;
+        let a = sim.add_road_node([-20.0, 0.0]);
+        let b = sim.add_road_node([20.0, 0.0]);
+        let segment = sim.add_road_segment(a, b, 0).unwrap();
+        let initial_cut = sim.terrain.heights[center_index];
+        assert!(initial_cut < 200);
+
+        sim.terrain
+            .apply_edit(crate::terrain::EditSource::PlayerBrush(1), &[(32, 32, 300)]);
+        sim.sync_roads_terrain();
+        assert!(sim.terrain.heights[center_index] < 300);
+        assert!(sim.delete_road_segment(segment));
+        assert_eq!(sim.terrain.heights[center_index], 300);
+    }
 
     #[test]
     fn changing_road_profile_invalidates_cached_routes() {

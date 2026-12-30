@@ -5,6 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 const MAX_CROSS_SECTION_MITER: f32 = 1.08;
+const FOLLOW_ROAD_MAX_GRADE: f32 = 0.12;
+const ROAD_CARVE_CLEARANCE: f32 = 0.05;
 
 const ROAD_SPATIAL_CELL_SIZE: f32 = 32.0;
 // Straight roads are stored as two endpoints. Add intermediate index samples so
@@ -105,6 +107,10 @@ pub struct RoadProfile {
     /// Reserved cross-section budget for a future median.
     #[serde(default)]
     pub median_width: f32,
+    #[serde(default = "default_terrain_blend_width")]
+    pub terrain_blend_width: f32,
+    #[serde(default)]
+    pub terrain_offset: f32,
     #[serde(default = "default_center_marking_style")]
     pub center_marking_style: String,
     #[serde(default = "default_center_marking_color")]
@@ -144,6 +150,9 @@ fn default_speed_limit() -> f32 {
 }
 fn default_surface() -> String {
     "asphalt".into()
+}
+fn default_terrain_blend_width() -> f32 {
+    1.5
 }
 fn default_center_marking_style() -> String {
     "dashed".into()
@@ -217,6 +226,7 @@ impl RoadProfile {
                 self.right_shoulder_width.unwrap_or(self.shoulder_width),
             ),
             ("median", self.median_width),
+            ("terrain blend", self.terrain_blend_width),
             ("curb height", self.curb_height),
             ("curb width", self.curb_width),
         ] {
@@ -226,6 +236,9 @@ impl RoadProfile {
                     name
                 ));
             }
+        }
+        if !self.terrain_offset.is_finite() {
+            return Err("road profile terrain offset must be finite".into());
         }
         if self.surface.trim().is_empty() {
             return Err("road profile surface cannot be empty".into());
@@ -391,6 +404,8 @@ impl RoadProfile {
                 left_shoulder_width: None,
                 right_shoulder_width: None,
                 median_width: 0.0,
+                terrain_blend_width: 1.5,
+                terrain_offset: 0.0,
                 center_marking_style: "dashed".into(),
                 center_marking_color: "yellow".into(),
                 lane_marking_style: "dashed".into(),
@@ -417,6 +432,8 @@ impl RoadProfile {
                 left_shoulder_width: None,
                 right_shoulder_width: None,
                 median_width: 0.0,
+                terrain_blend_width: 1.5,
+                terrain_offset: 0.0,
                 center_marking_style: "dashed".into(),
                 center_marking_color: "yellow".into(),
                 lane_marking_style: "dashed".into(),
@@ -443,6 +460,8 @@ impl RoadProfile {
                 left_shoulder_width: None,
                 right_shoulder_width: None,
                 median_width: 0.0,
+                terrain_blend_width: 1.5,
+                terrain_offset: 0.0,
                 center_marking_style: "double".into(),
                 center_marking_color: "yellow".into(),
                 lane_marking_style: "dashed".into(),
@@ -469,6 +488,8 @@ impl RoadProfile {
                 left_shoulder_width: None,
                 right_shoulder_width: None,
                 median_width: 0.0,
+                terrain_blend_width: 0.0,
+                terrain_offset: 0.0,
                 center_marking_style: "double".into(),
                 center_marking_color: "yellow".into(),
                 lane_marking_style: "dashed".into(),
@@ -534,6 +555,28 @@ pub struct TerrainRequest {
     pub cells: Vec<(u32, u32, u16)>,
 }
 
+#[derive(Clone, Debug)]
+struct FollowHeightProfile {
+    step: f32,
+    heights: Vec<f32>,
+}
+
+#[derive(Debug, Default)]
+struct FollowHeightCache {
+    terrain_key: Option<(u32, u32, usize, u32, u32, u32, u32, u32)>,
+    profiles: HashMap<u32, FollowHeightProfile>,
+}
+
+fn interpolate_follow_profile(profile: &FollowHeightProfile, distance: f32) -> f32 {
+    let last = profile.heights.len() - 1;
+    let sample = (distance / profile.step).clamp(0.0, last as f32);
+    let lower = (sample.floor() as usize).min(last.saturating_sub(1));
+    let fraction = sample - lower as f32;
+    let a = profile.heights[lower];
+    let b = profile.heights[(lower + 1).min(last)];
+    a + (b - a) * fraction
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Roads {
     #[serde(alias = "types", default = "RoadProfile::default_profiles")]
@@ -564,6 +607,8 @@ pub struct Roads {
     node_buckets_revision: Cell<u32>,
     #[serde(skip, default = "stale_spatial_revision")]
     segment_buckets_revision: Cell<u32>,
+    #[serde(skip, default)]
+    follow_height_cache: RefCell<FollowHeightCache>,
 }
 
 impl Roads {
@@ -584,6 +629,7 @@ impl Roads {
             segment_buckets: RefCell::new(Arc::clone(&*self.segment_buckets.borrow())),
             node_buckets_revision: Cell::new(self.node_buckets_revision.get()),
             segment_buckets_revision: Cell::new(self.segment_buckets_revision.get()),
+            follow_height_cache: RefCell::new(FollowHeightCache::default()),
         }
     }
 }
@@ -612,6 +658,7 @@ impl Default for Roads {
             segment_buckets: RefCell::new(Arc::new(SpatialBuckets::default())),
             node_buckets_revision: stale_spatial_revision(),
             segment_buckets_revision: stale_spatial_revision(),
+            follow_height_cache: RefCell::new(FollowHeightCache::default()),
         }
     }
 }
@@ -1764,24 +1811,109 @@ impl Roads {
         (center, tangent, left, scale)
     }
 
+    fn follow_height_at_distance(
+        &self,
+        segment: &RoadSegment,
+        distance: f32,
+        terrain: &Terrain,
+    ) -> f32 {
+        if segment.length <= 1e-5 {
+            let (point, _) = self.centerline_at(segment.id, 0.0);
+            return terrain.height_at(point[0], point[1]);
+        }
+        let terrain_key = (
+            self.revision,
+            terrain.revision,
+            terrain.heights.as_ptr() as usize,
+            terrain.cols,
+            terrain.rows,
+            terrain.cell_size.to_bits(),
+            terrain.origin[0].to_bits(),
+            terrain.origin[1].to_bits(),
+        );
+        {
+            let cache = self.follow_height_cache.borrow();
+            if cache.terrain_key == Some(terrain_key) {
+                if let Some(profile) = cache.profiles.get(&segment.id) {
+                    return interpolate_follow_profile(profile, distance);
+                }
+            }
+        }
+
+        let interval_count = (segment.length / terrain.cell_size.clamp(0.5, 1.0))
+            .ceil()
+            .max(1.0) as usize;
+        let step = segment.length / interval_count as f32;
+        let sample_height = |sample_distance: f32| {
+            let (point, _) = self.centerline_at(segment.id, sample_distance);
+            terrain.height_at(point[0], point[1])
+        };
+        let radius = terrain.cell_size.max(0.5) * 3.0;
+        let weights = [1.0, 2.0, 3.0, 4.0, 3.0, 2.0, 1.0];
+        let mut heights = Vec::with_capacity(interval_count + 1);
+        for sample_index in 0..=interval_count {
+            let sample_distance = step * sample_index as f32;
+            let raw_height = sample_height(sample_distance);
+            let smooth_height = weights
+                .iter()
+                .enumerate()
+                .map(|(index, weight)| {
+                    let offset = (index as f32 - 3.0) * terrain.cell_size.max(0.5);
+                    sample_height((sample_distance + offset).clamp(0.0, segment.length)) * weight
+                })
+                .sum::<f32>()
+                / 16.0;
+            let fade = (sample_distance / radius)
+                .min((segment.length - sample_distance) / radius)
+                .clamp(0.0, 1.0);
+            let blend = fade * fade * (3.0 - 2.0 * fade);
+            heights.push(raw_height + (smooth_height - raw_height) * blend);
+        }
+
+        let endpoint_grade = (heights[interval_count] - heights[0]).abs() / segment.length;
+        let max_grade = FOLLOW_ROAD_MAX_GRADE.max(endpoint_grade);
+        let max_step = max_grade * step;
+        for _ in 0..4 {
+            for index in 1..interval_count {
+                heights[index] = heights[index]
+                    .clamp(heights[index - 1] - max_step, heights[index - 1] + max_step);
+            }
+            for index in (1..interval_count).rev() {
+                heights[index] = heights[index]
+                    .clamp(heights[index + 1] - max_step, heights[index + 1] + max_step);
+            }
+        }
+
+        let profile = FollowHeightProfile { step, heights };
+        let mut cache = self.follow_height_cache.borrow_mut();
+        if cache.terrain_key != Some(terrain_key) {
+            cache.terrain_key = Some(terrain_key);
+            cache.profiles.clear();
+        }
+        cache.profiles.insert(segment.id, profile.clone());
+        interpolate_follow_profile(&profile, distance)
+    }
+
     pub fn height_at_distance(&self, seg_id: u32, d: f32, terrain: &Terrain) -> f32 {
         let Some(seg) = self.get_segment(seg_id) else {
             return 0.0;
         };
-        let t = if seg.length > 0.0 {
-            (d / seg.length).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let terrain_offset = self
+            .get_profile(seg.profile_id)
+            .map_or(0.0, |profile| profile.terrain_offset);
         match seg.elevation {
             ElevationMode::Follow => {
-                let pa = self.node_pos(seg.a);
-                let pb = self.node_pos(seg.b);
-                let ha = terrain.height_at(pa[0], pa[1]);
-                let hb = terrain.height_at(pb[0], pb[1]);
-                ha + (hb - ha) * t
+                self.follow_height_at_distance(seg, d.clamp(0.0, seg.length), terrain)
+                    + terrain_offset
             }
-            ElevationMode::Fixed { a, b } => a + (b - a) * t,
+            ElevationMode::Fixed { a, b } => {
+                let t = if seg.length > 0.0 {
+                    (d / seg.length).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                a + (b - a) * t
+            }
         }
     }
 
@@ -2350,8 +2482,132 @@ impl Roads {
         Ok(new_seg_id)
     }
 
-    pub fn terrain_requests(&self, _terrain: &Terrain) -> Vec<TerrainRequest> {
-        Vec::new()
+    pub fn terrain_requests(&self, terrain: &Terrain) -> Vec<TerrainRequest> {
+        if terrain.cols < 2 || terrain.rows < 2 || terrain.cell_size <= 0.0 {
+            return Vec::new();
+        }
+
+        let step = terrain.cell_size.clamp(0.5, 2.0);
+        let feather_width = terrain.cell_size.max(1.0);
+        let mut merged_cells: HashMap<(u32, u32), (u32, u16)> = HashMap::new();
+
+        for segment in &self.segments {
+            if !matches!(&segment.elevation, ElevationMode::Follow) || segment.length <= 0.0 {
+                continue;
+            }
+            let Some(profile) = self.get_profile(segment.profile_id) else {
+                continue;
+            };
+            let left_edge = profile.cross_section_on(0).sidewalk_outer.max(0.0);
+            let right_edge = profile.cross_section_on(1).sidewalk_outer.min(0.0);
+            let min_lateral = right_edge - feather_width;
+            let max_lateral = left_edge + feather_width;
+            let search_radius = left_edge.max(-right_edge) + feather_width + terrain.cell_size;
+            let station_count = (segment.length / step).ceil().max(1.0) as usize;
+
+            for station in 0..station_count {
+                let d0 = segment.length * station as f32 / station_count as f32;
+                let d1 = segment.length * (station + 1) as f32 / station_count as f32;
+                let (p0, _) = self.centerline_at(segment.id, d0);
+                let (p1, _) = self.centerline_at(segment.id, d1);
+                let chord = [p1[0] - p0[0], p1[1] - p0[1]];
+                let chord_length_squared = chord[0] * chord[0] + chord[1] * chord[1];
+                let min_x = (((p0[0].min(p1[0]) - search_radius - terrain.origin[0])
+                    / terrain.cell_size)
+                    .floor() as i32)
+                    .clamp(0, terrain.cols as i32 - 1) as u32;
+                let max_x = (((p0[0].max(p1[0]) + search_radius - terrain.origin[0])
+                    / terrain.cell_size)
+                    .ceil() as i32)
+                    .clamp(0, terrain.cols as i32 - 1) as u32;
+                let min_y = (((p0[1].min(p1[1]) - search_radius - terrain.origin[1])
+                    / terrain.cell_size)
+                    .floor() as i32)
+                    .clamp(0, terrain.rows as i32 - 1) as u32;
+                let max_y = (((p0[1].max(p1[1]) + search_radius - terrain.origin[1])
+                    / terrain.cell_size)
+                    .ceil() as i32)
+                    .clamp(0, terrain.rows as i32 - 1) as u32;
+
+                for y in min_y..=max_y {
+                    let world_z = terrain.origin[1] + y as f32 * terrain.cell_size;
+                    for x in min_x..=max_x {
+                        let world_x = terrain.origin[0] + x as f32 * terrain.cell_size;
+                        let t = if chord_length_squared > 1e-8 {
+                            (((world_x - p0[0]) * chord[0] + (world_z - p0[1]) * chord[1])
+                                / chord_length_squared)
+                                .clamp(0.0, 1.0)
+                        } else {
+                            0.0
+                        };
+                        let distance = d0 + (d1 - d0) * t;
+                        let (center, tangent) = self.centerline_at(segment.id, distance);
+                        let offset_x = world_x - center[0];
+                        let offset_z = world_z - center[1];
+                        let lateral = offset_x * -tangent[1] + offset_z * tangent[0];
+                        let longitudinal = offset_x * tangent[0] + offset_z * tangent[1];
+                        if longitudinal.abs() > (d1 - d0) * 0.5 + terrain.cell_size
+                            || lateral < min_lateral
+                            || lateral > max_lateral
+                        {
+                            continue;
+                        }
+
+                        let edge_distance = if lateral < right_edge {
+                            right_edge - lateral
+                        } else if lateral > left_edge {
+                            lateral - left_edge
+                        } else {
+                            0.0
+                        };
+                        let blend = (1.0 - edge_distance / feather_width).clamp(0.0, 1.0);
+                        let blend = blend * blend * (3.0 - 2.0 * blend);
+                        if blend <= 0.0 {
+                            continue;
+                        }
+
+                        let index = (y * terrain.cols + x) as usize;
+                        let current = terrain.heights[index] as f32 * crate::HEIGHT_UNIT;
+                        let target = self.height_at_distance(segment.id, distance, terrain)
+                            - ROAD_CARVE_CLEARANCE;
+                        let target = current + (target - current) * blend;
+                        let target_units = (target / crate::HEIGHT_UNIT)
+                            .round()
+                            .clamp(0.0, u16::MAX as f32)
+                            as u16;
+                        if target_units >= terrain.heights[index] {
+                            continue;
+                        }
+                        merged_cells
+                            .entry((x, y))
+                            .and_modify(|(owner, height)| {
+                                if target_units < *height {
+                                    *owner = segment.id;
+                                    *height = target_units;
+                                }
+                            })
+                            .or_insert((segment.id, target_units));
+                    }
+                }
+            }
+        }
+
+        let mut by_segment: HashMap<u32, Vec<(u32, u32, u16)>> = HashMap::new();
+        for ((x, y), (segment_id, height)) in merged_cells {
+            by_segment
+                .entry(segment_id)
+                .or_default()
+                .push((x, y, height));
+        }
+        let mut requests: Vec<_> = by_segment
+            .into_iter()
+            .map(|(segment_id, mut cells)| {
+                cells.sort_unstable_by_key(|(x, y, _)| y * terrain.cols + x);
+                TerrainRequest { segment_id, cells }
+            })
+            .collect();
+        requests.sort_unstable_by_key(|request| request.segment_id);
+        requests
     }
 
     fn line_segment_intersection(
@@ -2400,6 +2656,31 @@ impl Roads {
             self.adjacency.pop();
             self.node_map.remove(&node_id);
             removed += 1;
+            self.revision += 1;
+        }
+        removed
+    }
+
+    pub fn remove_orphan_nodes(&mut self, node_ids: &[u32]) -> u32 {
+        let requested: std::collections::HashSet<u32> = node_ids.iter().copied().collect();
+        if requested.is_empty() {
+            return 0;
+        }
+        let mut kept_nodes = Vec::with_capacity(self.nodes.len());
+        let mut kept_adjacency = Vec::with_capacity(self.adjacency.len());
+        let mut removed = 0;
+        for (node, adjacency) in self.nodes.iter().zip(&self.adjacency) {
+            if requested.contains(&node.id) && adjacency.is_empty() {
+                removed += 1;
+            } else {
+                kept_nodes.push(*node);
+                kept_adjacency.push(adjacency.clone());
+            }
+        }
+        if removed > 0 {
+            self.nodes = kept_nodes;
+            self.adjacency = kept_adjacency;
+            self.rebuild_node_map();
             self.revision += 1;
         }
         removed
@@ -2801,3 +3082,64 @@ mod tests;
 
 #[cfg(test)]
 mod spatial_pick_tests;
+
+#[cfg(test)]
+mod terrain_follow_tests {
+    use super::*;
+
+    #[test]
+    fn orphan_cleanup_only_removes_nodes_created_by_the_cancelled_action() {
+        let mut roads = Roads::default();
+        let unrelated_orphan = roads.add_node([0.0, 0.0]);
+        let pending_orphan = roads.add_node([10.0, 0.0]);
+        let connected_a = roads.add_node([20.0, 0.0]);
+        let connected_b = roads.add_node([30.0, 0.0]);
+        roads.add_segment(connected_a, connected_b, 0).unwrap();
+
+        assert_eq!(roads.remove_orphan_nodes(&[pending_orphan]), 1);
+        assert!(roads.get_node(unrelated_orphan).is_some());
+        assert!(roads.get_node(pending_orphan).is_none());
+        assert!(roads.get_node(connected_a).is_some());
+        assert!(roads.get_node(connected_b).is_some());
+    }
+
+    #[test]
+    fn following_roads_track_and_smooth_terrain_between_their_nodes() {
+        let mut terrain = Terrain::flat(32, 32, 1.0, 0);
+        terrain.set_raw(16, 16, 100);
+        let mut roads = Roads::default();
+        let start = [terrain.origin[0] + 4.0, terrain.origin[1] + 16.0];
+        let end = [terrain.origin[0] + 28.0, terrain.origin[1] + 16.0];
+        let a = roads.add_node(start);
+        let b = roads.add_node(end);
+        let segment_id = roads.add_segment(a, b, 0).unwrap();
+        let segment = roads.get_segment(segment_id).unwrap();
+
+        let start_height = roads.height_at_distance(segment_id, 0.0, &terrain);
+        let midpoint_height = roads.height_at_distance(segment_id, segment.length * 0.5, &terrain);
+        let end_height = roads.height_at_distance(segment_id, segment.length, &terrain);
+
+        assert_eq!(start_height, 0.0);
+        assert!(midpoint_height > 0.0);
+        assert!(midpoint_height < 5.0);
+        assert_eq!(end_height, 0.0);
+    }
+
+    #[test]
+    fn terrain_follow_profiles_apply_offsets_but_fixed_roads_remain_absolute() {
+        let terrain = Terrain::flat(32, 32, 1.0, 0);
+        let mut roads = Roads::default();
+        let a = roads.add_node([-8.0, 0.0]);
+        let b = roads.add_node([8.0, 0.0]);
+        let segment_id = roads.add_segment(a, b, 0).unwrap();
+        let mut profile = roads.get_profile(0).unwrap().clone();
+        profile.terrain_offset = -2.5;
+        roads.update_profile(0, profile).unwrap();
+
+        assert!((roads.height_at_distance(segment_id, 8.0, &terrain) + 2.5).abs() < 1e-4);
+
+        roads.get_segment_mut(segment_id).unwrap().elevation =
+            ElevationMode::Fixed { a: 3.0, b: 3.0 };
+        assert!((roads.height_at_distance(segment_id, 8.0, &terrain) - 3.0).abs() < 1e-4);
+    }
+}

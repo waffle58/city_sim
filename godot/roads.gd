@@ -12,6 +12,7 @@ const ASPHALT_MATERIAL_PATH := "res://assets/road/materials/asphalt/default/mate
 const CONCRETE_MATERIAL_PATH := "res://assets/road/materials/concrete/default/material.tres"
 const MARKING_MATERIAL_PATH := "res://assets/road/materials/markings/default/material.tres"
 const YELLOW_MARKING_MATERIAL_PATH := "res://assets/road/materials/markings/yellow/material.tres"
+const TERRAIN_BLEND_MATERIAL_PATH := "res://assets/terrain/materials/default/material.tres"
 
 # Bound main-thread mesh resource updates to avoid frame spikes.
 const MAX_CHUNK_UPLOADS_PER_FRAME := 2
@@ -27,6 +28,7 @@ var concrete_material: Material
 var marking_material: Material
 var yellow_marking_material: Material
 var sidewalk_cap_material: Material
+var terrain_blend_material: Material
 
 func _ready() -> void:
 
@@ -40,6 +42,10 @@ func _ready() -> void:
 		concrete_material = _make_fallback_material(Color(0.38, 0.39, 0.38), 0.88)
 
 	sidewalk_cap_material = _make_fallback_material(Color(0.62, 0.61, 0.57), 0.92)
+	terrain_blend_material = load(TERRAIN_BLEND_MATERIAL_PATH) as Material
+	if terrain_blend_material == null:
+		push_error("Road renderer could not load terrain blend material: " + TERRAIN_BLEND_MATERIAL_PATH)
+		terrain_blend_material = _make_fallback_material(Color(0.27, 0.32, 0.22), 0.96)
 
 	marking_material = load(MARKING_MATERIAL_PATH) as Material
 	if marking_material == null:
@@ -169,13 +175,14 @@ func _apply_chunk_mesh(chunk_key: Vector2i, data: Dictionary) -> Vector2i:
 	_add_surface(mesh, data, "asphalt", asphalt_material)
 	_add_surface(mesh, data, "concrete", concrete_material)
 	_add_surface(mesh, data, "sidewalk", concrete_material)
+	_add_surface(mesh, data, "terrain_blend", terrain_blend_material)
 	_add_surface(mesh, data, "sidewalk_cap", sidewalk_cap_material)
 	_add_surface(mesh, data, "marking", marking_material)
 	_add_surface(mesh, data, "yellow_marking", yellow_marking_material)
 
 	var vertex_count := 0
 	var index_count := 0
-	for prefix in ["asphalt", "concrete", "sidewalk", "sidewalk_cap", "marking", "yellow_marking"]:
+	for prefix in ["asphalt", "concrete", "sidewalk", "terrain_blend", "sidewalk_cap", "marking", "yellow_marking"]:
 		vertex_count += (data.get(prefix + "_positions", PackedVector3Array()) as PackedVector3Array).size()
 		index_count += (data.get(prefix + "_indices", PackedInt32Array()) as PackedInt32Array).size()
 

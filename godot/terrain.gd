@@ -8,11 +8,12 @@ extends Node3D
 @export var lod2_distance: float = 120.0
 @export var lod4_distance: float = 300.0
 
-const MAX_TERRAIN_CHUNKS_PER_FRAME := 4
+const MAX_TERRAIN_CHUNKS_PER_FRAME := 8
 const BRUSH_MODE_RAISE := 0
 const BRUSH_MODE_LOWER := 1
 const BRUSH_MODE_SMOOTH := 2
 const BRUSH_MODE_FLATTEN := 3
+const BRUSH_MODE_LEVEL := 4
 
 @onready var bridge: Node = get_node_or_null(bridge_path)
 @onready var camera: Camera3D = get_viewport().get_camera_3d()
@@ -28,7 +29,7 @@ var lighting_diagnostic_enabled := false
 var terrain_mode_active := false
 var brush_mode := BRUSH_MODE_RAISE
 var brush_radius_m := 12.0
-var brush_strength := 1.0
+var brush_strength := 4.0
 var brush_active := false
 var brush_stroke_id := 0
 var stroke_target_height_m := 0.0
@@ -44,8 +45,8 @@ const BRUSH_DAB_INTERVAL := 0.05
 const MAX_UNDO_STROKES := 64
 
 func _ready() -> void:
-	# SunField remains in the Rust/Godot source as a legacy experiment, but
-	# production terrain uses the scene's standard PBR material and PSSM only.
+	# SunField remains a legacy experiment; production terrain uses the scene's
+	# slope-blended material and the active scene lighting.
 	lighting_diagnostic_material = StandardMaterial3D.new()
 	lighting_diagnostic_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	lighting_diagnostic_material.albedo_color = Color(0.72, 0.72, 0.72, 1.0)
@@ -62,7 +63,7 @@ func _ready() -> void:
 		fallback.cull_mode = BaseMaterial3D.CULL_DISABLED
 		active_terrain_material = fallback
 	_create_brush_preview()
-	print("Terrain renderer using standard PBR material and PSSM shadows.")
+	print("Terrain renderer using the scene material with active scene lighting.")
 func set_lighting_diagnostic(enabled: bool) -> void:
 	lighting_diagnostic_enabled = enabled
 	for instance: MeshInstance3D in chunks.values():
@@ -103,9 +104,9 @@ func set_active(active: bool) -> void:
 	brush_label.visible = active and last_hit is Vector3
 
 func configure_brush(mode: int, radius_m: float, strength: float) -> void:
-	brush_mode = clampi(mode, BRUSH_MODE_RAISE, BRUSH_MODE_FLATTEN)
-	brush_radius_m = clampf(radius_m, 2.0, 256.0)
-	brush_strength = clampf(strength, 0.05, 10.0)
+	brush_mode = clampi(mode, BRUSH_MODE_RAISE, BRUSH_MODE_LEVEL)
+	brush_radius_m = clampf(radius_m, 2.0, 512.0)
+	brush_strength = clampf(strength, 0.05, 50.0)
 	var ring_mesh := brush_ring.mesh as TorusMesh
 	ring_mesh.inner_radius = maxf(0.1, brush_radius_m - 0.1)
 	ring_mesh.outer_radius = brush_radius_m
@@ -177,7 +178,7 @@ func _update_brush_preview() -> void:
 func _update_brush_label() -> void:
 	if brush_label == null:
 		return
-	var mode_names := ["Raise", "Lower", "Smooth", "Flatten"]
+	var mode_names := ["Raise", "Lower", "Smooth", "Flatten", "Level"]
 	var mode_name: String = mode_names[brush_mode]
 	var height: float = stroke_target_height_m
 	if last_hit is Vector3:
@@ -185,7 +186,7 @@ func _update_brush_label() -> void:
 	var slope := -1.0
 	if last_hit is Vector3 and bridge != null:
 		slope = bridge.get_terrain_slope_degrees(last_hit.x, last_hit.z)
-	if brush_mode == BRUSH_MODE_FLATTEN:
+	if brush_mode == BRUSH_MODE_FLATTEN or brush_mode == BRUSH_MODE_LEVEL:
 		brush_label.text = "%s  •  radius %.1f m  •  target %.2f m  •  cursor %.2f m  •  slope %.1f°" % [
 			mode_name, brush_radius_m, stroke_target_height_m if brush_active else height, height, slope
 		]
@@ -198,23 +199,19 @@ func _apply_brush_dab(delta: float) -> void:
 	if bridge == null or not last_hit is Vector3:
 		return
 	var current_position := Vector2(last_hit.x, last_hit.z)
-	var distance := last_brush_position.distance_to(current_position)
-	var sample_spacing := maxf(0.5, minf(2.0, brush_radius_m * 0.35))
-	var sample_count := clampi(int(ceil(distance / sample_spacing)), 1, 16)
-	var amount := brush_strength * delta / float(sample_count)
-	for sample_index in range(1, sample_count + 1):
-		var center := last_brush_position.lerp(current_position, float(sample_index) / sample_count)
-		var changed: int = bridge.apply_terrain_brush(
-			brush_stroke_id,
-			center.x,
-			center.y,
-			brush_radius_m,
-			amount,
-			brush_mode,
-			stroke_target_height_m,
-		)
-		if changed > 0:
-			stroke_changed = true
+	var changed: int = bridge.apply_terrain_brush_sweep(
+		brush_stroke_id,
+		last_brush_position.x,
+		last_brush_position.y,
+		current_position.x,
+		current_position.y,
+		brush_radius_m,
+		brush_strength * delta,
+		brush_mode,
+		stroke_target_height_m,
+	)
+	if changed > 0:
+		stroke_changed = true
 	last_brush_position = current_position
 
 func _process(_delta: float) -> void:

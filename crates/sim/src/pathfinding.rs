@@ -131,6 +131,8 @@ mod tests {
                 left_shoulder_width: None,
                 right_shoulder_width: None,
                 median_width: 0.0,
+                terrain_blend_width: 0.0,
+                terrain_offset: 0.0,
                 center_marking_style: "none".into(),
                 center_marking_color: "yellow".into(),
                 lane_marking_style: "dashed".into(),

@@ -30,6 +30,7 @@ var is_active: bool = false
 var curve_kind := 0  # 0=straight, 1=cubic, 2=quadratic, 3=circular arc
 var selected_profile_id: int = 0
 var last_node := -1
+var pending_created_nodes: Array[int] = []
 
 var curve_state := 0
 var curve_a := -1
@@ -39,11 +40,13 @@ var curve_ctrl_a := Vector2.ZERO
 var _cursor_marker: MeshInstance3D
 var _preview_line: MeshInstance3D
 var _preview_road: MeshInstance3D
+var _preview_cut: MeshInstance3D
 var _intersection_preview: MeshInstance3D
 var _measurement_line: MeshInstance3D
 var _trajectory_intersection_marker: MeshInstance3D
 var _preview_material: StandardMaterial3D
 var _preview_road_material: StandardMaterial3D
+var _preview_cut_material: StandardMaterial3D
 var _trajectory_material: StandardMaterial3D
 var _grid_material: StandardMaterial3D
 var _measurement_material: StandardMaterial3D
@@ -74,6 +77,8 @@ func _ready() -> void:
 	add_child(_preview_line)
 	_preview_road = MeshInstance3D.new()
 	add_child(_preview_road)
+	_preview_cut = MeshInstance3D.new()
+	add_child(_preview_cut)
 	_intersection_preview = MeshInstance3D.new()
 	add_child(_intersection_preview)
 	_trajectory_guide = MeshInstance3D.new()
@@ -97,6 +102,12 @@ func _ready() -> void:
 	_measurement_label.visible = false
 	add_child(_measurement_label)
 	_preview_material = _line_mat()
+	_preview_cut_material = StandardMaterial3D.new()
+	_preview_cut_material.albedo_color = Color(0.95, 0.06, 0.025, 0.68)
+	_preview_cut_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_preview_cut_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_preview_cut_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_preview_cut_material.no_depth_test = true
 	_trajectory_material = _make_overlay_line_material(Color(0.65, 0.42, 1.0, 0.64))
 	_grid_material = _make_overlay_line_material(Color(0.28, 0.72, 0.95, 0.3))
 	_measurement_material = _make_overlay_line_material(Color(0.025, 0.12, 0.28, 0.96))
@@ -110,6 +121,7 @@ func set_active(active: bool) -> void:
 		if _cursor_marker: _cursor_marker.visible = false
 		if _preview_line: _preview_line.mesh = null
 		if _preview_road: _preview_road.mesh = null
+		if _preview_cut: _preview_cut.mesh = null
 		if _intersection_preview: _intersection_preview.mesh = null
 		if _trajectory_guide: _trajectory_guide.mesh = null
 		if _trajectory_intersection_marker: _trajectory_intersection_marker.visible = false
@@ -158,7 +170,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func has_in_progress_action() -> bool:
-	return last_node >= 0 or curve_state != 0
+	return last_node >= 0 or curve_state != 0 or not pending_created_nodes.is_empty()
 
 func _handle_key(event: InputEventKey) -> void:
 	if event.echo:
@@ -223,14 +235,21 @@ func _handle_key(event: InputEventKey) -> void:
 		get_viewport().set_input_as_handled()
 
 func _reset_chain() -> void:
-	if bridge != null:
-		var removed: int = bridge.remove_trailing_orphan_nodes()
-		if removed > 0:
-			print("cleaned %d orphan node(s)" % removed)
+	_cleanup_pending_nodes()
 	last_node = -1
 	curve_state = 0
 	curve_a = -1
 	curve_b = -1
+
+func _cleanup_pending_nodes() -> void:
+	if bridge != null and not pending_created_nodes.is_empty():
+		var ids := PackedInt32Array()
+		for node_id in pending_created_nodes:
+			ids.append(node_id)
+		var removed: int = bridge.remove_orphan_road_nodes(ids)
+		if removed > 0:
+			print("cleaned %d cancelled road node(s)" % removed)
+	pending_created_nodes.clear()
 
 func _handle_mouse(event: InputEventMouseButton) -> void:
 	if bridge == null: return
@@ -537,6 +556,7 @@ func _handle_straight_click(pos: Vector2) -> void:
 				print("road: %d segments (%d auto-intersections)" % [count, count - 1])
 			else:
 				print("road: segment %d (%d -> %d)" % [result.get("last_id", -1), last_node, new_node])
+			_cleanup_pending_nodes()
 		else:
 			print("road: segment failed (may already exist)")
 	last_node = new_node
@@ -569,6 +589,7 @@ func _handle_cubic_click(pos: Vector2) -> void:
 					print("cubic: %d segments (%d auto-intersections)" % [count, count - 1])
 				else:
 					print("cubic: segment %d (A=%d B=%d)" % [result.get("last_id", -1), curve_a, curve_b])
+				_cleanup_pending_nodes()
 			else:
 				print("cubic: failed")
 			curve_state = 0
@@ -599,6 +620,7 @@ func _handle_quadratic_click(pos: Vector2) -> void:
 					print("quad: %d segments (%d auto-intersections)" % [count, count - 1])
 				else:
 					print("quad: segment %d (A=%d B=%d)" % [result.get("last_id", -1), curve_a, curve_b])
+				_cleanup_pending_nodes()
 			else:
 				print("quad: failed")
 			curve_state = 0
@@ -629,6 +651,7 @@ func _handle_arc_click(pos: Vector2) -> void:
 					print("arc: %d segments (%d auto-intersections)" % [count, count - 1])
 				else:
 					print("arc: segment %d (A=%d B=%d)" % [result.get("last_id", -1), curve_a, curve_b])
+				_cleanup_pending_nodes()
 			else:
 				print("arc: invalid three-point arc or segment")
 			curve_state = 0
@@ -676,6 +699,8 @@ func _new_node(pos: Vector2) -> int:
 			print("road: %s -> split seg %d at d=%.1f -> node %d at (%.1f, %.1f)" % [snap_kind, seg_id, d, new_node, placed_pos.x, placed_pos.y])
 			return new_node
 	var id: int = bridge.add_road_node(placed_pos.x, placed_pos.y)
+	if id >= 0:
+		pending_created_nodes.append(id)
 	print("road: node %d at (%.1f, %.1f) [%s]" % [id, placed_pos.x, placed_pos.y, snap_kind])
 	return id
 
@@ -756,6 +781,7 @@ func _process_profiled(_delta: float) -> void:
 		_cursor_marker.visible = false
 		_preview_line.mesh = null
 		_preview_road.mesh = null
+		_preview_cut.mesh = null
 		_intersection_preview.mesh = null
 		_trajectory_guide.mesh = null
 		_grid_preview.mesh = null
@@ -1019,11 +1045,14 @@ func _update_preview_road_ghost(cursor_pos: Vector2) -> void:
 	var points := _preview_centerline(cursor_pos)
 	if points.size() < 2:
 		_preview_road.mesh = null
+		_preview_cut.mesh = null
 		return
 	var width := 1.0
+	var terrain_offset := 0.0
 	for profile in bridge.get_road_profiles():
 		if int(profile.get("id", -1)) == selected_profile_id:
 			width = maxf(float(profile.get("width", 1.0)), 0.5)
+			terrain_offset = float(profile.get("terrain_offset", 0.0))
 			break
 	if _preview_road_material == null:
 		_preview_road_material = StandardMaterial3D.new()
@@ -1033,6 +1062,13 @@ func _update_preview_road_ghost(cursor_pos: Vector2) -> void:
 		_preview_road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var mesh := ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _preview_road_material)
+	var cut_mesh := ImmediateMesh.new()
+	cut_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _preview_cut_material)
+	var left_edges: Array[Vector3] = []
+	var right_edges: Array[Vector3] = []
+	var left_ground: Array[float] = []
+	var right_ground: Array[float] = []
+	var road_heights: Array[float] = []
 	for i in points.size() - 1:
 		var before := points[maxi(i - 1, 0)]
 		var after := points[mini(i + 1, points.size() - 1)]
@@ -1044,16 +1080,53 @@ func _update_preview_road_ghost(cursor_pos: Vector2) -> void:
 		var b := points[i] + side
 		var c := points[i + 1] - side
 		var d := points[i + 1] + side
-		var start_h: float = bridge.get_terrain_height(points[i].x, points[i].y) + 0.35
-		var end_h: float = bridge.get_terrain_height(points[i + 1].x, points[i + 1].y) + 0.35
+		var start_ground: float = bridge.get_terrain_height(points[i].x, points[i].y)
+		var end_ground: float = bridge.get_terrain_height(points[i + 1].x, points[i + 1].y)
+		var start_h: float = start_ground + terrain_offset + 0.35
+		var end_h: float = end_ground + terrain_offset + 0.35
 		mesh.surface_add_vertex(Vector3(a.x, start_h, a.y))
 		mesh.surface_add_vertex(Vector3(b.x, start_h, b.y))
 		mesh.surface_add_vertex(Vector3(c.x, end_h, c.y))
 		mesh.surface_add_vertex(Vector3(c.x, end_h, c.y))
 		mesh.surface_add_vertex(Vector3(b.x, start_h, b.y))
 		mesh.surface_add_vertex(Vector3(d.x, end_h, d.y))
+		left_edges.append(a)
+		right_edges.append(b)
+		left_ground.append(bridge.get_terrain_height(a.x, a.y))
+		right_ground.append(bridge.get_terrain_height(b.x, b.y))
+		road_heights.append(start_ground + terrain_offset)
+		if i == points.size() - 2:
+			left_edges.append(c)
+			right_edges.append(d)
+			left_ground.append(bridge.get_terrain_height(c.x, c.y))
+			right_ground.append(bridge.get_terrain_height(d.x, d.y))
+			road_heights.append(end_ground + terrain_offset)
 	mesh.surface_end()
+	for i in range(left_edges.size() - 1):
+		for side_edges in [[left_edges, left_ground], [right_edges, right_ground]]:
+			var edge_points: Array = side_edges[0]
+			var ground_heights: Array = side_edges[1]
+			var ground_a: float = ground_heights[i]
+			var ground_b: float = ground_heights[i + 1]
+			var road_a: float = road_heights[i] + 0.015
+			var road_b: float = road_heights[i + 1] + 0.015
+			if maxf(ground_a - road_a, ground_b - road_b) < 0.12:
+				continue
+			var edge_a: Vector3 = edge_points[i]
+			var edge_b: Vector3 = edge_points[i + 1]
+			var bottom_a := Vector3(edge_a.x, road_a, edge_a.y)
+			var bottom_b := Vector3(edge_b.x, road_b, edge_b.y)
+			var top_a := Vector3(edge_a.x, maxf(ground_a, road_a), edge_a.y)
+			var top_b := Vector3(edge_b.x, maxf(ground_b, road_b), edge_b.y)
+			cut_mesh.surface_add_vertex(bottom_a)
+			cut_mesh.surface_add_vertex(top_a)
+			cut_mesh.surface_add_vertex(bottom_b)
+			cut_mesh.surface_add_vertex(top_a)
+			cut_mesh.surface_add_vertex(top_b)
+			cut_mesh.surface_add_vertex(bottom_b)
+	cut_mesh.surface_end()
 	_preview_road.mesh = mesh
+	_preview_cut.mesh = cut_mesh
 
 func _update_intersection_preview(cursor_pos: Vector2) -> void:
 	if _intersection_preview == null:
