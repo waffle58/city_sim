@@ -1127,6 +1127,40 @@ impl Roads {
     /// Keeping the miter direction/scale here guarantees their mouth vertices coincide.
     pub fn cross_section_frame(&self, seg_id:u32, distance:f32)->([f32;2],[f32;2],[f32;2],f32){
         let (center,tangent)=self.centerline_at(seg_id,distance);
+        if let Some(segment)=self.get_segment(seg_id) {
+            let at_a=distance<=1e-4;
+            let at_b=distance>=segment.length-1e-4;
+            if at_a||at_b {
+                let node=if at_a{segment.a}else{segment.b};
+                let neighbors=self.neighbors(node);
+                if neighbors.len()==2 {
+                    if let Some((_,other_id))=neighbors.iter().find(|(_,id)|*id!=seg_id) {
+                        if let Some(other)=self.get_segment(*other_id) {
+                            let other_at_a=other.a==node;
+                            let other_distance=if other_at_a{0.0}else{other.length};
+                            let (_,other_tangent)=self.centerline_at(*other_id,other_distance);
+                            let other_direction=if at_a==other_at_a{-1.0}else{1.0};
+                            let current_left=[-tangent[1],tangent[0]];
+                            let other_left=[
+                                -other_tangent[1]*other_direction,
+                                other_tangent[0]*other_direction,
+                            ];
+                            let mx=current_left[0]+other_left[0];
+                            let my=current_left[1]+other_left[1];
+                            let length=(mx*mx+my*my).sqrt();
+                            if length>1e-5 {
+                                let left=[mx/length,my/length];
+                                let dot=(left[0]*current_left[0]+left[1]*current_left[1]).abs();
+                                let scale=if dot>0.35{
+                                    (1.0/dot).min(MAX_CROSS_SECTION_MITER)
+                                }else{1.0};
+                                return(center,tangent,left,scale);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         let (_,prev_tangent)=self.centerline_at(seg_id,(distance-0.2).max(0.0));
         let (_,next_tangent)=self.centerline_at(seg_id,distance+0.2);
         let prev_left=[-prev_tangent[1],prev_tangent[0]];

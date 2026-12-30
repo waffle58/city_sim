@@ -5,6 +5,7 @@ use sim::Sim;
 use sim::{CurveType, RoadProfile, RoadDirection};
 use std::collections::{HashMap, HashSet};
 
+const ROAD_OFFSET_Y: f32 = 0.055;
 
 fn road_grade_normal(tangent: [f32; 2], before_height: f32, after_height: f32, sample_distance: f32) -> Vector3 {
     let slope = (after_height - before_height) / sample_distance.max(0.001);
@@ -290,7 +291,7 @@ fn full_dash_intervals(start:f32,end:f32,dash_length:f32,period:f32)->Vec<(f32,f
 
 #[cfg(test)]
 mod marking_pattern_tests{
-    use super::{append_bend_edge_marking,build_road_mesh_data,dash_intervals_for_segment,dash_intervals_with_endpoint_policy,full_dash_intervals,marking_laterals};
+    use super::{build_road_mesh_data,dash_intervals_for_segment,dash_intervals_with_endpoint_policy,full_dash_intervals,marking_laterals};
     #[test]
     fn clipped_dash_fragments_are_omitted_without_resetting_phase(){
         assert!(full_dash_intervals(0.1,5.9,3.0,6.0).is_empty());
@@ -348,19 +349,48 @@ mod marking_pattern_tests{
             "both 3 m dashes should remain complete across the 2 m segment boundary");
     }
     #[test]
-    fn bend_edge_marking_fills_the_shared_corner_between_approaches(){
+    fn bend_edge_marking_connects_at_both_approach_endpoints(){
         let mut roads=sim::Roads::default();
         let west=roads.add_node([-30.0,0.0]);
         let bend=roads.add_node([0.0,0.0]);
-        let north=roads.add_node([0.0,30.0]);
-        roads.add_segment(west,bend,0).unwrap();
-        roads.add_segment(bend,north,0).unwrap();
+        let angle=0.1f32.to_radians();
+        let east=roads.add_node([30.0*angle.cos(),30.0*angle.sin()]);
+        let west_segment=roads.add_segment(west,bend,0).unwrap();
+        let east_segment=roads.add_segment(bend,east,0).unwrap();
+        let west_length=roads.get_segment(west_segment).unwrap().length;
+        let (west_center,_,west_left,west_miter)=roads.cross_section_frame(west_segment,west_length);
+        let (east_center,_,east_left,east_miter)=roads.cross_section_frame(east_segment,0.0);
+        for offset in [2.84,-2.84] {
+            let west_point=[
+                west_center[0]+west_left[0]*offset*west_miter,
+                west_center[1]+west_left[1]*offset*west_miter,
+            ];
+            let east_point=[
+                east_center[0]+east_left[0]*offset*east_miter,
+                east_center[1]+east_left[1]*offset*east_miter,
+            ];
+            assert!((west_point[0]-east_point[0]).abs()<1e-4
+                &&(west_point[1]-east_point[1]).abs()<1e-4,
+                "connected edge marking endpoints must share their mitered cross-section");
+        }
         let mesh=build_road_mesh_data(&roads,&sim::Terrain::default_world(),None);
-        let near_corner:Vec<_>=mesh.marking_positions.iter().rev().take(50)
-            .map(|point|(point.x,point.z)).collect();
-        assert!(near_corner.iter().any(|point|
-            point.0>-5.8&&point.0< -4.0&&point.1>2.95&&point.1<3.4
-        ),"the white sideline should have geometry through the bend corner");
+        for offset in [2.84,-2.84] {
+            let (center,_,left,miter)=roads.cross_section_frame(east_segment,0.0);
+            for side in [offset-0.075,offset+0.075] {
+                let expected=[
+                    center[0]+left[0]*side*miter,
+                    0.085,
+                    center[1]+left[1]*side*miter,
+                ];
+                let occurrences=mesh.marking_positions.iter().filter(|point|
+                    (point.x-expected[0]).abs()<1e-4&&(point.z-expected[2]).abs()<1e-4
+                        &&(point.y-expected[1]).abs()<1e-4
+                ).count();
+                assert!(occurrences>=2,
+                    "both white sideline sections should reach the shared bend endpoint");
+            }
+        }
+
     }
 
     #[test]
@@ -379,17 +409,49 @@ mod marking_pattern_tests{
     }
 
     #[test]
-    fn bend_edge_marking_offsets_inward_from_the_road_boundary(){
-        let road=[[0.0,0.0,0.0],[1.0,0.0,1.0]];
-        let curb=[[0.0,0.0,1.0],[1.0,0.0,2.0]];
-        let mut positions=Vec::new();let mut normals=Vec::new();let mut uvs=Vec::new();let mut indices=Vec::new();
-        append_bend_edge_marking(&road,&curb,0.16,0.075,0.085,
-            &mut positions,&mut normals,&mut uvs,&mut indices);
-        assert_eq!(positions.len(),4);
-        assert_eq!(indices.len(),6);
-        assert!(positions.iter().all(|point|(point.y-0.085).abs()<1e-6));
-        assert!(positions[0..2].iter().all(|point|point.z>=-0.235-1e-5&&point.z<=-0.085+1e-5));
-        assert!(positions[2..].iter().all(|point|point.z>=0.765-1e-5&&point.z<=0.915+1e-5));
+    fn elongated_x_asphalt_stays_inside_the_curb_and_meets_its_foot(){
+        let point_inside=|point:[f32;2],polygon:&[[f32;2]]|{
+            let mut inside=false;
+            for i in 0..polygon.len(){
+                let a=polygon[i];
+                let b=polygon[(i+1)%polygon.len()];
+                let cross=(b[0]-a[0])*(point[1]-a[1])-(b[1]-a[1])*(point[0]-a[0]);
+                let dot=(point[0]-a[0])*(point[0]-b[0])+(point[1]-a[1])*(point[1]-b[1]);
+                if cross.abs()<1e-4&&dot<=1e-4{return true;}
+                if (a[1]>point[1])!=(b[1]>point[1])
+                    &&point[0]<(b[0]-a[0])*(point[1]-a[1])/(b[1]-a[1])+a[0]{
+                    inside=!inside;
+                }
+            }
+            inside
+        };
+        let mut roads=sim::Roads::default();
+        let center=roads.add_node([0.0,0.0]);
+        for (index,degrees) in [0.0f32,10.0,180.0,190.0].into_iter().enumerate() {
+            let angle=degrees.to_radians();
+            let end=roads.add_node([60.0*angle.cos(),60.0*angle.sin()]);
+            if index%2==0 { roads.add_segment(center,end,0).unwrap(); }
+            else { roads.add_segment(end,center,0).unwrap(); }
+        }
+        let corners=roads.junction_corners(center,&sim::Terrain::default_world()).unwrap();
+        let mut curb_outline=Vec::new();
+        for (index,corner) in corners.iter().enumerate(){
+            curb_outline.extend(corner.curb_inner.iter().map(|p|[p[0],p[2]]));
+            let next=&corners[(index+1)%corners.len()].curb_inner[0];
+            curb_outline.push([next[0],next[2]]);
+        }
+        let patch=roads.junction_triangles(center,&sim::Terrain::default_world()).unwrap();
+        assert!(patch.iter().flat_map(|triangle|triangle.positions)
+            .all(|p|point_inside([p[0],p[2]],&curb_outline)),
+            "intersection asphalt must remain within the curb-foot outline");
+        let mesh=build_road_mesh_data(&roads,&sim::Terrain::default_world(),None);
+        for curb_point in corners.iter().flat_map(|corner|corner.curb_inner.iter()){
+            let expected=[curb_point[0],curb_point[1]+super::ROAD_OFFSET_Y,curb_point[2]];
+            assert!(mesh.asphalt_positions.iter().any(|point|
+                (point.x-expected[0]).abs()<1e-4&&(point.y-expected[1]).abs()<1e-4
+                    &&(point.z-expected[2]).abs()<1e-4),
+                "apron asphalt must terminate at the curb foot instead of climbing over it");
+        }
     }
 }
 
@@ -441,34 +503,6 @@ fn append_marking_pattern(
             }
         }
         _ => {}
-    }
-}
-
-fn append_bend_edge_marking(
-    road:&[[f32;3]],curb_inner:&[[f32;3]],inset:f32,half_width:f32,height_offset:f32,
-    positions:&mut Vec<Vector3>,normals:&mut Vec<Vector3>,uvs:&mut Vec<Vector2>,indices:&mut Vec<i32>,
-){
-    if road.len()<2||road.len()!=curb_inner.len()||half_width<=0.0{return;}
-    for i in 1..road.len(){
-        let edge=|index:usize|->Option<(Vector3,Vector3)>{
-            let r=road[index];let c=curb_inner[index];
-            let inward=Vector3::new(r[0]-c[0],0.0,r[2]-c[2]);
-            if !inward.is_finite()||inward.length_squared()<=1e-8{return None;}
-            let inward=inward.normalized();
-            let center=Vector3::new(r[0],r[1]+height_offset,r[2])+inward*inset;
-            Some((center,inward))
-        };
-        let Some((start,start_inward))=edge(i-1)else{continue;};
-        let Some((end,end_inward))=edge(i)else{continue;};
-        let edge_point=|center:Vector3,inward:Vector3,side:f32|{
-            Vector3::new(center.x+inward.x*side,center.y,center.z+inward.z*side)
-        };
-        push_quad(positions,normals,uvs,indices,[
-            edge_point(start,start_inward,-half_width),
-            edge_point(start,start_inward,half_width),
-            edge_point(end,end_inward,half_width),
-            edge_point(end,end_inward,-half_width),
-        ]);
     }
 }
 
@@ -968,7 +1002,6 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
         // only be shortened when its replacement surface was successfully built.
         let mut junction_triangles = Vec::new();
         let mut junction_corners = Vec::new();
-        let mut bend_edge_markings:Vec<(Vec<[f32;3]>,Vec<[f32;3]>,String)>=Vec::new();
         let mut road_trim_nodes = HashSet::new();
         let mut sidewalk_trim_nodes = HashSet::new();
         let selected_segment_ids:Vec<u32>=if let Some(key)=chunk_filter {
@@ -1006,26 +1039,11 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
             }
             if let Some(corners) = roads.junction_corners(node.id, terrain) {
                 sidewalk_trim_nodes.insert(node.id);
-                if owns_patch {
-                    if roads.is_two_arm_bend(node.id) {
-                        let edge_colors:Vec<String>=roads.neighbors(node.id).iter().filter_map(|(_,segment_id)|
-                            roads.get_segment(*segment_id)
-                                .and_then(|segment|roads.get_profile(segment.profile_id))
-                                .map(|profile|profile.edge_marking_color.clone())
-                        ).collect();
-                        if edge_colors.len()==2&&edge_colors[0]==edge_colors[1] {
-                            bend_edge_markings.extend(corners.iter().map(|corner|
-                                (corner.road.clone(),corner.curb_inner.clone(),edge_colors[0].clone())
-                            ));
-                        }
-                    }
-                    junction_corners.extend(corners);
-                }
+                if owns_patch { junction_corners.extend(corners); }
             }
         }
 
         const STEP: f32 = 0.5;
-        const ROAD_OFFSET_Y: f32 = 0.055;
 
         // Append one ribbon strip. UVs are metric road-local coordinates; directional
         // sidewalk brushing swaps the axes so brush strokes run across the path.
@@ -1182,8 +1200,7 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
 
             // Keep the marking geometry independent from asphalt. A profile
             // chooses style and color for each marking family.
-            // Through markings stay continuous across degree-two bends. Edge
-            // lines stop at the patch mouth and are joined along its curved edge.
+            // All markings reach the shared cross-section at degree-two bends.
             let line_start = if road_trim_nodes.contains(&seg.a) && roads.is_two_arm_bend(seg.a) { 0.0 } else { geometry_start };
             let line_end = if road_trim_nodes.contains(&seg.b) && roads.is_two_arm_bend(seg.b) { seg.length } else { geometry_end };
             macro_rules! add_marking {
@@ -1202,10 +1219,10 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
 
             // Solid edge lines are retained independently of the center/lane pattern.
             if left_carriageway > 0.1 {
-                add_marking!(geometry_start, geometry_end, "solid", profile.edge_marking_color.as_str(), left_carriageway - 0.16, 0.075);
+                add_marking!(line_start, line_end, "solid", profile.edge_marking_color.as_str(), left_carriageway - 0.16, 0.075);
             }
             if right_carriageway > 0.1 {
-                add_marking!(geometry_start, geometry_end, "solid", profile.edge_marking_color.as_str(), -(right_carriageway - 0.16), 0.075);
+                add_marking!(line_start, line_end, "solid", profile.edge_marking_color.as_str(), -(right_carriageway - 0.16), 0.075);
             }
 
             // A center separator only exists when both directional carriageways exist.
@@ -1230,15 +1247,6 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
         // Rust supplies material-owned, graded triangles. Existing material
         // batches remain unchanged; future surface IDs remain data-driven in sim.
         // Until a renderer material is registered, unknown IDs display as asphalt.
-        for (road,curb_inner,color) in bend_edge_markings {
-            let (positions,normals,uvs,indices)=if color=="yellow"{
-                (&mut yellow_marking_positions,&mut yellow_marking_normals,&mut yellow_marking_uvs,&mut yellow_marking_indices)
-            }else{
-                (&mut marking_positions,&mut marking_normals,&mut marking_uvs,&mut marking_indices)
-            };
-            append_bend_edge_marking(&road,&curb_inner,0.16,0.075,0.085,
-                positions,normals,uvs,indices);
-        }
         // Render the same junction geometry whose successful construction enabled
         // the approach trims above. This keeps the road/patch handoff atomic.
         for corner in junction_corners {
@@ -1289,7 +1297,7 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                         // Asphalt owns the apron up to the curb's road-side foot;
                         // it must not continue underneath the bevel or sidewalk.
                         push_quad(&mut asphalt_positions,&mut asphalt_normals,&mut asphalt_uvs,&mut asphalt_indices,
-                            [v(r0,0.002),v(r1,0.002),v(c1,0.002),v(c0,0.002)]);
+                            [v(r0,0.002),v(r1,0.002),v(c1,0.0),v(c0,0.0)]);
                         // Use the same rounded cross-section as straight-road curbs.
                         // The explicit curb-foot path matches each approach cross-section.
                         let longitudinal_t0=(i-1) as f32/(corner.road.len()-1).max(1) as f32;
