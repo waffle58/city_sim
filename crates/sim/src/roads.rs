@@ -272,6 +272,7 @@ pub struct RoadNode {
 pub enum CurveType {
     CubicBezier { ctrl_a: [f32; 2], ctrl_b: [f32; 2] },
     QuadraticBezier { ctrl: [f32; 2] },
+    CircularArc { sweep_angle: f32 },
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -399,6 +400,67 @@ fn lerp2(a: [f32; 2], b: [f32; 2], t: f32) -> [f32; 2] {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 }
 
+fn circular_arc_parameters(pa: [f32; 2], pb: [f32; 2], sweep: f32) -> Option<([f32; 2], f32, f32)> {
+    let chord = [pb[0] - pa[0], pb[1] - pa[1]];
+    let chord_length = (chord[0] * chord[0] + chord[1] * chord[1]).sqrt();
+    let half_sweep = sweep * 0.5;
+    let sin_half = half_sweep.sin();
+    let tan_half = half_sweep.tan();
+    if chord_length <= 1e-6 || sin_half.abs() <= 1e-6 || tan_half.abs() <= 1e-6 {
+        return None;
+    }
+    let center_offset = chord_length / (2.0 * tan_half);
+    let center = [
+        (pa[0] + pb[0]) * 0.5 - chord[1] / chord_length * center_offset,
+        (pa[1] + pb[1]) * 0.5 + chord[0] / chord_length * center_offset,
+    ];
+    let radius = chord_length / (2.0 * sin_half.abs());
+    let start_angle = (pa[1] - center[1]).atan2(pa[0] - center[0]);
+    if center.iter().all(|value| value.is_finite())
+        && radius.is_finite()
+        && start_angle.is_finite()
+    {
+        Some((center, radius, start_angle))
+    } else {
+        None
+    }
+}
+
+fn arc_sweep_through(pa: [f32; 2], pb: [f32; 2], through: [f32; 2]) -> Option<f32> {
+    let determinant = 2.0
+        * (pa[0] * (pb[1] - through[1])
+            + pb[0] * (through[1] - pa[1])
+            + through[0] * (pa[1] - pb[1]));
+    if !determinant.is_finite() || determinant.abs() <= 1e-5 {
+        return None;
+    }
+    let a_sq = pa[0] * pa[0] + pa[1] * pa[1];
+    let b_sq = pb[0] * pb[0] + pb[1] * pb[1];
+    let c_sq = through[0] * through[0] + through[1] * through[1];
+    let center = [
+        (a_sq * (pb[1] - through[1])
+            + b_sq * (through[1] - pa[1])
+            + c_sq * (pa[1] - pb[1]))
+            / determinant,
+        (a_sq * (through[0] - pb[0])
+            + b_sq * (pa[0] - through[0])
+            + c_sq * (pb[0] - pa[0]))
+            / determinant,
+    ];
+    let angle = |point: [f32; 2]| (point[1] - center[1]).atan2(point[0] - center[0]);
+    let start_angle = angle(pa);
+    let end_angle = angle(pb);
+    let through_angle = angle(through);
+    let end_ccw = (end_angle - start_angle).rem_euclid(std::f32::consts::TAU);
+    let through_ccw = (through_angle - start_angle).rem_euclid(std::f32::consts::TAU);
+    let sweep = if through_ccw <= end_ccw {
+        end_ccw
+    } else {
+        end_ccw - std::f32::consts::TAU
+    };
+    (sweep.is_finite() && sweep.abs() > 1e-4).then_some(sweep)
+}
+
 /// Evaluate every currently supported road geometry using one parameterization.
 /// A missing curve is the straight-line special case.
 fn curve_position(
@@ -424,6 +486,21 @@ fn curve_position(
                 a * pa[0] + b * ctrl_a[0] + c * ctrl_b[0] + d * pb[0],
                 a * pa[1] + b * ctrl_a[1] + c * ctrl_b[1] + d * pb[1],
             ]
+        }
+        Some(CurveType::CircularArc { sweep_angle }) => {
+            if t <= 0.0 { return pa; }
+            if t >= 1.0 { return pb; }
+            if let Some((center, radius, start_angle)) =
+                circular_arc_parameters(pa, pb, *sweep_angle)
+            {
+                let angle = start_angle + sweep_angle * t;
+                [
+                    center[0] + radius * angle.cos(),
+                    center[1] + radius * angle.sin(),
+                ]
+            } else {
+                lerp2(pa, pb, t)
+            }
         }
     }
 }
@@ -451,6 +528,17 @@ fn curve_derivative(
                 + 2.0 * mt * t * (ctrl_b[1] - ctrl_a[1])
                 + t * t * (pb[1] - ctrl_b[1])),
         ],
+        Some(CurveType::CircularArc { sweep_angle }) => {
+            if let Some((_center, radius, start_angle)) =
+                circular_arc_parameters(pa, pb, *sweep_angle)
+            {
+                let angle = start_angle + sweep_angle * t;
+                let scale = radius * sweep_angle;
+                [-angle.sin() * scale, angle.cos() * scale]
+            } else {
+                [pb[0] - pa[0], pb[1] - pa[1]]
+            }
+        }
     }
 }
 
@@ -484,6 +572,10 @@ fn split_curve(
                 Some(CurveType::CubicBezier { ctrl_a: r1, ctrl_b: q2 }),
             )
         }
+        Some(CurveType::CircularArc { sweep_angle }) => (
+            Some(CurveType::CircularArc { sweep_angle: sweep_angle * t }),
+            Some(CurveType::CircularArc { sweep_angle: sweep_angle * (1.0 - t) }),
+        ),
     }
 }
 
@@ -864,6 +956,42 @@ impl Roads {
         self.add_full(a, b, profile_id, ElevationMode::Follow, Some(CurveType::QuadraticBezier { ctrl }))
     }
 
+    pub fn circular_arc_curve(
+        start: [f32; 2],
+        end: [f32; 2],
+        through: [f32; 2],
+    ) -> Option<CurveType> {
+        arc_sweep_through(start, end, through).map(|sweep_angle| CurveType::CircularArc { sweep_angle })
+    }
+
+    pub fn sample_circular_arc(
+        start: [f32; 2],
+        end: [f32; 2],
+        through: [f32; 2],
+        steps: usize,
+    ) -> Option<Vec<[f32; 2]>> {
+        let curve = Some(Self::circular_arc_curve(start, end, through)?);
+        let steps = steps.max(2);
+        Some((0..=steps).map(|i| {
+            curve_position(start, end, &curve, i as f32 / steps as f32)
+        }).collect())
+    }
+
+    pub fn add_arc_segment(
+        &mut self,
+        a: u32,
+        b: u32,
+        profile_id: u32,
+        through: [f32; 2],
+    ) -> Result<u32, String> {
+        if a == b { return Err("segment endpoints must differ".into()); }
+        let start = self.node_pos(a);
+        let end = self.node_pos(b);
+        let curve = Self::circular_arc_curve(start, end, through)
+            .ok_or_else(|| "arc control point must form a non-degenerate circle".to_string())?;
+        self.add_full(a, b, profile_id, ElevationMode::Follow, Some(curve))
+    }
+
     pub fn add_segment_with_elevation(
         &mut self, a: u32, b: u32, profile_id: u32, elevation: ElevationMode,
     ) -> Result<u32, String> {
@@ -1046,6 +1174,58 @@ impl Roads {
 
     pub fn move_node(&mut self, node_id: u32, new_pos: [f32; 2]) -> bool {
         self.move_nodes(&[(node_id, new_pos)]) > 0
+    }
+
+    pub fn segment_curve_controls(&self, seg_id: u32) -> Vec<[f32; 2]> {
+        let Some(segment) = self.get_segment(seg_id) else { return Vec::new(); };
+        let start = self.node_pos(segment.a);
+        let end = self.node_pos(segment.b);
+        match &segment.curve {
+            Some(CurveType::QuadraticBezier { ctrl }) => vec![*ctrl],
+            Some(CurveType::CubicBezier { ctrl_a, ctrl_b }) => vec![*ctrl_a, *ctrl_b],
+            Some(curve @ CurveType::CircularArc { .. }) => {
+                vec![curve_position(start, end, &Some((*curve).clone()), 0.5)]
+            }
+            None => Vec::new(),
+        }
+    }
+
+    pub fn set_segment_curve_control(
+        &mut self,
+        seg_id: u32,
+        control_index: usize,
+        position: [f32; 2],
+    ) -> bool {
+        let Some(segment) = self.get_segment(seg_id) else { return false; };
+        let (start, end, curve) = (
+            self.node_pos(segment.a),
+            self.node_pos(segment.b),
+            segment.curve.clone(),
+        );
+        let updated = match curve {
+            Some(CurveType::QuadraticBezier { .. }) if control_index == 0 => {
+                Some(CurveType::QuadraticBezier { ctrl: position })
+            }
+            Some(CurveType::CubicBezier { ctrl_a, ctrl_b }) => match control_index {
+                0 => Some(CurveType::CubicBezier { ctrl_a: position, ctrl_b }),
+                1 => Some(CurveType::CubicBezier { ctrl_a, ctrl_b: position }),
+                _ => None,
+            },
+            Some(CurveType::CircularArc { .. }) if control_index == 0 => {
+                Self::circular_arc_curve(start, end, position)
+            }
+            _ => None,
+        };
+        let Some(updated) = updated else { return false; };
+        if let Some(segment) = self.get_segment_mut(seg_id) {
+            segment.curve = Some(updated);
+        } else {
+            return false;
+        }
+        self.rebake_one(seg_id);
+        self.revision += 1;
+        self.geometry_revision += 1;
+        true
     }
 
     /// Bend a segment at parameter `t0` so the grabbed point follows `new_pos`.
@@ -1416,6 +1596,26 @@ impl Roads {
         dir: [f32; 2],
         max_range: f32,
     ) -> Option<(u32, f32, [f32; 2])> {
+        self.ray_hit_road_excluding_node(origin, dir, max_range, None)
+    }
+
+    pub fn ray_hit_road_from_node(
+        &self,
+        node_id: u32,
+        dir: [f32; 2],
+        max_range: f32,
+    ) -> Option<(u32, f32, [f32; 2])> {
+        let origin = self.get_node(node_id)?.pos;
+        self.ray_hit_road_excluding_node(origin, dir, max_range, Some(node_id))
+    }
+
+    fn ray_hit_road_excluding_node(
+        &self,
+        origin: [f32; 2],
+        dir: [f32; 2],
+        max_range: f32,
+        ignored_node: Option<u32>,
+    ) -> Option<(u32, f32, [f32; 2])> {
         let dir_len = (dir[0] * dir[0] + dir[1] * dir[1]).sqrt();
         if dir_len < 1e-6 { return None; }
         let dx = dir[0] / dir_len;
@@ -1430,6 +1630,7 @@ impl Roads {
             [origin[0].max(end[0])+0.5,origin[1].max(end[1])+0.5]);
         for seg_id in candidates {
             let Some(seg)=self.get_segment(seg_id) else{continue;};
+            if ignored_node.is_some_and(|node_id|seg.a==node_id||seg.b==node_id){continue;}
             if seg.samples.len() < 2 { continue; }
             for i in 0..seg.samples.len() - 1 {
                 let e = seg.samples[i];
@@ -1455,6 +1656,79 @@ impl Roads {
             }
         }
         best.map(|(sid, d, hp, _)| (sid, d, hp))
+    }
+
+    /// Return each attached road's tangent pointing outward from this endpoint.
+    pub fn road_tangents_at_node(&self, node_id: u32) -> Vec<[f32; 2]> {
+        self.neighbors(node_id).into_iter().filter_map(|(_, segment_id)| {
+            let segment = self.get_segment(segment_id)?;
+            let at_a = segment.a == node_id;
+            let distance = if at_a { 0.0 } else { segment.length };
+            let (_, tangent) = self.centerline_at(segment_id, distance);
+            let direction = if at_a { [-tangent[0], -tangent[1]] } else { tangent };
+            let length = (direction[0] * direction[0] + direction[1] * direction[1]).sqrt();
+            (length.is_finite() && length > 1e-6)
+                .then_some([direction[0] / length, direction[1] / length])
+        }).collect()
+    }
+
+    pub fn quadratic_control_aligned_to_node_tangents(
+        &self,
+        start_node: u32,
+        end_node: u32,
+        cursor: [f32; 2],
+    ) -> Option<[f32; 2]> {
+        let start = self.get_node(start_node)?.pos;
+        let end = self.get_node(end_node)?.pos;
+        let chord = [end[0] - start[0], end[1] - start[1]];
+        let chord_length = (chord[0] * chord[0] + chord[1] * chord[1]).sqrt();
+        if chord_length <= 1e-6 || !chord_length.is_finite() {
+            return None;
+        }
+        let along_chord = [chord[0] / chord_length, chord[1] / chord_length];
+        let closest_tangent = |node_id: u32| {
+            let mut best = None;
+            let mut best_dot = f32::NEG_INFINITY;
+            for tangent in self.road_tangents_at_node(node_id) {
+                for candidate in [tangent, [-tangent[0], -tangent[1]]] {
+                    let dot = candidate[0] * along_chord[0] + candidate[1] * along_chord[1];
+                    if dot > best_dot {
+                        best_dot = dot;
+                        best = Some(candidate);
+                    }
+                }
+            }
+            best
+        };
+        let start_tangent = closest_tangent(start_node);
+        let end_tangent = closest_tangent(end_node);
+        if let (Some(a), Some(b)) = (start_tangent, end_tangent) {
+            let denominator = a[0] * b[1] - a[1] * b[0];
+            if denominator.abs() > 1e-4 {
+                let start_distance = (chord[0] * b[1] - chord[1] * b[0]) / denominator;
+                let end_distance = (a[0] * chord[1] - a[1] * chord[0]) / denominator;
+                let max_distance = chord_length * 4.0;
+                if start_distance > 0.0
+                    && end_distance > 0.0
+                    && start_distance <= max_distance
+                    && end_distance <= max_distance
+                {
+                    return Some([
+                        start[0] + a[0] * start_distance,
+                        start[1] + a[1] * start_distance,
+                    ]);
+                }
+            }
+        }
+        if let Some(tangent) = start_tangent {
+            let distance = ((cursor[0] - start[0]).powi(2) + (cursor[1] - start[1]).powi(2)).sqrt();
+            return Some([start[0] + tangent[0] * distance, start[1] + tangent[1] * distance]);
+        }
+        if let Some(tangent) = end_tangent {
+            let distance = ((cursor[0] - end[0]).powi(2) + (cursor[1] - end[1]).powi(2)).sqrt();
+            return Some([end[0] - tangent[0] * distance, end[1] - tangent[1] * distance]);
+        }
+        None
     }
 
     pub fn split_segment(&mut self, seg_id: u32, d: f32) -> Result<(u32, u32), String> {
@@ -1514,6 +1788,11 @@ impl Roads {
             Some(CurveType::QuadraticBezier { ctrl }) => {
                 self.add_quadratic_segment_with_elevation(
                     split_node, old_b, old_profile_id, ctrl, old_elevation,
+                )?
+            }
+            Some(curve @ CurveType::CircularArc { .. }) => {
+                self.add_full(
+                    split_node, old_b, old_profile_id, old_elevation, Some(curve),
                 )?
             }
         };
@@ -1869,6 +2148,8 @@ impl Roads {
              Some(CurveType::QuadraticBezier { ctrl: c2 })) => {
                 (c1[0] - c2[0]).abs() < 1e-3 && (c1[1] - c2[1]).abs() < 1e-3
             }
+            (Some(CurveType::CircularArc { sweep_angle: a }),
+             Some(CurveType::CircularArc { sweep_angle: b })) => (a - b).abs() < 1e-4,
             _ => false,
         }
     }
@@ -1943,6 +2224,7 @@ mod tests {
             None,
             Some(CurveType::QuadraticBezier { ctrl: [5.0, 8.0] }),
             Some(CurveType::CubicBezier { ctrl_a: [3.0, 9.0], ctrl_b: [7.0, -4.0] }),
+            Some(CurveType::CircularArc { sweep_angle: 1.6 }),
         ];
         let pa = [0.0, 0.0];
         let pb = [10.0, 2.0];
@@ -1962,6 +2244,7 @@ mod tests {
             None,
             Some(CurveType::QuadraticBezier { ctrl: [5.0, 8.0] }),
             Some(CurveType::CubicBezier { ctrl_a: [3.0, 9.0], ctrl_b: [7.0, -4.0] }),
+            Some(CurveType::CircularArc { sweep_angle: 1.6 }),
         ];
         let pa = [0.0, 0.0];
         let pb = [10.0, 2.0];
@@ -1981,6 +2264,89 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn circular_arc_passes_through_control_and_rejects_collinear_points() {
+        let through = [50.0f32.sqrt(), 50.0f32.sqrt()];
+        let points = Roads::sample_circular_arc([10.0, 0.0], [0.0, 10.0], through, 2).unwrap();
+        assert_eq!(points.len(), 3);
+        assert!((points[1][0] - through[0]).abs() < 1e-4);
+        assert!((points[1][1] - through[1]).abs() < 1e-4);
+        assert!(Roads::circular_arc_curve([0.0, 0.0], [5.0, 0.0], [10.0, 0.0]).is_none());
+    }
+
+    #[test]
+    fn circular_arc_segment_splits_into_two_arcs() {
+        let mut roads = Roads::default();
+        let start = roads.add_node([10.0, 0.0]);
+        let end = roads.add_node([0.0, 10.0]);
+        let through = [50.0f32.sqrt(), 50.0f32.sqrt()];
+        let segment = roads.add_arc_segment(start, end, 0, through).unwrap();
+        let split_distance = roads.get_segment(segment).unwrap().length * 0.5;
+        let (split_node, second_segment) = roads.split_segment(segment, split_distance).unwrap();
+
+        assert!(matches!(roads.get_segment(segment).unwrap().curve.as_ref(), Some(CurveType::CircularArc { .. })));
+        assert!(matches!(roads.get_segment(second_segment).unwrap().curve.as_ref(), Some(CurveType::CircularArc { .. })));
+        let split_position = roads.get_node(split_node).unwrap().pos;
+        assert!((split_position[0] - through[0]).abs() < 0.02);
+        assert!((split_position[1] - through[1]).abs() < 0.02);
+    }
+
+    #[test]
+    fn circular_arc_auto_intersection_preserves_arc_segments() {
+        let mut roads = Roads::default();
+        let target_a = roads.add_node([7.0, -5.0]);
+        let target_b = roads.add_node([7.0, 15.0]);
+        roads.add_segment(target_a, target_b, 0).unwrap();
+        let start = roads.add_node([10.0, 0.0]);
+        let end = roads.add_node([0.0, 10.0]);
+        let through = [50.0f32.sqrt(), 50.0f32.sqrt()];
+        let curve = Roads::circular_arc_curve([10.0, 0.0], [0.0, 10.0], through).unwrap();
+
+        let segments = roads.add_segment_auto(
+            start, end, 0, Some(curve), ElevationMode::Follow,
+        ).unwrap();
+
+        assert_eq!(segments.len(), 2);
+        assert!(segments.iter().all(|segment| matches!(
+            roads.get_segment(*segment).unwrap().curve.as_ref(),
+            Some(CurveType::CircularArc { .. })
+        )));
+        assert!(roads.neighbors(start).len() == 1 && roads.neighbors(end).len() == 1);
+    }
+
+    #[test]
+    fn circular_arc_survives_road_graph_serialization() {
+        let mut roads = Roads::default();
+        let start = roads.add_node([10.0, 0.0]);
+        let end = roads.add_node([0.0, 10.0]);
+        let segment = roads.add_arc_segment(start, end, 0, [7.0, 7.0]).unwrap();
+        let expected = roads.centerline_at(segment, roads.get_segment(segment).unwrap().length * 0.5).0;
+
+        let encoded = serde_json::to_string(&roads).unwrap();
+        let mut loaded: Roads = serde_json::from_str(&encoded).unwrap();
+        loaded.rebuild_adjacency();
+        let loaded_segment = loaded.get_segment(segment).unwrap();
+        assert!(matches!(loaded_segment.curve.as_ref(), Some(CurveType::CircularArc { .. })));
+        let actual = loaded.centerline_at(segment, loaded_segment.length * 0.5).0;
+        assert!((actual[0] - expected[0]).abs() < 1e-4);
+        assert!((actual[1] - expected[1]).abs() < 1e-4);
+    }
+
+    #[test]
+    fn circular_arc_control_handle_changes_its_shape() {
+        let mut roads = Roads::default();
+        let start = roads.add_node([10.0, 0.0]);
+        let end = roads.add_node([0.0, 10.0]);
+        let segment = roads.add_arc_segment(start, end, 0, [7.0, 7.0]).unwrap();
+        let before = roads.segment_curve_controls(segment);
+        assert_eq!(before.len(), 1);
+        assert!(roads.set_segment_curve_control(segment, 0, [9.0, 3.0]));
+        let after = roads.segment_curve_controls(segment);
+        assert_eq!(after.len(), 1);
+        assert!(before[0][1] > after[0][1]);
+        assert!(!roads.set_segment_curve_control(segment, 0, [5.0, 5.0]));
     }
 
     #[test]
@@ -2335,6 +2701,55 @@ mod tests {
         assert!((snapped[0]).abs() < 1e-3);
         let expected_dist = (5.0f32 * 5.0 + 5.0 * 5.0).sqrt();
         assert!((snapped[1].abs() - expected_dist).abs() < 0.1);
+    }
+
+    #[test]
+    fn node_road_tangents_point_outward_from_curved_endpoints() {
+        let mut roads = Roads::default();
+        let start = roads.add_node([0.0, 0.0]);
+        let end = roads.add_node([20.0, 0.0]);
+        roads.add_quadratic_segment(start, end, 0, [0.0, 10.0]).unwrap();
+
+        let start_tangent = roads.road_tangents_at_node(start);
+        assert_eq!(start_tangent.len(), 1);
+        assert!(start_tangent[0][0].abs() < 1e-4);
+        assert!((start_tangent[0][1] + 1.0).abs() < 1e-4);
+        let end_tangent = roads.road_tangents_at_node(end);
+        assert_eq!(end_tangent.len(), 1);
+        let (_, curve_tangent) = roads.centerline_at(0, roads.get_segment(0).unwrap().length);
+        assert!((end_tangent[0][0] - curve_tangent[0]).abs() < 1e-4);
+        assert!((end_tangent[0][1] - curve_tangent[1]).abs() < 1e-4);
+    }
+
+    #[test]
+    fn quadratic_tangent_fit_aligns_both_road_endpoints() {
+        let mut roads = Roads::default();
+        let start = roads.add_node([0.0, 0.0]);
+        let start_parent = roads.add_node([-30.0f32 * 0.8660254, -15.0]);
+        let end = roads.add_node([10.0, 0.0]);
+        let end_parent = roads.add_node([10.0 + 30.0 * 0.8660254, -15.0]);
+        roads.add_segment(start, start_parent, 0).unwrap();
+        roads.add_segment(end, end_parent, 0).unwrap();
+
+        let control = roads.quadratic_control_aligned_to_node_tangents(start, end, [5.0, 3.0]).unwrap();
+        assert!((control[0] - 5.0).abs() < 1e-3);
+        assert!((control[1] - 5.0 / 3.0f32.sqrt()).abs() < 1e-3);
+    }
+
+    #[test]
+    fn trajectory_ray_skips_roads_attached_to_its_start_node() {
+        let mut roads = Roads::default();
+        let start = roads.add_node([0.0, 0.0]);
+        let parent_end = roads.add_node([10.0, 0.0]);
+        let cross_a = roads.add_node([5.0, -5.0]);
+        let cross_b = roads.add_node([5.0, 5.0]);
+        roads.add_segment(start, parent_end, 0).unwrap();
+        let target = roads.add_segment(cross_a, cross_b, 0).unwrap();
+
+        let hit = roads.ray_hit_road_from_node(start, [1.0, 0.0], 10.0).unwrap();
+        assert_eq!(hit.0, target);
+        assert!((hit.2[0] - 5.0).abs() < 1e-4);
+        assert!(hit.2[1].abs() < 1e-4);
     }
 
     #[test]

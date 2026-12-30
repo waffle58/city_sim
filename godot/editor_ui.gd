@@ -44,11 +44,32 @@ var btn_terrain: Button
 var curve_straight_btn: Button
 var curve_cubic_btn: Button
 var curve_quad_btn: Button
+var curve_arc_btn: Button
 var snap_node_check: CheckBox
+var snap_road_check: CheckBox
 var snap_angle_check: CheckBox
+var snap_parent_angle_check: CheckBox
+var snap_grid_check: CheckBox
+var snap_trajectory_check: CheckBox
 var snap_curve_check: CheckBox
 var snap_tangent_check: CheckBox
+var snap_distance_check: CheckBox
+var move_angle_check: CheckBox
+var move_tangent_check: CheckBox
+var move_trajectory_check: CheckBox
+var move_grid_check: CheckBox
+var move_distance_check: CheckBox
 var auto_intersect_check: CheckBox
+var angle_snap_step_input: SpinBox
+var grid_snap_size_input: SpinBox
+var distance_snap_increment_input: SpinBox
+var distance_snap_increment_slider: HSlider
+var trajectory_reach_input: SpinBox
+var trajectory_reach_slider: HSlider
+var move_angle_step_input: SpinBox
+var move_grid_size_input: SpinBox
+var move_distance_increment_input: SpinBox
+var move_distance_increment_slider: HSlider
 var select_info_label: Label
 var profile_option: OptionButton
 var profile_name_input: LineEdit
@@ -148,8 +169,7 @@ func _build_toolbar() -> void:
 func _build_graphics_panel() -> void:
 	graphics_panel = PanelContainer.new()
 	graphics_panel.visible = false
-	graphics_panel.position = Vector2(maxf(12.0, get_viewport().get_visible_rect().size.x - 320.0), 64.0)
-	graphics_panel.size = Vector2(300.0, 390.0)
+	graphics_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	add_child(graphics_panel)
 
 	var box := VBoxContainer.new()
@@ -193,6 +213,7 @@ func _build_graphics_panel() -> void:
 
 	_sync_graphics_controls()
 	_apply_sun_position(90.0)
+	_position_graphics_panel()
 
 func _add_graphics_checkbox(parent: VBoxContainer, label: String, initial_value: bool, callback: Callable) -> void:
 	var check := CheckBox.new()
@@ -209,6 +230,18 @@ func _toggle_graphics_panel() -> void:
 	graphics_panel.visible = not graphics_panel.visible
 	if graphics_button != null:
 		graphics_button.set_pressed_no_signal(graphics_panel.visible)
+	_position_graphics_panel()
+	_clamp_context_panel()
+
+func _position_graphics_panel() -> void:
+	if graphics_panel == null:
+		return
+	var viewport_height := get_viewport().get_visible_rect().size.y
+	var panel_height := minf(390.0, maxf(200.0, viewport_height - 276.0))
+	graphics_panel.offset_left = -312.0
+	graphics_panel.offset_right = -12.0
+	graphics_panel.offset_top = -panel_height - 12.0
+	graphics_panel.offset_bottom = -12.0
 
 func _sync_graphics_controls() -> void:
 	if scene_environment != null:
@@ -309,7 +342,7 @@ func _build_context_panel() -> void:
 	context_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	context_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	context_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
-	context_scroll.mouse_force_pass_scroll_events = false
+	context_scroll.mouse_force_pass_scroll_events = true
 	panel_layout.add_child(context_scroll)
 	context_box = VBoxContainer.new()
 	context_box.add_theme_constant_override("separation", 4)
@@ -330,7 +363,7 @@ func _on_viewport_resized() -> void:
 	if toolbar != null:
 		toolbar.offset_left = -minf(460.0, maxf(240.0, viewport_size.x - 24.0))
 	if graphics_panel != null:
-		graphics_panel.position.x = maxf(12.0, viewport_size.x - graphics_panel.size.x - 20.0)
+		_position_graphics_panel()
 	_clamp_context_panel()
 
 func _clamp_context_panel() -> void:
@@ -338,7 +371,11 @@ func _clamp_context_panel() -> void:
 		return
 	var viewport_size := get_viewport().get_visible_rect().size
 	context_panel.size.x = minf(380.0, maxf(220.0, viewport_size.x - 24.0))
-	context_panel.size.y = minf(540.0, maxf(180.0, viewport_size.y - 90.0))
+	var max_panel_height := minf(540.0, maxf(180.0, viewport_size.y - 90.0))
+	if graphics_panel != null and graphics_panel.visible:
+		var graphics_height := minf(390.0, maxf(200.0, viewport_size.y - 276.0))
+		max_panel_height = minf(max_panel_height, maxf(180.0, viewport_size.y - 72.0 - graphics_height - 24.0))
+	context_panel.size.y = max_panel_height
 	var max_x := maxf(0.0, viewport_size.x - context_panel.size.x)
 	var max_y := maxf(0.0, viewport_size.y - context_panel.size.y)
 	context_panel.position.x = clampf(context_panel.position.x, 0.0, max_x)
@@ -433,11 +470,32 @@ func _clear_context_box() -> void:
 	curve_straight_btn = null
 	curve_cubic_btn = null
 	curve_quad_btn = null
+	curve_arc_btn = null
 	snap_node_check = null
+	snap_road_check = null
 	snap_angle_check = null
+	snap_parent_angle_check = null
+	snap_grid_check = null
+	snap_trajectory_check = null
 	snap_curve_check = null
 	snap_tangent_check = null
+	snap_distance_check = null
+	move_angle_check = null
+	move_tangent_check = null
+	move_trajectory_check = null
+	move_grid_check = null
+	move_distance_check = null
 	auto_intersect_check = null
+	angle_snap_step_input = null
+	grid_snap_size_input = null
+	distance_snap_increment_input = null
+	distance_snap_increment_slider = null
+	trajectory_reach_input = null
+	trajectory_reach_slider = null
+	move_angle_step_input = null
+	move_grid_size_input = null
+	move_distance_increment_input = null
+	move_distance_increment_slider = null
 	select_info_label = null
 	profile_option = null
 	profile_name_input = null
@@ -471,10 +529,53 @@ func _build_road_panel() -> void:
 	curve_straight_btn = _make_toggle_button("Straight", func(): _set_curve_kind(0)); hbox.add_child(curve_straight_btn)
 	curve_cubic_btn = _make_toggle_button("Cubic", func(): _set_curve_kind(1)); hbox.add_child(curve_cubic_btn)
 	curve_quad_btn = _make_toggle_button("Quadratic", func(): _set_curve_kind(2)); hbox.add_child(curve_quad_btn)
+	curve_arc_btn = _make_toggle_button("Arc", func(): _set_curve_kind(3)); hbox.add_child(curve_arc_btn)
+	var curve_hint := Label.new(); curve_hint.text = "Arc: start, end, then a point on the arc."; curve_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; context_box.add_child(curve_hint)
 	snap_node_check = _make_checkbox("Node snap (Alt+N)", _on_snap_node_toggled); context_box.add_child(snap_node_check)
+	snap_road_check = _make_checkbox("Road snap (Alt+S)", _on_snap_road_toggled); context_box.add_child(snap_road_check)
 	snap_angle_check = _make_checkbox("Angle snap (Alt+G)", _on_snap_angle_toggled); context_box.add_child(snap_angle_check)
-	snap_curve_check = _make_checkbox("Curve snap (Alt+F)", _on_snap_curve_toggled); context_box.add_child(snap_curve_check)
-	snap_tangent_check = _make_checkbox("Tangent snap (Alt+H)", _on_snap_tangent_toggled); context_box.add_child(snap_tangent_check)
+	snap_parent_angle_check = _make_checkbox("Angles relative to parent (Alt+J)", _on_snap_parent_angle_toggled); context_box.add_child(snap_parent_angle_check)
+	snap_parent_angle_check.tooltip_text = "When angle snap is enabled, use the connected road's outward endpoint tangent as a soft angle reference."
+	snap_tangent_check = _make_checkbox("Soft parent-tangent snap (Alt+H)", _on_snap_tangent_toggled); context_box.add_child(snap_tangent_check)
+	snap_tangent_check.tooltip_text = "Very gently bias toward the connected road's outward direction within 25 degrees; it never locks to the tangent."
+	var angle_step_label := Label.new(); angle_step_label.text = "Angle increment (degrees)"; context_box.add_child(angle_step_label)
+	angle_snap_step_input = _make_spin(1.0, 90.0, 1.0)
+	angle_snap_step_input.value_changed.connect(_on_angle_snap_step_changed)
+	context_box.add_child(angle_snap_step_input)
+	snap_trajectory_check = _make_checkbox("Road trajectory snap (Alt+T)", _on_snap_trajectory_toggled); context_box.add_child(snap_trajectory_check)
+	snap_trajectory_check.tooltip_text = "Project onto nearby outward road tangents up to the configured reach; the guide appears within 14 m and snaps within 8 m."
+	var trajectory_reach_label := Label.new(); trajectory_reach_label.text = "Trajectory reach (m)"; context_box.add_child(trajectory_reach_label)
+	trajectory_reach_input = _make_spin(30.0, 500.0, 5.0)
+	trajectory_reach_input.value_changed.connect(_on_trajectory_reach_changed)
+	context_box.add_child(trajectory_reach_input)
+	trajectory_reach_slider = HSlider.new()
+	trajectory_reach_slider.min_value = 30.0
+	trajectory_reach_slider.max_value = 500.0
+	trajectory_reach_slider.step = 5.0
+	trajectory_reach_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	trajectory_reach_slider.value_changed.connect(_on_trajectory_reach_changed)
+	context_box.add_child(trajectory_reach_slider)
+	snap_grid_check = _make_checkbox("Grid snap (Alt+Y)", _on_snap_grid_toggled); context_box.add_child(snap_grid_check)
+	var grid_size_label := Label.new(); grid_size_label.text = "Grid spacing (m)"; context_box.add_child(grid_size_label)
+	grid_snap_size_input = _make_spin(0.1, 100.0, 0.1)
+	grid_snap_size_input.value_changed.connect(_on_grid_snap_size_changed)
+	context_box.add_child(grid_snap_size_input)
+	snap_distance_check = _make_checkbox("Distance increment snap (Alt+I)", _on_snap_distance_toggled); context_box.add_child(snap_distance_check)
+	snap_distance_check.tooltip_text = "Softly snaps segment length when the cursor is already within 20% (up to 1 m) of an increment; tick guides mark intervals."
+	var distance_label := Label.new(); distance_label.text = "Distance increment (m)"; context_box.add_child(distance_label)
+	distance_snap_increment_input = _make_spin(0.5, 50.0, 0.5)
+	distance_snap_increment_input.value_changed.connect(_on_distance_snap_increment_changed)
+	context_box.add_child(distance_snap_increment_input)
+	distance_snap_increment_slider = HSlider.new()
+	distance_snap_increment_slider.min_value = 0.5
+	distance_snap_increment_slider.max_value = 50.0
+	distance_snap_increment_slider.step = 0.5
+	distance_snap_increment_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	distance_snap_increment_slider.value_changed.connect(_on_distance_snap_increment_changed)
+	context_box.add_child(distance_snap_increment_slider)
+	var distance_hint := Label.new(); distance_hint.text = "Grid takes priority over distance when both snaps are enabled."; distance_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; context_box.add_child(distance_hint)
+	snap_curve_check = _make_checkbox("Curve endpoint tangent alignment (Alt+F)", _on_snap_curve_toggled); context_box.add_child(snap_curve_check)
+	snap_curve_check.tooltip_text = "Align cubic handles with endpoint roads; fit quadratic curves to both endpoint tangents when possible."
 	auto_intersect_check = _make_checkbox("Auto-intersect (Alt+X)", _on_auto_intersect_toggled); context_box.add_child(auto_intersect_check)
 	context_box.add_child(HSeparator.new())
 	var profile_title := Label.new(); profile_title.text = "Road profile"; context_box.add_child(profile_title)
@@ -831,8 +932,46 @@ func _build_select_panel() -> void:
 	select_info_label.text = "Nothing selected"
 	context_box.add_child(select_info_label)
 	var hint := Label.new()
-	hint.text = "Click to select • Shift+click to add\nDrag a node to move • Drag a segment to bend it\nShift+right-click segment to split\nDelete: remove selection"
+	hint.text = "Click to select • Shift+click to add\nDrag a node or segment to move/bend\nDrag curve handles to adjust control points\nShift+right-click segment to split\nDelete: remove selection"
 	context_box.add_child(hint)
+	context_box.add_child(HSeparator.new())
+	var move_snap_title := Label.new()
+	move_snap_title.text = "Move snapping (independent of Road mode)"
+	context_box.add_child(move_snap_title)
+	move_angle_check = _make_checkbox("Soft angle snap", _on_move_angle_toggled)
+	context_box.add_child(move_angle_check)
+	var move_angle_label := Label.new(); move_angle_label.text = "Move angle increment (degrees)"; context_box.add_child(move_angle_label)
+	move_angle_step_input = _make_spin(1.0, 90.0, 1.0)
+	move_angle_step_input.value_changed.connect(_on_move_angle_step_changed)
+	context_box.add_child(move_angle_step_input)
+	move_tangent_check = _make_checkbox("Soft parent-tangent snap", _on_move_tangent_toggled)
+	move_tangent_check.tooltip_text = "Bias node movement toward an incident road's outward direction only when close."
+	context_box.add_child(move_tangent_check)
+	move_trajectory_check = _make_checkbox("Road trajectory snap", _on_move_trajectory_toggled)
+	context_box.add_child(move_trajectory_check)
+	move_grid_check = _make_checkbox("Grid snap", _on_move_grid_toggled)
+	context_box.add_child(move_grid_check)
+	var move_grid_label := Label.new(); move_grid_label.text = "Move grid spacing (m)"; context_box.add_child(move_grid_label)
+	move_grid_size_input = _make_spin(0.1, 100.0, 0.1)
+	move_grid_size_input.value_changed.connect(_on_move_grid_size_changed)
+	context_box.add_child(move_grid_size_input)
+	move_distance_check = _make_checkbox("Distance increment snap", _on_move_distance_toggled)
+	context_box.add_child(move_distance_check)
+	var move_distance_label := Label.new(); move_distance_label.text = "Move distance increment (m)"; context_box.add_child(move_distance_label)
+	move_distance_increment_input = _make_spin(0.5, 50.0, 0.5)
+	move_distance_increment_input.value_changed.connect(_on_move_distance_increment_changed)
+	context_box.add_child(move_distance_increment_input)
+	move_distance_increment_slider = HSlider.new()
+	move_distance_increment_slider.min_value = 0.5
+	move_distance_increment_slider.max_value = 50.0
+	move_distance_increment_slider.step = 0.5
+	move_distance_increment_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	move_distance_increment_slider.value_changed.connect(_on_move_distance_increment_changed)
+	context_box.add_child(move_distance_increment_slider)
+	var move_snap_hint := Label.new()
+	move_snap_hint.text = "Distance snap only engages near an increment. Grid takes priority over distance; trajectory takes priority over grid."
+	move_snap_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	context_box.add_child(move_snap_hint)
 	context_box.add_child(HSeparator.new())
 	var profile_label := Label.new(); profile_label.text = "Assign road profile"; context_box.add_child(profile_label)
 	profile_option = OptionButton.new(); context_box.add_child(profile_option)
@@ -865,8 +1004,30 @@ func _set_curve_kind(kind: int) -> void:
 
 func _on_snap_node_toggled(pressed: bool) -> void:
 	if road_editor: road_editor.snap_nodes_enabled = pressed
+func _on_snap_road_toggled(pressed: bool) -> void:
+	if road_editor: road_editor.snap_roads_enabled = pressed
 func _on_snap_angle_toggled(pressed: bool) -> void:
 	if road_editor: road_editor.angle_snap_enabled = pressed
+func _on_snap_parent_angle_toggled(pressed: bool) -> void:
+	if road_editor: road_editor.angle_snap_relative_to_parent = pressed
+func _on_snap_grid_toggled(pressed: bool) -> void:
+	if road_editor: road_editor.grid_snap_enabled = pressed
+func _on_snap_trajectory_toggled(pressed: bool) -> void:
+	if road_editor: road_editor.trajectory_snap_enabled = pressed
+func _on_trajectory_reach_changed(value: float) -> void:
+	if road_editor: road_editor.trajectory_snap_reach_m = value
+	if trajectory_reach_input: trajectory_reach_input.set_value_no_signal(value)
+	if trajectory_reach_slider: trajectory_reach_slider.set_value_no_signal(value)
+func _on_angle_snap_step_changed(value: float) -> void:
+	if road_editor: road_editor.angle_snap_step_deg = value
+func _on_grid_snap_size_changed(value: float) -> void:
+	if road_editor: road_editor.grid_snap_size = value
+func _on_snap_distance_toggled(pressed: bool) -> void:
+	if road_editor: road_editor.distance_snap_enabled = pressed
+func _on_distance_snap_increment_changed(value: float) -> void:
+	if road_editor: road_editor.distance_snap_increment = value
+	if distance_snap_increment_input: distance_snap_increment_input.set_value_no_signal(value)
+	if distance_snap_increment_slider: distance_snap_increment_slider.set_value_no_signal(value)
 func _on_snap_curve_toggled(pressed: bool) -> void:
 	if road_editor: road_editor.curve_snap_enabled = pressed
 func _on_snap_tangent_toggled(pressed: bool) -> void:
@@ -874,15 +1035,46 @@ func _on_snap_tangent_toggled(pressed: bool) -> void:
 func _on_auto_intersect_toggled(pressed: bool) -> void:
 	if road_editor: road_editor.auto_intersect_enabled = pressed
 
+func _on_move_angle_toggled(pressed: bool) -> void:
+	if select_editor: select_editor.move_angle_snap_enabled = pressed
+func _on_move_angle_step_changed(value: float) -> void:
+	if select_editor: select_editor.move_angle_snap_step_deg = value
+func _on_move_tangent_toggled(pressed: bool) -> void:
+	if select_editor: select_editor.move_tangent_snap_enabled = pressed
+func _on_move_trajectory_toggled(pressed: bool) -> void:
+	if select_editor: select_editor.move_trajectory_snap_enabled = pressed
+func _on_move_grid_toggled(pressed: bool) -> void:
+	if select_editor: select_editor.move_grid_snap_enabled = pressed
+func _on_move_grid_size_changed(value: float) -> void:
+	if select_editor: select_editor.move_grid_snap_size = value
+func _on_move_distance_toggled(pressed: bool) -> void:
+	if select_editor: select_editor.move_distance_snap_enabled = pressed
+func _on_move_distance_increment_changed(value: float) -> void:
+	if select_editor: select_editor.move_distance_snap_increment = value
+	if move_distance_increment_input: move_distance_increment_input.set_value_no_signal(value)
+	if move_distance_increment_slider: move_distance_increment_slider.set_value_no_signal(value)
+
 func _refresh_road_panel() -> void:
 	if road_editor == null: return
 	if curve_straight_btn: curve_straight_btn.set_pressed_no_signal(road_editor.curve_kind == 0)
 	if curve_cubic_btn: curve_cubic_btn.set_pressed_no_signal(road_editor.curve_kind == 1)
 	if curve_quad_btn: curve_quad_btn.set_pressed_no_signal(road_editor.curve_kind == 2)
+	if curve_arc_btn: curve_arc_btn.set_pressed_no_signal(road_editor.curve_kind == 3)
 	if snap_node_check: snap_node_check.set_pressed_no_signal(road_editor.snap_nodes_enabled)
+	if snap_road_check: snap_road_check.set_pressed_no_signal(road_editor.snap_roads_enabled)
 	if snap_angle_check: snap_angle_check.set_pressed_no_signal(road_editor.angle_snap_enabled)
+	if snap_parent_angle_check: snap_parent_angle_check.set_pressed_no_signal(road_editor.angle_snap_relative_to_parent)
+	if snap_grid_check: snap_grid_check.set_pressed_no_signal(road_editor.grid_snap_enabled)
+	if snap_trajectory_check: snap_trajectory_check.set_pressed_no_signal(road_editor.trajectory_snap_enabled)
 	if snap_curve_check: snap_curve_check.set_pressed_no_signal(road_editor.curve_snap_enabled)
 	if snap_tangent_check: snap_tangent_check.set_pressed_no_signal(road_editor.tangent_snap_enabled)
+	if snap_distance_check: snap_distance_check.set_pressed_no_signal(road_editor.distance_snap_enabled)
+	if angle_snap_step_input: angle_snap_step_input.set_value_no_signal(road_editor.angle_snap_step_deg)
+	if grid_snap_size_input: grid_snap_size_input.set_value_no_signal(road_editor.grid_snap_size)
+	if distance_snap_increment_input: distance_snap_increment_input.set_value_no_signal(road_editor.distance_snap_increment)
+	if distance_snap_increment_slider: distance_snap_increment_slider.set_value_no_signal(road_editor.distance_snap_increment)
+	if trajectory_reach_input: trajectory_reach_input.set_value_no_signal(road_editor.trajectory_snap_reach_m)
+	if trajectory_reach_slider: trajectory_reach_slider.set_value_no_signal(road_editor.trajectory_snap_reach_m)
 	if auto_intersect_check: auto_intersect_check.set_pressed_no_signal(road_editor.auto_intersect_enabled)
 
 func _refresh_select_panel() -> void:
@@ -901,6 +1093,15 @@ func _refresh_select_panel() -> void:
 		if node_count > 0: parts.append("%d node%s" % [node_count, "s" if node_count != 1 else ""])
 		if seg_count > 0: parts.append("%d segment%s" % [seg_count, "s" if seg_count != 1 else ""])
 		select_info_label.text = "Selected: " + ", ".join(parts)
+	if move_angle_check: move_angle_check.set_pressed_no_signal(select_editor.move_angle_snap_enabled)
+	if move_tangent_check: move_tangent_check.set_pressed_no_signal(select_editor.move_tangent_snap_enabled)
+	if move_trajectory_check: move_trajectory_check.set_pressed_no_signal(select_editor.move_trajectory_snap_enabled)
+	if move_grid_check: move_grid_check.set_pressed_no_signal(select_editor.move_grid_snap_enabled)
+	if move_distance_check: move_distance_check.set_pressed_no_signal(select_editor.move_distance_snap_enabled)
+	if move_angle_step_input: move_angle_step_input.set_value_no_signal(select_editor.move_angle_snap_step_deg)
+	if move_grid_size_input: move_grid_size_input.set_value_no_signal(select_editor.move_grid_snap_size)
+	if move_distance_increment_input: move_distance_increment_input.set_value_no_signal(select_editor.move_distance_snap_increment)
+	if move_distance_increment_slider: move_distance_increment_slider.set_value_no_signal(select_editor.move_distance_snap_increment)
 
 func _process(_delta: float) -> void:
 	var profile_started := PerformanceMonitor.begin_scope("Godot/editor_ui._process")

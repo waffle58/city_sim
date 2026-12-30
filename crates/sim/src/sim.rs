@@ -752,6 +752,19 @@ impl Sim {
         self.sync_roads_terrain();
         Ok(ids)
     }
+    pub fn add_road_segment_arc_auto(
+        &mut self, a: u32, b: u32, profile_id: u32, through: [f32; 2],
+    ) -> Result<Vec<u32>, String> {
+        let start = self.roads.get_node(a).ok_or_else(|| format!("unknown node {}", a))?.pos;
+        let end = self.roads.get_node(b).ok_or_else(|| format!("unknown node {}", b))?.pos;
+        let curve = crate::roads::Roads::circular_arc_curve(start, end, through)
+            .ok_or_else(|| "arc control point must form a non-degenerate circle".to_string())?;
+        let ids = self.roads.add_segment_auto(
+            a, b, profile_id, Some(curve), crate::roads::ElevationMode::Follow,
+        )?;
+        self.sync_roads_terrain();
+        Ok(ids)
+    }
     /// Add a cubic-Bézier curved segment. Same sync contract as `add_road_segment`.
     pub fn add_road_segment_curved(
         &mut self,
@@ -923,6 +936,13 @@ impl Sim {
         self.sync_roads_terrain();
         Ok(id)
     }
+    pub fn add_road_segment_arc(
+        &mut self, a: u32, b: u32, profile_id: u32, through: [f32; 2],
+    ) -> Result<u32, String> {
+        let id = self.roads.add_arc_segment(a, b, profile_id, through)?;
+        self.sync_roads_terrain();
+        Ok(id)
+    }
     fn interpolate_route_position(&self, i: usize) -> [f32; 2] {
         let route = &self.civ_route[i];
         let p = route.progress;
@@ -971,6 +991,20 @@ impl Sim {
     pub fn drag_road_segment_to(&mut self, seg_id: u32, t0: f32, new_pos: [f32; 2]) -> bool {
         if !self.roads.drag_straight_segment_to(seg_id, t0, new_pos) { return false; }
         for r in &mut self.civ_route { *r = CivRoute::default(); }
+        self.sync_roads_terrain();
+        true
+    }
+
+    pub fn set_road_segment_curve_control(
+        &mut self,
+        seg_id: u32,
+        control_index: usize,
+        position: [f32; 2],
+    ) -> bool {
+        if !self.roads.set_segment_curve_control(seg_id, control_index, position) {
+            return false;
+        }
+        for route in &mut self.civ_route { *route = CivRoute::default(); }
         self.sync_roads_terrain();
         true
     }

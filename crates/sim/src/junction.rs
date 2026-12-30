@@ -448,6 +448,7 @@ mod boundary_tests {
                 assert!(min_w>=expected*0.85 && max_w<=expected*1.15,
                     "{label} corner {ci}: curb width drifted at apex: min={min_w:.4} max={max_w:.4} expected={expected:.4}");
             }
+
         };
 
         let mut cross=Roads::default();
@@ -480,6 +481,40 @@ mod boundary_tests {
         let seg_e_trim=fork.junction_sidewalk_trim_distance(hub,seg_e,0).unwrap();
         assert!(corners.iter().any(|corner|(corner.curb_start_v-seg_e_trim).abs()<1e-3 || (corner.curb_end_v-seg_e_trim).abs()<1e-3),
             "shallow fork curb_start_v/curb_end_v must align with sidewalk trim distance");
+    }
+
+    #[test]
+    fn mixed_curb_profiles_keep_junction_corners_and_surface_regions() {
+        let mut roads = Roads::default();
+        let mut alternate = roads.get_profile(0).unwrap().clone();
+        alternate.name = "Raised concrete curb".into();
+        alternate.surface = "concrete".into();
+        alternate.curb_height = 0.3;
+        alternate.curb_width = 0.24;
+        let alternate_id = roads.add_profile(alternate).unwrap();
+
+        let center = roads.add_node([0.0, 0.0]);
+        let targets = [[40.0, 0.0], [0.0, 40.0], [-40.0, 0.0], [0.0, -40.0]];
+        for (index, target) in targets.into_iter().enumerate() {
+            let node = roads.add_node(target);
+            roads.add_segment(center, node, if index % 2 == 0 { 0 } else { alternate_id }).unwrap();
+        }
+
+        let terrain = Terrain::default_world();
+        let corners = roads.junction_corners(center, &terrain).unwrap();
+        assert_eq!(corners.len(), 4);
+        assert!(corners.iter().any(|corner| {
+            (corner.curb_height - 0.15).abs() < 1e-4
+                && (corner.curb_height_end - 0.3).abs() < 1e-4
+        }));
+        assert!(corners.iter().all(|corner| {
+            corner.curb_inner.iter().flatten().all(|value| value.is_finite())
+                && corner.walk_inner.iter().flatten().all(|value| value.is_finite())
+        }));
+
+        let triangles = roads.junction_triangles(center, &terrain).unwrap();
+        assert!(triangles.iter().any(|triangle| triangle.surface == "asphalt"));
+        assert!(triangles.iter().any(|triangle| triangle.surface == "concrete"));
     }
 }
 
@@ -649,8 +684,6 @@ pub fn junction_triangles(&self,node_id:u32,terrain:&Terrain)->Option<Vec<Juncti
    let a=&arms[i];let b=&arms[(i+1)%arms.len()];
    let pa=self.get_segment(a.seg).and_then(|s|self.get_profile(s.profile_id))?;
    let pb=self.get_segment(b.seg).and_then(|s|self.get_profile(s.profile_id))?;
-   // Do not conceal incompatible curb profiles by taking their maximum.
-   if (pa.curb_height-pb.curb_height).abs()>0.02 || (pa.curb_width-pb.curb_width).abs()>0.02{return None;}
    if a.walk_plus.1-a.walk_plus.0<=1e-3||b.walk_minus.1-b.walk_minus.0<=1e-3{continue;}
    let a_shifted=a.walk_plus_trim>a.trim+1e-4;
    let b_shifted=b.walk_minus_trim>b.trim+1e-4;

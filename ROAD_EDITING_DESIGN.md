@@ -1,6 +1,6 @@
 # Road Editing Research and Interaction Specification
 
-Status: design proposal for City Sim; no editor or geometry implementation is included in this document.
+Status: interaction specification with an active implementation. The editor supports independent road and move snapping, gentle tangent and distance assists, outward road-end trajectory rays with an adjustable 30-500 m reach (220 m default), bounded grid/spacing guides, camera-facing live measurements, profile-width placement ghosts, circular arcs, and selected-curve control handles. Two-arm bend markings now use trimmed approach mouths and curved solid/dashed connectors. Undo/redo and elevation-aware intersections remain future work.
 
 ## Purpose
 
@@ -83,7 +83,7 @@ This section is based on the repository state reviewed for this PR.
 
 - Road nodes have persistent IDs and 2D positions.
 - Road segments refer to endpoint node IDs and a road-type index.
-- Existing curve data supports straight segments (no curve value), quadratic Bézier curves (one control point), and cubic Bézier curves (two control points).
+- Existing curve data supports straight segments (no curve value), quadratic Bézier curves (one control point), cubic Bézier curves (two control points), and circular arcs (signed sweep angle).
 - Segment samples, cumulative sample distances, tangents, and total length are baked derived data; the sample arrays are skipped during serialization and rebuilt.
 - The simulation owns road geometry and exposes road operations through the bridge. Godot is responsible for editor interaction and presentation.
 - Moving nodes updates connected curve control points and rebakes road geometry.
@@ -91,18 +91,19 @@ This section is based on the repository state reviewed for this PR.
 
 ### Current editor interaction
 
-- Select mode supports click selection, Shift-click multi-selection, node dragging, and dragging a single segment to bend it.
+- Select mode supports click selection, Shift-click multi-selection, node dragging, dragging a single segment to bend it, selected-curve control handles with dotted construction guides, and independent snapping controls while moving nodes or handles.
 - Shift+right-click splits a segment.
 - Plain right-click clears selection.
-- Road mode supports road-chain construction and plain right-click cancellation.
+- Road mode supports road-chain construction, straight/quadratic/cubic/arc placement, separate node and road snaps, global and parent-relative angle snaps, gentle outward parent-tangent bias, endpoint-tangent curve alignment, grid and distance increments, projected trajectories from outward road-end tangents, live length/heading and arc-radius measurements, and translucent preview/grid/spacing aids. Distance rulers use thick dark-blue ribbons and labels that billboard toward the camera.
+- Two-arm bends trim approach markings to the road mouths and bridge them with curved solid and phase-continuous dashed lines, keeping the markings within the junction roadway boundary.
+- Mixed-profile junctions retain curb corners across different curb widths/heights, and junction surface triangles continue to use each approach's material key.
+- The Graphics panel, editor context panel, world actions, and performance HUD use separate viewport corners; the editor tools panel forwards wheel scrolling to its scroll container.
 - The camera starts orbiting only after a right-button drag crosses a movement threshold; stationary right-click is reserved for editor actions.
 - Escape also clears/cancels the relevant editor state.
 
 ### Gaps relevant to future design
 
 - Existing simple drag behavior is provisional and has been reported as awkward, especially near endpoints.
-- There is no separate complex-edit workflow that selects a road without moving it and then exposes its curve handles.
-- Existing curve controls are stored as segment data, but a complete user-facing handle manipulation workflow is not implemented.
 - Intersection and auto-intersection behavior needs stronger reliability and a clearer preview/commit contract.
 - There is no established transaction/undo system for road edits.
 
@@ -155,7 +156,7 @@ For existing curve types:
 - Straight: no curve handle until the user explicitly converts it to a curve or uses the simple-drag workflow.
 - Quadratic: one control handle.
 - Cubic: two control handles.
-- Circular arc: deferred until the arc is supported by all geometry operations; expose a radius/side handle rather than pretending it is a Bézier control point.
+- Circular arc: expose one on-arc handle; dragging it recalculates the signed sweep while preserving both endpoints.
 
 ### 4. Nodes, endpoints, snapping, and topology
 
@@ -199,7 +200,7 @@ The baked centerline remains a useful shared result for rendering, distance-base
 - Intersection detection and splitting.
 - Serialization and rebuilding of derived samples.
 
-Do not add circular arcs until these operations can be extended consistently. Do not make a new curve type rendering-only.
+New curve types must participate in each shared operation above. Circular arcs now use the same evaluator for baking, tangent queries, intersection splitting, and serialization; do not make a curve type rendering-only.
 
 ## Recommended decisions
 
@@ -224,7 +225,7 @@ Do not add circular arcs until these operations can be extended consistently. Do
 
 ## Scope and validation
 
-This PR is documentation/research only. It does not change road geometry, editor behavior, serialization, or runtime input.
+This document records the interaction design and current implementation constraints; code changes are validated in the owning Rust and Godot test/smoke workflows.
 
 Review checklist for the next implementation PR:
 - Existing straight, quadratic, and cubic behavior is inventoried before refactoring.
