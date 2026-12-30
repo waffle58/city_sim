@@ -50,7 +50,7 @@ The shared shader also exposes an optional grayscale wear-mask texture and wear 
 
 ## Sidewalk and curb material sharing
 
-Sidewalk tops and curb/shoulder concrete use the same concrete ShaderMaterial resource and source maps. The sidewalk top remains a separate geometry batch, but not a separate texture/material set. Both use the 2 m × 2 m source scale. Sidewalk UV axes are rotated relative to the curb/shoulder UVs so the texture's horizontal brushed lines run across the sidewalk width, perpendicular to the direction of travel; curb and shoulder strokes follow the road. Sidewalk expansion-joint geometry is currently disabled and intentionally omitted; it will return as a separate future feature with a dedicated joint texture or authored geometry. Vertical sidewalk end caps remain solid neutral because world-XZ projection is unsuitable for vertical faces.
+Sidewalk tops and curb/shoulder concrete use the same concrete ShaderMaterial resource and source maps. The sidewalk top remains a separate geometry batch, but not a separate texture/material set. Both use the 2 m × 2 m source scale. Sidewalk UV axes are rotated relative to the curb/shoulder UVs so the texture's horizontal brushed lines run across the sidewalk width, perpendicular to the direction of travel; curb and shoulder strokes follow the road. Generated sidewalk expansion joints use a 1.5 m physical spacing on straight approaches and curved intersection returns; they remain in the concrete sidewalk batch with road-aligned metric UVs, not in the asphalt batch. Vertical sidewalk end caps remain solid neutral because world-XZ projection is unsuitable for vertical faces.
 
 ## Sidewalk lighting isolation (PR 63)
 

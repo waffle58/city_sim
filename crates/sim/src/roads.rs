@@ -4,6 +4,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use crate::terrain::Terrain;
 
+const MAX_CROSS_SECTION_MITER: f32 = 1.08;
+
 const ROAD_SPATIAL_CELL_SIZE: f32 = 32.0;
 // Straight roads are stored as two endpoints. Add intermediate index samples so
 // long segments remain discoverable away from their endpoints.
@@ -1134,7 +1136,9 @@ impl Roads {
         let length=(mx*mx+my*my).sqrt();
         let left=if length>1e-5{[mx/length,my/length]}else{[-tangent[1],tangent[0]]};
         let dot=(left[0]*-tangent[1]+left[1]*tangent[0]).abs();
-        let scale=if dot>0.35{(1.0/dot).min(2.0)}else{1.0};
+        // Keep every lateral surface on the same bounded frame. A larger
+        // road miter than curb/sidewalk miter exposes the road edge past them.
+        let scale=if dot>0.35{(1.0/dot).min(MAX_CROSS_SECTION_MITER)}else{1.0};
         (center,tangent,left,scale)
     }
 

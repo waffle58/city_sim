@@ -4,7 +4,7 @@ use crate::terrain::Terrain;
 
 const CORNER_RADIUS: f32 = 3.0;
 const MAX_TRIM_SHARE: f32 = 0.55;
-const BEND_MIN_DEGREES: f32 = 0.25;
+const BEND_MIN_DEGREES: f32 = 0.005;
 const CORNER_STEPS: usize = 32;
 const LANE_STEPS: usize = 12;
 type P = [f32; 2];
@@ -257,10 +257,21 @@ mod boundary_tests {
         roads.add_segment(bend,east,0).unwrap();
         assert!(roads.junction_outline(bend).is_some(),"a visible shallow bend needs a shared patch");
 
+        let mut small_bend=Roads::default();
+        let west=small_bend.add_node([-30.0,0.0]);
+        let bend=small_bend.add_node([0.0,0.0]);
+        let angle=0.1f32.to_radians();
+        let east=small_bend.add_node([30.0*angle.cos(),30.0*angle.sin()]);
+        small_bend.add_segment(west,bend,0).unwrap();
+        small_bend.add_segment(bend,east,0).unwrap();
+        assert!(small_bend.junction_outline(bend).is_some(),
+            "a 0.1 degree bend still needs a gap-filling patch");
+        assert!(small_bend.is_two_arm_bend(bend));
+
         let mut almost_straight=Roads::default();
         let west=almost_straight.add_node([-30.0,0.0]);
         let bend=almost_straight.add_node([0.0,0.0]);
-        let angle=0.1f32.to_radians();
+        let angle=0.001f32.to_radians();
         let east=almost_straight.add_node([30.0*angle.cos(),30.0*angle.sin()]);
         almost_straight.add_segment(west,bend,0).unwrap();
         almost_straight.add_segment(bend,east,0).unwrap();
@@ -473,21 +484,27 @@ mod boundary_tests {
 }
 
 impl Roads{
- /// True for a two-arm bend that receives a small shared surface patch rather
- /// than a branch intersection. The bridge keeps its road markings continuous
- /// through this narrow bend class.
- pub fn is_shallow_two_arm_bend(&self,node_id:u32)->bool{
+ fn two_arm_bend_angle_degrees(&self,node_id:u32)->Option<f32>{
   let neighbors=self.neighbors(node_id);
-  if neighbors.len()!=2{return false;}
+  if neighbors.len()!=2{return None;}
   let mut directions=Vec::with_capacity(2);
   for (_,segment_id) in neighbors{
-   let Some(segment)=self.get_segment(segment_id)else{return false;};
+   let segment=self.get_segment(segment_id)?;
    let at_a=segment.a==node_id;
    let (_,tangent)=self.centerline_at(segment_id,if at_a{0.0}else{segment.length});
    directions.push(if at_a{tangent}else{mul(tangent,-1.0)});
   }
-  let angle=(-dot(directions[0],directions[1])).clamp(-1.0,1.0).acos().to_degrees();
-  angle>=BEND_MIN_DEGREES&&angle<5.0
+  Some(cross(directions[0],directions[1]).abs()
+   .atan2(-dot(directions[0],directions[1])).to_degrees())
+ }
+ /// True when a two-arm connection needs a shared bend surface.
+ pub fn is_two_arm_bend(&self,node_id:u32)->bool{
+  self.two_arm_bend_angle_degrees(node_id).is_some_and(|angle|angle>=BEND_MIN_DEGREES)
+ }
+ /// True for a shallow two-arm bend handled as a continuous road rather than
+ /// a branch intersection.
+ pub fn is_shallow_two_arm_bend(&self,node_id:u32)->bool{
+  self.two_arm_bend_angle_degrees(node_id).is_some_and(|angle|angle>=BEND_MIN_DEGREES&&angle<5.0)
  }
 
  fn solve_junction(&self,node_id:u32,terrain:Option<&Terrain>)->Option<(Vec<Arm>,f32)>{
@@ -512,7 +529,8 @@ impl Roads{
   }
   arms.sort_by(|a,b|a.dir[1].atan2(a.dir[0]).total_cmp(&b.dir[1].atan2(b.dir[0])));
   if arms.len()==2{
-   let angle=(-dot(arms[0].dir,arms[1].dir)).clamp(-1.0,1.0).acos().to_degrees();
+   let angle=cross(arms[0].dir,arms[1].dir).abs()
+    .atan2(-dot(arms[0].dir,arms[1].dir)).to_degrees();
    if angle<BEND_MIN_DEGREES{return None;}
   }
   let mut reaches=vec![0.0f32;arms.len()];
