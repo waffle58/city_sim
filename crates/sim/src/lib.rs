@@ -1,35 +1,33 @@
 //crates/sim/src
+mod junction;
+mod names;
+mod pathfinding;
 pub mod profiling;
 mod random;
+mod roads;
 mod save;
 mod sim;
-mod tunables;
-mod names;
-mod terrain;
-mod junction;
-mod roads;
 mod spatial;
-mod pathfinding;
 pub mod sun_field;
+mod terrain;
+mod tunables;
 
-pub use self::random::stable_random;
-pub use self::profiling::{drain_profile_samples, ProfileSample, ProfileScope};
-pub use self::sim::{
-    Civ,
-    DeadCiv, 
-    InspectView, 
-    Site,
-    PopStats,
-    EVENT_SPAWN_AT_NODE,
-    EVENT_SPAWN_AT_NODE_END,
-    Sim
-};
-pub use self::terrain::{Terrain, TerrainSource, EditSource, CellEdit, TerrainEditBatch, ChunkMesh};
 pub use self::junction::{JunctionCorner, LaneConnection, Turn};
-pub use self::roads::{RoadNode, RoadSegment, RoadProfile, RoadSideCrossSection, RoadDirection, CurveType, ElevationMode, Roads, TerrainRequest, JunctionTriangle};
-pub use self::spatial::SpatialGrid;
 pub use self::pathfinding::{find_path, segment_cost};
+pub use self::profiling::{drain_profile_samples, ProfileSample, ProfileScope};
+pub use self::random::stable_random;
+pub use self::roads::{
+    CurveType, ElevationMode, JunctionTriangle, RoadDirection, RoadNode, RoadProfile, RoadSegment,
+    RoadSideCrossSection, Roads, TerrainRequest,
+};
+pub use self::sim::{
+    Civ, DeadCiv, InspectView, PopStats, Sim, Site, EVENT_SPAWN_AT_NODE, EVENT_SPAWN_AT_NODE_END,
+};
+pub use self::spatial::SpatialGrid;
 pub use self::sun_field::{SunField, SunFieldError};
+pub use self::terrain::{
+    CellEdit, ChunkMesh, EditSource, Terrain, TerrainEditBatch, TerrainSource,
+};
 pub use self::tunables::Tunables;
 
 pub const TICKS_PER_SECOND: f64 = 20.0;
@@ -43,8 +41,10 @@ pub const TERRAIN_CHUNK_CELLS: u32 = 16;
 #[cfg(test)]
 mod tests {
     fn events_sim(seed: u64) -> Sim {
-        let mut t = Tunables::default();
-        t.sim_events_enabled = 1;
+        let t = Tunables {
+            sim_events_enabled: 1,
+            ..Tunables::default()
+        };
         Sim::new_with_tunables(seed, t)
     }
     use super::*;
@@ -70,11 +70,7 @@ mod tests {
             s.tick();
         }
         assert!(s.food <= 0, "food should be exhausted, got {}", s.food);
-        assert!(
-            s.civs() <= 20,
-            "grew past food budget: {}",
-            s.civs()
-        );
+        assert!(s.civs() <= 20, "grew past food budget: {}", s.civs());
     }
 
     #[test]
@@ -97,8 +93,10 @@ mod tests {
     #[test]
     fn route_is_assigned_when_near_roads() {
         use crate::tunables::Tunables;
-        let mut t = Tunables::default();
-        t.sim_events_enabled = 1;
+        let t = Tunables {
+            sim_events_enabled: 1,
+            ..Tunables::default()
+        };
         let mut sim = Sim::new_with_tunables(7, t);
         let n0 = sim.add_road_node([0.0, 0.0]);
         let n1 = sim.add_road_node([50.0, 0.0]);
@@ -111,7 +109,9 @@ mod tests {
         assert!(!sim.civ_route[idx].positions.is_empty(), "route assigned");
         assert!(sim.civ_route[idx].positions.len() >= 2);
         // Tick a bit, invariants hold
-        for _ in 0..200 { sim.tick(); }
+        for _ in 0..200 {
+            sim.tick();
+        }
         sim.check_invariants();
     }
     #[test]
@@ -125,7 +125,10 @@ mod tests {
             }
         }
         s.check_invariants();
-        assert!(s.dead_civs() > 0, "test needs at least one death to mean anything");
+        assert!(
+            s.dead_civs() > 0,
+            "test needs at least one death to mean anything"
+        );
     }
 
     #[test]
@@ -186,8 +189,6 @@ mod tests {
     }
     #[test]
     fn columns_stay_aligned_after_deaths() {
-        let mut t = Tunables::default();
-        t.sim_events_enabled = 1;
         let mut s = events_sim(7);
         s.add_food(10_000);
         for _ in 0..2000 {

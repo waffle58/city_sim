@@ -1,11 +1,10 @@
-use crate::random::stable_random;
 use crate::names;
-use crate::terrain::{EditSource, Terrain};
+use crate::random::stable_random;
 use crate::roads::Roads;
+use crate::terrain::{EditSource, Terrain};
 //use crate::terrain::Terrain;
-use serde::{Deserialize, Serialize};
 use crate::tunables::Tunables;
-
+use serde::{Deserialize, Serialize};
 
 const EQ_STEP: f32 = 0.02;
 const EVENT_INITIAL_EQ: u64 = 3;
@@ -46,7 +45,7 @@ pub struct Sim {
     pub civ_native_born: Vec<bool>,
     pub civ_aptitude: Vec<f32>,
     pub civ_female: Vec<bool>,
-    pub civ_surname_from: Vec<u32>, 
+    pub civ_surname_from: Vec<u32>,
     pub civ_pos: Vec<[f32; 2]>,
     pub civ_base_eq: Vec<f32>,
     pub civ_household: Vec<u32>,
@@ -58,7 +57,7 @@ pub struct Sim {
     pub(crate) next_growth_tick: u64,
     pub(crate) next_death_tick: u64,
     pub civ_target: Vec<[f32; 2]>,
-    #[serde(skip)] 
+    #[serde(skip)]
     pub civ_route: Vec<CivRoute>,
     pub dead_civ_ids: Vec<u32>,
     pub dead_civ_eq: Vec<f32>,
@@ -73,16 +72,18 @@ pub struct Sim {
 pub struct Site {
     pub id: u32,
     pub pos: [f32; 2],
-    pub kind: u8,   // 0=residential, 1=commercial, 2=industrial, 3=service
+    pub kind: u8, // 0=residential, 1=commercial, 2=industrial, 3=service
 }
-
 
 fn quantize_eq(x: f32) -> f32 {
     (x * 100.0).round() / 100.0
 }
 fn triangular(u: f32, mode: f32) -> f32 {
-    if u < mode { (u * mode).sqrt() }
-    else { 1.0 - ((1.0 - u) * (1.0 - mode)).sqrt() }
+    if u < mode {
+        (u * mode).sqrt()
+    } else {
+        1.0 - ((1.0 - u) * (1.0 - mode)).sqrt()
+    }
 }
 
 fn derive_gender(id: u32, seed: u64) -> bool {
@@ -90,12 +91,17 @@ fn derive_gender(id: u32, seed: u64) -> bool {
 }
 
 fn derive_given(id: u32, female: bool, seed: u64) -> &'static str {
-    let list = if female { names::GIVEN_FEMALE } else { names::GIVEN_MALE };
+    let list = if female {
+        names::GIVEN_FEMALE
+    } else {
+        names::GIVEN_MALE
+    };
     list[(stable_random(id as u64, EVENT_GIVEN_NAME, seed) as usize) % list.len()]
 }
 
 fn derive_surname(id: u32, seed: u64) -> &'static str {
-    names::SURNAMES[(stable_random(id as u64, EVENT_SURNAME, seed) as usize) % names::SURNAMES.len()]
+    names::SURNAMES
+        [(stable_random(id as u64, EVENT_SURNAME, seed) as usize) % names::SURNAMES.len()]
 }
 
 impl Sim {
@@ -104,113 +110,112 @@ impl Sim {
     }
 
     pub fn new_with_tunables(world_seed: u64, tunables: Tunables) -> Self {
+        let terrain = Terrain::default_world();
 
-    let terrain = Terrain::default_world();
-
-    let mut roads = Roads::default();
-    {
-        let ext = terrain.extent();
-        let road_y = ext[1] + (ext[3] - ext[1]) * 0.1;
-        let entry = roads.add_node([ext[0] + 20.0, road_y]);
-        let exit  = roads.add_node([ext[2] - 20.0, road_y]);
-        let _ = roads.add_segment(entry, exit, 0);
-    }
-
-    let mut sim = Sim {
-        world_seed,
-        tick_count: 0,
-        food: tunables.starting_food,
-        population_cap: tunables.default_cap,
-        civ_ids: Vec::new(),
-        civ_eq: Vec::new(),
-        civ_native_born: Vec::new(),
-        civ_aptitude: Vec::new(),
-        civ_female: Vec::new(),
-        civ_surname_from: Vec::new(),
-        civ_base_eq: Vec::new(),
-        next_civ_id: 0,
-        next_growth_tick: 0,
-        next_death_tick: 0,
-        dead_civ_ids: Vec::new(),
-        dead_civ_eq: Vec::new(),
-        dead_civ_death_tick: Vec::new(),
-        total_deaths: 0,
-        civ_household: Vec::new(),
-        civ_pos: Vec::new(),
-        household_ids: Vec::new(),
-        household_member_starts: vec![0],
-        household_member_ids: Vec::new(),
-        civ_target: Vec::new(),
-        civ_route: Vec::new(),
-        next_household_id: 0,
-        next_couple_tick: 0,
-        sites: Vec::new(),
-        next_site_id: 0,
-        terrain,
-        roads,
-        tunables,
-    };
-    /*let site_specs: [(f32, f32, u8); 10] = [
-        (-60.0, -60.0, 0), (-60.0,  60.0, 0),
-        ( 60.0, -60.0, 0), ( 60.0,  60.0, 0),
-        (-40.0,   0.0, 1), (  0.0, -40.0, 1), ( 40.0,   0.0, 1),
-        (  0.0,  40.0, 2), (-80.0,   0.0, 2),
-        ( 80.0,   0.0, 3),
-    ];*/
-    for _ in 0..sim.tunables.starting_citizens {
-        if sim.spawn_civ(false).is_none() {
-            break;
+        let mut roads = Roads::default();
+        {
+            let ext = terrain.extent();
+            let road_y = ext[1] + (ext[3] - ext[1]) * 0.1;
+            let entry = roads.add_node([ext[0] + 20.0, road_y]);
+            let exit = roads.add_node([ext[2] - 20.0, road_y]);
+            let _ = roads.add_segment(entry, exit, 0);
         }
-    }
-    /*for (x, y, kind) in site_specs {
-        sim.sites.push(Site { id: sim.next_site_id, pos: [x, y], kind });
-        sim.next_site_id += 1;
-    }*/
-    sim.next_growth_tick = sim.tick_count + sim.roll_growth_interval(sim.tick_count);
-    sim.next_death_tick = sim.tick_count + sim.roll_death_interval(sim.tick_count);
-    sim.next_couple_tick = sim.tick_count + sim.roll_couple_interval(sim.tick_count);
-    sim.bulk_form_couples(sim.tunables.initial_couple_percent);
-    sim
+
+        let mut sim = Sim {
+            world_seed,
+            tick_count: 0,
+            food: tunables.starting_food,
+            population_cap: tunables.default_cap,
+            civ_ids: Vec::new(),
+            civ_eq: Vec::new(),
+            civ_native_born: Vec::new(),
+            civ_aptitude: Vec::new(),
+            civ_female: Vec::new(),
+            civ_surname_from: Vec::new(),
+            civ_base_eq: Vec::new(),
+            next_civ_id: 0,
+            next_growth_tick: 0,
+            next_death_tick: 0,
+            dead_civ_ids: Vec::new(),
+            dead_civ_eq: Vec::new(),
+            dead_civ_death_tick: Vec::new(),
+            total_deaths: 0,
+            civ_household: Vec::new(),
+            civ_pos: Vec::new(),
+            household_ids: Vec::new(),
+            household_member_starts: vec![0],
+            household_member_ids: Vec::new(),
+            civ_target: Vec::new(),
+            civ_route: Vec::new(),
+            next_household_id: 0,
+            next_couple_tick: 0,
+            sites: Vec::new(),
+            next_site_id: 0,
+            terrain,
+            roads,
+            tunables,
+        };
+        /*let site_specs: [(f32, f32, u8); 10] = [
+            (-60.0, -60.0, 0), (-60.0,  60.0, 0),
+            ( 60.0, -60.0, 0), ( 60.0,  60.0, 0),
+            (-40.0,   0.0, 1), (  0.0, -40.0, 1), ( 40.0,   0.0, 1),
+            (  0.0,  40.0, 2), (-80.0,   0.0, 2),
+            ( 80.0,   0.0, 3),
+        ];*/
+        for _ in 0..sim.tunables.starting_citizens {
+            if sim.spawn_civ(false).is_none() {
+                break;
+            }
+        }
+        /*for (x, y, kind) in site_specs {
+            sim.sites.push(Site { id: sim.next_site_id, pos: [x, y], kind });
+            sim.next_site_id += 1;
+        }*/
+        sim.next_growth_tick = sim.tick_count + sim.roll_growth_interval(sim.tick_count);
+        sim.next_death_tick = sim.tick_count + sim.roll_death_interval(sim.tick_count);
+        sim.next_couple_tick = sim.tick_count + sim.roll_couple_interval(sim.tick_count);
+        sim.bulk_form_couples(sim.tunables.initial_couple_percent);
+        sim
     }
 
     pub fn spawn_civ(&mut self, is_native: bool) -> Option<u32> {
-    if self.next_civ_id > MAX_CIV_ID {
-        return None;
-    }
-    let id = self.next_civ_id;
-    self.next_civ_id += 1;
+        if self.next_civ_id > MAX_CIV_ID {
+            return None;
+        }
+        let id = self.next_civ_id;
+        self.next_civ_id += 1;
 
-    // EQ floor 0.10; mode 0.35
-    let r_eq = stable_random(id as u64, EVENT_INITIAL_EQ, self.world_seed);
-    let raw_eq = (r_eq % 100) as f32 / 100.0;
-    let eq = 0.10 + triangular(raw_eq, 0.35) * 0.90;
+        // EQ floor 0.10; mode 0.35
+        let r_eq = stable_random(id as u64, EVENT_INITIAL_EQ, self.world_seed);
+        let raw_eq = (r_eq % 100) as f32 / 100.0;
+        let eq = 0.10 + triangular(raw_eq, 0.35) * 0.90;
 
-    // Aptitude mode 0.5
-    let r_apt = stable_random(id as u64, EVENT_INITIAL_APTITUDE, self.world_seed);
-    let raw_apt = (r_apt % 100) as f32 / 100.0;
-    let aptitude = quantize_eq(triangular(raw_apt, 0.5));
+        // Aptitude mode 0.5
+        let r_apt = stable_random(id as u64, EVENT_INITIAL_APTITUDE, self.world_seed);
+        let raw_apt = (r_apt % 100) as f32 / 100.0;
+        let aptitude = quantize_eq(triangular(raw_apt, 0.5));
 
-    let eq_final = quantize_eq(eq);
-    self.civ_eq.push(eq_final);
-    self.civ_base_eq.push(eq_final);
+        let eq_final = quantize_eq(eq);
+        self.civ_eq.push(eq_final);
+        self.civ_base_eq.push(eq_final);
 
-    let female = derive_gender(id, self.world_seed);
+        let female = derive_gender(id, self.world_seed);
 
-    self.civ_ids.push(id);
-    self.civ_native_born.push(is_native);
-    self.civ_aptitude.push(aptitude);
-    self.civ_female.push(female);
-    let r_x = stable_random(id as u64, EVENT_INITIAL_POS_X, self.world_seed);
-    let r_y = stable_random(id as u64, EVENT_INITIAL_POS_Y, self.world_seed);
-    let px = (r_x % 20000) as f32 / 100.0 - 100.0;
-    let py = (r_y % 20000) as f32 / 100.0 - 100.0;
-    self.civ_pos.push([px, py]);
-    self.civ_target.push([px, py]);
-    self.civ_route.push(CivRoute::default());
-    self.civ_surname_from.push(id);
-    let h_id = self.create_household(id);
-    self.civ_household.push(h_id);
-    Some(id)
+        self.civ_ids.push(id);
+        self.civ_native_born.push(is_native);
+        self.civ_aptitude.push(aptitude);
+        self.civ_female.push(female);
+        let r_x = stable_random(id as u64, EVENT_INITIAL_POS_X, self.world_seed);
+        let r_y = stable_random(id as u64, EVENT_INITIAL_POS_Y, self.world_seed);
+        let px = (r_x % 20000) as f32 / 100.0 - 100.0;
+        let py = (r_y % 20000) as f32 / 100.0 - 100.0;
+        self.civ_pos.push([px, py]);
+        self.civ_target.push([px, py]);
+        self.civ_route.push(CivRoute::default());
+        self.civ_surname_from.push(id);
+        let h_id = self.create_household(id);
+        self.civ_household.push(h_id);
+        Some(id)
     }
     fn kill_civ(&mut self, idx: usize) {
         let civ_id = self.civ_ids[idx];
@@ -284,7 +289,7 @@ impl Sim {
         }
     }
     pub fn civ_count(&self) -> u32 {
-    self.civ_ids.len() as u32
+        self.civ_ids.len() as u32
     }
     fn cull_dead(&mut self) {
         let cap = self.tunables.max_dead_retained as usize;
@@ -297,15 +302,18 @@ impl Sim {
         self.dead_civ_death_tick.drain(0..trim);
     }
     fn create_household(&mut self, civ_id: u32) -> u32 {
-    let h_id = self.next_household_id;
-    self.next_household_id += 1;
-    self.household_ids.push(h_id);
-    self.household_member_ids.push(civ_id);
-    self.household_member_starts.push(self.household_member_ids.len() as u32);
-    h_id
+        let h_id = self.next_household_id;
+        self.next_household_id += 1;
+        self.household_ids.push(h_id);
+        self.household_member_ids.push(civ_id);
+        self.household_member_starts
+            .push(self.household_member_ids.len() as u32);
+        h_id
     }
     fn add_member(&mut self, household_id: u32, civ_id: u32) {
-        let Some(h_idx) = self.household_ids.iter().position(|&h| h == household_id) else { return; };
+        let Some(h_idx) = self.household_ids.iter().position(|&h| h == household_id) else {
+            return;
+        };
         let insert_pos = self.household_member_starts[h_idx + 1] as usize;
         self.household_member_ids.insert(insert_pos, civ_id);
         for i in (h_idx + 1)..self.household_member_starts.len() {
@@ -313,19 +321,28 @@ impl Sim {
         }
     }
     fn remove_member(&mut self, household_id: u32, civ_id: u32) {
-        let Some(h_idx) = self.household_ids.iter().position(|&h| h == household_id) else { return; };
+        let Some(h_idx) = self.household_ids.iter().position(|&h| h == household_id) else {
+            return;
+        };
         let start = self.household_member_starts[h_idx] as usize;
         let end = self.household_member_starts[h_idx + 1] as usize;
-        let Some(offset) = self.household_member_ids[start..end].iter().position(|&x| x == civ_id) else { return; };
+        let Some(offset) = self.household_member_ids[start..end]
+            .iter()
+            .position(|&x| x == civ_id)
+        else {
+            return;
+        };
         self.household_member_ids.remove(start + offset);
         for i in (h_idx + 1)..self.household_member_starts.len() {
             self.household_member_starts[i] -= 1;
         }
     }
     fn cull_household_if_empty(&mut self, household_id: u32) {
-        let Some(h_idx) = self.household_ids.iter().position(|&h| h == household_id) else { return; };
+        let Some(h_idx) = self.household_ids.iter().position(|&h| h == household_id) else {
+            return;
+        };
         if self.household_member_starts[h_idx + 1] > self.household_member_starts[h_idx] {
-            return;  // has members, keep
+            return; // has members, keep
         }
         self.household_ids.remove(h_idx);
         self.household_member_starts.remove(h_idx);
@@ -372,7 +389,6 @@ impl Sim {
             return (0, died);
         }
 
-
         for i in 0..self.civ_ids.len() {
             let key = (self.civ_ids[i] as u64) ^ (self.tick_count << 32);
 
@@ -395,8 +411,8 @@ impl Sim {
             self.civ_eq[i] = quantize_eq((self.civ_eq[i] + delta + pull).clamp(0.0, 1.0));
         }
         if self.tick_count >= self.next_couple_tick {
-        self.next_couple_tick = self.tick_count + self.roll_couple_interval(self.tick_count);
-        self.bulk_form_couples(self.tunables.couple_rate_percent);
+            self.next_couple_tick = self.tick_count + self.roll_couple_interval(self.tick_count);
+            self.bulk_form_couples(self.tunables.couple_rate_percent);
         }
         if self.tick_count >= self.next_death_tick {
             self.next_death_tick = self.tick_count + self.roll_death_interval(self.tick_count);
@@ -445,39 +461,58 @@ impl Sim {
         self.civ_ids.len() as u32
     }
     pub fn civ_pos_at(&self, i: usize) -> [f32; 2] {
-    self.civ_pos[i]
+        self.civ_pos[i]
     }
     pub fn dead_civs(&self) -> u32 {
         self.dead_civ_ids.len() as u32
     }
     pub fn female_count(&self) -> u32 {
-    self.civ_female.iter().filter(|&&f| f).count() as u32
+        self.civ_female.iter().filter(|&&f| f).count() as u32
     }
 
     pub fn male_count(&self) -> u32 {
         self.civ_female.len() as u32 - self.female_count()
     }
-    pub fn households(&self) -> u32 { self.household_ids.len() as u32 }
+    pub fn households(&self) -> u32 {
+        self.household_ids.len() as u32
+    }
     pub fn household_member_count(&self, household_id: u32) -> u32 {
-        let Some(h_idx) = self.household_ids.iter().position(|&h| h == household_id) else { return 0; };
+        let Some(h_idx) = self.household_ids.iter().position(|&h| h == household_id) else {
+            return 0;
+        };
         self.household_member_starts[h_idx + 1] - self.household_member_starts[h_idx]
     }
     pub fn household_eq_mean(&self, household_id: u32) -> f32 {
-        let Some(h_idx) = self.household_ids.iter().position(|&h| h == household_id) else { return 0.0; };
+        let Some(h_idx) = self.household_ids.iter().position(|&h| h == household_id) else {
+            return 0.0;
+        };
         let start = self.household_member_starts[h_idx] as usize;
         let end = self.household_member_starts[h_idx + 1] as usize;
-        if end <= start { return 0.0; }
-        let sum: f32 = self.household_member_ids[start..end].iter()
-            .map(|&civ_id| self.civ_ids.iter().position(|&c| c == civ_id)
-                .map(|i| self.civ_eq[i]).unwrap_or(0.0))
+        if end <= start {
+            return 0.0;
+        }
+        let sum: f32 = self.household_member_ids[start..end]
+            .iter()
+            .map(|&civ_id| {
+                self.civ_ids
+                    .iter()
+                    .position(|&c| c == civ_id)
+                    .map(|i| self.civ_eq[i])
+                    .unwrap_or(0.0)
+            })
             .sum();
         sum / (end - start) as f32
     }
     pub fn civ_household_of(&self, civ_id: u32) -> Option<u32> {
-        self.civ_ids.iter().position(|&c| c == civ_id).map(|i| self.civ_household[i])
+        self.civ_ids
+            .iter()
+            .position(|&c| c == civ_id)
+            .map(|i| self.civ_household[i])
     }
     pub fn household_members(&self, household_id: u32) -> Vec<u32> {
-        let Some(h_idx) = self.household_ids.iter().position(|&h| h == household_id) else { return Vec::new(); };
+        let Some(h_idx) = self.household_ids.iter().position(|&h| h == household_id) else {
+            return Vec::new();
+        };
         let start = self.household_member_starts[h_idx] as usize;
         let end = self.household_member_starts[h_idx + 1] as usize;
         self.household_member_ids[start..end].to_vec()
@@ -494,8 +529,16 @@ impl Sim {
         assert_eq!(self.civ_target.len(), n, "civ_target length");
         assert_eq!(self.civ_route.len(), n, "civ_route length");
         assert_eq!(self.civ_household.len(), n, "civ_household length");
-        assert_eq!(self.dead_civ_ids.len(), self.dead_civ_eq.len(), "dead eq length");
-        assert_eq!(self.dead_civ_ids.len(), self.dead_civ_death_tick.len(), "dead tick length");
+        assert_eq!(
+            self.dead_civ_ids.len(),
+            self.dead_civ_eq.len(),
+            "dead eq length"
+        );
+        assert_eq!(
+            self.dead_civ_ids.len(),
+            self.dead_civ_death_tick.len(),
+            "dead tick length"
+        );
         for i in 0..n {
             let h = self.civ_household[i];
             assert!(
@@ -507,7 +550,10 @@ impl Sim {
         }
     }
     pub fn sync_roads_terrain(&mut self) {
-        let road_sources: std::collections::HashSet<EditSource> = self.terrain.edits.iter()
+        let road_sources: std::collections::HashSet<EditSource> = self
+            .terrain
+            .edits
+            .iter()
             .filter_map(|b| match b.source {
                 EditSource::RoadCarve(_) => Some(b.source),
                 _ => None,
@@ -519,26 +565,39 @@ impl Sim {
         // Apply current requests.
         let requests = self.roads.terrain_requests(&self.terrain);
         for r in requests {
-            self.terrain.apply_edit(EditSource::RoadCarve(r.segment_id), &r.cells);
+            self.terrain
+                .apply_edit(EditSource::RoadCarve(r.segment_id), &r.cells);
         }
     }
-    pub fn site_count(&self) -> u32 { self.sites.len() as u32 }
-    pub fn site(&self, i: usize) -> Site { self.sites[i] }
+    pub fn site_count(&self) -> u32 {
+        self.sites.len() as u32
+    }
+    pub fn site(&self, i: usize) -> Site {
+        self.sites[i]
+    }
 
     fn roll_couple_interval(&self, at_tick: u64) -> u64 {
-    let span = self.tunables.max_couple_interval
-        .saturating_sub(self.tunables.min_couple_interval)
-        .saturating_add(1)
-        .max(1);
-    let r = stable_random(at_tick, EVENT_COUPLE_INTERVAL, self.world_seed);
-    self.tunables.min_couple_interval + r % span
+        let span = self
+            .tunables
+            .max_couple_interval
+            .saturating_sub(self.tunables.min_couple_interval)
+            .saturating_add(1)
+            .max(1);
+        let r = stable_random(at_tick, EVENT_COUPLE_INTERVAL, self.world_seed);
+        self.tunables.min_couple_interval + r % span
     }
     fn form_couple(&mut self, male_id: u32, female_id: u32) {
-        let Some(m_idx) = self.civ_ids.iter().position(|&c| c == male_id) else { return; };
-        let Some(f_idx) = self.civ_ids.iter().position(|&c| c == female_id) else { return; };
+        let Some(m_idx) = self.civ_ids.iter().position(|&c| c == male_id) else {
+            return;
+        };
+        let Some(f_idx) = self.civ_ids.iter().position(|&c| c == female_id) else {
+            return;
+        };
         let male_h = self.civ_household[m_idx];
         let female_h = self.civ_household[f_idx];
-        if male_h == female_h { return; }  // already together
+        if male_h == female_h {
+            return;
+        } // already together
         self.remove_member(female_h, female_id);
         self.add_member(male_h, female_id);
         self.civ_household[f_idx] = male_h;
@@ -547,21 +606,34 @@ impl Sim {
         self.civ_surname_from[f_idx] = head_surname;
     }
     fn bulk_form_couples(&mut self, percent: u32) {
-        if self.civ_ids.len() < 2 || percent == 0 { return; }
+        if self.civ_ids.len() < 2 || percent == 0 {
+            return;
+        }
         let mut single_males: Vec<u32> = Vec::new();
         let mut single_females: Vec<u32> = Vec::new();
         for i in 0..self.civ_ids.len() {
             let h = self.civ_household[i];
-            if self.household_member_count(h) != 1 { continue; }
-            if self.civ_female[i] { single_females.push(self.civ_ids[i]); }
-            else { single_males.push(self.civ_ids[i]); }
+            if self.household_member_count(h) != 1 {
+                continue;
+            }
+            if self.civ_female[i] {
+                single_females.push(self.civ_ids[i]);
+            } else {
+                single_males.push(self.civ_ids[i]);
+            }
         }
         let possible = single_males.len().min(single_females.len());
-        if possible == 0 { return; }
+        if possible == 0 {
+            return;
+        }
         let target = ((possible as f32) * percent as f32 / 100.0).ceil() as usize;
-        if target == 0 { return; }
-        single_males.sort_by_key(|&id| stable_random(id as u64, EVENT_COUPLE_SHUFFLE, self.world_seed));
-        single_females.sort_by_key(|&id| stable_random(id as u64, EVENT_COUPLE_SHUFFLE, self.world_seed));
+        if target == 0 {
+            return;
+        }
+        single_males
+            .sort_by_key(|&id| stable_random(id as u64, EVENT_COUPLE_SHUFFLE, self.world_seed));
+        single_females
+            .sort_by_key(|&id| stable_random(id as u64, EVENT_COUPLE_SHUFFLE, self.world_seed));
         for i in 0..target {
             self.form_couple(single_males[i], single_females[i]);
         }
@@ -573,9 +645,11 @@ impl Sim {
         self.food += amount;
     }
     pub fn spawn_n(&mut self, n: u32) {
-    for _ in 0..n {
-        if self.spawn_civ(false).is_none() { break; }
-    }
+        for _ in 0..n {
+            if self.spawn_civ(false).is_none() {
+                break;
+            }
+        }
     }
     pub fn set_cap(&mut self, cap: u32) {
         self.population_cap = cap;
@@ -600,45 +674,53 @@ impl Sim {
         format!("{:09}", self.dead_civ_ids[i])
     }
     pub fn find_by_id(&self, id: u32) -> Option<InspectView> {
-    if let Some(i) = self.civ_ids.iter().position(|&c| c == id) {
-        let female = self.civ_female[i];
-        return Some(InspectView {
-            id,
-            alive: true,
-            death_tick: None,
-            female,
-            native_born: self.civ_native_born[i],
-            eq: self.civ_eq[i],
-            aptitude: self.civ_aptitude[i],
-            given_name: derive_given(id, female, self.world_seed),
-            surname: derive_surname(self.civ_surname_from[i], self.world_seed),
-            birth_surname: derive_surname(id, self.world_seed),
-        });
-    }
-    if let Some(i) = self.dead_civ_ids.iter().position(|&c| c == id) {
-        let female = derive_gender(id, self.world_seed);
-        return Some(InspectView {
-            id,
-            alive: false,
-            death_tick: Some(self.dead_civ_death_tick[i]),
-            female,
-            native_born: false,
-            eq: self.dead_civ_eq[i],
-            aptitude: f32::NAN,
-            given_name: derive_given(id, female, self.world_seed),
-            surname: derive_surname(id, self.world_seed),
-            birth_surname: derive_surname(id, self.world_seed),
-        });
-    }
-    None
+        if let Some(i) = self.civ_ids.iter().position(|&c| c == id) {
+            let female = self.civ_female[i];
+            return Some(InspectView {
+                id,
+                alive: true,
+                death_tick: None,
+                female,
+                native_born: self.civ_native_born[i],
+                eq: self.civ_eq[i],
+                aptitude: self.civ_aptitude[i],
+                given_name: derive_given(id, female, self.world_seed),
+                surname: derive_surname(self.civ_surname_from[i], self.world_seed),
+                birth_surname: derive_surname(id, self.world_seed),
+            });
+        }
+        if let Some(i) = self.dead_civ_ids.iter().position(|&c| c == id) {
+            let female = derive_gender(id, self.world_seed);
+            return Some(InspectView {
+                id,
+                alive: false,
+                death_tick: Some(self.dead_civ_death_tick[i]),
+                female,
+                native_born: false,
+                eq: self.dead_civ_eq[i],
+                aptitude: f32::NAN,
+                given_name: derive_given(id, female, self.world_seed),
+                surname: derive_surname(id, self.world_seed),
+                birth_surname: derive_surname(id, self.world_seed),
+            });
+        }
+        None
     }
     pub fn population_stats(&self) -> PopStats {
         let n = self.civ_ids.len();
         if n == 0 {
             return PopStats {
-                total: 0, female: 0, male: 0,
-                eq_mean: 0.0, eq_min: 0.0, eq_max: 0.0, eq_mode: 0.0,
-                aptitude_mean: 0.0, aptitude_min: 0.0, aptitude_max: 0.0, aptitude_mode: 0.0,
+                total: 0,
+                female: 0,
+                male: 0,
+                eq_mean: 0.0,
+                eq_min: 0.0,
+                eq_max: 0.0,
+                eq_mode: 0.0,
+                aptitude_mean: 0.0,
+                aptitude_min: 0.0,
+                aptitude_max: 0.0,
+                aptitude_mode: 0.0,
             };
         }
 
@@ -654,25 +736,43 @@ impl Sim {
         let mut apt_buckets = [0u32; 101];
 
         for i in 0..n {
-            if self.civ_female[i] { female += 1; }
+            if self.civ_female[i] {
+                female += 1;
+            }
 
             let eq = self.civ_eq[i];
             eq_sum += eq as f64;
-            if eq < eq_min { eq_min = eq; }
-            if eq > eq_max { eq_max = eq; }
+            if eq < eq_min {
+                eq_min = eq;
+            }
+            if eq > eq_max {
+                eq_max = eq;
+            }
             eq_buckets[((eq * 100.0).round() as usize).min(100)] += 1;
 
             let apt = self.civ_aptitude[i];
             apt_sum += apt as f64;
-            if apt < apt_min { apt_min = apt; }
-            if apt > apt_max { apt_max = apt; }
+            if apt < apt_min {
+                apt_min = apt;
+            }
+            if apt > apt_max {
+                apt_max = apt;
+            }
             apt_buckets[((apt * 100.0).round() as usize).min(100)] += 1;
         }
 
-        let eq_mode_bucket = eq_buckets.iter().enumerate()
-            .max_by_key(|(_, &c)| c).map(|(i, _)| i).unwrap_or(0);
-        let apt_mode_bucket = apt_buckets.iter().enumerate()
-            .max_by_key(|(_, &c)| c).map(|(i, _)| i).unwrap_or(0);
+        let eq_mode_bucket = eq_buckets
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, &c)| c)
+            .map(|(i, _)| i)
+            .unwrap_or(0);
+        let apt_mode_bucket = apt_buckets
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, &c)| c)
+            .map(|(i, _)| i)
+            .unwrap_or(0);
 
         PopStats {
             total: n as u32,
@@ -696,7 +796,11 @@ impl Sim {
         }
     }
 
-    pub fn update_road_profile(&mut self, id: u32, profile: crate::roads::RoadProfile) -> Result<(), String> {
+    pub fn update_road_profile(
+        &mut self,
+        id: u32,
+        profile: crate::roads::RoadProfile,
+    ) -> Result<(), String> {
         self.roads.update_profile(id, profile)?;
         self.invalidate_road_routes();
         Ok(())
@@ -722,18 +826,35 @@ impl Sim {
         self.sync_roads_terrain();
         Ok(id)
     }
-    pub fn add_road_segment_auto(&mut self, a: u32, b: u32, profile_id: u32) -> Result<Vec<u32>, String> {
-        let ids = self.roads.add_segment_auto(a, b, profile_id, None, crate::roads::ElevationMode::Follow)?;
+    pub fn add_road_segment_auto(
+        &mut self,
+        a: u32,
+        b: u32,
+        profile_id: u32,
+    ) -> Result<Vec<u32>, String> {
+        let ids = self.roads.add_segment_auto(
+            a,
+            b,
+            profile_id,
+            None,
+            crate::roads::ElevationMode::Follow,
+        )?;
         self.sync_roads_terrain();
         Ok(ids)
     }
 
     pub fn add_road_segment_curved_auto(
-        &mut self, a: u32, b: u32, profile_id: u32,
-        ctrl_a: [f32; 2], ctrl_b: [f32; 2],
+        &mut self,
+        a: u32,
+        b: u32,
+        profile_id: u32,
+        ctrl_a: [f32; 2],
+        ctrl_b: [f32; 2],
     ) -> Result<Vec<u32>, String> {
         let ids = self.roads.add_segment_auto(
-            a, b, profile_id,
+            a,
+            b,
+            profile_id,
             Some(crate::roads::CurveType::CubicBezier { ctrl_a, ctrl_b }),
             crate::roads::ElevationMode::Follow,
         )?;
@@ -742,10 +863,16 @@ impl Sim {
     }
 
     pub fn add_road_segment_quadratic_auto(
-        &mut self, a: u32, b: u32, profile_id: u32, ctrl: [f32; 2],
+        &mut self,
+        a: u32,
+        b: u32,
+        profile_id: u32,
+        ctrl: [f32; 2],
     ) -> Result<Vec<u32>, String> {
         let ids = self.roads.add_segment_auto(
-            a, b, profile_id,
+            a,
+            b,
+            profile_id,
             Some(crate::roads::CurveType::QuadraticBezier { ctrl }),
             crate::roads::ElevationMode::Follow,
         )?;
@@ -753,14 +880,30 @@ impl Sim {
         Ok(ids)
     }
     pub fn add_road_segment_arc_auto(
-        &mut self, a: u32, b: u32, profile_id: u32, through: [f32; 2],
+        &mut self,
+        a: u32,
+        b: u32,
+        profile_id: u32,
+        through: [f32; 2],
     ) -> Result<Vec<u32>, String> {
-        let start = self.roads.get_node(a).ok_or_else(|| format!("unknown node {}", a))?.pos;
-        let end = self.roads.get_node(b).ok_or_else(|| format!("unknown node {}", b))?.pos;
+        let start = self
+            .roads
+            .get_node(a)
+            .ok_or_else(|| format!("unknown node {}", a))?
+            .pos;
+        let end = self
+            .roads
+            .get_node(b)
+            .ok_or_else(|| format!("unknown node {}", b))?
+            .pos;
         let curve = crate::roads::Roads::circular_arc_curve(start, end, through)
             .ok_or_else(|| "arc control point must form a non-degenerate circle".to_string())?;
         let ids = self.roads.add_segment_auto(
-            a, b, profile_id, Some(curve), crate::roads::ElevationMode::Follow,
+            a,
+            b,
+            profile_id,
+            Some(curve),
+            crate::roads::ElevationMode::Follow,
         )?;
         self.sync_roads_terrain();
         Ok(ids)
@@ -768,10 +911,15 @@ impl Sim {
     /// Add a cubic-Bézier curved segment. Same sync contract as `add_road_segment`.
     pub fn add_road_segment_curved(
         &mut self,
-        a: u32, b: u32, profile_id: u32,
-        ctrl_a: [f32; 2], ctrl_b: [f32; 2],
+        a: u32,
+        b: u32,
+        profile_id: u32,
+        ctrl_a: [f32; 2],
+        ctrl_b: [f32; 2],
     ) -> Result<u32, String> {
-        let id = self.roads.add_curved_segment(a, b, profile_id, ctrl_a, ctrl_b)?;
+        let id = self
+            .roads
+            .add_curved_segment(a, b, profile_id, ctrl_a, ctrl_b)?;
         self.sync_roads_terrain();
         Ok(id)
     }
@@ -791,47 +939,79 @@ impl Sim {
         }
     }
     fn nearest_road_node(&self, pos: [f32; 2]) -> Option<u32> {
-    if self.roads.nodes.is_empty() { return None; }
-    let mut best = None;
-    let mut best_sq = f32::MAX;
-    for node in &self.roads.nodes {
-        let dx = node.pos[0] - pos[0];
-        let dy = node.pos[1] - pos[1];
-        let sq = dx * dx + dy * dy;
-        if sq < best_sq {
-            best_sq = sq;
-            best = Some(node.id);
+        if self.roads.nodes.is_empty() {
+            return None;
         }
-    }
-    best
+        let mut best = None;
+        let mut best_sq = f32::MAX;
+        for node in &self.roads.nodes {
+            let dx = node.pos[0] - pos[0];
+            let dy = node.pos[1] - pos[1];
+            let sq = dx * dx + dy * dy;
+            if sq < best_sq {
+                best_sq = sq;
+                best = Some(node.id);
+            }
+        }
+        best
     }
 
     fn seg_direction(&self, seg_id: u32, from_a: bool) -> [f32; 2] {
-        let Some(seg) = self.roads.get_segment(seg_id) else { return [1.0, 0.0]; };
-        let Some(a) = self.roads.get_node(seg.a) else { return [1.0, 0.0]; };
-        let Some(b) = self.roads.get_node(seg.b) else { return [1.0, 0.0]; };
+        let Some(seg) = self.roads.get_segment(seg_id) else {
+            return [1.0, 0.0];
+        };
+        let Some(a) = self.roads.get_node(seg.a) else {
+            return [1.0, 0.0];
+        };
+        let Some(b) = self.roads.get_node(seg.b) else {
+            return [1.0, 0.0];
+        };
         let pa = a.pos;
         let pb = b.pos;
         let dx = pb[0] - pa[0];
         let dy = pb[1] - pa[1];
         let l = (dx * dx + dy * dy).sqrt();
-        let dir = if l > 1e-6 { [dx / l, dy / l] } else { [1.0, 0.0] };
-        if from_a { dir } else { [-dir[0], -dir[1]] }
+        let dir = if l > 1e-6 {
+            [dx / l, dy / l]
+        } else {
+            [1.0, 0.0]
+        };
+        if from_a {
+            dir
+        } else {
+            [-dir[0], -dir[1]]
+        }
     }
     pub fn assign_route(&mut self, i: usize) {
         const ROAD_SNAP_RADIUS: f32 = 15.0;
         let pos = self.civ_pos[i];
         let target = self.civ_target[i];
-        let Some(start_node) = self.nearest_road_node(pos) else { return; };
-        let Some(start_pos) = self.roads.get_node(start_node).map(|node| node.pos) else { return; };
+        let Some(start_node) = self.nearest_road_node(pos) else {
+            return;
+        };
+        let Some(start_pos) = self.roads.get_node(start_node).map(|node| node.pos) else {
+            return;
+        };
         let d2s = ((start_pos[0] - pos[0]).powi(2) + (start_pos[1] - pos[1]).powi(2)).sqrt();
-        if d2s > ROAD_SNAP_RADIUS { return; }
-        let Some(end_node) = self.nearest_road_node(target) else { return; };
-        let Some(node_path) = crate::pathfinding::find_path(&self.roads, &self.terrain, start_node, end_node) else { return; };
-        if node_path.len() < 2 { return; }
+        if d2s > ROAD_SNAP_RADIUS {
+            return;
+        }
+        let Some(end_node) = self.nearest_road_node(target) else {
+            return;
+        };
+        let Some(node_path) =
+            crate::pathfinding::find_path(&self.roads, &self.terrain, start_node, end_node)
+        else {
+            return;
+        };
+        if node_path.len() < 2 {
+            return;
+        }
 
         let positions = self.sample_route(&node_path);
-        if positions.len() < 2 { return; }
+        if positions.len() < 2 {
+            return;
+        }
 
         let mut cum_dist = Vec::with_capacity(positions.len());
         cum_dist.push(0.0);
@@ -840,20 +1020,33 @@ impl Sim {
             let dy = positions[k][1] - positions[k - 1][1];
             cum_dist.push(cum_dist[k - 1] + (dx * dx + dy * dy).sqrt());
         }
-        self.civ_route[i] = CivRoute { positions, cum_dist, progress: 0.0 };
+        self.civ_route[i] = CivRoute {
+            positions,
+            cum_dist,
+            progress: 0.0,
+        };
     }
     /// Segment to use for routing between two adjacent nodes. When multiple
     /// segments connect the same pair (multiedge), pick the cheapest by
     /// `segment_cost` so rendering matches what pathfinding selected.
     fn route_segment(&self, a: u32, b: u32) -> Option<u32> {
-        let candidates: Vec<(u32, u32)> = self.roads.neighbors(a)
+        let candidates: Vec<(u32, u32)> = self
+            .roads
+            .neighbors(a)
             .into_iter()
             .filter(|(v, _)| *v == b)
             .collect();
-        if candidates.is_empty() { return None; }
-        if candidates.len() == 1 { return Some(candidates[0].1); }
-        candidates.iter()
-            .min_by_key(|(_, seg)| crate::pathfinding::segment_cost(*seg, &self.roads, &self.terrain))
+        if candidates.is_empty() {
+            return None;
+        }
+        if candidates.len() == 1 {
+            return Some(candidates[0].1);
+        }
+        candidates
+            .iter()
+            .min_by_key(|(_, seg)| {
+                crate::pathfinding::segment_cost(*seg, &self.roads, &self.terrain)
+            })
             .map(|(_, seg)| *seg)
     }
 
@@ -871,17 +1064,27 @@ impl Sim {
         for i in 0..node_path.len() - 1 {
             let a = node_path[i];
             let b = node_path[i + 1];
-            let Some(seg_id) = self.route_segment(a, b) else { continue; };
-            let Some(seg) = self.roads.get_segment(seg_id) else { continue; };
+            let Some(seg_id) = self.route_segment(a, b) else {
+                continue;
+            };
+            let Some(seg) = self.roads.get_segment(seg_id) else {
+                continue;
+            };
             let from_a = seg.a == a;
             let side = self.roads.sidewalk_side_for_segment(seg_id, from_a);
 
             let n = ((seg.length / SAMPLE_STEP).ceil() as i32).max(1) as usize;
-            let seg_samples: Vec<[f32; 2]> = (0..=n).map(|j| {
-                let d_from_start = seg.length * (j as f32) / (n as f32);
-                let d_from_a = if from_a { d_from_start } else { seg.length - d_from_start };
-                self.roads.sidewalk_point(seg_id, side, d_from_a)
-            }).collect();
+            let seg_samples: Vec<[f32; 2]> = (0..=n)
+                .map(|j| {
+                    let d_from_start = seg.length * (j as f32) / (n as f32);
+                    let d_from_a = if from_a {
+                        d_from_start
+                    } else {
+                        seg.length - d_from_start
+                    };
+                    self.roads.sidewalk_point(seg_id, side, d_from_a)
+                })
+                .collect();
 
             if positions.is_empty() {
                 positions.extend(seg_samples);
@@ -890,7 +1093,13 @@ impl Sim {
                 let next_start = seg_samples[0];
                 let start_tangent = self.seg_direction(prev_seg_id.unwrap(), prev_from_a);
                 let end_tangent = self.seg_direction(seg_id, from_a);
-                let turn = self.bezier_turn_cubic(prev_end, start_tangent, next_start, end_tangent, TURN_SAMPLES);
+                let turn = self.bezier_turn_cubic(
+                    prev_end,
+                    start_tangent,
+                    next_start,
+                    end_tangent,
+                    TURN_SAMPLES,
+                );
                 positions.extend(turn);
                 positions.extend(seg_samples.iter().skip(1));
             }
@@ -905,13 +1114,18 @@ impl Sim {
     /// both adjacent segments, so no "V" at corners. Turn radius is 3 sim units.
     fn bezier_turn_cubic(
         &self,
-        start: [f32; 2], start_tangent: [f32; 2],
-        end: [f32; 2], end_tangent: [f32; 2],
+        start: [f32; 2],
+        start_tangent: [f32; 2],
+        end: [f32; 2],
+        end_tangent: [f32; 2],
         n: usize,
     ) -> Vec<[f32; 2]> {
         let d = 3.0;
         let p0 = start;
-        let p1 = [start[0] + start_tangent[0] * d, start[1] + start_tangent[1] * d];
+        let p1 = [
+            start[0] + start_tangent[0] * d,
+            start[1] + start_tangent[1] * d,
+        ];
         let p2 = [end[0] - end_tangent[0] * d, end[1] - end_tangent[1] * d];
         let p3 = end;
         let mut out = Vec::with_capacity(n);
@@ -930,14 +1144,22 @@ impl Sim {
         out
     }
     pub fn add_road_segment_quadratic(
-        &mut self, a: u32, b: u32, profile_id: u32, ctrl: [f32; 2],
+        &mut self,
+        a: u32,
+        b: u32,
+        profile_id: u32,
+        ctrl: [f32; 2],
     ) -> Result<u32, String> {
         let id = self.roads.add_quadratic_segment(a, b, profile_id, ctrl)?;
         self.sync_roads_terrain();
         Ok(id)
     }
     pub fn add_road_segment_arc(
-        &mut self, a: u32, b: u32, profile_id: u32, through: [f32; 2],
+        &mut self,
+        a: u32,
+        b: u32,
+        profile_id: u32,
+        through: [f32; 2],
     ) -> Result<u32, String> {
         let id = self.roads.add_arc_segment(a, b, profile_id, through)?;
         self.sync_roads_terrain();
@@ -946,35 +1168,59 @@ impl Sim {
     fn interpolate_route_position(&self, i: usize) -> [f32; 2] {
         let route = &self.civ_route[i];
         let p = route.progress;
-        if route.positions.is_empty() { return self.civ_pos[i]; }
-        if route.positions.len() == 1 { return route.positions[0]; }
+        if route.positions.is_empty() {
+            return self.civ_pos[i];
+        }
+        if route.positions.len() == 1 {
+            return route.positions[0];
+        }
         let idx = route.cum_dist.partition_point(|&d| d <= p);
-        if idx == 0 { return route.positions[0]; }
-        if idx >= route.positions.len() { return *route.positions.last().unwrap(); }
+        if idx == 0 {
+            return route.positions[0];
+        }
+        if idx >= route.positions.len() {
+            return *route.positions.last().unwrap();
+        }
         let d0 = route.cum_dist[idx - 1];
         let d1 = route.cum_dist[idx];
-        let t = if (d1 - d0).abs() > 1e-6 { (p - d0) / (d1 - d0) } else { 0.0 };
+        let t = if (d1 - d0).abs() > 1e-6 {
+            (p - d0) / (d1 - d0)
+        } else {
+            0.0
+        };
         let p0 = route.positions[idx - 1];
         let p1 = route.positions[idx];
         [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t]
     }
     pub fn delete_road_segment(&mut self, seg_id: u32) -> bool {
-        if !self.roads.delete_segment(seg_id) { return false; }
-        for r in &mut self.civ_route { *r = CivRoute::default(); }
+        if !self.roads.delete_segment(seg_id) {
+            return false;
+        }
+        for r in &mut self.civ_route {
+            *r = CivRoute::default();
+        }
         self.sync_roads_terrain();
         true
     }
 
     pub fn delete_road_node(&mut self, node_id: u32) -> bool {
-        if !self.roads.delete_node(node_id) { return false; }
-        for r in &mut self.civ_route { *r = CivRoute::default(); }
+        if !self.roads.delete_node(node_id) {
+            return false;
+        }
+        for r in &mut self.civ_route {
+            *r = CivRoute::default();
+        }
         self.sync_roads_terrain();
         true
     }
 
     pub fn move_road_node(&mut self, node_id: u32, new_pos: [f32; 2]) -> bool {
-        if !self.roads.move_node(node_id, new_pos) { return false; }
-        for r in &mut self.civ_route { *r = CivRoute::default(); }
+        if !self.roads.move_node(node_id, new_pos) {
+            return false;
+        }
+        for r in &mut self.civ_route {
+            *r = CivRoute::default();
+        }
         self.sync_roads_terrain();
         true
     }
@@ -982,15 +1228,21 @@ impl Sim {
     pub fn move_road_nodes(&mut self, moves: &[(u32, [f32; 2])]) -> u32 {
         let n = self.roads.move_nodes(moves);
         if n > 0 {
-            for r in &mut self.civ_route { *r = CivRoute::default(); }
+            for r in &mut self.civ_route {
+                *r = CivRoute::default();
+            }
             self.sync_roads_terrain();
         }
         n
     }
 
     pub fn drag_road_segment_to(&mut self, seg_id: u32, t0: f32, new_pos: [f32; 2]) -> bool {
-        if !self.roads.drag_straight_segment_to(seg_id, t0, new_pos) { return false; }
-        for r in &mut self.civ_route { *r = CivRoute::default(); }
+        if !self.roads.drag_straight_segment_to(seg_id, t0, new_pos) {
+            return false;
+        }
+        for r in &mut self.civ_route {
+            *r = CivRoute::default();
+        }
         self.sync_roads_terrain();
         true
     }
@@ -1001,10 +1253,15 @@ impl Sim {
         control_index: usize,
         position: [f32; 2],
     ) -> bool {
-        if !self.roads.set_segment_curve_control(seg_id, control_index, position) {
+        if !self
+            .roads
+            .set_segment_curve_control(seg_id, control_index, position)
+        {
             return false;
         }
-        for route in &mut self.civ_route { *route = CivRoute::default(); }
+        for route in &mut self.civ_route {
+            *route = CivRoute::default();
+        }
         self.sync_roads_terrain();
         true
     }
@@ -1012,7 +1269,9 @@ impl Sim {
     pub fn split_road_segment_at_pos(&mut self, pos: [f32; 2], radius: f32) -> Option<(u32, u32)> {
         let (seg_id, d, _) = self.roads.closest_segment(pos, radius)?;
         let result = self.roads.split_segment(seg_id, d).ok()?;
-        for r in &mut self.civ_route { *r = CivRoute::default(); }
+        for r in &mut self.civ_route {
+            *r = CivRoute::default();
+        }
         self.sync_roads_terrain();
         Some(result)
     }
@@ -1121,7 +1380,9 @@ mod road_id_tests {
         assert_eq!(node_id, 3);
         assert_eq!(sim.roads.nodes[2].id, node_id);
 
-        let civ_id = sim.spawn_civ_at_node(node_id, false).expect("valid persistent node ID");
+        let civ_id = sim
+            .spawn_civ_at_node(node_id, false)
+            .expect("valid persistent node ID");
         let civ_idx = sim.civ_ids.iter().position(|&id| id == civ_id).unwrap();
         assert_eq!(sim.civ_pos[civ_idx], [321.0, -123.0]);
         assert_eq!(sim.civ_target[civ_idx], [321.0, -123.0]);

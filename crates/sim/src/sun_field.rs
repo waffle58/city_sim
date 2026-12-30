@@ -26,7 +26,9 @@ impl std::fmt::Display for SunFieldError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let message = match self {
             Self::ZeroDimensions => "sun field dimensions must be non-zero",
-            Self::HeightCountMismatch => "height count does not match sun field dimensions or contains non-finite values",
+            Self::HeightCountMismatch => {
+                "height count does not match sun field dimensions or contains non-finite values"
+            }
             Self::InvalidOrigin => "sun field origin must be finite",
             Self::InvalidCellSize => "sun field cell size must be finite and positive",
             Self::InvalidSunDirection => "horizontal sun direction must be finite and non-zero",
@@ -64,9 +66,7 @@ impl SunField {
         if width == 0 || height == 0 {
             return Err(SunFieldError::ZeroDimensions);
         }
-        if heights.len() != width.saturating_mul(height)
-            || heights.iter().any(|v| !v.is_finite())
-        {
+        if heights.len() != width.saturating_mul(height) || heights.iter().any(|v| !v.is_finite()) {
             return Err(SunFieldError::HeightCountMismatch);
         }
         if origin.iter().any(|v| !v.is_finite()) {
@@ -115,7 +115,9 @@ impl SunField {
     /// the terrain mesh's triangle interpolation, which can create false
     /// positive shadow depth on otherwise unshadowed slopes.
     pub fn shadow_depths(&self) -> Vec<f32> {
-        self.ceiling.iter().zip(self.heights.iter())
+        self.ceiling
+            .iter()
+            .zip(self.heights.iter())
             .map(|(ceiling, ground)| (ceiling - ground).max(0.0))
             .collect()
     }
@@ -132,14 +134,12 @@ impl SunField {
         if sun_direction.iter().any(|v| !v.is_finite()) {
             return Err(SunFieldError::InvalidSunDirection);
         }
-        if !sun_elevation_radians.is_finite()
-            || !(0.0..FRAC_PI_2).contains(&sun_elevation_radians)
+        if !sun_elevation_radians.is_finite() || !(0.0..FRAC_PI_2).contains(&sun_elevation_radians)
         {
             return Err(SunFieldError::InvalidSunElevation);
         }
-        let length = (sun_direction[0] * sun_direction[0]
-            + sun_direction[1] * sun_direction[1])
-            .sqrt();
+        let length =
+            (sun_direction[0] * sun_direction[0] + sun_direction[1] * sun_direction[1]).sqrt();
         if length <= 1.0e-8 {
             return Err(SunFieldError::InvalidSunDirection);
         }
@@ -150,7 +150,11 @@ impl SunField {
         } else {
             (self.height, self.width, sun[1], sun[0])
         };
-        let major_step = if major_component > 0.0 { 1isize } else { -1isize };
+        let major_step = if major_component > 0.0 {
+            1isize
+        } else {
+            -1isize
+        };
         let minor_per_major = minor_component / major_component.abs();
         let horizontal_step = self.cell_size / major_component.abs();
         let vertical_drop = horizontal_step * sun_elevation_radians.tan();
@@ -160,7 +164,11 @@ impl SunField {
         let mut work = vec![0.0f32; self.heights.len()];
         for major in 0..major_len {
             for minor in 0..minor_len {
-                let (x, z) = if x_major { (major, minor) } else { (minor, major) };
+                let (x, z) = if x_major {
+                    (major, minor)
+                } else {
+                    (minor, major)
+                };
                 work[major * minor_len + minor] = self.heights[z * self.width + x];
             }
         }
@@ -168,15 +176,25 @@ impl SunField {
         if major_step > 0 {
             for major in (0..major_len).rev() {
                 Self::sweep_plane(
-                    &mut work, major, major_len, minor_len, major_step,
-                    minor_per_major, vertical_drop,
+                    &mut work,
+                    major,
+                    major_len,
+                    minor_len,
+                    major_step,
+                    minor_per_major,
+                    vertical_drop,
                 );
             }
         } else {
             for major in 0..major_len {
                 Self::sweep_plane(
-                    &mut work, major, major_len, minor_len, major_step,
-                    minor_per_major, vertical_drop,
+                    &mut work,
+                    major,
+                    major_len,
+                    minor_len,
+                    major_step,
+                    minor_per_major,
+                    vertical_drop,
                 );
             }
         }
@@ -184,7 +202,11 @@ impl SunField {
         // Export row-major data for the eventual GPU texture.
         for major in 0..major_len {
             for minor in 0..minor_len {
-                let (x, z) = if x_major { (major, minor) } else { (minor, major) };
+                let (x, z) = if x_major {
+                    (major, minor)
+                } else {
+                    (minor, major)
+                };
                 self.ceiling[z * self.width + x] = work[major * minor_len + minor];
             }
         }
@@ -231,27 +253,6 @@ impl SunField {
         }
     }
 
-
-    /// Build a filled triangle mesh for the shadowed portion of the field.
-    ///
-    /// Each cell is represented by two consistently shared-edge triangles.
-    /// Ambiguous saddle cells choose their diagonal using the bilinear
-    /// asymptotic-decider determinant, avoiding an invented center sample.
-    /// Clipping is performed against the same piecewise-linear scalar field,
-    /// so neighboring cells calculate identical intersections on shared edges.
-    ///
-
-    /// Extract straight contour segments from the derived shadow-depth field.
-    ///
-    /// Each returned record is [x0, z0, x1, z1] in world coordinates. Edge
-    /// crossings are linearly interpolated between field samples, so the
-    /// contour is not constrained to cell corners. Segments are intentionally
-    /// returned unstitched: callers can validate topology before constructing
-    /// closed polygons or triangulating regions.
-    ///
-    /// Shadow depth is ceiling - sampled terrain height. Values greater than
-    /// `threshold` are considered shadowed. This does not modify the source
-
     /// Bilinearly sample the ceiling map at a world X/Z position.
     /// Returns None outside the field bounds.
     pub fn sample_ceiling(&self, world_x: f32, world_z: f32) -> Option<f32> {
@@ -260,10 +261,7 @@ impl SunField {
         }
         let gx = (world_x - self.origin[0]) / self.cell_size;
         let gz = (world_z - self.origin[1]) / self.cell_size;
-        if gx < 0.0 || gz < 0.0
-            || gx > (self.width - 1) as f32
-            || gz > (self.height - 1) as f32
-        {
+        if gx < 0.0 || gz < 0.0 || gx > (self.width - 1) as f32 || gz > (self.height - 1) as f32 {
             return None;
         }
         let x0 = gx.floor() as usize;
@@ -413,9 +411,4 @@ mod tests {
         assert!(f.sample_ceiling(-2.0, 4.0).is_some());
         assert!(f.sample_ceiling(2.01, 4.0).is_none());
     }
-
-
-
-
-
 }

@@ -29,7 +29,10 @@ pub struct ProfileScope {
 impl ProfileScope {
     #[inline]
     pub fn new(name: &'static str) -> Self {
-        Self { name, started: Instant::now() }
+        Self {
+            name,
+            started: Instant::now(),
+        }
     }
 }
 
@@ -51,12 +54,15 @@ impl Drop for ProfileScope {
 pub fn drain_profile_samples() -> Vec<ProfileSample> {
     SCOPES.with(|scopes| {
         let mut scopes = scopes.borrow_mut();
-        std::mem::take(&mut *scopes).into_iter().map(|(name, stats)| ProfileSample {
-            name,
-            calls: stats.calls,
-            total_ns: stats.total_ns,
-            max_ns: stats.max_ns,
-        }).collect()
+        std::mem::take(&mut *scopes)
+            .into_iter()
+            .map(|(name, stats)| ProfileSample {
+                name,
+                calls: stats.calls,
+                total_ns: stats.total_ns,
+                max_ns: stats.max_ns,
+            })
+            .collect()
     })
 }
 

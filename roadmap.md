@@ -7,37 +7,35 @@ features, open design decisions, and a suggested order of work.
 or a task tracker, not here. This file is for "we thought about this, chose
 not to do it yet, here's the context for when we come back."
 
-Last substantial update: after the citizen road-following + sidewalk + inspect
-+ debug-paths round. This document has since accumulated stale state; the
-corrections below take precedence until the relevant sections are reconciled.
+Last source reconciliation: 2026-12-29. Some older deferrals are retained as
+history; implemented items are marked below and should not be scheduled again.
 
 ---
-## NODES UPDATE
-Straight mode: shows line from last_node to cursor. Exact path the segment will take.
+## Road placement preview (current)
 
-Curve state 1: line A → cursor. That'll be the segment direction; the curve shape comes later.
+Road placement supports straight, quadratic, cubic, and circular-arc previews,
+node/road/angle/grid/distance/trajectory snaps, and selected curve handles.
+Preview aids include projected trajectory rays and their intersection marker,
+intersection previews, spacing guides, a translucent profile-width road ghost,
+and a camera-facing measurement label. The label reports path length and
+bearing; circular-arc placement also reports radius and diameter. A separate
+angle-protractor graphic remains deferred.
 
-Curve state 2: line B → cursor. Shows where ctrl_a will go.
-
-Curve state 3: real Bézier preview from A to B with ctrl_a and cursor as ctrl_b. Exact shape of the curve that will be placed.
-
-Snap: visible via the cursor marker turning green; the snapped node is underlined implicitly by the cursor sitting on top of the blue sphere.
-
-Angle markers / degree labels: not implemented. Deferred to a later round — the current preview is enough to place roads confidently.
-## Current-state corrections (2026-12-22)
+## Current-state corrections (2026-12-29)
 
 The snapshot and some deferred/known-issue entries below are historical and
 must not be treated as current implementation truth. Current corrections:
 
-- Save format is version **17**, not version 16.
-- Persistent road IDs and ID-to-storage lookup handling were implemented in PR #3. The old `ids == indices` decision and the matching deferred refactor are obsolete; continue auditing for missed call sites rather than planning the original refactor again.
-- Road geometry currently includes straight, quadratic Bézier, and cubic Bézier support. Quadratic simple-drag editing exists but remains provisional and has known interaction/endpoint jank. Circular arcs are planned, not implemented.
+- The save writer emits version **20**. The loader accepts versions 17-20; only version 18 needs the legacy road-width migration.
+- Persistent road IDs and ID-to-storage lookup are implemented. Road and node deletion, orphan cleanup, and node movement are also implemented; do not schedule the old index-ID refactor or basic delete/move work again.
+- Road geometry includes straight, quadratic Bézier, cubic Bézier, and circular-arc support. Simple drag and selected-handle workflows exist; interaction polish can still be improved.
 - Automatic intersections have initial implementation/scaffolding, but intersection behavior is still work in progress. The target is a robust, fully modeled intersection system rather than treating shared nodes as finished intersections.
-- Road types exist in the data model, but a useful editor workflow, procedural road generation, and surface texturing/materials remain unfinished.
-- Road mode is moving to **Alt+R**; update all UI/input hints to match. It is intended to become a sub-tool under a future Build toolbar.
+- Road profiles can be selected, edited, saved, and assigned in the editor; procedural road generation and a complete intersection-editing model remain unfinished.
+- Road mode is **Alt+R**. Angle, grid, distance, trajectory, parent-tangent, and curve-tangent assists are implemented; their settings and preview aids are available in the editor panel.
 - The standard camera uses R/F for vertical focus movement. Avoid reusing those keys for editor modes.
-- Terrain-aware world picking is a near-term foundation. `camera_rig.gd::pick_ground()` still uses a flat plane and is not suitable as the long-term editor picking solution.
-- `spawn_civ_at_node` and its callers still need a persistent-ID audit; do not assume the PR #3 fix covered every boundary.
+- `camera_rig.gd::pick_ground()` raycasts against the rendered terrain triangles through the bridge; the former flat-plane picker is obsolete.
+- `spawn_civ_at_node` resolves persistent node IDs and has tests for compaction and invalid IDs.
+- Terrain rendering already compares per-chunk revisions and only fetches/rebuilds changed chunks. Distance-based LOD index buffers are used; chunk visibility culling and streaming remain future work.
 - Household save cross-reference validation is deferred until household work resumes. Simulation events remain intentionally disabled.
 
 ## Project state (snapshot)
@@ -55,19 +53,22 @@ Editing API exists (`apply_edit`, `revert_source`, `reset_to_source`,
 revert-by-source. `chunk_revision: Vec<u32>` tracks per-chunk dirty state.
 Not saved.
 
-**Roads.** Nodes + segments (straight, quadratic Bézier, and cubic Bézier), save-owned
+**Roads.** Nodes + segments (straight, quadratic Bézier, cubic Bézier, and circular arc), save-owned
 `RoadProfile` records with stable IDs, and `ElevationMode` (`Follow`, `Fixed`).
 Profiles hold independently editable width, lane count, direction, speed limit,
 surface key, sidewalk width, shoulder width, display name, and a decorative UI
 category. The category does not constrain profile behavior. New saves start
 with game-provided profile templates; existing saves retain their own profile
 collection. Profile edits and segment assignments are saved with the city.
-Lane geometry helpers (`lane_point`, `default_lane`, `nearest_lane`,
+Roads support straight, quadratic, cubic, and circular-arc geometry. Lane
+geometry helpers (`lane_point`, `default_lane`, `nearest_lane`,
 `distance_along`, `centerline_at`) and sidewalk helpers (`sidewalk_point`,
 `sidewalk_side_for_direction`) use profile data. `find_path` is Dijkstra
 with integer costs and respects one-way profiles. `terrain_requests`/
-`sync_roads_terrain` seam in place for future carving. Rendered as ribbon
-mesh via `roads.gd`; material selection remains follow-up work.
+`sync_roads_terrain` seam in place for future carving. Godot renders
+revision-aware spatial road chunks using shared asphalt, concrete, and marking
+materials; changed chunks are built on a worker and uploaded over multiple
+frames.
 
 **Citizens.** Struct-of-arrays, deterministic hash-based randomness. Path
 following implemented via `civ_route: Vec<CivRoute>` (route state transient —
@@ -83,7 +84,7 @@ while inspecting. Press `Esc` to deselect. `P` toggles neon debug lines
 
 **HUD.** Sprinkle civs (random or at road nodes), save button.
 
-**Save format.** Version 17. `meta.json` + `sites/` + `households/` +
+**Save format.** Version 20. `meta.json` + `sites/` + `households/` +
 `roads/` + `citizens/alive/<shard>/` + `citizens/dead/<shard>/`. Atomic swap
 via `.tmp` → `.bak`. `load` validates column lengths, household CSR, sites
 lengths. Terrain is not saved (reloads flat). Roads are saved (types, nodes,
@@ -178,7 +179,7 @@ Grouped by area. Pick whatever matches the current work.
   not a substitute for a complete intersection system.
 
 - **Manual node snapping (Cities Skylines 1 style)** — *implemented*.
-  `road_editor.gd`: `N` key toggles; clicking within `NODE_SNAP_RADIUS` (8.0)
+  `road_editor.gd`: `Alt+N` toggles; clicking within `NODE_SNAP_RADIUS` (8.0)
   of an existing road node reuses that node id. This is how intersections get
   made today.
 
@@ -187,19 +188,15 @@ Grouped by area. Pick whatever matches the current work.
   `Intersection` type with edges, angles, and properties; attached to a node.
   Editable in a UI panel.
 
-- **Road ghost preview with angles.** While placing, show the segment being
-  built as a translucent ghost that updates as the cursor moves, with an arc
-  + degree label at the last placed node. Also shows where an intersection
-  would form on the next click (circle at the snap node). Requires a
-  "preview segment" in the bridge (or immediate geometry in the editor),
-  live update in `_process`.
+- **Road ghost and intersection previews** — *implemented*. Road placement
+  renders a translucent profile-width preview and previews detected
+  intersections. A separate angle-protractor graphic is still deferred.
 
-- **Angle snapping toggle.** Snap new segments to multiples of N° (15° or
-  similar). Deferred until the ghost exists — snapping is hard to judge
-  without visual feedback.
+- **Angle snapping toggle** — *implemented*. Supports configurable increments
+  and parent-relative references.
 
-- **Grid snapping toggle.** No grid exists. When one is added, grid snap
-  toggles are one `is_grid_snap_on` flag + quantize-the-click math.
+- **Grid snapping and block-spacing guides** — *implemented*. Placement-grid
+  snapping and hover spacing guides are independent options.
 
 ### Road network — lanes, sidewalks, routing
 
@@ -230,20 +227,17 @@ Grouped by area. Pick whatever matches the current work.
 
 ### Road network — types and editing
 
-- **Road type workflow and procedural roads.** Road types exist in the data
-  model and are serialized, but the editor still needs a useful type-selection
-  workflow and the project needs procedural road construction. Coordinate
-  road type properties with lanes, sidewalks, elevation, intersection geometry,
-  and surface materials.
+- **Procedural roads and intersection-owned profile overrides.** Profile
+  selection/editing/assignment and the material catalogue exist. Procedural
+  road construction and a complete intersection-editing model remain future
+  work.
 
-- **Road deletion.** Requires segment/node stable IDs. Currently `id ==
-  vector index`, fine for append-only but breaks on removal. Refactor:
-  `HashMap<u32, usize>` lookup, adjacency rebuild on delete, revert any
-  `EditSource::RoadCarve(seg_id)` edits via `terrain.revert_source(...)`.
+- **Road deletion** — *implemented*. Stable IDs, adjacency/index updates,
+  and orphan cleanup are in the current path. Actual road terrain carving
+  remains deferred.
 
-- **Node drag-to-move.** Change `nodes[i].pos`, call `roads.rebake_all()`,
-  re-apply `sync_roads_terrain` for terrain carves on attached segments.
-  Adjacency unaffected. Straightforward once deletion/stable IDs exist.
+- **Node drag-to-move** — *implemented*. Rust updates connected curve controls
+  and rebakes geometry; the editor exposes node movement in Select mode.
 
 ### Road network — elevation
 
@@ -267,10 +261,9 @@ Grouped by area. Pick whatever matches the current work.
   Infrastructure exists: `terrain.apply_edit(EditSource, cells)`,
   `revert_source`, `has_edits`, `reset_to_source`.
 
-- **Terrain chunk-revision selective rebuild.** `terrain.gd` currently
-  rebuilds all 256 chunks on any revision change. `Terrain::chunk_revision`
-  exists — the renderer can compare per-chunk counters and rebuild only
-  changed chunks. Needed when brushes make edits frequent.
+- **Terrain chunk-revision selective rebuild** — *implemented*. After a terrain
+  revision changes, `terrain.gd` compares per-chunk counters and requests mesh
+  data only for changed chunks. Terrain brush editing still needs this path.
 
 - **Reset terrain to source.** `reset_to_source()` exists; needs a UI button
   and a bridge call.
@@ -300,9 +293,10 @@ Grouped by area. Pick whatever matches the current work.
 
 ### Terrain — rendering
 
-- **LOD / chunk visibility culling.** All 256 chunks always drawn. For
-  high-res terrain, distance-based LOD and frustum culling. Not needed at
-  current scale.
+- **Terrain streaming and visibility culling.** The current renderer creates
+  the fixed world chunks and supplies distance-based LOD index buffers, but
+  does not stream chunks or cull them by visibility. Add those when map scale
+  or profiling justifies them.
 
 - **Terrain normals from smoothed heights.** `vertex_normal` uses one-sided
   differences at edges (fine for flat terrain). For elevation, edge normals
@@ -415,7 +409,7 @@ Settle before writing the matching code.
 | Terrain layers | elevation only | water level, buildable flag from slope (cheap adds) |
 | Road shape | straight + cubic Bézier | curve variant `CurveType` extensible (Arc, Clothoid) |
 | Road curve control | two world-pos control points | optional next: offsets relative to endpoints |
-| Placement rules | node snapping (N key) | free vs grid vs angle, one-way vs two-way, max slope |
+| Placement rules | node/road snaps plus configurable angle, grid, distance, trajectory, tangent, and curve assists | profile direction is configurable; maximum-grade constraints and elevation-aware placement remain open |
 | Road ids | persistent IDs with lookup maps | Audit remaining ID/index assumptions; core refactor landed in PR #3 |
 | Road carving | not implemented | `EditSource::RoadCarve(seg_id)` seam ready |
 | Pathfinding costs | length × speed + height | add slope, turn costs, one-way |
@@ -522,10 +516,19 @@ For a deep dive, read `crates/sim/src/sim.rs` (core), `save.rs` (persistence),
 
 (yes ik this is ai to be replaced)
 
-## Road markings and material follow-up (2026-12-23)
+## Road markings and material follow-up (2026-12-29)
 
-The current road renderer now has a separate batched marking overlay. The first visible marking is a dashed carriageway center divider; it follows baked segment geometry and is kept independent of the asphalt texture. Side lines are a disabled option, while crosswalk and lane-arrow polygon generators are present but intentionally unplaced until the intersection model can supply explicit positions and directions.
+The road renderer has separate batched white and yellow marking surfaces. Road
+profiles control center, lane, and edge lines. Bend approach markings are
+trimmed to their mouths: solid edge lines follow sampled junction road-return
+boundaries, while dashed center/lane markings retain phase across curved
+connectors. Crosswalk and lane-arrow generators remain unplaced until the
+intersection model supplies explicit positions and directions.
 
-Asphalt and concrete share the stochastic anti-tiling shader. Concrete is tuned separately toward a lighter, less brown neutral grey. The marking overlay reuses asphalt albedo/ORM maps with a muted paint tint. A dormant grayscale shader mask is reserved for future cracks, patches, and edge wear.
+Asphalt and concrete share the stochastic anti-tiling shader. Concrete is tuned
+separately toward a lighter neutral grey. Marking paint reuses stochastic
+asphalt albedo for restrained grain; its shader path skips asphalt ORM and
+normal-map samples and uses nonmetallic, high-roughness output. A dormant
+grayscale shader mask is reserved for future cracks, patches, and edge wear.
 
 Next road-rendering feature gate: proper intersection geometry/topology, then activate intersection-owned crosswalks, stop bars, and turn arrows. Do not add crosswalks or arrows by guessing at segment endpoints.

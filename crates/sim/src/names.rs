@@ -998,7 +998,7 @@ pub const GIVEN_FEMALE: &[&str] = &[
     "Kelly",
     "Ella",
     "Michelle",
-    "Paola"
+    "Paola",
 ];
 
 pub const GIVEN_MALE: &[&str] = &[
@@ -2001,7 +2001,7 @@ pub const GIVEN_MALE: &[&str] = &[
     "Russell",
     "Elliot",
     "Milton",
-    "Simon"
+    "Simon",
 ];
 
 pub const SURNAMES: &[&str] = &[
@@ -3004,5 +3004,5 @@ pub const SURNAMES: &[&str] = &[
     "Gutierrez",
     "Castro",
     "Harrison",
-    "Brock"
+    "Brock",
 ];

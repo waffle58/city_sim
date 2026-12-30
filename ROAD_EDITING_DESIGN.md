@@ -96,7 +96,7 @@ This section is based on the repository state reviewed for this PR.
 - Shift+right-click splits a segment.
 - Plain right-click clears selection.
 - Road mode supports road-chain construction, straight/quadratic/cubic/arc placement, separate node and road snaps, global and parent-relative angle snaps, gentle outward parent-tangent bias, endpoint-tangent curve alignment, grid and distance increments, projected trajectories from outward road-end tangents, live length/heading and arc-radius measurements, and translucent preview/grid/spacing aids. Distance rulers use thick dark-blue ribbons and labels that billboard toward the camera.
-- Two-arm bends trim approach markings to the road mouths and bridge them with curved solid and phase-continuous dashed lines, keeping the markings within the junction roadway boundary.
+- Two-arm bends trim approach markings to the road mouths. Solid edge markings follow the sampled junction road-return boundary; center/lane markings use curved, phase-continuous connectors.
 - Mixed-profile junctions retain curb corners across different curb widths/heights, and junction surface triangles continue to use each approach's material key.
 - The Graphics panel, editor context panel, world actions, and performance HUD use separate viewport corners; the editor tools panel forwards wheel scrolling to its scroll container.
 - The camera starts orbiting only after a right-button drag crosses a movement threshold; stationary right-click is reserved for editor actions.

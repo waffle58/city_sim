@@ -144,11 +144,15 @@ impl Terrain {
         let mut ys = vec![primary_y];
         if x > 0 && x % TERRAIN_CHUNK_CELLS == 0 {
             let previous = x / TERRAIN_CHUNK_CELLS - 1;
-            if previous != primary_x { xs.push(previous); }
+            if previous != primary_x {
+                xs.push(previous);
+            }
         }
         if y > 0 && y % TERRAIN_CHUNK_CELLS == 0 {
             let previous = y / TERRAIN_CHUNK_CELLS - 1;
-            if previous != primary_y { ys.push(previous); }
+            if previous != primary_y {
+                ys.push(previous);
+            }
         }
         let mut indices = Vec::with_capacity(xs.len() * ys.len());
         for cy in ys {
@@ -212,7 +216,10 @@ impl Terrain {
         }
         self.revision += 1;
         let count = changed.len();
-        self.edits.push(TerrainEditBatch { source, cells: changed });
+        self.edits.push(TerrainEditBatch {
+            source,
+            cells: changed,
+        });
         count
     }
 
@@ -285,10 +292,8 @@ impl Terrain {
         if self.cols < 2 || self.rows < 2 {
             return 0.0;
         }
-        let fx = ((wx - self.origin[0]) / self.cell_size)
-            .clamp(0.0, (self.cols - 1) as f32);
-        let fz = ((wz - self.origin[1]) / self.cell_size)
-            .clamp(0.0, (self.rows - 1) as f32);
+        let fx = ((wx - self.origin[0]) / self.cell_size).clamp(0.0, (self.cols - 1) as f32);
+        let fz = ((wz - self.origin[1]) / self.cell_size).clamp(0.0, (self.rows - 1) as f32);
         let x0 = (fx.floor() as i32).min(self.cols as i32 - 2);
         let z0 = (fz.floor() as i32).min(self.rows as i32 - 2);
         let tx = fx - x0 as f32;
@@ -338,7 +343,8 @@ impl Terrain {
 
         let dir_len = (direction[0] * direction[0]
             + direction[1] * direction[1]
-            + direction[2] * direction[2]).sqrt();
+            + direction[2] * direction[2])
+            .sqrt();
         if dir_len < 1.0e-8 {
             return None;
         }
@@ -386,10 +392,30 @@ impl Terrain {
         let mut cell_x = (grid_x.floor() as i32).clamp(0, cells_x as i32 - 1);
         let mut cell_y = (grid_y.floor() as i32).clamp(0, cells_y as i32 - 1);
 
-        let step_x = if dir[0] > 1.0e-8 { 1 } else if dir[0] < -1.0e-8 { -1 } else { 0 };
-        let step_y = if dir[2] > 1.0e-8 { 1 } else if dir[2] < -1.0e-8 { -1 } else { 0 };
-        let delta_x = if step_x == 0 { f32::INFINITY } else { self.cell_size / dir[0].abs() };
-        let delta_y = if step_y == 0 { f32::INFINITY } else { self.cell_size / dir[2].abs() };
+        let step_x = if dir[0] > 1.0e-8 {
+            1
+        } else if dir[0] < -1.0e-8 {
+            -1
+        } else {
+            0
+        };
+        let step_y = if dir[2] > 1.0e-8 {
+            1
+        } else if dir[2] < -1.0e-8 {
+            -1
+        } else {
+            0
+        };
+        let delta_x = if step_x == 0 {
+            f32::INFINITY
+        } else {
+            self.cell_size / dir[0].abs()
+        };
+        let delta_y = if step_y == 0 {
+            f32::INFINITY
+        } else {
+            self.cell_size / dir[2].abs()
+        };
         let next_x = if step_x > 0 {
             self.origin[0] + (cell_x + 1) as f32 * self.cell_size
         } else {
@@ -400,13 +426,23 @@ impl Terrain {
         } else {
             self.origin[1] + cell_y as f32 * self.cell_size
         };
-        let mut max_x = if step_x == 0 { f32::INFINITY } else { (next_x - origin[0]) / dir[0] };
-        let mut max_y = if step_y == 0 { f32::INFINITY } else { (next_z - origin[2]) / dir[2] };
+        let mut max_x = if step_x == 0 {
+            f32::INFINITY
+        } else {
+            (next_x - origin[0]) / dir[0]
+        };
+        let mut max_y = if step_y == 0 {
+            f32::INFINITY
+        } else {
+            (next_z - origin[2]) / dir[2]
+        };
         let mut cell_t = t_enter;
 
         loop {
-            if cell_x < 0 || cell_y < 0
-                || cell_x >= cells_x as i32 || cell_y >= cells_y as i32
+            if cell_x < 0
+                || cell_y < 0
+                || cell_x >= cells_x as i32
+                || cell_y >= cells_y as i32
                 || cell_t > t_exit + 1.0e-4
             {
                 break;
@@ -543,10 +579,16 @@ impl Terrain {
         let lod2_indices = build_indices(2);
         let lod4_indices = build_indices(4);
 
-        ChunkMesh { positions, normals, uvs, indices, lod2_indices, lod4_indices }
+        ChunkMesh {
+            positions,
+            normals,
+            uvs,
+            indices,
+            lod2_indices,
+            lod4_indices,
+        }
     }
 }
-
 
 /// Möller–Trumbore ray/triangle intersection. Returns distance along a
 /// normalized ray, rejecting back-facing triangles only when parallel (not by
@@ -558,13 +600,15 @@ fn ray_triangle(
     b: [f32; 3],
     c: [f32; 3],
 ) -> Option<f32> {
-    let sub = |u: [f32; 3], v: [f32; 3]| [u[0]-v[0], u[1]-v[1], u[2]-v[2]];
-    let cross = |u: [f32; 3], v: [f32; 3]| [
-        u[1]*v[2]-u[2]*v[1],
-        u[2]*v[0]-u[0]*v[2],
-        u[0]*v[1]-u[1]*v[0],
-    ];
-    let dot = |u: [f32; 3], v: [f32; 3]| u[0]*v[0]+u[1]*v[1]+u[2]*v[2];
+    let sub = |u: [f32; 3], v: [f32; 3]| [u[0] - v[0], u[1] - v[1], u[2] - v[2]];
+    let cross = |u: [f32; 3], v: [f32; 3]| {
+        [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ]
+    };
+    let dot = |u: [f32; 3], v: [f32; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
     let edge1 = sub(b, a);
     let edge2 = sub(c, a);
     let p = cross(direction, edge2);
@@ -601,7 +645,11 @@ mod tests {
         let mesh = terrain.chunk_mesh(0, 0);
         assert!(!mesh.normals.is_empty());
         for normal in &mesh.normals {
-            assert!(normal[1] > 0.99, "flat terrain normals must point upward: {:?}", normal);
+            assert!(
+                normal[1] > 0.99,
+                "flat terrain normals must point upward: {:?}",
+                normal
+            );
         }
     }
 
@@ -626,7 +674,10 @@ mod tests {
         let expected = 0.25 * 5.0 + 0.5 * 0.0 + 0.25 * 10.0;
         let world_x = terrain.origin[0] + 0.75 * terrain.cell_size;
         let world_z = terrain.origin[1] + 0.75 * terrain.cell_size;
-        assert!(close(terrain.height_at_mesh_surface(world_x, world_z), expected));
+        assert!(close(
+            terrain.height_at_mesh_surface(world_x, world_z),
+            expected
+        ));
         assert!(!close(terrain.height_at(world_x, world_z), expected));
     }
 
@@ -651,7 +702,9 @@ mod tests {
     #[test]
     fn raycast_hits_flat_surface_from_above() {
         let terrain = Terrain::flat(4, 4, 1.0, 0);
-        let hit = terrain.raycast_surface([0.0, 10.0, 0.0], [0.0, -1.0, 0.0], 20.0).unwrap();
+        let hit = terrain
+            .raycast_surface([0.0, 10.0, 0.0], [0.0, -1.0, 0.0], 20.0)
+            .unwrap();
         assert!(close(hit[0], 0.0));
         assert!(close(hit[1], 0.0));
         assert!(close(hit[2], 0.0));
@@ -662,9 +715,13 @@ mod tests {
         let mut terrain = Terrain::flat(2, 2, 1.0, 0);
         terrain.set_raw(1, 0, 100);
         // The point lies on the first mesh triangle's diagonal edge.
-        let hit = terrain.raycast_surface([0.0, 20.0, 0.0], [0.0, -1.0, 0.0], 30.0).unwrap();
+        let hit = terrain
+            .raycast_surface([0.0, 20.0, 0.0], [0.0, -1.0, 0.0], 30.0)
+            .unwrap();
         assert!(close(hit[1], 0.0));
-        let sloped = terrain.raycast_surface([-0.5, 20.0, -0.5], [0.0, -1.0, 0.0], 30.0).unwrap();
+        let sloped = terrain
+            .raycast_surface([-0.5, 20.0, -0.5], [0.0, -1.0, 0.0], 30.0)
+            .unwrap();
         assert!(close(sloped[1], 2.5));
     }
 
@@ -672,7 +729,9 @@ mod tests {
     fn raycast_handles_angled_rays_and_returns_nearest_surface_hit() {
         let terrain = Terrain::flat(8, 8, 1.0, 0);
         let direction = [1.0, -1.0, 0.0];
-        let hit = terrain.raycast_surface([-3.0, 3.0, 0.0], direction, 20.0).unwrap();
+        let hit = terrain
+            .raycast_surface([-3.0, 3.0, 0.0], direction, 20.0)
+            .unwrap();
         assert!(close(hit[0], 0.0));
         assert!(close(hit[1], 0.0));
     }
@@ -680,16 +739,26 @@ mod tests {
     #[test]
     fn raycast_rejects_misses_behind_rays_and_out_of_range_hits() {
         let terrain = Terrain::flat(4, 4, 1.0, 0);
-        assert!(terrain.raycast_surface([10.0, 5.0, 0.0], [0.0, -1.0, 0.0], 20.0).is_none());
-        assert!(terrain.raycast_surface([0.0, 5.0, 0.0], [0.0, 1.0, 0.0], 20.0).is_none());
-        assert!(terrain.raycast_surface([0.0, 5.0, 0.0], [0.0, -1.0, 0.0], 4.0).is_none());
-        assert!(terrain.raycast_surface([0.0, 5.0, 0.0], [0.0, 0.0, 0.0], 20.0).is_none());
+        assert!(terrain
+            .raycast_surface([10.0, 5.0, 0.0], [0.0, -1.0, 0.0], 20.0)
+            .is_none());
+        assert!(terrain
+            .raycast_surface([0.0, 5.0, 0.0], [0.0, 1.0, 0.0], 20.0)
+            .is_none());
+        assert!(terrain
+            .raycast_surface([0.0, 5.0, 0.0], [0.0, -1.0, 0.0], 4.0)
+            .is_none());
+        assert!(terrain
+            .raycast_surface([0.0, 5.0, 0.0], [0.0, 0.0, 0.0], 20.0)
+            .is_none());
     }
 
     #[test]
     fn raycast_includes_terrain_edges() {
         let terrain = Terrain::flat(4, 4, 1.0, 0);
-        let hit = terrain.raycast_surface([-2.0, 5.0, -2.0], [0.0, -1.0, 0.0], 10.0).unwrap();
+        let hit = terrain
+            .raycast_surface([-2.0, 5.0, -2.0], [0.0, -1.0, 0.0], 10.0)
+            .unwrap();
         assert!(close(hit[0], -2.0));
         assert!(close(hit[2], -2.0));
     }
@@ -780,9 +849,18 @@ mod tests {
         assert_eq!(m.indices.len(), 24); // 4 cells * 2 tris * 3
         assert!(m.lod2_indices.len() < m.indices.len());
         assert!(m.lod4_indices.len() <= m.lod2_indices.len());
-        assert!(m.indices.iter().all(|&i| i >= 0 && (i as usize) < m.positions.len()));
-        assert!(m.lod2_indices.iter().all(|&i| i >= 0 && (i as usize) < m.positions.len()));
-        assert!(m.lod4_indices.iter().all(|&i| i >= 0 && (i as usize) < m.positions.len()));
+        assert!(m
+            .indices
+            .iter()
+            .all(|&i| i >= 0 && (i as usize) < m.positions.len()));
+        assert!(m
+            .lod2_indices
+            .iter()
+            .all(|&i| i >= 0 && (i as usize) < m.positions.len()));
+        assert!(m
+            .lod4_indices
+            .iter()
+            .all(|&i| i >= 0 && (i as usize) < m.positions.len()));
     }
 
     #[test]
@@ -805,10 +883,13 @@ mod tests {
                 let a = mesh.positions[tri[0] as usize];
                 let b = mesh.positions[tri[1] as usize];
                 let c = mesh.positions[tri[2] as usize];
-                let ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
-                let ac = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+                let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+                let ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
                 let cross_y = ab[2] * ac[0] - ab[0] * ac[2];
-                assert!(cross_y < 0.0, "Godot front faces must be clockwise when viewed from above");
+                assert!(
+                    cross_y < 0.0,
+                    "Godot front faces must be clockwise when viewed from above"
+                );
             }
         }
         assert!(mesh.normals.iter().all(|n| n[1] > 0.0));

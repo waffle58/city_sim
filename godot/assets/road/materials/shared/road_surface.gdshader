@@ -122,7 +122,7 @@ void fragment() {
         ? UV / max(texture_world_size, vec2(0.1))
         : world_position.xz / max(texture_world_size, vec2(0.1));
     vec4 albedo;
-    vec4 orm;
+    vec4 orm = vec4(1.0, 0.94, 0.0, 1.0);
     vec3 sampled_normal = vec3(0.5, 0.5, 1.0);
     if (use_stochastic_tiling) {
         vec2 uv1, uv2, uv3;
@@ -140,11 +140,13 @@ void fragment() {
             weights = sharpen_stochastic_weights(weights, stochastic_contrast);
         }
         albedo = weights.x * a1 + weights.y * a2 + weights.z * a3;
-        vec4 o1 = textureGrad(orm_texture, uv1, dx1, dy1);
-        vec4 o2 = textureGrad(orm_texture, uv2, dx2, dy2);
-        vec4 o3 = textureGrad(orm_texture, uv3, dx3, dy3);
-        orm = weights.x * o1 + weights.y * o2 + weights.z * o3;
-        if (use_normal_map) {
+        if (!marking_overlay) {
+            vec4 o1 = textureGrad(orm_texture, uv1, dx1, dy1);
+            vec4 o2 = textureGrad(orm_texture, uv2, dx2, dy2);
+            vec4 o3 = textureGrad(orm_texture, uv3, dx3, dy3);
+            orm = weights.x * o1 + weights.y * o2 + weights.z * o3;
+        }
+        if (use_normal_map && !marking_overlay) {
             vec3 n1 = textureGrad(normal_texture, uv1, dx1, dy1).rgb;
             vec3 n2 = textureGrad(normal_texture, uv2, dx2, dy2).rgb;
             vec3 n3 = textureGrad(normal_texture, uv3, dx3, dy3).rgb;
@@ -152,8 +154,10 @@ void fragment() {
         }
     } else {
         albedo = texture(albedo_texture, material_uv);
-        orm = texture(orm_texture, material_uv);
-        if (use_normal_map) {
+        if (!marking_overlay) {
+            orm = texture(orm_texture, material_uv);
+        }
+        if (use_normal_map && !marking_overlay) {
             sampled_normal = texture(normal_texture, material_uv).rgb;
         }
     }
@@ -171,10 +175,10 @@ void fragment() {
         base_color = mix(base_color, base_color * wear_tint, wear_mask * wear_strength);
     }
     ALBEDO = base_color;
-    AO = use_ao_map ? clamp(orm.r, 0.0, 1.0) : 1.0;
-    ROUGHNESS = marking_overlay ? max(clamp(orm.g, 0.04, 1.0), 0.88) : clamp(orm.g, 0.04, 1.0);
-    METALLIC = clamp(orm.b, 0.0, 1.0);
-    if (use_normal_map) {
+    AO = marking_overlay ? 1.0 : (use_ao_map ? clamp(orm.r, 0.0, 1.0) : 1.0);
+    ROUGHNESS = marking_overlay ? 0.94 : clamp(orm.g, 0.04, 1.0);
+    METALLIC = marking_overlay ? 0.0 : clamp(orm.b, 0.0, 1.0);
+    if (use_normal_map && !marking_overlay) {
         vec3 tangent_normal = normalize(mix(vec3(0.0, 0.0, 1.0), sampled_normal * 2.0 - 1.0, normal_strength));
         NORMAL_MAP = tangent_normal * 0.5 + 0.5;
     }

@@ -34,15 +34,17 @@ enum Command {
         field: Option<String>,
         value: Option<String>,
     },
-    Inspect { 
-        id: u32 
+    Inspect {
+        id: u32,
     },
     Stats,
     Households,
     Spawn {
-        count: u32 
+        count: u32,
     },
-    Pos { id: u32 },
+    Pos {
+        id: u32,
+    },
     Help,
     Quit,
     Unknown(String),
@@ -66,12 +68,18 @@ fn load_config() -> sim::Tunables {
             let t = sim::Tunables::default();
             match t.to_file(CONFIG_PATH) {
                 Ok(()) => println!("no config at {}, wrote defaults", CONFIG_PATH),
-                Err(_) => println!("no config at {}, using defaults (could not write)", CONFIG_PATH),
+                Err(_) => println!(
+                    "no config at {}, using defaults (could not write)",
+                    CONFIG_PATH
+                ),
             }
             t
         }
         Err(e) => {
-            eprintln!("config at {} is unreadable ({}); using defaults and leaving the file alone", CONFIG_PATH, e);
+            eprintln!(
+                "config at {} is unreadable ({}); using defaults and leaving the file alone",
+                CONFIG_PATH, e
+            );
             sim::Tunables::default()
         }
     }
@@ -316,9 +324,17 @@ fn main() {
                         Command::Status => match (&sim, &current_name) {
                             (Some(s), Some(name)) => println!(
                                 "'{}' seed={} alive={}/{} (♀{} ♂{}) hh={} dead={} (lifetime {}) food={} t={} {}",
-                                name, s.world_seed, s.civs(), s.population_cap,
-                                s.female_count(), s.male_count(), s.households(),
-                                s.dead_civs(), s.total_deaths(), s.food, s.tick_count,
+                                name,
+                                s.world_seed,
+                                s.civs(),
+                                s.population_cap,
+                                s.female_count(),
+                                s.male_count(),
+                                s.households(),
+                                s.dead_civs(),
+                                s.total_deaths(),
+                                s.food,
+                                s.tick_count,
                                 if paused { "(paused)" } else { "(running)" }
                             ),
                             _ => println!("no world loaded"),
@@ -329,12 +345,26 @@ fn main() {
                                 if st.total == 0 {
                                     println!("no alive citizens");
                                 } else {
-                                    println!("population {} (♀{} ♂{})", st.total, st.female, st.male);
-                                    println!("  eq        mean={:.2} mode={:.2} min={:.2} max={:.2}",
-                                            st.eq_mean, st.eq_mode, st.eq_min, st.eq_max);
-                                    println!("  aptitude  mean={:.2} mode={:.2} min={:.2} max={:.2}",
-                                            st.aptitude_mean, st.aptitude_mode, st.aptitude_min, st.aptitude_max);
-                                    println!("  dead      {} (lifetime {})", s.dead_civs(), s.total_deaths());
+                                    println!(
+                                        "population {} (♀{} ♂{})",
+                                        st.total, st.female, st.male
+                                    );
+                                    println!(
+                                        "  eq        mean={:.2} mode={:.2} min={:.2} max={:.2}",
+                                        st.eq_mean, st.eq_mode, st.eq_min, st.eq_max
+                                    );
+                                    println!(
+                                        "  aptitude  mean={:.2} mode={:.2} min={:.2} max={:.2}",
+                                        st.aptitude_mean,
+                                        st.aptitude_mode,
+                                        st.aptitude_min,
+                                        st.aptitude_max
+                                    );
+                                    println!(
+                                        "  dead      {} (lifetime {})",
+                                        s.dead_civs(),
+                                        s.total_deaths()
+                                    );
                                 }
                             }
                             None => eprintln!("no world loaded"),
@@ -375,8 +405,10 @@ fn main() {
                                 if let Some(i) = s.civ_ids.iter().position(|&c| c == id) {
                                     let p = s.civ_pos_at(i);
                                     let t = s.civ_target[i];
-                                    println!("civ {:09}: pos=({:.2}, {:.2}) target=({:.2}, {:.2})",
-                                            id, p[0], p[1], t[0], t[1]);
+                                    println!(
+                                        "civ {:09}: pos=({:.2}, {:.2}) target=({:.2}, {:.2})",
+                                        id, p[0], p[1], t[0], t[1]
+                                    );
                                 } else {
                                     eprintln!("civ {:09} not found", id);
                                 }
@@ -390,10 +422,23 @@ fn main() {
                                     if v.surname == v.birth_surname {
                                         println!("  name      {} {}", v.given_name, v.surname);
                                     } else {
-                                        println!("  name      {} {} (née {})", v.given_name, v.surname, v.birth_surname);
+                                        println!(
+                                            "  name      {} {} (née {})",
+                                            v.given_name, v.surname, v.birth_surname
+                                        );
                                     }
-                                    println!("  sex       {}", if v.female { "female" } else { "male" });
-                                    println!("  native    {}", if v.native_born { "yes (born here)" } else { "no (immigrant)" });
+                                    println!(
+                                        "  sex       {}",
+                                        if v.female { "female" } else { "male" }
+                                    );
+                                    println!(
+                                        "  native    {}",
+                                        if v.native_born {
+                                            "yes (born here)"
+                                        } else {
+                                            "no (immigrant)"
+                                        }
+                                    );
                                     println!("  eq        {:.2}", v.eq);
                                     if v.aptitude.is_nan() {
                                         println!("  aptitude  (not recorded)");
@@ -406,27 +451,33 @@ fn main() {
                                         println!("  status    alive");
                                     }
                                     if let Some(h) = s.civ_household_of(v.id) {
-                                    let members = s.household_members(h);
-                                    let member_strs: Vec<String> = members.iter().map(|m| format!("{:09}", m)).collect();
-                                    println!("  household  {:09} ({}) [{}]", h, members.len(), member_strs.join(", "));
+                                        let members = s.household_members(h);
+                                        let member_strs: Vec<String> =
+                                            members.iter().map(|m| format!("{:09}", m)).collect();
+                                        println!(
+                                            "  household  {:09} ({}) [{}]",
+                                            h,
+                                            members.len(),
+                                            member_strs.join(", ")
+                                        );
                                     }
                                 }
-                                
+
                                 None => eprintln!("citizen {:09} not found", id),
                             },
                             None => eprintln!("no world loaded"),
                         },
                         Command::Households => match &sim {
-                        Some(s) => {
-                            println!("{} households", s.households());
-                            for i in 0..s.households() as usize {
-                                let h_id = s.household_ids[i];
-                                let count = s.household_member_count(h_id);
-                                let mean = s.household_eq_mean(h_id);
-                                println!("  {:09} members={} mean_eq={:.2}", h_id, count, mean);
+                            Some(s) => {
+                                println!("{} households", s.households());
+                                for i in 0..s.households() as usize {
+                                    let h_id = s.household_ids[i];
+                                    let count = s.household_member_count(h_id);
+                                    let mean = s.household_eq_mean(h_id);
+                                    println!("  {:09} members={} mean_eq={:.2}", h_id, count, mean);
+                                }
                             }
-                        }
-                        None => eprintln!("no world loaded"),
+                            None => eprintln!("no world loaded"),
                         },
                         Command::Spawn { count } => match &mut sim {
                             Some(s) => {
@@ -509,12 +560,7 @@ fn main() {
                         println!("+{} -> alive={} food={}", gained, s.civs(), s.food);
                     }
                     if died > 0 {
-                        println!(
-                            "-{} -> dead={} alive={}",
-                            died,
-                            s.dead_civs(),
-                            s.civs()
-                        );
+                        println!("-{} -> dead={} alive={}", died, s.dead_civs(), s.civs());
                     }
 
                     leftover -= tick_len;

@@ -1,11 +1,10 @@
-use crate::sim::{Sim, CivRoute};
+use crate::roads::Roads;
+use crate::sim::{CivRoute, Sim};
+use crate::terrain::Terrain;
 use crate::tunables::Tunables;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
-use crate::roads::Roads;
-use crate::terrain::Terrain;
-
 
 const SAVE_VERSION: u32 = 20;
 // Version: 0.04-24-126-SidewalkSlabJointsAndCurbContinuity-PreAlpha
@@ -65,18 +64,41 @@ struct SitesShard {
     kinds: Vec<u8>,
 }
 
-
 struct ColumnarFormatter;
 impl serde_json::ser::Formatter for ColumnarFormatter {
-    fn begin_array<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> { w.write_all(b"[") }
-    fn end_array<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> { w.write_all(b"]") }
-    fn begin_array_value<W: ?Sized + std::io::Write>(&mut self, w: &mut W, first: bool) -> std::io::Result<()> {
-        if !first { w.write_all(b",")?; } Ok(())
+    fn begin_array<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> {
+        w.write_all(b"[")
     }
-    fn begin_object<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> { w.write_all(b"{") }
-    fn end_object<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> { w.write_all(b"\n}") }
-    fn begin_object_key<W: ?Sized + std::io::Write>(&mut self, w: &mut W, first: bool) -> std::io::Result<()> {
-        if first { w.write_all(b"\n  ")?; } else { w.write_all(b",\n  ")?; } Ok(())
+    fn end_array<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> {
+        w.write_all(b"]")
+    }
+    fn begin_array_value<W: ?Sized + std::io::Write>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> std::io::Result<()> {
+        if !first {
+            w.write_all(b",")?;
+        }
+        Ok(())
+    }
+    fn begin_object<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> {
+        w.write_all(b"{")
+    }
+    fn end_object<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> {
+        w.write_all(b"\n}")
+    }
+    fn begin_object_key<W: ?Sized + std::io::Write>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> std::io::Result<()> {
+        if first {
+            w.write_all(b"\n  ")?;
+        } else {
+            w.write_all(b",\n  ")?;
+        }
+        Ok(())
     }
     fn begin_object_value<W: ?Sized + std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> {
         w.write_all(b": ")
@@ -86,19 +108,19 @@ impl serde_json::ser::Formatter for ColumnarFormatter {
 fn write_json<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
     let mut buf = Vec::new();
     let mut ser = serde_json::Serializer::with_formatter(&mut buf, ColumnarFormatter);
-    value.serialize(&mut ser)
+    value
+        .serialize(&mut ser)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
     fs::write(path, buf)
 }
 
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> std::io::Result<T> {
     let s = fs::read_to_string(path)?;
-    serde_json::from_str(&s)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+    serde_json::from_str(&s).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
 }
 
 fn migrate_legacy_road_widths(roads: &mut Roads, save_version: u32) {
-    if save_version < SAVE_VERSION {
+    if save_version == 18 {
         for profile in &mut roads.profiles {
             profile.width += profile.sidewalk_width * 2.0 + profile.shoulder_width * 2.0;
         }
@@ -127,15 +149,38 @@ fn save_shards(
         let shard = Shard {
             ids: ids[start..end].to_vec(),
             eq: eq[start..end].to_vec(),
-            base_eq: base_eq.get(start..end).map(|s| s.to_vec()).unwrap_or_default(),
-            native_born: native_born.get(start..end).map(|s| s.to_vec()).unwrap_or_default(),
-            aptitude: aptitude.get(start..end).map(|s| s.to_vec()).unwrap_or_default(),
-            female: female.get(start..end).map(|s| s.to_vec()).unwrap_or_default(),
-            death_tick: death_tick.map(|d| d[start..end].to_vec()).unwrap_or_default(),
-            household_id: household_id.get(start..end).map(|s| s.to_vec()).unwrap_or_default(),
-            surname_from: surname_from.get(start..end).map(|s| s.to_vec()).unwrap_or_default(),
+            base_eq: base_eq
+                .get(start..end)
+                .map(|s| s.to_vec())
+                .unwrap_or_default(),
+            native_born: native_born
+                .get(start..end)
+                .map(|s| s.to_vec())
+                .unwrap_or_default(),
+            aptitude: aptitude
+                .get(start..end)
+                .map(|s| s.to_vec())
+                .unwrap_or_default(),
+            female: female
+                .get(start..end)
+                .map(|s| s.to_vec())
+                .unwrap_or_default(),
+            death_tick: death_tick
+                .map(|d| d[start..end].to_vec())
+                .unwrap_or_default(),
+            household_id: household_id
+                .get(start..end)
+                .map(|s| s.to_vec())
+                .unwrap_or_default(),
+            surname_from: surname_from
+                .get(start..end)
+                .map(|s| s.to_vec())
+                .unwrap_or_default(),
             pos: pos.get(start..end).map(|s| s.to_vec()).unwrap_or_default(),
-            target: target.get(start..end).map(|s| s.to_vec()).unwrap_or_default(),
+            target: target
+                .get(start..end)
+                .map(|s| s.to_vec())
+                .unwrap_or_default(),
         };
         let shard_dir = dir.join(format!("{:03}", shard_idx));
         fs::create_dir_all(&shard_dir)?;
@@ -250,19 +295,22 @@ impl Sim {
             &self.civ_female,
             &self.civ_household,
             &self.civ_surname_from,
-            &self.civ_pos,       // new
-            &self.civ_target,    // new
+            &self.civ_pos,    // new
+            &self.civ_target, // new
             None,
         )?;
         save_shards(
             &dead_dir,
             &self.dead_civ_ids,
             &self.dead_civ_eq,
-            &[], &[], &[], &[],
-            &[],                 // household_id
-            &[],                 // surname_from
-            &[],                 // pos
-            &[],                 // target
+            &[],
+            &[],
+            &[],
+            &[],
+            &[], // household_id
+            &[], // surname_from
+            &[], // pos
+            &[], // target
             Some(&self.dead_civ_death_tick),
         )?;
         let households_dir = tmp_path.join("households");
@@ -291,7 +339,7 @@ impl Sim {
         let root = Path::new(dir);
         let meta: Meta = read_json(&root.join("meta.json"))?;
 
-        if meta.version != 17 && meta.version != 18 && meta.version != SAVE_VERSION {
+        if !matches!(meta.version, 17 | 18 | 19 | SAVE_VERSION) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 format!(
@@ -312,7 +360,10 @@ impl Sim {
         migrate_legacy_road_widths(&mut roads, meta.version);
         roads.normalize_profiles();
         roads.validate_ids().map_err(|e| {
-            std::io::Error::new(std::io::ErrorKind::InvalidData, format!("invalid road graph: {}", e))
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("invalid road graph: {}", e),
+            )
         })?;
         roads.rebuild_adjacency();
         roads.revision = roads.revision.max(1);
@@ -337,35 +388,52 @@ impl Sim {
             .collect();
 
         if household_shard.member_starts.len() != household_shard.ids.len() + 1 {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,
-                format!("household member_starts length {} != ids length {} + 1",
-                        household_shard.member_starts.len(), household_shard.ids.len())));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!(
+                    "household member_starts length {} != ids length {} + 1",
+                    household_shard.member_starts.len(),
+                    household_shard.ids.len()
+                ),
+            ));
         }
-        if household_shard.member_starts.last().copied().unwrap_or(0) as usize != household_shard.member_ids.len() {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,
-                "household member_starts.last != member_ids.len"));
+        if household_shard.member_starts.last().copied().unwrap_or(0) as usize
+            != household_shard.member_ids.len()
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "household member_starts.last != member_ids.len",
+            ));
         }
         for i in 0..household_shard.ids.len() {
             if household_shard.member_starts[i + 1] < household_shard.member_starts[i] {
-                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,
-                    format!("household member_starts not monotonic at {}", i)));
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("household member_starts not monotonic at {}", i),
+                ));
             }
             if household_shard.member_starts[i + 1] == household_shard.member_starts[i] {
-                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,
-                    format!("empty household {} in save", household_shard.ids[i])));
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("empty household {} in save", household_shard.ids[i]),
+                ));
             }
         }
 
         let mut seen: std::collections::HashSet<u32> = std::collections::HashSet::new();
         for &civ_id in &household_shard.member_ids {
             if !seen.insert(civ_id) {
-                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,
-                    format!("civ {} appears in multiple households", civ_id)));
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("civ {} appears in multiple households", civ_id),
+                ));
             }
         }
         if seen.len() != alive.ids.len() {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,
-                format!("{} civs but {} in households", alive.ids.len(), seen.len())));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("{} civs but {} in households", alive.ids.len(), seen.len()),
+            ));
         }
         let n = alive.ids.len();
         if alive.eq.len() != n
@@ -382,8 +450,12 @@ impl Sim {
                 std::io::ErrorKind::InvalidData,
                 format!(
                     "alive columns mismatched: ids={} eq={} base_eq={} native={} apt={} female={}",
-                    n, alive.eq.len(), alive.base_eq.len(), alive.native_born.len(),
-                    alive.aptitude.len(), alive.female.len()
+                    n,
+                    alive.eq.len(),
+                    alive.base_eq.len(),
+                    alive.native_born.len(),
+                    alive.aptitude.len(),
+                    alive.female.len()
                 ),
             ));
         }
@@ -391,8 +463,12 @@ impl Sim {
         if dead.eq.len() != nd || dead.death_tick.len() != nd {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
-                format!("dead columns mismatched: ids={} eq={} tick={}",
-                        nd, dead.eq.len(), dead.death_tick.len()),
+                format!(
+                    "dead columns mismatched: ids={} eq={} tick={}",
+                    nd,
+                    dead.eq.len(),
+                    dead.death_tick.len()
+                ),
             ));
         }
 
@@ -422,7 +498,7 @@ impl Sim {
             next_household_id: meta.next_household_id,
             next_couple_tick: meta.next_couple_tick,
             civ_surname_from: alive.surname_from,
-            sites: sites,
+            sites,
             next_site_id: meta.next_site_id,
             civ_pos: alive.pos,
             civ_target: alive.target,
@@ -439,7 +515,12 @@ mod road_width_migration_tests {
     use super::*;
 
     #[test]
-    fn legacy_width_migration_adds_sidewalks_and_shoulders_once() {
+    fn only_version_18_gets_legacy_road_width_migration() {
+        let mut v17_roads = Roads::default();
+        let v17_width = v17_roads.profiles[0].width;
+        migrate_legacy_road_widths(&mut v17_roads, 17);
+        assert!((v17_roads.profiles[0].width - v17_width).abs() < 1e-6);
+
         let mut roads = Roads::default();
         let profile = &mut roads.profiles[0];
         profile.width = 6.0;
@@ -452,5 +533,69 @@ mod road_width_migration_tests {
         let current_width = roads.profiles[0].width;
         migrate_legacy_road_widths(&mut roads, SAVE_VERSION);
         assert!((roads.profiles[0].width - current_width).abs() < 1e-6);
+
+        migrate_legacy_road_widths(&mut roads, 19);
+        assert!((roads.profiles[0].width - current_width).abs() < 1e-6);
+    }
+
+    #[test]
+    fn version_19_save_load_preserves_full_road_width() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "city_sim_save_v19_{}_{}",
+            std::process::id(),
+            unique
+        ));
+        let path_string = path.to_str().unwrap();
+        let sim = Sim::new(7);
+        let expected_width = sim.roads.profiles[0].width;
+        sim.save(path_string).unwrap();
+
+        let meta_path = path.join("meta.json");
+        let mut meta: serde_json::Value = read_json(&meta_path).unwrap();
+        meta["version"] = serde_json::Value::from(19);
+        write_json(&meta_path, &meta).unwrap();
+
+        let loaded = Sim::load(path_string).expect("version 19 saves remain loadable");
+        assert!((loaded.roads.profiles[0].width - expected_width).abs() < 1e-6);
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn version_18_save_load_migrates_legacy_road_width() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "city_sim_save_v18_{}_{}",
+            std::process::id(),
+            unique
+        ));
+        let path_string = path.to_str().unwrap();
+        let sim = Sim::new(7);
+        let expected_width = sim.roads.profiles[0].width;
+        sim.save(path_string).unwrap();
+
+        let meta_path = path.join("meta.json");
+        let mut meta: serde_json::Value = read_json(&meta_path).unwrap();
+        meta["version"] = serde_json::Value::from(18);
+        write_json(&meta_path, &meta).unwrap();
+
+        let roads_path = path.join("roads").join("data.json");
+        let mut road_data: serde_json::Value = read_json(&roads_path).unwrap();
+        let profile = &mut road_data["profiles"][0];
+        let legacy_width = profile["width"].as_f64().unwrap()
+            - profile["sidewalk_width"].as_f64().unwrap() * 2.0
+            - profile["shoulder_width"].as_f64().unwrap() * 2.0;
+        profile["width"] = serde_json::Value::from(legacy_width);
+        write_json(&roads_path, &road_data).unwrap();
+
+        let loaded = Sim::load(path_string).expect("version 18 saves migrate their road width");
+        assert!((loaded.roads.profiles[0].width - expected_width).abs() < 1e-6);
+        fs::remove_dir_all(path).unwrap();
     }
 }
