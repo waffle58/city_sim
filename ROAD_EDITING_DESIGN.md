@@ -81,6 +81,7 @@ This section is based on the repository state reviewed for this PR.
 
 ### Road data and geometry
 
+- Unit contract: Rust road positions, widths, lengths, and terrain world coordinates are metres; the bridge copies horizontal values 1:1 into Godot's x/z plane, with no scene scale conversion. Terrain samples are 2 m apart and one raw height unit is 0.05 m. Editor measurements therefore report the same metres used by the road mesh and simulation.
 - Road nodes have persistent IDs and 2D positions.
 - Road segments refer to endpoint node IDs and a road-type index.
 - Existing curve data supports straight segments (no curve value), quadratic Bézier curves (one control point), cubic Bézier curves (two control points), and circular arcs (signed sweep angle).

@@ -10,6 +10,7 @@ extends Node3D
 @export var grid_snap_size := 1.0
 @export var distance_snap_enabled := false
 @export var distance_snap_increment := 5.0
+@export var block_spacing_guides_enabled := true
 @export var trajectory_snap_enabled := false
 @export var trajectory_snap_reach_m := 220.0
 @export var auto_intersect_enabled := true
@@ -40,6 +41,7 @@ var _preview_line: MeshInstance3D
 var _preview_road: MeshInstance3D
 var _intersection_preview: MeshInstance3D
 var _measurement_line: MeshInstance3D
+var _trajectory_intersection_marker: MeshInstance3D
 var _preview_material: StandardMaterial3D
 var _preview_road_material: StandardMaterial3D
 var _trajectory_material: StandardMaterial3D
@@ -59,6 +61,7 @@ var _cached_nodes_revision := -1
 var _cached_nodes_buffer := PackedFloat32Array()
 var _cached_trajectory_revision := -1
 var _cached_trajectory_rays := PackedFloat32Array()
+var _hover_trajectory_intersection: Dictionary = {}
 
 func _ready() -> void:
 	_cursor_marker = _make_sphere(Color(1.0, 1.0, 0.0), 1.2)
@@ -75,6 +78,9 @@ func _ready() -> void:
 	add_child(_intersection_preview)
 	_trajectory_guide = MeshInstance3D.new()
 	add_child(_trajectory_guide)
+	_trajectory_intersection_marker = _make_sphere(Color(0.25, 1.0, 0.62, 0.88), 0.8)
+	_trajectory_intersection_marker.visible = false
+	add_child(_trajectory_intersection_marker)
 	_grid_preview = MeshInstance3D.new()
 	add_child(_grid_preview)
 	_distance_guides = MeshInstance3D.new()
@@ -106,6 +112,8 @@ func set_active(active: bool) -> void:
 		if _preview_road: _preview_road.mesh = null
 		if _intersection_preview: _intersection_preview.mesh = null
 		if _trajectory_guide: _trajectory_guide.mesh = null
+		if _trajectory_intersection_marker: _trajectory_intersection_marker.visible = false
+		_hover_trajectory_intersection.clear()
 		if _grid_preview: _grid_preview.mesh = null
 		if _distance_guides: _distance_guides.mesh = null
 		if _measurement_line: _measurement_line.mesh = null
@@ -200,6 +208,10 @@ func _handle_key(event: InputEventKey) -> void:
 				distance_snap_enabled = not distance_snap_enabled
 				print("distance snap: ", distance_snap_enabled)
 				get_viewport().set_input_as_handled()
+			KEY_B:
+				block_spacing_guides_enabled = not block_spacing_guides_enabled
+				print("block spacing guides: ", block_spacing_guides_enabled)
+				get_viewport().set_input_as_handled()
 			KEY_X:
 				auto_intersect_enabled = not auto_intersect_enabled
 				print("auto-intersect: ", auto_intersect_enabled)
@@ -243,12 +255,24 @@ func _resolve_snap_pos(pos: Vector2) -> Dictionary:
 	var trajectory_candidate: Dictionary = {}
 	if trajectory_snap_enabled:
 		trajectory_candidate = find_trajectory_candidate(pos, TRAJECTORY_PREVIEW_RADIUS)
+	_hover_trajectory_intersection = {}
+	if _should_show_trajectory_intersections():
+		_hover_trajectory_intersection = find_trajectory_intersection_candidate(pos)
 	if snap_nodes_enabled:
 		var node_info: Dictionary = bridge.pick_road_node(pos.x, pos.y, NODE_SNAP_RADIUS)
 		if not node_info.is_empty():
 			var snap_id: int = int(node_info["id"])
 			var snap_pos := Vector2(float(node_info["x"]), float(node_info["y"]))
 			return {"kind": "node", "pos": snap_pos, "node_id": snap_id, "seg_info": {}, "trajectory_guide": trajectory_candidate}
+	if not _hover_trajectory_intersection.is_empty() \
+		and bool(_hover_trajectory_intersection.get("snap", false)):
+		return {
+			"kind": "trajectory_intersection",
+			"pos": _hover_trajectory_intersection["position"],
+			"node_id": -1,
+			"seg_info": {},
+			"trajectory_guide": trajectory_candidate,
+		}
 	var anchor_id := _placement_anchor_node()
 	var anchor := _node_position(anchor_id) if anchor_id >= 0 else Vector2.ZERO
 	var angle_constrained := false
@@ -290,6 +314,13 @@ func _resolve_snap_pos(pos: Vector2) -> Dictionary:
 		resolved_pos = _apply_grid_snap(resolved_pos, anchor if angle_constrained else Vector2.ZERO, angle_constrained)
 		resolved_kind = "grid" if resolved_kind == "none" else resolved_kind + "+grid"
 	return {"kind": resolved_kind, "pos": resolved_pos, "node_id": -1, "seg_info": {}, "trajectory_guide": trajectory_candidate}
+
+func _should_show_trajectory_intersections() -> bool:
+	if trajectory_snap_enabled:
+		return true
+	if (angle_snap_enabled or tangent_snap_enabled) and _placement_anchor_node() >= 0:
+		return true
+	return curve_snap_enabled and curve_kind != 0 and curve_state > 0
 
 func _placement_anchor_node() -> int:
 	if curve_kind == 0:
@@ -377,6 +408,64 @@ func _trajectory_rays() -> PackedFloat32Array:
 			_cached_trajectory_rays.append(tangent.y)
 			_cached_trajectory_rays.append(float(node_id))
 	return _cached_trajectory_rays
+
+func find_trajectory_intersection_candidate(pos: Vector2, capture_radius: float = TRAJECTORY_PREVIEW_RADIUS) -> Dictionary:
+	if bridge == null:
+		return {}
+	var rays := _trajectory_rays()
+	var nearby_rays: Array[int] = []
+	for index in range(0, rays.size(), 5):
+		var origin := Vector2(rays[index], rays[index + 1])
+		var direction := Vector2(rays[index + 2], rays[index + 3])
+		var along := (pos - origin).dot(direction)
+		if along < 0.0 or along > trajectory_snap_reach_m:
+			continue
+		var projection := origin + direction * along
+		if pos.distance_squared_to(projection) <= capture_radius * capture_radius:
+			nearby_rays.append(index)
+	if nearby_rays.size() < 2:
+		return {}
+
+	var best_distance_sq := capture_radius * capture_radius
+	var best: Dictionary = {}
+	for first in range(nearby_rays.size() - 1):
+		var first_index := nearby_rays[first]
+		var first_node_id := int(rays[first_index + 4])
+		var first_origin := Vector2(rays[first_index], rays[first_index + 1])
+		var first_direction := Vector2(rays[first_index + 2], rays[first_index + 3])
+		for second in range(first + 1, nearby_rays.size()):
+			var second_index := nearby_rays[second]
+			if int(rays[second_index + 4]) == first_node_id:
+				continue
+			var second_origin := Vector2(rays[second_index], rays[second_index + 1])
+			var second_direction := Vector2(rays[second_index + 2], rays[second_index + 3])
+			var denominator := first_direction.cross(second_direction)
+			if absf(denominator) < 0.015:
+				continue
+			var between_origins := second_origin - first_origin
+			var first_distance := between_origins.cross(second_direction) / denominator
+			var second_distance := between_origins.cross(first_direction) / denominator
+			if first_distance < 1.0 or second_distance < 1.0 \
+				or first_distance > trajectory_snap_reach_m or second_distance > trajectory_snap_reach_m:
+				continue
+			var intersection := first_origin + first_direction * first_distance
+			if intersection.distance_squared_to(first_origin) < 4.0 \
+				or intersection.distance_squared_to(second_origin) < 4.0:
+				continue
+			if not bridge.pick_road_node(intersection.x, intersection.y, 1.5).is_empty():
+				continue
+			var distance_sq := pos.distance_squared_to(intersection)
+			if distance_sq >= best_distance_sq:
+				continue
+			best_distance_sq = distance_sq
+			best = {
+				"position": intersection,
+				"capture_distance": sqrt(distance_sq),
+				"node_a": first_node_id,
+				"node_b": int(rays[second_index + 4]),
+				"snap": sqrt(distance_sq) <= TRAJECTORY_SNAP_RADIUS,
+			}
+	return best
 
 func find_trajectory_candidate(pos: Vector2, capture_radius: float = TRAJECTORY_PREVIEW_RADIUS, excluded_node_id: int = -1) -> Dictionary:
 	if bridge == null:
@@ -550,6 +639,9 @@ func _handle_arc_click(pos: Vector2) -> void:
 func _snap_ctrl(node_id: int, pos: Vector2) -> Vector2:
 	if not curve_snap_enabled or node_id < 0:
 		return pos
+	if not _hover_trajectory_intersection.is_empty() \
+		and bool(_hover_trajectory_intersection.get("snap", false)):
+		return _hover_trajectory_intersection["position"]
 	var anchor := _node_position(node_id)
 	var end_handle := node_id == curve_b
 	var search_direction := anchor - pos if end_handle else pos - anchor
@@ -630,6 +722,7 @@ func _process_profiled(_delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		_cursor_marker.visible = false
+		_trajectory_intersection_marker.visible = false
 		return
 
 	# Preview geometry, terrain picks, and snapping only depend on these inputs.
@@ -638,11 +731,12 @@ func _process_profiled(_delta: float) -> void:
 	var camera_transform := cam.global_transform
 	var roads_revision: int = bridge.get_roads_revision()
 	var terrain_revision: int = bridge.get_terrain_revision()
-	var state := "%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%s:%s:%s:%s" % [
+	var state := "%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%s:%s:%s:%s" % [
 		curve_kind, curve_state, last_node, int(auto_intersect_enabled),
 		int(snap_nodes_enabled), int(snap_roads_enabled), int(angle_snap_enabled),
 		int(angle_snap_relative_to_parent), int(grid_snap_enabled), int(trajectory_snap_enabled),
-		int(curve_snap_enabled), int(tangent_snap_enabled), int(distance_snap_enabled), selected_profile_id,
+		int(curve_snap_enabled), int(tangent_snap_enabled), int(distance_snap_enabled),
+		int(block_spacing_guides_enabled), selected_profile_id,
 		str(angle_snap_step_deg), str(grid_snap_size), str(distance_snap_increment), str(trajectory_snap_reach_m)
 	]
 	if mouse_pos == _last_preview_mouse_pos \
@@ -667,6 +761,8 @@ func _process_profiled(_delta: float) -> void:
 		_grid_preview.mesh = null
 		_distance_guides.mesh = null
 		_measurement_line.mesh = null
+		_trajectory_intersection_marker.visible = false
+		_hover_trajectory_intersection.clear()
 		_anchor_marker.visible = false
 		_measurement_label.visible = false
 		return
@@ -686,6 +782,8 @@ func _process_profiled(_delta: float) -> void:
 			snap_color = Color(0.2, 0.8, 1.0)
 		"trajectory":
 			snap_color = Color(0.6, 0.4, 1.0)
+		"trajectory_intersection":
+			snap_color = Color(0.2, 1.0, 0.6)
 		"angle", "tangent":
 			snap_color = Color(1.0, 0.5, 0.0)
 		"grid", "angle+grid":
@@ -696,6 +794,7 @@ func _process_profiled(_delta: float) -> void:
 	_update_preview_road_ghost(display_pos)
 	_update_intersection_preview(display_pos)
 	_update_trajectory_guide(resolved.get("trajectory_guide", {}))
+	_update_trajectory_intersection_marker(_hover_trajectory_intersection)
 	_update_grid_preview(pos)
 	_update_measurement(display_pos)
 
@@ -726,6 +825,15 @@ func _update_trajectory_guide(candidate: Dictionary) -> void:
 	mesh.surface_end()
 	_trajectory_guide.mesh = mesh
 
+func _update_trajectory_intersection_marker(candidate: Dictionary) -> void:
+	if candidate.is_empty():
+		_trajectory_intersection_marker.visible = false
+		return
+	var point: Vector2 = candidate["position"]
+	var height: float = bridge.get_terrain_height(point.x, point.y) + 1.55
+	_trajectory_intersection_marker.position = Vector3(point.x, height, point.y)
+	_trajectory_intersection_marker.visible = true
+
 func _update_grid_preview(cursor_pos: Vector2) -> void:
 	if not grid_snap_enabled:
 		_grid_preview.mesh = null
@@ -749,7 +857,7 @@ func _update_grid_preview(cursor_pos: Vector2) -> void:
 	_grid_preview.mesh = mesh
 
 func _update_distance_guides(points: PackedVector2Array) -> void:
-	if not distance_snap_enabled:
+	if not distance_snap_enabled and not block_spacing_guides_enabled:
 		_distance_guides.mesh = null
 		return
 	if points.size() < 2:

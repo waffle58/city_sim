@@ -33,8 +33,10 @@ pub use self::sun_field::{SunField, SunFieldError};
 pub use self::tunables::Tunables;
 
 pub const TICKS_PER_SECOND: f64 = 20.0;
+/// Horizontal distance between terrain samples in world metres.
 pub const TERRAIN_CELL_SIZE: f32 = 2.0;
 pub const TERRAIN_CELLS: u32 = 256;
+/// World metres represented by one raw terrain height unit.
 pub const HEIGHT_UNIT: f32 = 0.05;
 pub const TERRAIN_CHUNK_CELLS: u32 = 16;
 

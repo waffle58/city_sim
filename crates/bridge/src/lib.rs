@@ -230,9 +230,9 @@ struct BendMarkingGeometry {
     end_distance: f32,
     start_trim: f32,
     end_trim: f32,
-    start_tangent: [f32; 2],
-    end_tangent: [f32; 2],
-    handle: f32,
+    start_offset_sign: f32,
+    end_offset_sign: f32,
+    center_path: CubicMarkingPath,
     arc_table: Vec<(f32, f32)>,
     length: f32,
 }
@@ -336,13 +336,18 @@ fn bend_marking_geometry(
     let (end_center, _, _, _) = roads.cross_section_frame(end_segment, end_distance);
     let chord = ((end_center[0] - start_center[0]).powi(2)
         + (end_center[1] - start_center[1]).powi(2)).sqrt();
-    let handle = (chord * 0.5).clamp(0.25, 8.0);
+    let turn = (start_tangent[0] * end_tangent[0] + start_tangent[1] * end_tangent[1])
+        .clamp(-1.0, 1.0).acos();
+    let cos_quarter_turn = (turn * 0.25).cos();
+    let handle = (chord / (3.0 * cos_quarter_turn * cos_quarter_turn)).clamp(0.25, 8.0);
     let center_path = cubic_marking_path(start_center, end_center, start_tangent, end_tangent, handle);
     let arc_table = cubic_marking_arc_table(center_path);
     let length = arc_table.last()?.1;
     (length.is_finite() && length > 1e-3).then_some(BendMarkingGeometry {
         start_segment, end_segment, start_distance, end_distance, start_trim, end_trim,
-        start_tangent, end_tangent, handle, arc_table, length,
+        start_offset_sign: if start.a == node_id { -1.0 } else { 1.0 },
+        end_offset_sign: if end.a == node_id { 1.0 } else { -1.0 },
+        center_path, arc_table, length,
     })
 }
 
@@ -419,7 +424,8 @@ fn bend_marking_position(roads: &sim::Roads, geometry: &BendMarkingGeometry, at_
 
 fn append_bend_curve_marking(
     roads: &sim::Roads, terrain: &sim::Terrain, geometry: &BendMarkingGeometry,
-    curve: CubicMarkingPath, spec: &BendMarkingSpec, global_start: f32, direction: f32,
+    spec: &BendMarkingSpec, start_offset: f32, end_offset: f32,
+    global_start: f32, direction: f32,
     positions: &mut Vec<Vector3>, normals: &mut Vec<Vector3>,
     uvs: &mut Vec<Vector2>, indices: &mut Vec<i32>,
 ) {
@@ -438,13 +444,14 @@ fn append_bend_curve_marking(
         for step in 0..=steps {
             let distance = distance_start + (distance_end - distance_start) * step as f32 / steps as f32;
             let t = cubic_marking_t_at_distance(&geometry.arc_table, distance);
-            let center = cubic_marking_point(curve, t);
-            let tangent = cubic_marking_tangent(curve, t);
+            let center = cubic_marking_point(geometry.center_path, t);
+            let tangent = cubic_marking_tangent(geometry.center_path, t);
             let left = [-tangent[1], tangent[0]];
             let height = start_height + (end_height - start_height) * t + 0.085;
             for side in [spec.half_width, -spec.half_width] {
-                let x = center[0] + left[0] * side;
-                let z = center[1] + left[1] * side;
+                let lateral = start_offset + (end_offset - start_offset) * t + side;
+                let x = center[0] + left[0] * lateral;
+                let z = center[1] + left[1] * lateral;
                 positions.push(Vector3::new(x, height, z));
                 normals.push(Vector3::new(0.0, 1.0, 0.0));
                 uvs.push(Vector2::new(x, z));
@@ -457,8 +464,86 @@ fn append_bend_curve_marking(
     }
 }
 
+fn corner_edge_marking_rows(
+    corner: &sim::JunctionCorner, forward: bool, outline: &[[f32; 2]],
+) -> Option<Vec<[f32; 5]>> {
+    if corner.road.len() < 2 || corner.curb_inner.len() < 2 {
+        return None;
+    }
+    let road_points: Vec<_> = if forward {
+        corner.road.iter().collect()
+    } else {
+        corner.road.iter().rev().collect()
+    };
+    let polygon_center = if outline.len() >= 3 {
+        let count = outline.len() as f32;
+        Some([
+            outline.iter().map(|point| point[0]).sum::<f32>() / count,
+            outline.iter().map(|point| point[1]).sum::<f32>() / count,
+        ])
+    } else {
+        None
+    };
+    let mut rows = Vec::with_capacity(road_points.len());
+    for (index, road) in road_points.iter().enumerate() {
+        let before = road_points[index.saturating_sub(1)];
+        let after = road_points[(index + 1).min(road_points.len() - 1)];
+        let tangent = [after[0] - before[0], after[2] - before[2]];
+        let tangent_length = (tangent[0] * tangent[0] + tangent[1] * tangent[1]).sqrt();
+        if tangent_length < 1e-5 {
+            return None;
+        }
+        let mut inward = [-tangent[1] / tangent_length, tangent[0] / tangent_length];
+        if let Some(center) = polygon_center {
+            if inward[0] * (center[0] - road[0]) + inward[1] * (center[1] - road[2]) < 0.0 {
+                inward = [-inward[0], -inward[1]];
+            }
+        }
+        rows.push([
+            road[0] + inward[0] * 0.16,
+            road[2] + inward[1] * 0.16,
+            inward[0],
+            inward[1],
+            road[1] + 0.085,
+        ]);
+    }
+    Some(rows)
+}
+
+fn append_corner_edge_marking(
+    rows: &[[f32; 5]],
+    positions: &mut Vec<Vector3>, normals: &mut Vec<Vector3>,
+    uvs: &mut Vec<Vector2>, indices: &mut Vec<i32>,
+) {
+    let count = rows.len();
+    if count < 2 {
+        return;
+    }
+    let base = positions.len() as i32;
+    for row in rows {
+        for side in [0.075, -0.075] {
+            let x = row[0] + row[2] * side;
+            let z = row[1] + row[3] * side;
+            positions.push(Vector3::new(x, row[4], z));
+            normals.push(Vector3::new(0.0, 1.0, 0.0));
+            uvs.push(Vector2::new(x, z));
+        }
+    }
+    for step in 0..count - 1 {
+        let a = base + step as i32 * 2;
+        let winding = (positions[(a + 1) as usize] - positions[a as usize])
+            .cross(positions[(a + 2) as usize] - positions[a as usize]).y;
+        if winding > 0.0 {
+            indices.extend_from_slice(&[a, a + 2, a + 1, a + 1, a + 2, a + 3]);
+        } else {
+            indices.extend_from_slice(&[a, a + 1, a + 2, a + 1, a + 3, a + 2]);
+        }
+    }
+}
+
 fn append_bend_markings(
     roads: &sim::Roads, terrain: &sim::Terrain, node_id: u32,
+    junction_corners: &[sim::JunctionCorner],
     white_positions: &mut Vec<Vector3>, white_normals: &mut Vec<Vector3>,
     white_uvs: &mut Vec<Vector2>, white_indices: &mut Vec<i32>,
     yellow_positions: &mut Vec<Vector3>, yellow_normals: &mut Vec<Vector3>,
@@ -488,6 +573,8 @@ fn append_bend_markings(
     let start_specs = bend_marking_specs(start_profile);
     let end_specs = bend_marking_specs(end_profile);
     let mut used_end_specs = vec![false; end_specs.len()];
+    let mut edge_connectors_added = false;
+    let outline = roads.junction_outline(node_id).map(|(points, _)| points).unwrap_or_default();
     let (start_base, start_direction) = marking_chain_coordinate(roads, start_segment);
     let (end_base, end_direction) = marking_chain_coordinate(roads, end_segment);
     let global_start = start_base + start_direction * geometry.start_distance;
@@ -495,6 +582,34 @@ fn append_bend_markings(
     let phase_direction = if global_end >= global_start { 1.0 } else { -1.0 };
 
     for start_spec in &start_specs {
+        if start_spec.family == 0 && !edge_connectors_added {
+            let matching_corners: Vec<_> = junction_corners.iter().filter(|corner| {
+                corner.node_id == node_id
+                    && ((corner.road_start_segment == start_segment && corner.road_end_segment == end_segment)
+                        || (corner.road_start_segment == end_segment && corner.road_end_segment == start_segment))
+            }).collect();
+            let edge_paths: Option<Vec<_>> = matching_corners.iter().map(|corner| {
+                let forward = corner.road_start_segment == start_segment;
+                corner_edge_marking_rows(corner, forward, &outline)
+            }).collect();
+            if let Some(edge_paths) = edge_paths.filter(|paths| !paths.is_empty()) {
+                for rows in edge_paths {
+                    if start_spec.color == "yellow" {
+                        append_corner_edge_marking(
+                            &rows, yellow_positions, yellow_normals, yellow_uvs, yellow_indices,
+                        );
+                    } else {
+                        append_corner_edge_marking(
+                            &rows, white_positions, white_normals, white_uvs, white_indices,
+                        );
+                    }
+                }
+                edge_connectors_added = true;
+            }
+        }
+        if start_spec.family == 0 && edge_connectors_added {
+            continue;
+        }
         let start_pos = bend_marking_position(roads, &geometry, true, start_spec.offset);
         let best_end = end_specs.iter().enumerate()
             .filter(|(index, candidate)| {
@@ -512,18 +627,18 @@ fn append_bend_markings(
             });
         let Some((end_index, end_spec)) = best_end else { continue; };
         used_end_specs[end_index] = true;
-        let end_pos = bend_marking_position(roads, &geometry, false, end_spec.offset);
-        let curve = cubic_marking_path(
-            start_pos, end_pos, geometry.start_tangent, geometry.end_tangent, geometry.handle,
-        );
+        let start_offset = start_spec.offset * geometry.start_offset_sign;
+        let end_offset = end_spec.offset * geometry.end_offset_sign;
         if start_spec.color == "yellow" {
             append_bend_curve_marking(
-                roads, terrain, &geometry, curve, start_spec, global_start, phase_direction,
+                roads, terrain, &geometry, start_spec, start_offset, end_offset,
+                global_start, phase_direction,
                 yellow_positions, yellow_normals, yellow_uvs, yellow_indices,
             );
         } else {
             append_bend_curve_marking(
-                roads, terrain, &geometry, curve, start_spec, global_start, phase_direction,
+                roads, terrain, &geometry, start_spec, start_offset, end_offset,
+                global_start, phase_direction,
                 white_positions, white_normals, white_uvs, white_indices,
             );
         }
@@ -669,13 +784,15 @@ mod marking_pattern_tests{
     #[test]
     fn bend_edge_markings_follow_curved_connectors_between_trimmed_mouths(){
         let mut roads=sim::Roads::default();
+        let terrain=sim::Terrain::default_world();
         let west=roads.add_node([-30.0,0.0]);
         let bend=roads.add_node([0.0,0.0]);
         let east=roads.add_node([0.0,30.0]);
         let west_segment=roads.add_segment(west,bend,0).unwrap();
         let east_segment=roads.add_segment(bend,east,0).unwrap();
         let geometry=super::bend_marking_geometry(&roads,bend,west_segment,east_segment).unwrap();
-        let mesh=build_road_mesh_data(&roads,&sim::Terrain::default_world(),None);
+        let corners=roads.junction_corners(bend,&terrain).unwrap();
+        let mesh=build_road_mesh_data(&roads,&terrain,None);
         let (start_base,start_dir)=super::marking_chain_coordinate(&roads,west_segment);
         let (end_base,end_dir)=super::marking_chain_coordinate(&roads,east_segment);
         let marking_path_length=(end_base+end_dir*geometry.end_distance)
@@ -695,24 +812,6 @@ mod marking_pattern_tests{
                     "approach marking must terminate at its trimmed bend mouth");
             }
         }
-        let start_spec=edge_specs[0];
-        let start_pos=super::bend_marking_position(&roads,&geometry,true,start_spec.offset);
-        let end_spec=edge_specs.iter().min_by(|a,b|{
-            let pa=super::bend_marking_position(&roads,&geometry,false,a.offset);
-            let pb=super::bend_marking_position(&roads,&geometry,false,b.offset);
-            let da=(start_pos[0]-pa[0]).powi(2)+(start_pos[1]-pa[1]).powi(2);
-            let db=(start_pos[0]-pb[0]).powi(2)+(start_pos[1]-pb[1]).powi(2);
-            da.total_cmp(&db)
-        }).unwrap();
-        let end_pos=super::bend_marking_position(&roads,&geometry,false,end_spec.offset);
-        let edge_curve=super::cubic_marking_path(
-            start_pos,end_pos,geometry.start_tangent,geometry.end_tangent,geometry.handle,
-        );
-        let midpoint=super::cubic_marking_point(edge_curve,0.5);
-        assert!(mesh.marking_positions.iter().any(|point|
-            (point.x-midpoint[0]).hypot(point.z-midpoint[1])<0.25
-                &&(point.y-0.085).abs()<1e-4),
-            "solid edge line should pass through the curved bend patch instead of cutting the corner");
         let mut connector_positions=Vec::new();
         let mut connector_normals=Vec::new();
         let mut connector_uvs=Vec::new();
@@ -721,15 +820,42 @@ mod marking_pattern_tests{
         let mut connector_yellow_normals=Vec::new();
         let mut connector_yellow_uvs=Vec::new();
         let mut connector_yellow_indices=Vec::new();
+        let (outline,_)=roads.junction_outline(bend).unwrap();
         super::append_bend_markings(
-            &roads,&sim::Terrain::default_world(),bend,
+            &roads,&terrain,bend,&corners,
             &mut connector_positions,&mut connector_normals,&mut connector_uvs,&mut connector_indices,
             &mut connector_yellow_positions,&mut connector_yellow_normals,
             &mut connector_yellow_uvs,&mut connector_yellow_indices,
         );
+        let matching_corners: Vec<_> = corners.iter().filter(|corner|
+            corner.road_start_segment == west_segment && corner.road_end_segment == east_segment
+                || corner.road_start_segment == east_segment && corner.road_end_segment == west_segment
+        ).collect();
+        assert_eq!(matching_corners.len(),2);
+        for corner in &matching_corners {
+            let forward=corner.road_start_segment==west_segment;
+            let rows=super::corner_edge_marking_rows(corner,forward,&outline).unwrap();
+            let road_samples: Vec<_> = if forward {
+                corner.road.iter().collect()
+            } else {
+                corner.road.iter().rev().collect()
+            };
+            for (row,road) in rows.iter().zip(road_samples) {
+                let road_inset=((row[0]-road[0]).powi(2)+(row[1]-road[2]).powi(2)).sqrt();
+                assert!((road_inset-0.16).abs()<1e-4,
+                    "edge marking center should remain 0.16 m inside the roadway boundary");
+                for side in [0.075,-0.075] {
+                    let x=row[0]+row[2]*side;
+                    let z=row[1]+row[3]*side;
+                    assert!(connector_positions.iter().any(|point|
+                        (point.x-x).abs()<1e-4&&(point.z-z).abs()<1e-4
+                            &&(point.y-row[4]).abs()<1e-4),
+                        "every curb-return sample should carry the aligned edge stripe");
+                }
+            }
+        }
         assert!(!connector_yellow_positions.is_empty(),
             "dashed center markings should continue through the bend patch");
-        let (outline,_)=roads.junction_outline(bend).unwrap();
         let point_inside=|point:&godot::builtin::Vector3|{
             let mut inside=false;
             for index in 0..outline.len(){
@@ -750,9 +876,19 @@ mod marking_pattern_tests{
             }
             inside
         };
-        let outside=connector_positions.iter().find(|point|!point_inside(point));
+        let is_edge_return_point = |point: &godot::builtin::Vector3| matching_corners.iter().any(|corner| {
+            let forward=corner.road_start_segment==west_segment;
+            super::corner_edge_marking_rows(corner,forward,&outline).is_some_and(|rows| rows.iter().enumerate().any(|(index,row)| {
+                (index < 2 || index + 2 >= rows.len())
+                    && [0.075,-0.075].iter().any(|side| {
+                        (point.x-(row[0]+row[2]*side)).abs()<1e-4
+                            &&(point.z-(row[1]+row[3]*side)).abs()<1e-4
+                })
+            }))
+        });
+        let outside=connector_positions.iter().find(|point|!point_inside(point)&&!is_edge_return_point(point));
         assert!(outside.is_none(),
-            "bend markings must remain within the roadway boundary");
+            "non-edge bend markings must remain within the roadway boundary: {outside:?}");
         assert!(connector_yellow_positions.iter().all(point_inside),
             "curved dashed markings must remain within the roadway boundary");
     }
@@ -774,8 +910,9 @@ mod marking_pattern_tests{
         let mut yellow_normals=Vec::new();
         let mut yellow_uvs=Vec::new();
         let mut yellow_indices=Vec::new();
+        let corners=roads.junction_corners(bend,&sim::Terrain::default_world()).unwrap_or_default();
         super::append_bend_markings(
-            &roads,&sim::Terrain::default_world(),bend,
+            &roads,&sim::Terrain::default_world(),bend,&corners,
             &mut positions,&mut normals,&mut uvs,&mut indices,
             &mut yellow_positions,&mut yellow_normals,&mut yellow_uvs,&mut yellow_indices,
         );
@@ -886,8 +1023,14 @@ fn append_marking_pattern(
         "dashed" => {
             let (base,direction)=marking_chain_coordinate(roads,seg_id);
             let segment_length=roads.get_segment(seg_id).map_or(end,|segment|segment.length);
+            let start_is_bend_mouth=roads.get_segment(seg_id)
+                .is_some_and(|segment|start>1e-5&&roads.is_two_arm_bend(segment.a));
+            let end_is_bend_mouth=roads.get_segment(seg_id)
+                .is_some_and(|segment|end<segment.length-1e-5&&roads.is_two_arm_bend(segment.b));
             for (dash_start,dash_end) in dash_intervals_with_endpoint_policy(
-                start,end,3.0,6.0,base,direction,start<=1e-5,end>=segment_length-1e-5,
+                start,end,3.0,6.0,base,direction,
+                start<=1e-5||start_is_bend_mouth,
+                end>=segment_length-1e-5||end_is_bend_mouth,
             ){
                 append(dash_start,dash_end,offset);
             }
@@ -1644,7 +1787,7 @@ fn build_road_mesh_data(roads: &sim::Roads, terrain: &sim::Terrain, chunk_filter
                 continue;
             }
             append_bend_markings(
-                roads, terrain, node_id,
+                roads, terrain, node_id, &junction_corners,
                 &mut marking_positions, &mut marking_normals, &mut marking_uvs, &mut marking_indices,
                 &mut yellow_marking_positions, &mut yellow_marking_normals,
                 &mut yellow_marking_uvs, &mut yellow_marking_indices,

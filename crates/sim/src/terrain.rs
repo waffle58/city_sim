@@ -118,7 +118,7 @@ impl Terrain {
         Self::chunk_counts(self.cols, self.rows).1
     }
 
-    /// [min_x, min_y, max_x, max_y] of the terrain in sim units.
+    /// [min_x, min_z, max_x, max_z] of the terrain in world metres.
     pub fn extent(&self) -> [f32; 4] {
         [
             self.origin[0],
@@ -258,7 +258,7 @@ impl Terrain {
         }
     }
 
-    /// Bilinear-interpolated height in sim units at a world position.
+    /// Bilinear-interpolated world height in metres at a world position in metres.
     pub fn height_at(&self, wx: f32, wy: f32) -> f32 {
         let fx = ((wx - self.origin[0]) / self.cell_size).clamp(0.0, (self.cols - 1) as f32);
         let fy = ((wy - self.origin[1]) / self.cell_size).clamp(0.0, (self.rows - 1) as f32);
@@ -317,7 +317,7 @@ impl Terrain {
     /// Cast a ray against the exact triangle surface exported by `chunk_mesh`.
     ///
     /// The direction is normalized internally, so `max_distance` is measured
-    /// in world units. The returned point uses [x, height, z] coordinates.
+    /// in metres. The returned point uses [x, height, z] Godot world coordinates.
     pub fn raycast_surface(
         &self,
         origin: [f32; 3],

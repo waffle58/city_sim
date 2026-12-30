@@ -66,6 +66,7 @@ pub enum RoadDirection {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+/// Road dimensions use metres; speed_limit uses metres per second.
 pub struct RoadProfile {
     #[serde(default)]
     pub id: u32,
@@ -263,6 +264,7 @@ impl RoadProfile {
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+/// Horizontal world position in metres; the bridge maps it 1:1 to Godot's x/z plane.
 pub struct RoadNode {
     pub id: u32,
     pub pos: [f32; 2],
@@ -290,6 +292,7 @@ pub struct RoadSegment {
     pub profile_id: u32,
     pub elevation: ElevationMode,
     pub curve: Option<CurveType>,
+    /// Baked centerline length in world metres.
     pub length: f32,
     #[serde(skip)]
     pub samples: Vec<[f32; 2]>,

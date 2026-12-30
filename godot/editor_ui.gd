@@ -54,6 +54,7 @@ var snap_trajectory_check: CheckBox
 var snap_curve_check: CheckBox
 var snap_tangent_check: CheckBox
 var snap_distance_check: CheckBox
+var block_guides_check: CheckBox
 var move_angle_check: CheckBox
 var move_tangent_check: CheckBox
 var move_trajectory_check: CheckBox
@@ -342,7 +343,7 @@ func _build_context_panel() -> void:
 	context_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	context_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	context_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
-	context_scroll.mouse_force_pass_scroll_events = true
+	context_scroll.mouse_force_pass_scroll_events = false
 	panel_layout.add_child(context_scroll)
 	context_box = VBoxContainer.new()
 	context_box.add_theme_constant_override("separation", 4)
@@ -480,6 +481,7 @@ func _clear_context_box() -> void:
 	snap_curve_check = null
 	snap_tangent_check = null
 	snap_distance_check = null
+	block_guides_check = null
 	move_angle_check = null
 	move_tangent_check = null
 	move_trajectory_check = null
@@ -562,6 +564,8 @@ func _build_road_panel() -> void:
 	context_box.add_child(grid_snap_size_input)
 	snap_distance_check = _make_checkbox("Distance increment snap (Alt+I)", _on_snap_distance_toggled); context_box.add_child(snap_distance_check)
 	snap_distance_check.tooltip_text = "Softly snaps segment length when the cursor is already within 20% (up to 1 m) of an increment; tick guides mark intervals."
+	block_guides_check = _make_checkbox("Block spacing guides (Alt+B)", _on_block_guides_toggled); context_box.add_child(block_guides_check)
+	block_guides_check.tooltip_text = "Show distance ticks and the live ruler while hovering a road preview, independently of distance snapping."
 	var distance_label := Label.new(); distance_label.text = "Distance increment (m)"; context_box.add_child(distance_label)
 	distance_snap_increment_input = _make_spin(0.5, 50.0, 0.5)
 	distance_snap_increment_input.value_changed.connect(_on_distance_snap_increment_changed)
@@ -1024,6 +1028,8 @@ func _on_grid_snap_size_changed(value: float) -> void:
 	if road_editor: road_editor.grid_snap_size = value
 func _on_snap_distance_toggled(pressed: bool) -> void:
 	if road_editor: road_editor.distance_snap_enabled = pressed
+func _on_block_guides_toggled(pressed: bool) -> void:
+	if road_editor: road_editor.block_spacing_guides_enabled = pressed
 func _on_distance_snap_increment_changed(value: float) -> void:
 	if road_editor: road_editor.distance_snap_increment = value
 	if distance_snap_increment_input: distance_snap_increment_input.set_value_no_signal(value)
@@ -1069,6 +1075,7 @@ func _refresh_road_panel() -> void:
 	if snap_curve_check: snap_curve_check.set_pressed_no_signal(road_editor.curve_snap_enabled)
 	if snap_tangent_check: snap_tangent_check.set_pressed_no_signal(road_editor.tangent_snap_enabled)
 	if snap_distance_check: snap_distance_check.set_pressed_no_signal(road_editor.distance_snap_enabled)
+	if block_guides_check: block_guides_check.set_pressed_no_signal(road_editor.block_spacing_guides_enabled)
 	if angle_snap_step_input: angle_snap_step_input.set_value_no_signal(road_editor.angle_snap_step_deg)
 	if grid_snap_size_input: grid_snap_size_input.set_value_no_signal(road_editor.grid_snap_size)
 	if distance_snap_increment_input: distance_snap_increment_input.set_value_no_signal(road_editor.distance_snap_increment)
