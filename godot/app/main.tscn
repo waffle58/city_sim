@@ -1,0 +1,24 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://app/main.gd" id="1"]
+[ext_resource type="Script" path="res://app/camera_rig.gd" id="2"]
+[ext_resource type="Script" path="res://tools/tool_manager.gd" id="3"]
+[ext_resource type="Script" path="res://ui/game_ui.gd" id="4"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1")
+
+[node name="CityBridge" type="CityBridge" parent="."]
+
+[node name="Camera" type="Camera3D" parent="."]
+fov = 50.0
+current = true
+script = ExtResource("2")
+
+[node name="World" type="Node3D" parent="."]
+
+[node name="Tools" type="Node3D" parent="."]
+script = ExtResource("3")
+
+[node name="GameUI" type="CanvasLayer" parent="."]
+script = ExtResource("4")

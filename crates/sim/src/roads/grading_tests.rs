@@ -10,7 +10,7 @@ fn hills() -> Terrain {
         for x in 0..terrain.cols {
             let (wx, wz) = (x as f32 * 2.0, y as f32 * 2.0);
             let height = 20.0 + 8.0 * (wx / 17.0).sin() * (wz / 23.0).cos() + wx * 0.05;
-            cells.push((x, y, (height / HEIGHT_UNIT) as u16));
+            cells.push((x, y, height / HEIGHT_UNIT));
         }
     }
     terrain.apply_edit(EditSource::PlayerBrush(1), &cells);
@@ -41,7 +41,7 @@ fn incremental_grading_matches_grading_from_scratch() {
     let mut grader = crate::RoadGrader::default();
     grader.sync(&roads, &mut terrain);
     // Sits under the north road.
-    let brush = [(64, 80, 900), (65, 80, 900)];
+    let brush = [(64, 80, 900.0), (65, 80, 900.0)];
     let original = terrain.clone();
     let check = |roads: &Roads, terrain: &Terrain, brushed: bool| {
         let mut fresh = hills();
@@ -149,7 +149,7 @@ fn network_grades_stay_limited_and_continuous_through_nodes() {
 fn grading_fills_hollows_without_moving_the_road() {
     let mut terrain = Terrain::flat(64, 64, 2.0, 200);
     let cells: Vec<_> = (30..=34)
-        .flat_map(|x| (26..=38).map(move |y| (x, y, 160)))
+        .flat_map(|x| (26..=38).map(move |y| (x, y, 160.0)))
         .collect();
     terrain.apply_edit(EditSource::PlayerBrush(1), &cells);
     let mut roads = Roads::default();
@@ -160,9 +160,9 @@ fn grading_fills_hollows_without_moving_the_road() {
 
     carve(&roads, &mut terrain);
 
-    assert!(terrain.raw_at(32, 32) > 160, "hollow should be filled");
-    assert_eq!(terrain.natural_raw_at(32, 32), 160);
+    assert!(terrain.raw_at(32, 32) > 160.0, "hollow should be filled");
+    assert_eq!(terrain.natural_raw_at(32, 32), 160.0);
     assert_eq!(roads.profile(id, &terrain, 2.0), before);
     carve(&Roads::default(), &mut terrain);
-    assert_eq!(terrain.raw_at(32, 32), 160);
+    assert_eq!(terrain.raw_at(32, 32), 160.0);
 }

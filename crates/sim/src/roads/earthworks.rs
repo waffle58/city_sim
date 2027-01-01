@@ -73,17 +73,12 @@ impl Shape {
     }
 
     /// Graded raw height of a vertex whose natural raw height is `natural`.
-    fn apply(&self, natural: u16) -> u16 {
-        // Rounding down keeps the bed from ever rising above its design.
-        let units = |height: f32| {
-            (height / crate::HEIGHT_UNIT + 1e-3)
-                .floor()
-                .clamp(0.0, u16::MAX as f32) as u16
-        };
+    fn apply(&self, natural: f32) -> f32 {
+        let units = |height: f32| (height / crate::HEIGHT_UNIT).clamp(0.0, u16::MAX as f32);
         if let Some(bed) = self.bed {
             return units(bed.height);
         }
-        let ground = natural as f32 * crate::HEIGHT_UNIT;
+        let ground = natural * crate::HEIGHT_UNIT;
         let height = if self.low <= self.high {
             ground.clamp(self.low, self.high)
         } else {

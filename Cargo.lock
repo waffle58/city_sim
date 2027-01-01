@@ -54,7 +54,11 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 name = "city_bridge"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
+ "earcut",
  "godot",
+ "half",
+ "png",
  "sim",
 ]
 
@@ -72,6 +76,15 @@ name = "crunchy"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
+
+[[package]]
+name = "earcut"
+version = "0.4.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eeedff622a1014acd2094dd0f58bedf1b9ca88ecac19f268bcfac61ee51eaecb"
+dependencies = [
+ "num-traits",
+]
 
 [[package]]
 name = "exr"

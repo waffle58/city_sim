@@ -4,8 +4,9 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    mapdata::MapData, HEIGHT_UNIT, TERRAIN_CELLS, TERRAIN_CELL_SIZE, TERRAIN_CHUNK_CELLS,
-    TERRAIN_GROUND_LEVEL,
+    ground::{Ground, Window},
+    mapdata::MapData,
+    HEIGHT_UNIT, TERRAIN_CELLS, TERRAIN_CELL_SIZE, TERRAIN_CHUNK_CELLS, TERRAIN_GROUND_LEVEL,
 };
 
 // ---------- Source ----------
@@ -26,17 +27,18 @@ const MAX_GRID_VERTICES_PER_AXIS: u32 = 65_537;
 const TILE: u32 = TERRAIN_CHUNK_CELLS;
 const TILE_VERTICES: usize = (TILE * TILE) as usize;
 
-/// Vertices that differ (or once differed) from the base terrain.
+/// Vertices that differ (or once differed) from the base terrain, in raw units.
 #[derive(Clone, Debug)]
 struct Tile {
-    heights: [u16; TILE_VERTICES],
+    heights: [f32; TILE_VERTICES],
     /// Height without road grading; differs from `heights` only under roads.
-    natural: [u16; TILE_VERTICES],
+    natural: [f32; TILE_VERTICES],
+    base: [f32; TILE_VERTICES],
     graded: u16,
 }
 
 impl Tile {
-    fn set(&mut self, local: usize, height: u16, natural: u16) {
+    fn set(&mut self, local: usize, height: f32, natural: f32) {
         let was = self.heights[local] != self.natural[local];
         let is = height != natural;
         self.graded = self.graded + is as u16 - was as u16;
@@ -76,8 +78,9 @@ pub enum TerrainBrushMode {
 pub struct CellEdit {
     pub x: u32,
     pub y: u32,
-    pub old: u16,
-    pub new: u16,
+    /// Fractional raw units; older saves hold whole ones.
+    pub old: f32,
+    pub new: f32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -110,16 +113,16 @@ pub struct Terrain {
     pub cell_size: f32,
     pub origin: [f32; 2],
     pub source: TerrainSource,
-    map: Option<Arc<MapData>>,
+    ground: Option<Arc<Ground>>,
     /// Sparse overrides of the base terrain, shared cheaply between clones.
-    tiles: HashMap<u64, Arc<Tile>>,
+    tiles: Arc<HashMap<u64, Arc<Tile>>>,
     pub edits: Vec<TerrainEditBatch>,
     /// Overall revision. Bumped once per logical change.
     pub revision: u32,
     /// Per-chunk edit counters of the chunks that ever changed.
     chunk_revisions: HashMap<usize, u32>,
-    /// Chunks awaiting Godot mesh upload, stored as cy * chunks_x + cx.
-    dirty_chunk_indices: std::collections::BTreeSet<usize>,
+    /// Chunks changed since `take_dirty_chunks`, as cy * chunks_x + cx.
+    dirty_chunks: std::collections::BTreeSet<usize>,
     /// Bumped when natural ground changes; road grading alone leaves it alone.
     pub(crate) natural_revision: u32,
     /// Like `natural_revision`, per chunk owning the changed vertex.
@@ -138,164 +141,17 @@ impl Clone for Terrain {
             cell_size: self.cell_size,
             origin: self.origin,
             source: self.source.clone(),
-            map: self.map.clone(),
+            ground: self.ground.clone(),
             tiles: self.tiles.clone(),
             edits: self.edits.clone(),
             revision: self.revision,
             chunk_revisions: self.chunk_revisions.clone(),
-            dirty_chunk_indices: self.dirty_chunk_indices.clone(),
+            dirty_chunks: self.dirty_chunks.clone(),
             natural_revision: self.natural_revision,
             natural_chunk_revisions: self.natural_chunk_revisions.clone(),
             instance_id: next_instance_id(),
         }
     }
-}
-
-/// Per-chunk render data. Not `Serialize`/`Deserialize` — the bridge turns
-/// this into Godot-typed arrays on demand.
-pub struct ChunkMesh {
-    pub positions: Vec<[f32; 3]>, // (x, height, z) in Godot coords
-    pub normals: Vec<[f32; 3]>,
-    pub uvs: Vec<[f32; 2]>,
-    pub indices: Vec<i32>,
-    pub lod2_indices: Vec<i32>,
-    pub lod4_indices: Vec<i32>,
-    /// Largest height error of each coarse level, in metres.
-    pub lod2_error: f32,
-    pub lod4_error: f32,
-}
-
-fn push_oriented_grid_triangle(
-    indices: &mut Vec<i32>,
-    vertices_x: u32,
-    a: (u32, u32),
-    b: (u32, u32),
-    c: (u32, u32),
-) {
-    let cross = (b.0 as i64 - a.0 as i64) * (c.1 as i64 - a.1 as i64)
-        - (b.1 as i64 - a.1 as i64) * (c.0 as i64 - a.0 as i64);
-    if cross > 0 {
-        indices.extend_from_slice(&[
-            (a.1 * vertices_x + a.0) as i32,
-            (b.1 * vertices_x + b.0) as i32,
-            (c.1 * vertices_x + c.0) as i32,
-        ]);
-    } else if cross < 0 {
-        indices.extend_from_slice(&[
-            (a.1 * vertices_x + a.0) as i32,
-            (c.1 * vertices_x + c.0) as i32,
-            (b.1 * vertices_x + b.0) as i32,
-        ]);
-    }
-}
-
-fn append_fan_polygon(
-    indices: &mut Vec<i32>,
-    vertices_x: u32,
-    anchor: (u32, u32),
-    boundary: &[(u32, u32)],
-) {
-    for pair in boundary.windows(2) {
-        push_oriented_grid_triangle(indices, vertices_x, anchor, pair[0], pair[1]);
-    }
-}
-
-/// Coarse index buffer over the full-resolution chunk vertices, plus the largest
-/// height difference (metres) it introduces.
-///
-/// Blocks holding a `keep` vertex (graded road ground) stay at full resolution,
-/// and coarse blocks use every vertex on sides shared with them or with a
-/// neighbouring chunk, so there are never cracks.
-fn build_lod(
-    cells_x: u32,
-    cells_y: u32,
-    step: u32,
-    positions: &[[f32; 3]],
-    keep: &[bool],
-) -> (Vec<i32>, f32) {
-    let mut step = step.min(cells_x / 2).min(cells_y / 2).max(1);
-    while step > 1 && (cells_x % step != 0 || cells_y % step != 0) {
-        step -= 1;
-    }
-    let vertices_x = cells_x + 1;
-    let vertex = |x: u32, y: u32| (y * vertices_x + x) as usize;
-    let (blocks_x, blocks_y) = (cells_x / step, cells_y / step);
-    let full: Vec<bool> = (0..blocks_y)
-        .flat_map(|by| (0..blocks_x).map(move |bx| (bx, by)))
-        .map(|(bx, by)| {
-            (by * step..=(by + 1) * step)
-                .any(|y| (bx * step..=(bx + 1) * step).any(|x| keep[vertex(x, y)]))
-        })
-        .collect();
-    let is_full = |bx: u32, by: u32| full[(by * blocks_x + bx) as usize];
-
-    let mut indices = Vec::new();
-    let mut error = 0.0f32;
-    let mut perimeter = Vec::new();
-    for by in 0..blocks_y {
-        for bx in 0..blocks_x {
-            let (x0, y0) = (bx * step, by * step);
-            let (x1, y1) = (x0 + step, y0 + step);
-            if is_full(bx, by) {
-                for y in y0..y1 {
-                    for x in x0..x1 {
-                        let (b, c) = ((x + 1, y), (x, y + 1));
-                        push_oriented_grid_triangle(&mut indices, vertices_x, (x, y), b, c);
-                        push_oriented_grid_triangle(&mut indices, vertices_x, b, (x + 1, y + 1), c);
-                    }
-                }
-                continue;
-            }
-
-            let height = |x: u32, y: u32| positions[vertex(x, y)][1];
-            for y in y0..=y1 {
-                for x in x0..=x1 {
-                    let u = (x - x0) as f32 / step as f32;
-                    let v = (y - y0) as f32 / step as f32;
-                    let flat = if u + v <= 1.0 {
-                        height(x0, y0)
-                            + (height(x1, y0) - height(x0, y0)) * u
-                            + (height(x0, y1) - height(x0, y0)) * v
-                    } else {
-                        height(x1, y1)
-                            + (height(x0, y1) - height(x1, y1)) * (1.0 - u)
-                            + (height(x1, y0) - height(x1, y1)) * (1.0 - v)
-                    };
-                    error = error.max((height(x, y) - flat).abs());
-                }
-            }
-
-            let fine = [
-                by == 0 || is_full(bx, by - 1),
-                bx + 1 == blocks_x || is_full(bx + 1, by),
-                by + 1 == blocks_y || is_full(bx, by + 1),
-                bx == 0 || is_full(bx - 1, by),
-            ];
-            if step == 1 || fine == [false; 4] {
-                push_oriented_grid_triangle(&mut indices, vertices_x, (x0, y0), (x1, y0), (x0, y1));
-                push_oriented_grid_triangle(&mut indices, vertices_x, (x1, y0), (x1, y1), (x0, y1));
-                continue;
-            }
-            perimeter.clear();
-            let side = |fine: bool| if fine { 1 } else { step };
-            perimeter.extend((x0..x1).step_by(side(fine[0]) as usize).map(|x| (x, y0)));
-            perimeter.extend((y0..y1).step_by(side(fine[1]) as usize).map(|y| (x1, y)));
-            perimeter.extend(
-                (0..step)
-                    .step_by(side(fine[2]) as usize)
-                    .map(|d| (x1 - d, y1)),
-            );
-            perimeter.extend(
-                (0..step)
-                    .step_by(side(fine[3]) as usize)
-                    .map(|d| (x0, y1 - d)),
-            );
-            perimeter.push((x0, y0));
-            let center = (x0 + step / 2, y0 + step / 2);
-            append_fan_polygon(&mut indices, vertices_x, center, &perimeter);
-        }
-    }
-    (indices, error)
 }
 
 impl Terrain {
@@ -312,12 +168,12 @@ impl Terrain {
             cell_size,
             origin,
             source,
-            map: None,
-            tiles: HashMap::new(),
+            ground: None,
+            tiles: Arc::default(),
             edits: Vec::new(),
             revision: 0,
             chunk_revisions: HashMap::new(),
-            dirty_chunk_indices: Default::default(),
+            dirty_chunks: Default::default(),
             natural_revision: 0,
             natural_chunk_revisions: HashMap::new(),
             instance_id: next_instance_id(),
@@ -346,26 +202,55 @@ impl Terrain {
             [-half, -half],
             TerrainSource::Map,
         );
-        terrain.map = Some(map);
+        terrain.ground = Some(Arc::new(Ground::new(map)));
         terrain
     }
 
-    pub fn map(&self) -> Option<&Arc<MapData>> {
-        self.map.as_ref()
+    /// Differs between any two terrains, clones and reloads included.
+    pub fn instance_id(&self) -> u64 {
+        self.instance_id
     }
 
-    /// Height of the unedited source at a grid vertex.
-    fn base_raw(&self, x: u32, y: u32) -> u16 {
-        match (&self.source, &self.map) {
-            (TerrainSource::Flat { level }, _) => *level,
-            (TerrainSource::Map, Some(map)) => map
-                .sample(
+    pub fn ground(&self) -> Option<&Arc<Ground>> {
+        self.ground.as_ref()
+    }
+
+    pub fn map(&self) -> Option<&Arc<MapData>> {
+        self.ground.as_ref().map(|ground| ground.map())
+    }
+
+    /// A copy for other threads: the same ground without the edit history.
+    /// Costs a few pointer copies, however much has been edited.
+    pub fn snapshot(&self) -> Self {
+        Terrain {
+            cols: self.cols,
+            rows: self.rows,
+            cell_size: self.cell_size,
+            origin: self.origin,
+            source: self.source.clone(),
+            ground: self.ground.clone(),
+            tiles: Arc::clone(&self.tiles),
+            edits: Vec::new(),
+            revision: self.revision,
+            chunk_revisions: self.chunk_revisions.clone(),
+            dirty_chunks: Default::default(),
+            natural_revision: self.natural_revision,
+            natural_chunk_revisions: self.natural_chunk_revisions.clone(),
+            instance_id: next_instance_id(),
+        }
+    }
+
+    /// Height of the unedited source at a grid vertex, in raw units.
+    fn base_raw(&self, x: u32, y: u32) -> f32 {
+        match (&self.source, &self.ground) {
+            (TerrainSource::Flat { level }, _) => *level as f32,
+            (TerrainSource::Map, Some(ground)) => {
+                ground.sample(
                     self.origin[0] + x as f32 * self.cell_size,
                     self.origin[1] + y as f32 * self.cell_size,
-                )
-                .round()
-                .clamp(0.0, u16::MAX as f32) as u16,
-            (TerrainSource::Map, None) => 0,
+                ) / HEIGHT_UNIT
+            }
+            (TerrainSource::Map, None) => 0.0,
         }
     }
 
@@ -377,7 +262,7 @@ impl Terrain {
     }
 
     /// (height, natural height) of an in-range vertex.
-    fn vertex(&self, x: u32, y: u32) -> (u16, u16) {
+    fn vertex(&self, x: u32, y: u32) -> (f32, f32) {
         match self.tile(x, y) {
             Some(tile) => {
                 let local = tile_local(x, y);
@@ -390,11 +275,11 @@ impl Terrain {
         }
     }
 
-    fn set_vertex(&mut self, x: u32, y: u32, height: u16, natural: u16) {
+    fn set_vertex(&mut self, x: u32, y: u32, height: f32, natural: f32) {
         let key = tile_key(x, y);
         if !self.tiles.contains_key(&key) {
             let (first_x, first_y) = (x - x % TILE, y - y % TILE);
-            let mut heights = [0; TILE_VERTICES];
+            let mut heights = [0.0; TILE_VERTICES];
             for (local, value) in heights.iter_mut().enumerate() {
                 *value = self.base_raw(
                     (first_x + local as u32 % TILE).min(self.cols - 1),
@@ -404,11 +289,14 @@ impl Terrain {
             let tile = Tile {
                 heights,
                 natural: heights,
+                base: heights,
                 graded: 0,
             };
-            self.tiles.insert(key, Arc::new(tile));
+            Arc::make_mut(&mut self.tiles).insert(key, Arc::new(tile));
         }
-        let tile = self.tiles.get_mut(&key).expect("tile was just inserted");
+        let tile = Arc::make_mut(&mut self.tiles)
+            .get_mut(&key)
+            .expect("tile was just inserted");
         Arc::make_mut(tile).set(tile_local(x, y), height, natural);
     }
 
@@ -420,12 +308,12 @@ impl Terrain {
         for index in chunks {
             let revision = self.chunk_revisions.entry(index).or_insert(0);
             *revision = revision.wrapping_add(1);
-            self.dirty_chunk_indices.insert(index);
+            self.dirty_chunks.insert(index);
         }
     }
 
     #[cfg(test)]
-    pub(crate) fn heights_vec(&self) -> Vec<u16> {
+    pub(crate) fn heights_vec(&self) -> Vec<f32> {
         (0..self.rows)
             .flat_map(|y| (0..self.cols).map(move |x| (x, y)))
             .map(|(x, y)| self.vertex(x, y).0)
@@ -477,27 +365,35 @@ impl Terrain {
             data.origin,
             data.source,
         );
-        terrain.map = map;
+        terrain.ground = map.map(|map| Arc::new(Ground::new(map)));
         terrain.revision = 1;
         terrain.natural_revision = 1;
-        for batch in &data.edits {
-            for cell in &batch.cells {
+        let mut edits = data.edits;
+        for batch in &mut edits {
+            for cell in &mut batch.cells {
                 if cell.x >= terrain.cols || cell.y >= terrain.rows {
                     return Err("terrain edit is outside saved dimensions".to_string());
                 }
-                if terrain.vertex(cell.x, cell.y).0 != cell.old {
-                    return Err("terrain edit history is inconsistent".to_string());
+                if !cell.old.is_finite() || !cell.new.is_finite() {
+                    return Err("terrain edit is not a number".to_string());
                 }
+                // The ground under an edit may have gained detail since it was
+                // saved, so the edit keeps its shape rather than its level.
+                let ground = terrain.vertex(cell.x, cell.y).0;
+                if (ground - cell.old).abs() > 1e-2 {
+                    cell.new = (ground + cell.new - cell.old).clamp(0.0, u16::MAX as f32);
+                }
+                cell.old = ground;
                 terrain.set_vertex(cell.x, cell.y, cell.new, cell.new);
                 let chunk = terrain.owning_chunk(cell.x, cell.y);
                 terrain.natural_chunk_revisions.insert(chunk, 1);
                 for index in terrain.chunk_indices_for_vertex(cell.x, cell.y) {
                     terrain.chunk_revisions.insert(index, 1);
-                    terrain.dirty_chunk_indices.insert(index);
+                    terrain.dirty_chunks.insert(index);
                 }
             }
         }
-        terrain.edits = data.edits;
+        terrain.edits = edits;
         terrain.remove_batches(|batch| matches!(batch.source, EditSource::RoadCarve(_)));
         Ok(terrain)
     }
@@ -516,13 +412,39 @@ impl Terrain {
         Self::chunk_counts(self.cols, self.rows).1
     }
 
-    pub fn dirty_chunk_indices(&self) -> impl Iterator<Item = usize> + '_ {
-        self.dirty_chunk_indices.iter().copied()
+    /// World rectangles [min_x, min_z, max_x, max_z] of the chunks changed since
+    /// the previous call.
+    pub fn take_dirty_regions(&mut self) -> Vec<[f32; 4]> {
+        let chunks_x = self.chunks_x() as usize;
+        let chunk_m = TERRAIN_CHUNK_CELLS as f32 * self.cell_size;
+        std::mem::take(&mut self.dirty_chunks)
+            .into_iter()
+            .map(|index| {
+                let x = self.origin[0] + (index % chunks_x) as f32 * chunk_m;
+                let z = self.origin[1] + (index / chunks_x) as f32 * chunk_m;
+                [x, z, x + chunk_m, z + chunk_m]
+            })
+            .collect()
     }
 
-    pub fn acknowledge_chunk_upload(&mut self, chunk_index: usize, revision: u32) {
-        if self.chunk_revision(chunk_index) == revision {
-            self.dirty_chunk_indices.remove(&chunk_index);
+    /// Like `extent`, for everything drawn around the playable square too.
+    pub fn world_extent(&self) -> [f32; 4] {
+        match self.map() {
+            Some(map) => map.extent(),
+            // A flat world has no map, so it is given the same size.
+            None => {
+                let half = crate::mapimport::WORLD_SIZE_M * 0.5;
+                [-half, -half, half, half]
+            }
+        }
+    }
+
+    /// Ground height anywhere in the drawn world.
+    pub fn height_at_world(&self, x: f32, z: f32) -> f32 {
+        let [x0, z0, x1, z1] = self.extent();
+        match &self.ground {
+            Some(ground) if x < x0 || x > x1 || z < z0 || z > z1 => ground.sample(x, z),
+            _ => self.height_at_mesh_surface(x, z),
         }
     }
 
@@ -571,15 +493,15 @@ impl Terrain {
         indices
     }
 
-    /// Raw height at a vertex. Out-of-range coordinates clamp to the edge.
-    pub fn raw_at(&self, x: i32, y: i32) -> u16 {
+    /// Height at a vertex in raw units. Out-of-range coordinates clamp to the edge.
+    pub fn raw_at(&self, x: i32, y: i32) -> f32 {
         let x = x.clamp(0, self.cols as i32 - 1) as u32;
         let y = y.clamp(0, self.rows as i32 - 1) as u32;
         self.vertex(x, y).0
     }
 
     /// Height at a vertex with road grading ignored.
-    pub fn natural_raw_at(&self, x: i32, y: i32) -> u16 {
+    pub fn natural_raw_at(&self, x: i32, y: i32) -> f32 {
         let x = x.clamp(0, self.cols as i32 - 1) as u32;
         let y = y.clamp(0, self.rows as i32 - 1) as u32;
         self.vertex(x, y).1
@@ -592,7 +514,7 @@ impl Terrain {
         let fz = ((wz - self.origin[1]) / self.cell_size).clamp(0.0, (self.rows - 1) as f32);
         let (x, z) = (fx.floor() as i32, fz.floor() as i32);
         let (tx, tz) = (fx - x as f32, fz - z as f32);
-        let h = |x, z| self.natural_raw_at(x, z) as f32;
+        let h = |x, z| self.natural_raw_at(x, z);
         let near = h(x, z) + (h(x + 1, z) - h(x, z)) * tx;
         let far = h(x, z + 1) + (h(x + 1, z + 1) - h(x, z + 1)) * tx;
         (near + (far - near) * tz) * HEIGHT_UNIT
@@ -616,7 +538,7 @@ impl Terrain {
 
     /// Move the vertices a chunk owns to their graded heights, given each
     /// vertex's natural height. Grading is derived state, not an edit.
-    pub(crate) fn grade_chunk(&mut self, chunk: usize, graded: impl Fn(u32, u32, u16) -> u16) {
+    pub(crate) fn grade_chunk(&mut self, chunk: usize, graded: impl Fn(u32, u32, f32) -> f32) {
         let (chunks_x, chunks_y) = (self.chunks_x(), self.chunks_y());
         let (cx, cy) = (chunk as u32 % chunks_x, chunk as u32 / chunks_x);
         let range = |c: u32, count: u32, vertices: u32| {
@@ -653,7 +575,7 @@ impl Terrain {
     /// Drop the matching edit batches and recompute only the vertices they
     /// touched, keeping road grading applied.
     fn remove_batches(&mut self, remove: impl Fn(&TerrainEditBatch) -> bool) {
-        let affected: std::collections::BTreeMap<(u32, u32), (u16, u16)> = self
+        let affected: std::collections::BTreeMap<(u32, u32), (f32, f32)> = self
             .edits
             .iter()
             .filter(|batch| remove(batch))
@@ -666,7 +588,7 @@ impl Terrain {
         }
         self.edits.retain(|batch| !remove(batch));
 
-        let mut natural: HashMap<(u32, u32), u16> = affected
+        let mut natural: HashMap<(u32, u32), f32> = affected
             .keys()
             .map(|&(y, x)| ((y, x), self.base_raw(x, y)))
             .collect();
@@ -700,6 +622,7 @@ impl Terrain {
     /// Direct cell write; does NOT record an edit. Returns false if out of range.
     /// Prefer `apply_edit` for anything revertable.
     pub fn set_raw(&mut self, x: u32, y: u32, value: u16) -> bool {
+        let value = value as f32;
         if x >= self.cols || y >= self.rows {
             return false;
         }
@@ -716,7 +639,7 @@ impl Terrain {
 
     /// Apply a batch of new heights under one source. Records old values for
     /// revert. Returns the number of cells actually changed.
-    pub fn apply_edit(&mut self, source: EditSource, cells: &[(u32, u32, u16)]) -> usize {
+    pub fn apply_edit(&mut self, source: EditSource, cells: &[(u32, u32, f32)]) -> usize {
         let mut changed: Vec<CellEdit> = Vec::with_capacity(cells.len());
         for &(x, y, new) in cells {
             if x >= self.cols || y >= self.rows {
@@ -890,9 +813,9 @@ impl Terrain {
         };
         let sweep = [end[0] - start[0], end[1] - start[1]];
         let sweep_length_squared = sweep[0] * sweep[0] + sweep[1] * sweep[1];
-        let target_units = (target_height_m / HEIGHT_UNIT)
-            .round()
-            .clamp(0.0, u16::MAX as f32);
+        let target_units = (target_height_m / HEIGHT_UNIT).clamp(0.0, u16::MAX as f32);
+        // Map road meshes cannot move, so neither does the ground under them.
+        let on_road = self.paved_map_roads(min_x, min_y, max_x, max_y);
         let mut cells = Vec::new();
         for y in min_y..=max_y {
             for x in min_x..=max_x {
@@ -908,7 +831,8 @@ impl Terrain {
                 let nearest_x = start[0] + sweep[0] * along;
                 let nearest_y = start[1] + sweep[1] * along;
                 let distance = (world_x - nearest_x).hypot(world_y - nearest_y);
-                if distance > radius_m {
+                let local = ((y - min_y) * (max_x - min_x + 1) + x - min_x) as usize;
+                if distance > radius_m || on_road.get(local) == Some(&true) {
                     continue;
                 }
                 let t = (distance / radius_m).clamp(0.0, 1.0);
@@ -920,7 +844,7 @@ impl Terrain {
                     }
                     _ => 1.0 - t * t * (3.0 - 2.0 * t),
                 };
-                let old = self.vertex(x, y).0 as f32;
+                let old = self.vertex(x, y).0;
                 let next = match mode {
                     TerrainBrushMode::Raise => old + strength * falloff / HEIGHT_UNIT,
                     TerrainBrushMode::Lower => old - strength * falloff / HEIGHT_UNIT,
@@ -937,7 +861,7 @@ impl Terrain {
                                 let sample = self.raw_at(
                                     x as i32 + offset_x * kernel_step,
                                     y as i32 + offset_y * kernel_step,
-                                ) as f32;
+                                );
                                 weighted_sum += sample * weight;
                                 total_weight += weight;
                             }
@@ -948,14 +872,97 @@ impl Terrain {
                     TerrainBrushMode::Flatten => old + (target_units - old) * strength * falloff,
                     TerrainBrushMode::Level => old + (target_units - old) * strength * falloff,
                 }
-                .round()
-                .clamp(0.0, u16::MAX as f32) as u16;
-                if next != old as u16 {
+                .clamp(0.0, u16::MAX as f32);
+                if (next - old).abs() > 1e-3 {
                     cells.push((x, y, next));
                 }
             }
         }
         self.apply_edit(source, &cells)
+    }
+
+    /// Row-major flags over a vertex range; empty when no road is near or the
+    /// grid is not the map's own 2 m lattice.
+    fn paved_map_roads(&self, min_x: u32, min_y: u32, max_x: u32, max_y: u32) -> Vec<bool> {
+        let (Some(ground), Some([x, z])) = (&self.ground, self.lattice_origin()) else {
+            return Vec::new();
+        };
+        ground.corridors().paved(&Window {
+            level: 0,
+            x: x + min_x as i32,
+            z: z + min_y as i32,
+            cols: (max_x - min_x + 1) as usize,
+            rows: (max_y - min_y + 1) as usize,
+        })
+    }
+
+    /// Lattice position of vertex (0, 0), when the grid lies on the 2 m lattice.
+    fn lattice_origin(&self) -> Option<[i32; 2]> {
+        let steps = self.origin.map(|v| v / TERRAIN_CELL_SIZE);
+        (self.cell_size == TERRAIN_CELL_SIZE && steps.iter().all(|v| v.fract() == 0.0))
+            .then(|| steps.map(|v| v as i32))
+    }
+
+    /// Heights in metres over a window of any level, edits and roads included.
+    /// Ground outside the playable square is the map's own.
+    pub fn fill_heights(&self, window: &Window, out: &mut [f32]) {
+        match (&self.source, &self.ground) {
+            (TerrainSource::Map, Some(ground)) => ground.fill(window, out),
+            (TerrainSource::Flat { level }, _) => out.fill(*level as f32 * HEIGHT_UNIT),
+            (TerrainSource::Map, None) => out.fill(0.0),
+        }
+        if let Some(origin) = self.lattice_origin() {
+            self.add_edits(window, origin, out);
+        }
+    }
+
+    /// Adds what edits and road grading changed, averaged over the vertices
+    /// closest to each texel.
+    fn add_edits(&self, window: &Window, origin: [i32; 2], out: &mut [f32]) {
+        let step = 1i32 << window.level;
+        let scale = HEIGHT_UNIT / (step * step) as f32;
+        let low = [window.x * step - step / 2, window.z * step - step / 2];
+        let size = [window.cols as i32 * step, window.rows as i32 * step];
+        let tiles_along = |axis: usize| {
+            let first = low[axis] - origin[axis];
+            let last = (first + size[axis] - 1).div_euclid(TILE as i32);
+            first.max(0) / TILE as i32..=last
+        };
+        let (xs, zs) = (tiles_along(0), tiles_along(1));
+        if self.tiles.is_empty() || xs.is_empty() || zs.is_empty() {
+            return;
+        }
+        let mut add = |key: u64, tile: &Tile| {
+            let x0 = origin[0] + (key as u32 * TILE) as i32 - low[0];
+            let z0 = origin[1] + ((key >> 32) as u32 * TILE) as i32 - low[1];
+            for (local, (height, base)) in tile.heights.iter().zip(&tile.base).enumerate() {
+                let x = (x0 + (local as u32 % TILE) as i32).div_euclid(step);
+                let z = (z0 + (local as u32 / TILE) as i32).div_euclid(step);
+                if height != base
+                    && (0..window.cols as i32).contains(&x)
+                    && (0..window.rows as i32).contains(&z)
+                {
+                    out[z as usize * window.cols + x as usize] += (height - base) * scale;
+                }
+            }
+        };
+        if xs.clone().count() * zs.clone().count() > self.tiles.len() {
+            for (&key, tile) in self.tiles.iter() {
+                let (x, z) = (key as u32 as i32, (key >> 32) as i32);
+                if xs.contains(&x) && zs.contains(&z) {
+                    add(key, tile);
+                }
+            }
+            return;
+        }
+        for z in zs {
+            for x in xs.clone() {
+                let key = (z as u64) << 32 | x as u64;
+                if let Some(tile) = self.tiles.get(&key) {
+                    add(key, tile);
+                }
+            }
+        }
     }
 
     pub fn has_edits(&self) -> bool {
@@ -973,7 +980,7 @@ impl Terrain {
                 changed.extend(self.chunk_indices_for_vertex(x, y));
             }
         }
-        self.tiles.clear();
+        self.tiles = Arc::default();
         self.edits.clear();
         self.natural_revision = self.natural_revision.wrapping_add(1);
         for &chunk in &changed {
@@ -1013,10 +1020,24 @@ impl Terrain {
         let xs = window(center[0], self.origin[0], self.cols);
         let ys = window(center[1], self.origin[1], self.rows);
         let width = xs.len() + 1;
-        let heights: Vec<f32> = (ys.start..=ys.end)
-            .flat_map(|y| (xs.start..=xs.end).map(move |x| (x, y)))
-            .map(|(x, y)| self.vertex(x, y).0 as f32 * HEIGHT_UNIT)
-            .collect();
+        let heights: Vec<f32> = match self.lattice_origin() {
+            Some(origin) => {
+                let window = Window {
+                    level: 0,
+                    x: origin[0] + xs.start as i32,
+                    z: origin[1] + ys.start as i32,
+                    cols: width,
+                    rows: ys.len() + 1,
+                };
+                let mut heights = vec![0.0; window.len()];
+                self.fill_heights(&window, &mut heights);
+                heights
+            }
+            None => (ys.start..=ys.end)
+                .flat_map(|y| (xs.start..=xs.end).map(move |x| (x, y)))
+                .map(|(x, y)| self.vertex(x, y).0 * HEIGHT_UNIT)
+                .collect(),
+        };
         let min_height = heights.iter().copied().fold(f32::INFINITY, f32::min);
         let max_height = heights.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         if max_height - min_height < spacing_m {
@@ -1085,16 +1106,16 @@ impl Terrain {
         let y0 = fy.floor() as i32;
         let tx = fx - x0 as f32;
         let ty = fy - y0 as f32;
-        let h00 = self.raw_at(x0, y0) as f32;
-        let h10 = self.raw_at(x0 + 1, y0) as f32;
-        let h01 = self.raw_at(x0, y0 + 1) as f32;
-        let h11 = self.raw_at(x0 + 1, y0 + 1) as f32;
+        let h00 = self.raw_at(x0, y0);
+        let h10 = self.raw_at(x0 + 1, y0);
+        let h01 = self.raw_at(x0, y0 + 1);
+        let h11 = self.raw_at(x0 + 1, y0 + 1);
         let top = h00 + (h10 - h00) * tx;
         let bottom = h01 + (h11 - h01) * tx;
         (top + (bottom - top) * ty) * HEIGHT_UNIT
     }
 
-    /// Height on the exact base-LOD triangle surface emitted by `chunk_mesh`.
+    /// Height on the triangles between grid vertices, as rendered at full detail.
     ///
     /// Each terrain cell is triangulated as [a,b,c] and [b,d,c], where
     /// a=(0,0), b=(1,0), c=(0,1), d=(1,1). This deliberately differs from
@@ -1110,10 +1131,10 @@ impl Terrain {
         let z0 = (fz.floor() as i32).min(self.rows as i32 - 2);
         let tx = fx - x0 as f32;
         let tz = fz - z0 as f32;
-        let a = self.raw_at(x0, z0) as f32 * HEIGHT_UNIT;
-        let b = self.raw_at(x0 + 1, z0) as f32 * HEIGHT_UNIT;
-        let c = self.raw_at(x0, z0 + 1) as f32 * HEIGHT_UNIT;
-        let d = self.raw_at(x0 + 1, z0 + 1) as f32 * HEIGHT_UNIT;
+        let a = self.raw_at(x0, z0) * HEIGHT_UNIT;
+        let b = self.raw_at(x0 + 1, z0) * HEIGHT_UNIT;
+        let c = self.raw_at(x0, z0 + 1) * HEIGHT_UNIT;
+        let d = self.raw_at(x0 + 1, z0 + 1) * HEIGHT_UNIT;
 
         if tx + tz <= 1.0 {
             a + tx * (b - a) + tz * (c - a)
@@ -1135,16 +1156,7 @@ impl Terrain {
         Some(dh_dx.hypot(dh_dz).atan().to_degrees())
     }
 
-    /// Raw slope gradient (raw height units per cell) at a vertex.
-    pub fn raw_slope_at(&self, x: i32, y: i32) -> (i32, i32) {
-        let x = x.clamp(1, self.cols as i32 - 2);
-        let y = y.clamp(1, self.rows as i32 - 2);
-        let dx = self.raw_at(x + 1, y) as i32 - self.raw_at(x - 1, y) as i32;
-        let dy = self.raw_at(x, y + 1) as i32 - self.raw_at(x, y - 1) as i32;
-        (dx, dy)
-    }
-
-    /// Cast a ray against the exact triangle surface exported by `chunk_mesh`.
+    /// Cast a ray against the triangles between grid vertices.
     ///
     /// The direction is normalized internally, so `max_distance` is measured
     /// in metres. The returned point uses [x, height, z] Godot world coordinates.
@@ -1289,7 +1301,7 @@ impl Terrain {
             let vertex = |vx: u32, vy: u32| -> [f32; 3] {
                 [
                     self.origin[0] + vx as f32 * self.cell_size,
-                    self.raw_at(vx as i32, vy as i32) as f32 * HEIGHT_UNIT,
+                    self.raw_at(vx as i32, vy as i32) * HEIGHT_UNIT,
                     self.origin[1] + vy as f32 * self.cell_size,
                 ]
             };
@@ -1339,99 +1351,8 @@ impl Terrain {
         }
         None
     }
-
-    // ---------- Chunk mesh export (used by the bridge; unused until then) ----------
-
-    pub fn chunk_mesh(&self, cx: u32, cy: u32) -> ChunkMesh {
-        crate::profile_scope!("Rust/terrain.chunk_mesh");
-        let base_x = cx * TERRAIN_CHUNK_CELLS;
-        let base_y = cy * TERRAIN_CHUNK_CELLS;
-        let cells_x = TERRAIN_CHUNK_CELLS.min((self.cols - 1).saturating_sub(base_x));
-        let cells_y = TERRAIN_CHUNK_CELLS.min((self.rows - 1).saturating_sub(base_y));
-        let vx = cells_x + 1;
-        let vy = cells_y + 1;
-
-        // Sample each vertex once, with a one-vertex border for the normals.
-        let clamp = |v: i32, count: u32| v.clamp(0, count as i32 - 1) as u32;
-        let samples: Vec<(u16, u16)> = (-1..=vy as i32)
-            .flat_map(|j| (-1..=vx as i32).map(move |i| (i, j)))
-            .map(|(i, j)| {
-                self.vertex(
-                    clamp(base_x as i32 + i, self.cols),
-                    clamp(base_y as i32 + j, self.rows),
-                )
-            })
-            .collect();
-        let sample =
-            |i: i32, j: i32| samples[((j + 1) as u32 * (vx + 2)) as usize + (i + 1) as usize];
-        let height = |i: i32, j: i32| sample(i, j).0 as f32 * HEIGHT_UNIT;
-
-        let mut positions = Vec::with_capacity((vx * vy) as usize);
-        let mut normals = Vec::with_capacity((vx * vy) as usize);
-        let mut uvs = Vec::with_capacity((vx * vy) as usize);
-        // Coarse triangles would rise through graded road beds.
-        let mut graded = Vec::with_capacity((vx * vy) as usize);
-
-        for j in 0..vy as i32 {
-            for i in 0..vx as i32 {
-                let gx = base_x as i32 + i;
-                let gy = base_y as i32 + j;
-                let wx = self.origin[0] + gx as f32 * self.cell_size;
-                let wz = self.origin[1] + gy as f32 * self.cell_size;
-                // One-sided differences on the terrain's outer edge.
-                let (west, east) = (gx > 0, gx < self.cols as i32 - 1);
-                let (north, south) = (gy > 0, gy < self.rows as i32 - 1);
-                let dh_dx = (height(i + 1, j) - height(i - 1, j))
-                    / (self.cell_size * if west && east { 2.0 } else { 1.0 });
-                let dh_dz = (height(i, j + 1) - height(i, j - 1))
-                    / (self.cell_size * if north && south { 2.0 } else { 1.0 });
-                let len = (dh_dx * dh_dx + 1.0 + dh_dz * dh_dz).sqrt();
-                positions.push([wx, height(i, j), wz]);
-                normals.push([-dh_dx / len, 1.0 / len, -dh_dz / len]);
-                uvs.push([wx, wz]);
-                graded.push(sample(i, j).0 != sample(i, j).1);
-            }
-        }
-
-        let build_indices = |step: u32| -> Vec<i32> {
-            let mut out = Vec::new();
-            let mut j = 0;
-            while j < cells_y {
-                let next_j = (j + step).min(cells_y);
-                let mut i = 0;
-                while i < cells_x {
-                    let next_i = (i + step).min(cells_x);
-                    let a = (j * vx + i) as i32;
-                    let b = (j * vx + next_i) as i32;
-                    let c = (next_j * vx + i) as i32;
-                    let d = (next_j * vx + next_i) as i32;
-                    out.extend_from_slice(&[a, b, c, b, d, c]);
-                    i = next_i;
-                }
-                j = next_j;
-            }
-            out
-        };
-        let indices = build_indices(1);
-        let (lod2_indices, lod2_error) = build_lod(cells_x, cells_y, 2, &positions, &graded);
-        let (lod4_indices, lod4_error) = build_lod(cells_x, cells_y, 4, &positions, &graded);
-
-        ChunkMesh {
-            positions,
-            normals,
-            uvs,
-            indices,
-            lod2_indices,
-            lod4_indices,
-            lod2_error,
-            lod4_error,
-        }
-    }
 }
 
-/// Möller–Trumbore ray/triangle intersection. Returns distance along a
-/// normalized ray, rejecting back-facing triangles only when parallel (not by
-/// winding), so either side of the terrain mesh can be picked.
 fn ray_triangle(
     origin: [f32; 3],
     direction: [f32; 3],
@@ -1476,20 +1397,6 @@ mod tests {
 
     fn close(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-3
-    }
-
-    #[test]
-    fn flat_chunk_mesh_has_upward_vertex_normals() {
-        let terrain = Terrain::flat(2, 2, 1.0, 0);
-        let mesh = terrain.chunk_mesh(0, 0);
-        assert!(!mesh.normals.is_empty());
-        for normal in &mesh.normals {
-            assert!(
-                normal[1] > 0.99,
-                "flat terrain normals must point upward: {:?}",
-                normal
-            );
-        }
     }
 
     #[test]
@@ -1627,23 +1534,23 @@ mod tests {
     fn apply_and_revert_by_source() {
         let mut t = Terrain::flat(4, 4, 1.0, 0);
         assert!(!t.has_edits());
-        let n = t.apply_edit(EditSource::PlayerBrush(1), &[(1, 1, 100), (2, 2, 200)]);
+        let n = t.apply_edit(EditSource::PlayerBrush(1), &[(1, 1, 100.0), (2, 2, 200.0)]);
         assert_eq!(n, 2);
         assert!(t.has_edits());
-        assert_eq!(t.raw_at(1, 1), 100);
-        assert_eq!(t.raw_at(2, 2), 200);
+        assert_eq!(t.raw_at(1, 1), 100.0);
+        assert_eq!(t.raw_at(2, 2), 200.0);
         t.revert_source(EditSource::PlayerBrush(1));
         assert!(!t.has_edits());
-        assert_eq!(t.raw_at(1, 1), 0);
-        assert_eq!(t.raw_at(2, 2), 0);
+        assert_eq!(t.raw_at(1, 1), 0.0);
+        assert_eq!(t.raw_at(2, 2), 0.0);
     }
 
     #[test]
     fn adjacent_brush_dabs_coalesce_into_one_undoable_stroke() {
         let mut terrain = Terrain::flat(4, 4, 1.0, 0);
         let source = EditSource::PlayerBrush(4);
-        terrain.apply_edit(source, &[(1, 1, 10)]);
-        terrain.apply_edit(source, &[(1, 1, 20), (2, 2, 30)]);
+        terrain.apply_edit(source, &[(1, 1, 10.0)]);
+        terrain.apply_edit(source, &[(1, 1, 20.0), (2, 2, 30.0)]);
 
         assert_eq!(terrain.edits.len(), 1);
         assert_eq!(terrain.edits[0].cells.len(), 2);
@@ -1652,10 +1559,10 @@ mod tests {
             .iter()
             .find(|cell| cell.x == 1 && cell.y == 1)
             .unwrap();
-        assert_eq!((first.old, first.new), (0, 20));
+        assert_eq!((first.old, first.new), (0.0, 20.0));
         terrain.revert_source(source);
-        assert_eq!(terrain.raw_at(1, 1), 0);
-        assert_eq!(terrain.raw_at(2, 2), 0);
+        assert_eq!(terrain.raw_at(1, 1), 0.0);
+        assert_eq!(terrain.raw_at(2, 2), 0.0);
     }
 
     #[test]
@@ -1667,10 +1574,10 @@ mod tests {
         ];
         let source = EditSource::PlayerBrush(1);
         assert!(terrain.apply_brush(source, center, 2.0, 0.1, TerrainBrushMode::Raise, 0.0) > 0);
-        assert_eq!(terrain.raw_at(4, 4), 2);
-        assert_eq!(terrain.raw_at(6, 4), 0);
+        assert_eq!(terrain.raw_at(4, 4), 2.0);
+        assert_eq!(terrain.raw_at(6, 4), 0.0);
         terrain.apply_brush(source, center, 2.0, 0.1, TerrainBrushMode::Lower, 0.0);
-        assert_eq!(terrain.raw_at(4, 4), 0);
+        assert_eq!(terrain.raw_at(4, 4), 0.0);
     }
 
     #[test]
@@ -1683,12 +1590,12 @@ mod tests {
         terrain.set_raw(4, 4, 200);
         let source = EditSource::PlayerBrush(2);
         terrain.apply_brush(source, center, 2.0, 1.0, TerrainBrushMode::Smooth, 0.0);
-        assert!(terrain.raw_at(4, 4) < 200);
-        assert!(terrain.raw_at(4, 3) > 0);
+        assert!(terrain.raw_at(4, 4) < 200.0);
+        assert!(terrain.raw_at(4, 3) > 0.0);
 
         terrain.apply_brush(source, center, 2.0, 1.0, TerrainBrushMode::Flatten, 1.0);
-        assert_eq!(terrain.raw_at(4, 4), 20);
-        assert_eq!(terrain.raw_at(6, 4), 0);
+        assert_eq!(terrain.raw_at(4, 4), 20.0);
+        assert_eq!(terrain.raw_at(6, 4), 0.0);
     }
 
     #[test]
@@ -1745,10 +1652,10 @@ mod tests {
         );
 
         assert!(changed > 0);
-        assert_eq!(terrain.raw_at(16, 16), 20);
-        assert_eq!(terrain.raw_at(8, 16), 20);
-        assert_eq!(terrain.raw_at(16, 18), 5);
-        assert_eq!(terrain.raw_at(16, 20), 0);
+        assert_eq!(terrain.raw_at(16, 16), 20.0);
+        assert_eq!(terrain.raw_at(8, 16), 20.0);
+        assert!((terrain.raw_at(16, 18) - 5.185).abs() < 0.01);
+        assert_eq!(terrain.raw_at(16, 20), 0.0);
     }
 
     #[test]
@@ -1770,10 +1677,10 @@ mod tests {
             5.0,
         );
 
-        assert_eq!(terrain.raw_at(16, 16), 100);
-        assert_eq!(terrain.raw_at(17, 16), 100);
-        assert_ne!(terrain.raw_at(25, 16), 100);
-        assert_eq!(terrain.raw_at(26, 16), 68);
+        assert_eq!(terrain.raw_at(16, 16), 100.0);
+        assert_eq!(terrain.raw_at(17, 16), 100.0);
+        assert_ne!(terrain.raw_at(25, 16), 100.0);
+        assert_eq!(terrain.raw_at(26, 16), 68.0);
     }
 
     #[test]
@@ -1797,40 +1704,25 @@ mod tests {
     #[test]
     fn reset_to_source_clears_all() {
         let mut t = Terrain::flat(4, 4, 1.0, 5);
-        t.apply_edit(EditSource::PlayerBrush(1), &[(1, 1, 50)]);
+        t.apply_edit(EditSource::PlayerBrush(1), &[(1, 1, 50.0)]);
         t.grade_chunk(
             0,
-            |x, y, natural| if (x, y) == (2, 2) { 40 } else { natural },
+            |x, y, natural| if (x, y) == (2, 2) { 40.0 } else { natural },
         );
         t.reset_to_source();
         assert!(!t.has_edits());
-        assert_eq!(t.raw_at(1, 1), 5);
-        assert_eq!(t.raw_at(2, 2), 5);
+        assert_eq!(t.raw_at(1, 1), 5.0);
+        assert_eq!(t.raw_at(2, 2), 5.0);
     }
 
     #[test]
     fn chunk_revision_tracks_only_touched_chunks() {
         // 40x40 cells with chunk 16 → 3x3 chunks
         let mut t = Terrain::flat(40, 40, 1.0, 0);
-        t.apply_edit(EditSource::PlayerBrush(1), &[(0, 0, 10)]);
+        t.apply_edit(EditSource::PlayerBrush(1), &[(0, 0, 10.0)]);
         for i in 0..(t.chunks_x() * t.chunks_y()) as usize {
             assert_eq!(t.chunk_revision(i) > 0, i == 0);
         }
-    }
-
-    #[test]
-    fn dirty_chunk_queue_is_sparse_and_revision_safe() {
-        let mut terrain = Terrain::flat(40, 40, 1.0, 0);
-        assert_eq!(terrain.dirty_chunk_indices().count(), 0);
-
-        terrain.apply_edit(EditSource::PlayerBrush(1), &[(16, 16, 10)]);
-        let dirty: std::collections::BTreeSet<_> = terrain.dirty_chunk_indices().collect();
-        assert_eq!(dirty, [0, 1, 3, 4].into_iter().collect());
-        terrain.acknowledge_chunk_upload(0, 0);
-        assert!(terrain.dirty_chunk_indices().any(|index| index == 0));
-        let current_revision = terrain.chunk_revision(0);
-        terrain.acknowledge_chunk_upload(0, current_revision);
-        assert!(!terrain.dirty_chunk_indices().any(|index| index == 0));
     }
 
     #[test]
@@ -1856,10 +1748,11 @@ mod tests {
                 spacing: 20_000.0,
                 cols: 5,
                 rows: 5,
+                offset: 0.0,
+                scale: HEIGHT_UNIT,
                 data: (0..25).map(|i| (i % 5) * 10_000).collect(),
             }],
-            water_level_m: None,
-            water_surface: Vec::new(),
+            ..Default::default()
         })
     }
 
@@ -1867,19 +1760,21 @@ mod tests {
     fn huge_map_terrain_stores_only_edited_ground() {
         let mut terrain = Terrain::from_map(35_000, 2.0, ramp_map());
         let (x, y) = (17_500, 30_000);
-        assert_eq!(terrain.raw_at(x, y), 20_000);
+        let natural = terrain.raw_at(x, y);
+        assert!((natural - 20_000.0).abs() < 5.0, "{natural}");
+        let beside = terrain.raw_at(x + 1, y);
         assert!(terrain.tiles.is_empty());
 
         let source = EditSource::PlayerBrush(1);
-        terrain.apply_edit(source, &[(x as u32, y as u32, 50)]);
-        assert_eq!(terrain.raw_at(x, y), 50);
-        assert_eq!(terrain.raw_at(x + 1, y), 20_001);
+        terrain.apply_edit(source, &[(x as u32, y as u32, 50.0)]);
+        assert_eq!(terrain.raw_at(x, y), 50.0);
+        assert_eq!(terrain.raw_at(x + 1, y), beside);
         assert_eq!(terrain.tiles.len(), 1);
 
         let loaded = Terrain::from_save_data(terrain.save_data(), terrain.map().cloned()).unwrap();
-        assert_eq!(loaded.raw_at(x, y), 50);
+        assert_eq!(loaded.raw_at(x, y), 50.0);
         terrain.revert_source(source);
-        assert_eq!(terrain.raw_at(x, y), 20_000);
+        assert_eq!(terrain.raw_at(x, y), natural);
     }
 
     #[test]
@@ -1892,173 +1787,54 @@ mod tests {
     }
 
     #[test]
-    fn chunk_mesh_flat_terrain_has_expected_counts() {
-        let t = Terrain::flat(2, 2, 1.0, 0); // 2x2 cells = 3x3 vertices
-        let m = t.chunk_mesh(0, 0);
-        assert_eq!(m.positions.len(), 9);
-        assert_eq!(m.normals.len(), 9);
-        assert_eq!(m.uvs.len(), 9);
-        assert_eq!(m.indices.len(), 24); // 4 cells * 2 tris * 3
-        assert!(!m.lod2_indices.is_empty());
-        assert!(!m.lod4_indices.is_empty());
-        assert!(m
-            .indices
-            .iter()
-            .all(|&i| i >= 0 && (i as usize) < m.positions.len()));
-        assert!(m
-            .lod2_indices
-            .iter()
-            .all(|&i| i >= 0 && (i as usize) < m.positions.len()));
-        assert!(m
-            .lod4_indices
-            .iter()
-            .all(|&i| i >= 0 && (i as usize) < m.positions.len()));
+    fn saved_edits_keep_their_shape_when_the_ground_under_them_changed() {
+        let mut terrain = Terrain::from_map(1_000, 2.0, ramp_map());
+        terrain.apply_edit(EditSource::PlayerBrush(1), &[(500, 500, 21_000.0)]);
+        let mut data = terrain.save_data();
+        // An older version saw this ground 20 raw units higher.
+        data.edits[0].cells[0].old += 20.0;
+        let loaded = Terrain::from_save_data(data, terrain.map().cloned()).unwrap();
+        assert!((loaded.raw_at(500, 500) - 20_980.0).abs() < 0.1);
     }
 
     #[test]
-    fn terrain_uvs_are_world_metre_scaled_and_match_across_chunk_edges() {
-        let terrain = Terrain::flat(64, 64, 2.0, 0);
-        let left = terrain.chunk_mesh(0, 0);
-        let right = terrain.chunk_mesh(1, 0);
-        assert_eq!(left.uvs[1][0] - left.uvs[0][0], 2.0);
-        let left_edge = left.uvs[16];
-        let right_edge = right.uvs[0];
-        assert_eq!(left_edge, right_edge);
-    }
-
-    #[test]
-    fn chunk_mesh_lods_reduce_triangle_count_at_expected_steps() {
-        let terrain = Terrain::flat(16, 16, 1.0, 0);
-        let mesh = terrain.chunk_mesh(0, 0);
-        assert_eq!(mesh.indices.len() / 3, 16 * 16 * 2);
-        assert!(mesh.lod2_indices.len() / 3 < mesh.indices.len() / 3);
-        assert!(mesh.lod4_indices.len() / 3 < mesh.lod2_indices.len() / 3);
-    }
-
-    #[test]
-    fn terrain_lods_preserve_chunk_edges_and_cover_the_surface() {
-        let terrain = Terrain::flat(16, 16, 1.0, 0);
-        let mesh = terrain.chunk_mesh(0, 0);
-        let edge_vertices = [
-            (0..=16).map(|x| (x, 0)).collect::<Vec<_>>(),
-            (0..=16).map(|x| (x, 16)).collect::<Vec<_>>(),
-            (0..=16).map(|y| (0, y)).collect::<Vec<_>>(),
-            (0..=16).map(|y| (16, y)).collect::<Vec<_>>(),
-        ];
-        for indices in [&mesh.lod2_indices, &mesh.lod4_indices] {
-            let used: std::collections::HashSet<_> = indices.iter().copied().collect();
-            for edge in &edge_vertices {
-                for &(x, y) in edge {
-                    let vertex_index = (y * 17 + x) as i32;
-                    assert!(
-                        used.contains(&vertex_index),
-                        "coarse LOD must keep shared-edge vertex ({x}, {y})"
-                    );
-                }
-            }
-            let area: f32 = indices
-                .chunks_exact(3)
-                .map(|triangle| {
-                    let a = mesh.positions[triangle[0] as usize];
-                    let b = mesh.positions[triangle[1] as usize];
-                    let c = mesh.positions[triangle[2] as usize];
-                    ((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])).abs() * 0.5
-                })
-                .sum();
-            assert!((area - 256.0).abs() < 1e-4);
+    fn windows_show_the_same_ground_as_single_vertices() {
+        let mut terrain = Terrain::from_map(1_000, 2.0, ramp_map());
+        terrain.apply_brush(
+            EditSource::PlayerBrush(1),
+            [35.0, 20.0],
+            30.0,
+            5.0,
+            TerrainBrushMode::Raise,
+            0.0,
+        );
+        let window = Window {
+            level: 0,
+            x: -40,
+            z: -30,
+            cols: 90,
+            rows: 70,
+        };
+        let mut heights = vec![0.0; window.len()];
+        terrain.fill_heights(&window, &mut heights);
+        for (i, height) in heights.iter().enumerate() {
+            let x = (window.x + (i % window.cols) as i32) as f32 * 2.0;
+            let z = (window.z + (i / window.cols) as i32) as f32 * 2.0;
+            assert!((terrain.height_at(x, z) - height).abs() < 2e-3, "{x} {z}");
         }
-    }
-
-    #[test]
-    fn graded_chunk_lods_keep_the_road_bed_at_full_resolution() {
-        let mut terrain = Terrain::flat(16, 16, 1.0, 100);
-        let chunk = terrain.owning_chunk(8, 8);
-        terrain.grade_chunk(chunk, |x, y, natural| {
-            if x == 7 && (2..=13).contains(&y) {
-                natural - 40
-            } else {
-                natural
-            }
-        });
-        let mesh = terrain.chunk_mesh(0, 0);
-        assert!((mesh.lod4_indices.len()) < mesh.lod2_indices.len());
-        assert!((mesh.lod2_indices.len()) < mesh.indices.len());
-        // Nothing but graded ground differs from flat, so no detail is lost.
-        assert_eq!((mesh.lod2_error, mesh.lod4_error), (0.0, 0.0));
-        for indices in [&mesh.lod2_indices, &mesh.lod4_indices] {
-            let used: std::collections::HashSet<_> = indices.iter().copied().collect();
-            for y in 2..=13 {
-                for x in 6..=8 {
-                    assert!(used.contains(&(y * 17 + x)), "missing ({x}, {y})");
-                }
-            }
-            // Watertight: every interior edge is shared by exactly two triangles.
-            let mut edges = std::collections::HashMap::new();
-            for tri in indices.chunks_exact(3) {
-                for (a, b) in [(0, 1), (1, 2), (2, 0)] {
-                    let key = (tri[a].min(tri[b]), tri[a].max(tri[b]));
-                    *edges.entry(key).or_insert(0) += 1;
-                }
-            }
-            for (&(a, b), &count) in &edges {
-                let (a, b) = (mesh.positions[a as usize], mesh.positions[b as usize]);
-                let border = [0, 2].iter().any(|&k| a[k] == b[k] && a[k].abs() == 8.0);
-                assert_eq!(count, if border { 1 } else { 2 }, "{a:?} {b:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn partial_edge_chunk_lods_preserve_edges_and_cover_the_surface() {
-        let terrain = Terrain::flat(26, 34, 1.0, 0);
-        let mesh = terrain.chunk_mesh(1, 1);
-        assert_eq!(mesh.positions.len(), 11 * 17);
-
-        for indices in [&mesh.lod2_indices, &mesh.lod4_indices] {
-            let used: std::collections::HashSet<_> = indices.iter().copied().collect();
-            for (x, y) in (0..=10)
-                .map(|x| (x, 0))
-                .chain((0..=10).map(|x| (x, 16)))
-                .chain((0..=16).map(|y| (0, y)))
-                .chain((0..=16).map(|y| (10, y)))
-            {
-                let vertex_index = (y * 11 + x) as i32;
-                assert!(used.contains(&vertex_index));
-            }
-
-            let area: f32 = indices
-                .chunks_exact(3)
-                .map(|triangle| {
-                    let a = mesh.positions[triangle[0] as usize];
-                    let b = mesh.positions[triangle[1] as usize];
-                    let c = mesh.positions[triangle[2] as usize];
-                    ((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])).abs() * 0.5
-                })
-                .sum();
-            assert!((area - 160.0).abs() < 1e-4);
-        }
-    }
-
-    #[test]
-    fn chunk_mesh_front_faces_are_clockwise_from_above_and_normals_point_up() {
-        let terrain = Terrain::flat(16, 16, 1.0, 0);
-        let mesh = terrain.chunk_mesh(0, 0);
-        assert!(mesh.indices.len() > mesh.lod2_indices.len());
-        assert!(mesh.lod2_indices.len() > mesh.lod4_indices.len());
-        for indices in [&mesh.indices, &mesh.lod2_indices, &mesh.lod4_indices] {
-            for tri in indices.chunks_exact(3) {
-                let a = mesh.positions[tri[0] as usize];
-                let b = mesh.positions[tri[1] as usize];
-                let c = mesh.positions[tri[2] as usize];
-                let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-                let ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-                let cross_y = ab[2] * ac[0] - ab[0] * ac[2];
-                assert!(
-                    cross_y < 0.0,
-                    "Godot front faces must be clockwise when viewed from above"
-                );
-            }
-        }
-        assert!(mesh.normals.iter().all(|n| n[1] > 0.0));
+        // A coarse texel holds the mean of the edit around it.
+        let coarse = Window {
+            level: 5,
+            x: 0,
+            z: 0,
+            cols: 3,
+            rows: 3,
+        };
+        let mut edited = vec![0.0; 9];
+        terrain.fill_heights(&coarse, &mut edited);
+        let mut natural = vec![0.0; 9];
+        terrain.ground().unwrap().fill(&coarse, &mut natural);
+        assert!(edited[0] - natural[0] > 0.1 && edited[0] - natural[0] < 5.0);
+        assert_eq!(edited[8], natural[8]);
     }
 }

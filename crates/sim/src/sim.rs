@@ -30,6 +30,9 @@ pub const EVENT_SPAWN_AT_NODE: u64 = 21;
 pub const EVENT_SPAWN_AT_NODE_END: u64 = 22;
 pub const MAX_CIV_ID: u32 = 999_999_999;
 
+/// A copy of the road graph taken before an edit.
+pub struct RoadSnapshot(Roads);
+
 pub struct Sim {
     pub world_seed: u64,
     pub tick_count: u64,
@@ -794,6 +797,20 @@ impl Sim {
         changed
     }
 
+    /// The road graph as it is now, for undo.
+    pub fn snapshot_roads(&self) -> RoadSnapshot {
+        RoadSnapshot(self.roads.clone())
+    }
+
+    /// Put the road graph back. Road types made since the snapshot are kept.
+    pub fn restore_roads(&mut self, snapshot: &RoadSnapshot) {
+        self.roads.restore(&snapshot.0);
+        for r in &mut self.civ_route {
+            *r = CivRoute::default();
+        }
+        self.sync_roads_terrain();
+    }
+
     pub fn add_road_node(&mut self, pos: [f32; 2]) -> u32 {
         self.roads.add_node(pos)
     }
@@ -1022,24 +1039,14 @@ impl Sim {
     /// segments connect the same pair (multiedge), pick the cheapest by
     /// `segment_cost` so rendering matches what pathfinding selected.
     fn route_segment(&self, a: u32, b: u32) -> Option<u32> {
-        let candidates: Vec<(u32, u32)> = self
-            .roads
+        self.roads
             .neighbors(a)
             .into_iter()
-            .filter(|(v, _)| *v == b)
-            .collect();
-        if candidates.is_empty() {
-            return None;
-        }
-        if candidates.len() == 1 {
-            return Some(candidates[0].1);
-        }
-        candidates
-            .iter()
-            .min_by_key(|(_, seg)| {
-                crate::pathfinding::segment_cost(*seg, &self.roads, &self.terrain)
+            .filter(|&(node, segment)| node == b && self.roads.can_traverse(segment, a, b))
+            .min_by_key(|&(_, segment)| {
+                crate::pathfinding::segment_cost(segment, &self.roads, &self.terrain)
             })
-            .map(|(_, seg)| *seg)
+            .map(|(_, segment)| segment)
     }
 
     /// Sample along a node sequence: sidewalk positions per segment, with cubic
@@ -1338,14 +1345,16 @@ mod road_id_tests {
         let b = sim.add_road_node([20.0, 0.0]);
         let segment = sim.add_road_segment(a, b, 0).unwrap();
         let initial_cut = sim.terrain.raw_at(32, 32);
-        assert!(initial_cut < 200);
+        assert!(initial_cut < 200.0);
 
-        sim.terrain
-            .apply_edit(crate::terrain::EditSource::PlayerBrush(1), &[(32, 32, 300)]);
+        sim.terrain.apply_edit(
+            crate::terrain::EditSource::PlayerBrush(1),
+            &[(32, 32, 300.0)],
+        );
         sim.sync_roads_terrain();
-        assert!(sim.terrain.raw_at(32, 32) < 300);
+        assert!(sim.terrain.raw_at(32, 32) < 300.0);
         assert!(sim.delete_road_segment(segment));
-        assert_eq!(sim.terrain.raw_at(32, 32), 300);
+        assert_eq!(sim.terrain.raw_at(32, 32), 300.0);
     }
 
     #[test]
@@ -1400,6 +1409,28 @@ mod road_id_tests {
         let civ_idx = sim.civ_ids.iter().position(|&id| id == civ_id).unwrap();
         assert_eq!(sim.civ_pos[civ_idx], [321.0, -123.0]);
         assert_eq!(sim.civ_target[civ_idx], [321.0, -123.0]);
+    }
+
+    #[test]
+    fn routes_never_take_a_shorter_parallel_road_against_its_direction() {
+        let mut sim = Sim::new(11);
+        let a = sim.add_road_node([500.0, 500.0]);
+        let b = sim.add_road_node([600.0, 500.0]);
+        let mut one_way = sim.roads.get_profile(0).unwrap().clone();
+        one_way.name = "One way".into();
+        one_way.direction = crate::roads::RoadDirection::OneWayAToB;
+        one_way.left_lanes = Some(0);
+        one_way.right_lanes = Some(1);
+        one_way.lanes = 1;
+        let one_way = sim.roads.add_profile(one_way).unwrap();
+        let direct = sim.roads.add_segment(a, b, one_way).unwrap();
+        let detour = sim
+            .roads
+            .add_curved_segment(a, b, 0, [500.0, 600.0], [600.0, 600.0])
+            .unwrap();
+
+        assert_eq!(sim.route_segment(a, b), Some(direct));
+        assert_eq!(sim.route_segment(b, a), Some(detour));
     }
 
     #[test]

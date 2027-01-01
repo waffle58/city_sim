@@ -1,5 +1,17 @@
 /target
 saves/
 
-# Godot-generated import metadata; regenerate locally as needed.
+# Regenerate Godot import metadata locally, except for custom texture settings.
 *.import
+!godot/assets/vegetation/textures/fir_tree_01_variants.png.import
+!godot/assets/vegetation/textures/fir_tree_01_top_variants.png.import
+
+# Archived pre-overhaul renderer and assets (1.1 GB, kept locally)
+/backups/
+# Generated map-bake downloads and intermediates
+/tools/mapbake/cache/
+/captures/
+
+# Reference pictures: third-party, private use only. Catalogues with links are kept.
+/research/**/images/
+/research/**/sheets/

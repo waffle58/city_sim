@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
-const SAVE_VERSION: u32 = 23;
-// Version: 0.04-24-126-SidewalkSlabJointsAndCurbContinuity-PreAlpha
+/// 24 stores terrain edits with fractional heights.
+const SAVE_VERSION: u32 = 24;
 const CITIZENS_PER_SHARD: usize = 10_000;
 const MAP_FILE: &str = "terrain/map.bin";
 
@@ -353,7 +353,7 @@ impl Sim {
         let root = Path::new(dir);
         let meta: Meta = read_json(&root.join("meta.json"))?;
 
-        if !matches!(meta.version, 17 | 18 | 19 | 20 | 21 | 22 | SAVE_VERSION) {
+        if !(17..=SAVE_VERSION).contains(&meta.version) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 format!(

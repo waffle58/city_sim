@@ -1,0 +1,234 @@
+extends "res://dev/tests/harness.gd"
+## tools/dev.sh godot res://dev/tests/tools_test.tscn
+## Drives every tool on a flat world with synthetic mouse and key events.
+
+const TestWorlds := preload("res://dev/test_worlds.gd")
+
+var main: Node3D
+var bridge: Node
+var tools: Node3D
+
+
+func at(x: float, z: float) -> Vector2:
+	return main.camera.unproject_position(Vector3(x, bridge.get_terrain_height(x, z), z))
+
+
+func counts() -> Vector2i:
+	return Vector2i(bridge.get_road_node_count(), bridge.get_road_segment_count())
+
+
+func run() -> void:
+	Session.save_path = fresh_world("flat")
+	main = preload("res://app/main.tscn").instantiate()
+	add_child(main)
+	await main.world_ready
+	bridge = main.bridge
+	tools = main.tools
+	main.camera.jump_to(Vector2.ZERO, 420.0)
+	main.camera._target_pitch_offset = 20.0
+	await seconds(0.8)
+	await _roads()
+	await _road_types()
+	await _select()
+	await _bulldoze()
+	await _terrain()
+	await _shell()
+	check(main.save_city(), "city saves")
+	TestWorlds.remove(Session.save_path)
+
+
+func _roads() -> void:
+	await key(KEY_R)
+	var road: Node3D = tools.tools["road"]
+	check(tools.active_name == "road", "R activates the road tool")
+	await click(at(-100, 0))
+	await move_mouse(at(99, 1))
+	check(road._snap["kind"] == "angle" and absf(road._cursor.y) < 0.05, "angle snap straightens the road")
+	check(is_equal_approx(fposmod(road._plan["length"], 5.0), 0.0) or fposmod(road._plan["length"], 5.0) > 4.99, "length snaps to 5 m")
+	await shot("tool_road_straight")
+	await click(at(99, 1))
+	check(counts() == Vector2i(2, 1), "straight road built: %s" % counts())
+	await click(at(99, 1), MOUSE_BUTTON_RIGHT)
+	check(road.start_node == -1, "right click ends the chain")
+
+	# A curve crossing the first road makes a junction.
+	road.set_mode(road.Mode.CURVE)
+	await click(at(-40, -80))
+	await click(at(-40, 40))
+	await move_mouse(at(60, 70))
+	check(road._plan["crossings"].size() == 1, "preview finds the crossing")
+	await shot("tool_road_curve")
+	await click(at(60, 70))
+	check(counts() == Vector2i(5, 4), "curve splits the road it crosses: %s" % counts())
+	await key(KEY_ESCAPE)
+	await key(KEY_Z, true)
+	check(counts() == Vector2i(2, 1), "undo removes the curve and heals the split: %s" % counts())
+
+	# A cancelled start on a road heals the split too.
+	await click(at(20, 0))
+	check(road.start_node >= 0 and counts().x == 3, "start on a road splits it")
+	await key(KEY_ESCAPE)
+	check(counts() == Vector2i(2, 1), "escape rejoins it: %s" % counts())
+
+	road.set_mode(road.Mode.CUBIC)
+	for stop: Vector2 in [Vector2(-90, 60), Vector2(-40, 15), Vector2(20, 70), Vector2(80, 40)]:
+		await click(at(stop.x, stop.y))
+	check(bridge.get_road_segment_count() == 2, "double curve built: %s" % counts())
+	await key(KEY_ESCAPE)
+
+	road.set_mode(road.Mode.FREEFORM)
+	road.set_profile(1)
+	await click(at(99, 0))
+	check(road._snap["kind"] in ["node", "angle"], "start joins the road end")
+	for stop: Vector2 in [Vector2(140, -30), Vector2(150, -80), Vector2(110, -120)]:
+		await click(at(stop.x, stop.y))
+	await move_mouse(at(50, -125))
+	await shot("tool_road_freeform")
+	check(bridge.get_road_segment_count() == 5, "continuous sections chain: %d" % bridge.get_road_segment_count())
+	await key(KEY_ESCAPE)
+	road.set_option("snap_to_grid", true)
+	await move_mouse(at(3, -51))
+	check(road._cursor == Vector2(0, -50), "grid snap: %s" % road._cursor)
+	await shot("tool_road_grid")
+	road.set_option("snap_to_grid", false)
+	# Too short is refused.
+	var before := counts()
+	await click(at(0, -50))
+	await click(at(2, -50))
+	check(bridge.get_road_segment_count() == before.y, "too short is refused")
+	await key(KEY_ESCAPE)
+	check(counts() == before, "nothing is left behind: %s %s" % [before, counts()])
+
+
+func _road_types() -> void:
+	await key(KEY_R)
+	var road: Node3D = tools.tools["road"]
+	var editor: Control = main.ui.find_children("*", "PanelContainer", true, false).filter(
+		func(panel: Control) -> bool: return panel.has_method("delete_selected"))[0]
+	editor.show()
+	await frames(2)
+	await click(center_of(editor._name))
+	await type_text("rural b")
+	check(tools.active_name == "road", "typing does not trigger shortcuts")
+	editor._sidewalk.value = 0.0
+	await frames(2)
+	await shot("ui_road_type")
+	editor.create()
+	check(road.profile_id >= 4 and road.profile()["name"] == "rural b", "new road type is created and chosen")
+	editor.delete_selected()
+	check(road.profile_id == 0 and bridge.get_road_profiles().size() == 4, "unused type is deleted")
+
+
+func _select() -> void:
+	await key(KEY_V)
+	var select: Node3D = tools.tools["select"]
+	await click(at(0, 0))
+	check(select.selection.size() == 1 and select.selection[0]["kind"] == "segment", "click selects a road")
+	await shot("tool_select_road")
+	var id: int = select.selection[0]["id"]
+	await drag(at(0, 0), at(0, 25))
+	var controls: PackedVector2Array = bridge.get_road_segment_curve_controls(id)
+	check(controls.size() == 1 and controls[0].y > 20.0, "dragging bends the road: %s" % controls)
+	await shot("tool_select_handles")
+	await key(KEY_Z, true)
+	controls = bridge.get_road_segment_curve_controls(id)
+	check(absf(controls[0].y) < 0.5, "undo straightens it: %s" % controls)
+	await click(at(-100, 0))
+	check(select.selection.size() == 1 and select.selection[0]["kind"] == "node", "click selects a junction")
+	var node: int = select.selection[0]["id"]
+	await drag(at(-100, 0), at(-120, -30))
+	var moved: Vector2 = select._node_positions()[node]
+	check(moved.distance_to(Vector2(-120, -30)) < 4.0, "dragging moves it: %s" % moved)
+	await key(KEY_Z, true)
+	check(select._node_positions()[node].distance_to(Vector2(-100, 0)) < 1.0, "undo moves it back: %s" % select._node_positions()[node])
+
+
+func _bulldoze() -> void:
+	await key(KEY_B)
+	var before: int = bridge.get_road_segment_count()
+	await move_mouse(at(0, 0))
+	await shot("tool_bulldoze")
+	await click(at(0, 0))
+	check(bridge.get_road_segment_count() == before - 1, "bulldozer removes one road")
+	await key(KEY_Z, true)
+	check(bridge.get_road_segment_count() == before, "undo brings it back")
+	await key(KEY_V)
+	await click(at(0, 0))
+	await key(KEY_DELETE)
+	check(bridge.get_road_segment_count() == before - 1, "delete key removes the selected road")
+	await key(KEY_Z, true)
+	check(bridge.get_road_segment_count() == before, "undo brings the selection back")
+	await click(at(0, 0))
+	var revision: int = bridge.get_roads_revision()
+	tools.active.set_profile(1)
+	check(bridge.get_roads_revision() != revision, "selected road changes type")
+	await key(KEY_Z, true)
+	check(bridge.get_road_segment_count() == before, "undo restores the type")
+	await key(KEY_B)
+	await move_mouse(at(0, 0))
+	await click(at(0, 0))
+	await click(at(-20, -160))
+	check(bridge.get_road_segment_count() == before - 1, "empty ground removes nothing")
+
+
+func _terrain() -> void:
+	await key(KEY_T)
+	var terrain: Node3D = tools.tools["terrain"]
+	terrain.set_option("radius", 30.0)
+	var spot := Vector2(-40, 20)
+	var before: float = bridge.get_terrain_height(spot.x, spot.y)
+	for mode in 5:
+		terrain.set_option("mode", mode)
+		terrain.set_option("show_contours", mode == terrain.Mode.RAISE)
+		terrain.set_option("level_height", before + 6.0)
+		if mode == terrain.Mode.SMOOTH or mode == terrain.Mode.FLATTEN:
+			# They need uneven ground to have anything to do.
+			terrain.set_option("mode", terrain.Mode.RAISE)
+			terrain.set_option("radius", 10.0)
+			await drag(at(spot.x + 8, spot.y), at(spot.x + 9, spot.y), MOUSE_BUTTON_LEFT, 60)
+			terrain.set_option("radius", 30.0)
+			terrain.set_option("mode", mode)
+		var probe := Vector2(spot.x + (8 if mode == terrain.Mode.SMOOTH else 15), spot.y)
+		var start: float = bridge.get_terrain_height(probe.x, probe.y)
+		await move_mouse(at(spot.x, spot.y))
+		await mouse_button(MOUSE_BUTTON_LEFT, true, at(spot.x, spot.y))
+		await seconds(0.5)
+		await mouse_button(MOUSE_BUTTON_LEFT, false, at(spot.x, spot.y))
+		var change: float = bridge.get_terrain_height(probe.x, probe.y) - start
+		check(absf(change) > 0.2, "%s changes the ground by %.2f m" % [terrain.MODE_NAMES[mode], change])
+		if mode == terrain.Mode.RAISE:
+			check(change > 0.0, "raise goes up")
+			await shot("tool_terrain")
+		if mode == terrain.Mode.LOWER:
+			check(change < 0.0, "lower goes down")
+		await key(KEY_Z, true)
+		check(absf(bridge.get_terrain_height(probe.x, probe.y) - start) < 0.01, "undo restores it")
+		if mode == terrain.Mode.SMOOTH or mode == terrain.Mode.FLATTEN:
+			await key(KEY_Z, true)
+	check(absf(bridge.get_terrain_height(spot.x, spot.y) - before) < 0.01, "all strokes undone")
+
+
+func _shell() -> void:
+	await key(KEY_V)
+	await key(KEY_SPACE)
+	check(bridge.is_paused(), "space pauses")
+	await key(KEY_3)
+	check(not bridge.is_paused() and bridge.get_speed() == 4.0, "3 runs at the fastest speed")
+	await key(KEY_F3)
+	main.bridge.spawn_civs_at_road(20)
+	await seconds(0.6)
+	check(bridge.get_civ_count() > 0, "citizens spawn")
+	await shot("ui_developer")
+	await key(KEY_F3)
+	await key(KEY_ESCAPE)
+	await frames(2)
+	check(main.ui.pause_menu.visible and bridge.is_paused(), "escape opens the menu and pauses")
+	await key(KEY_R)
+	check(tools.active_name == "select", "tool keys are off in the menu")
+	await shot("ui_pause")
+	main.ui.pause_menu._show_settings(true)
+	await frames(2)
+	await shot("ui_settings")
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE)
+	check(not main.ui.pause_menu.visible and bridge.get_speed() == 4.0 and not bridge.is_paused(), "escape closes it and resumes")

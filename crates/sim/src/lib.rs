@@ -1,5 +1,8 @@
-//crates/sim/src
+pub mod corridors;
+mod detail;
+pub mod ground;
 mod junction;
+pub mod landcover;
 pub mod mapdata;
 pub mod mapimport;
 mod names;
@@ -10,31 +13,26 @@ mod random;
 mod roads;
 mod save;
 mod sim;
-mod spatial;
-pub mod sun_field;
 mod terrain;
-mod terrain_lod;
 mod tunables;
 mod water;
 
 pub use self::junction::{JunctionCorner, LaneConnection, Turn};
 pub use self::pathfinding::{find_path, segment_cost};
 pub use self::profiling::{drain_profile_samples, ProfileSample, ProfileScope};
-pub use self::random::stable_random;
+pub use self::random::{stable_random, unit_random};
 pub use self::roads::{
     CurveType, DeadEnd, ElevationMode, JunctionTriangle, RoadDirection, RoadGrader, RoadNode,
     RoadProfile, RoadSegment, RoadSideCrossSection, Roads,
 };
 pub use self::sim::{
+    RoadSnapshot,
     Civ, DeadCiv, InspectView, PopStats, Sim, Site, EVENT_SPAWN_AT_NODE, EVENT_SPAWN_AT_NODE_END,
 };
-pub use self::spatial::SpatialGrid;
-pub use self::sun_field::{SunField, SunFieldError};
 pub use self::terrain::{
-    CellEdit, ChunkMesh, EditSource, Terrain, TerrainBrushMode, TerrainEditBatch, TerrainSaveData,
+    CellEdit, EditSource, Terrain, TerrainBrushMode, TerrainEditBatch, TerrainSaveData,
     TerrainSource,
 };
-pub use self::terrain_lod::TileId;
 pub use self::tunables::Tunables;
 
 pub const TICKS_PER_SECOND: f64 = 20.0;
@@ -164,8 +162,10 @@ mod tests {
             a.tick();
         }
         assert!(a.dead_civs() > 0, "test needs at least one death");
-        a.terrain
-            .apply_edit(EditSource::PlayerBrush(99), &[(20, 30, 200), (21, 30, 180)]);
+        a.terrain.apply_edit(
+            EditSource::PlayerBrush(99),
+            &[(20, 30, 200.0), (21, 30, 180.0)],
+        );
 
         let path = std::env::temp_dir().join("city_sim_test_save");
         let _ = std::fs::remove_dir_all(&path);
@@ -191,6 +191,37 @@ mod tests {
         }
         assert_eq!(a.civ_eq, b.civ_eq);
         assert_eq!(a.food, b.food);
+    }
+
+    #[test]
+    fn restoring_roads_undoes_deletes_and_keeps_new_types() {
+        let mut s = events_sim(7);
+        let a = s.add_road_node([10.0, 10.0]);
+        let b = s.add_road_node([90.0, 10.0]);
+        let mut profile = s.roads.profiles[0].clone();
+        profile.name = "mine".into();
+        let custom = s.roads.add_profile(profile).unwrap();
+        let seg = s.roads.add_segment(a, b, custom).unwrap();
+        let before = s.snapshot_roads();
+        let counts = (s.roads.segments.len(), s.roads.nodes.len());
+
+        assert!(s.delete_road_segment(seg));
+        s.roads.prune_orphan_nodes();
+        s.roads.delete_profile(custom).unwrap();
+        let revision = s.roads.geometry_revision;
+        s.restore_roads(&before);
+
+        assert_eq!((s.roads.segments.len(), s.roads.nodes.len()), counts);
+        assert!(s.roads.profiles.iter().any(|p| p.id == custom && p.name == "mine"));
+        assert!(s.roads.geometry_revision > revision);
+
+        let path = std::env::temp_dir().join("city_sim_test_road_save");
+        let path = path.to_str().unwrap();
+        s.save(path).unwrap();
+        let loaded = Sim::load(path).unwrap();
+        assert!(loaded.roads.segments.iter().any(|r| r.id == seg && r.profile_id == custom));
+        assert!(loaded.roads.profiles.iter().any(|p| p.id == custom && p.name == "mine"));
+        let _ = std::fs::remove_dir_all(path);
     }
 
     #[test]

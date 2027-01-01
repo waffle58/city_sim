@@ -1,5 +1,5 @@
-use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 #[derive(Clone, Debug)]
@@ -17,9 +17,8 @@ struct ScopeStats {
     max_ns: u64,
 }
 
-thread_local! {
-    static SCOPES: RefCell<HashMap<&'static str, ScopeStats>> = RefCell::new(HashMap::new());
-}
+/// Shared by all threads, so work done on workers shows up as well.
+static SCOPES: Mutex<Option<HashMap<&'static str, ScopeStats>>> = Mutex::new(None);
 
 pub struct ProfileScope {
     name: &'static str,
@@ -41,29 +40,26 @@ impl Drop for ProfileScope {
     fn drop(&mut self) {
         let elapsed = self.started.elapsed().as_nanos();
         let elapsed_ns = elapsed.min(u64::MAX as u128) as u64;
-        SCOPES.with(|scopes| {
-            let mut scopes = scopes.borrow_mut();
-            let stats = scopes.entry(self.name).or_default();
-            stats.calls += 1;
-            stats.total_ns += elapsed;
-            stats.max_ns = stats.max_ns.max(elapsed_ns);
-        });
+        let mut scopes = SCOPES.lock().unwrap_or_else(PoisonError::into_inner);
+        let stats = scopes.get_or_insert_default().entry(self.name).or_default();
+        stats.calls += 1;
+        stats.total_ns += elapsed;
+        stats.max_ns = stats.max_ns.max(elapsed_ns);
     }
 }
 
 pub fn drain_profile_samples() -> Vec<ProfileSample> {
-    SCOPES.with(|scopes| {
-        let mut scopes = scopes.borrow_mut();
-        std::mem::take(&mut *scopes)
-            .into_iter()
-            .map(|(name, stats)| ProfileSample {
-                name,
-                calls: stats.calls,
-                total_ns: stats.total_ns,
-                max_ns: stats.max_ns,
-            })
-            .collect()
-    })
+    let scopes = SCOPES.lock().unwrap_or_else(PoisonError::into_inner).take();
+    scopes
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(name, stats)| ProfileSample {
+            name,
+            calls: stats.calls,
+            total_ns: stats.total_ns,
+            max_ns: stats.max_ns,
+        })
+        .collect()
 }
 
 #[macro_export]

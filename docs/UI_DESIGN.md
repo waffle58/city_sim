@@ -1,0 +1,63 @@
+# UI design
+
+Binding for everyone who touches `godot/ui/`, `godot/tools/` or `godot/app/`. Decided by the project owner on 2026-12-31.
+
+The model is a city builder's interface: toolbars, menus and statistics that are one or two clicks away. Never "press this key to do that".
+
+## Rules
+
+1. **Everything works with the mouse alone.** Each action has a visible button, slider, tab or card. Shortcuts are a bonus and appear only in tooltips and in Settings > Controls.
+2. **No key names in hints or section titles.** A hint says what to do next with the pointer ("Click to finish the curve"). If a hint needs a key to explain an action, that action is missing a control: add it.
+3. **Two clicks at most** from the main screen to any tool, road type, map overlay or statistic.
+4. **Show, do not describe.** Cards with pictures for anything placeable, icons with labels for categories, colours and a legend for overlays.
+5. **Stay out of the way.** The centre of the screen belongs to the city. Panels open from the edges, one options panel at a time, and close with a visible X.
+6. **Say why.** A blocked action names the reason and the limit at the pointer ("Too steep: 14%, limit 12%"), never only a red colour.
+7. **Modular.** A feature adds its own button, panel, overlay or statistic without editing `game_ui.gd`.
+
+## Screen layout
+
+| Place | Contents |
+|---|---|
+| Bottom centre | Category toolbar: Select, Roads, Terrain, Nature, Zones, Services, Bulldoze, Undo and Redo. Only categories with something in them are shown |
+| Above the toolbar | The active tool's options: mode, snapping, sliders, then cards grouped in tabs |
+| Top centre | Menu, city name, date and time, speed |
+| Top right | Statistics strip: population, money, happiness, traffic as they come to exist. Each opens its details panel |
+| Left edge | Map overlays button, opening a list: contours, slope, land cover, water depth, road grade, traffic. One colour overlay at a time, with its legend; contours can combine with any |
+| Right edge | Inspector for the selected thing, with its actions |
+| At the pointer | Short readout while placing: length, angle, grade, height |
+
+Developer tools stay in the developer overlay, opened from Settings > Developer as well as by its shortcut.
+
+## Modules
+
+`godot/ui/ui_registry.gd` (autoload `UiRegistry`) holds four lists. `game_ui.gd` only lays out what is registered and listens to `changed`.
+
+```
+add_tool(id, {category, icon, title, tooltip, order, script, options_panel})
+add_overlay(id, {icon, title, legend: [[Color, text], ..], set_active: Callable, combines: bool})
+add_stat(id, {icon, title, order, value: Callable -> String, trend: Callable -> float, details_panel})
+add_settings_page(id, {title, order, panel})
+```
+
+Each feature registers itself from its own `*_module.gd`, listed once in `godot/app/modules.gd`. Removing a line there removes the feature cleanly. A test registers a dummy tool, overlay and statistic and checks that they appear, work by mouse, and disappear.
+
+Statistics read cheap values about four times a second, never every frame. Nothing shows a made-up number: a statistic exists only when the simulation provides it.
+
+## Road types: the signature feature
+
+Unmodded Cities games offer a fixed list of roads. Here every road is a cross-section the player can shape. The editor must never offer less than the bridge does:
+
+* Create, **edit in place** (every road of that type updates), **duplicate**, rename, delete when unused. Saving a change to a type in use asks "update all roads" or "save as new".
+* **Each side separately**: sidewalk, shoulder, lanes. A "mirror sides" switch is on by default, so simple roads stay simple.
+* Lane width, direction, speed, category, surface, curb height and width, centre, lane and edge line style and colour, terrain blend width, height offset.
+* A wide drawn cross-section is the main control: drag an edge to resize a part, click a part to edit it, with sizes written on it. Number fields mirror it.
+* Live preview on a real stretch of road, and limits explained in words.
+* Road types are grouped by category in tabs, with favourites and recently used first.
+
+Next, once the road mesh supports them: an ordered list of strips (drive, bus, bike, parking, tram, median, planting, sidewalk) instead of fixed fields; sharing a road type as a small file; junction shape per corner.
+
+## Checks before a UI change is done
+
+* Driven by mouse events only, a test can reach every tool, road type field, overlay and statistic.
+* A search finds no key names in hints, labels or section titles.
+* Screenshots at 1280x720, 1920x1080, 3440x1440 and 3840x2160 show no overlap or cut-off text.

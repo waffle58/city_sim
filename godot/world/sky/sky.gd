@@ -1,0 +1,156 @@
+extends Node3D
+## Sun, moon, sky, clouds, haze and shadows for an hour of the day and the weather setting.
+
+## Degrees: Cape Flattery in early September, when the noon sun stands 48 degrees high.
+const LATITUDE := 48.2
+const DECLINATION := 6.0
+## Share of sunlight left after one kilometre of haze is exp(-1000 * HAZE).
+const HAZE := 0.000022
+## Per Quality.Weather: clear, broken cloud, overcast.
+const COVER := [0.18, 0.5, 0.95]
+const SUNLIGHT := [1.0, 0.9, 0.32]
+## Below 1 lets some light into shade, so forest interiors stay readable.
+const SHADOW_OPACITY := [0.86, 0.82, 0.65]
+const AMBIENT := [2.2, 2.4, 2.8]
+const SEA := 500.0
+const StreetLights := preload("res://world/sky/street_lights.gd")
+
+var _sun: DirectionalLight3D
+var _sky: ShaderMaterial
+var _environment: Environment
+var _lamps: Node3D
+var _camera: Camera3D
+var _hours := 14.0
+
+
+func setup(bridge: Node, _render: RefCounted, camera: Camera3D) -> void:
+	_camera = camera
+	_sun = DirectionalLight3D.new()
+	_sun.directional_shadow_blend_splits = true
+	_sun.directional_shadow_fade_start = 0.85
+	# Finer near cascades than the default, for crisp shade among trunks and buildings.
+	_sun.directional_shadow_split_1 = 0.07
+	_sun.directional_shadow_split_2 = 0.18
+	_sun.directional_shadow_split_3 = 0.45
+	_sun.shadow_normal_bias = 1.5
+	add_child(_sun)
+
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.012
+	noise.fractal_octaves = 5
+	var texture := NoiseTexture2D.new()
+	texture.width = 512
+	texture.height = 512
+	texture.seamless = true
+	texture.generate_mipmaps = true
+	texture.noise = noise
+	_sky = ShaderMaterial.new()
+	_sky.shader = preload("res://world/sky/sky.gdshader")
+	_sky.set_shader_parameter("noise", texture)
+	var sky := Sky.new()
+	sky.sky_material = _sky
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	_environment = Environment.new()
+	_environment.background_mode = Environment.BG_SKY
+	_environment.sky = sky
+	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	# A clear sky alone turns shade deep blue; the rest stands for light off the ground and trees.
+	_environment.ambient_light_sky_contribution = 0.5
+	_environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	_environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	_environment.tonemap_exposure = 1.25
+	_environment.adjustment_enabled = true
+	_environment.adjustment_contrast = 1.12
+	_environment.adjustment_saturation = 1.1
+	_environment.fog_enabled = true
+	_environment.fog_density = HAZE
+	_environment.fog_aerial_perspective = 0.6
+	_environment.fog_sky_affect = 0.0
+	_environment.fog_sun_scatter = 0.1
+	var holder := WorldEnvironment.new()
+	holder.environment = _environment
+	add_child(holder)
+
+	_lamps = StreetLights.new()
+	add_child(_lamps)
+	_lamps.setup(bridge, camera)
+
+	Quality.changed.connect(_apply_quality)
+	_apply_quality()
+
+
+func _process(_delta: float) -> void:
+	# Low cameras get sharper shadows, high ones see them further.
+	var at := _camera.global_position
+	var height: float = at.y - _camera.surface_height(at.x, at.z)
+	var base := maxf(Quality.shadow_distance, 1.0)
+	var reach := clampf(height * 2.5, base * 0.65, base * 2.0)
+	if absf(reach - _sun.directional_shadow_max_distance) > reach * 0.1:
+		_sun.directional_shadow_max_distance = reach
+
+
+func _apply_quality() -> void:
+	_sun.shadow_enabled = Quality.shadow_quality > 0
+	_sun.directional_shadow_max_distance = maxf(Quality.shadow_distance, 1.0)
+	set_time_of_day(_hours)
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if Quality.shadow_quality > 1 \
+		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+
+
+## Solar time, 0..24. The world has +x east and +z south.
+func set_time_of_day(hours: float) -> void:
+	_hours = hours
+	var turn := deg_to_rad((hours - 12.0) * 15.0)
+	var latitude := deg_to_rad(LATITUDE)
+	var declination := deg_to_rad(DECLINATION)
+	var to_sun := Vector3(
+		-cos(declination) * sin(turn),
+		sin(latitude) * sin(declination) + cos(latitude) * cos(declination) * cos(turn),
+		sin(latitude) * cos(declination) * cos(turn) - cos(latitude) * sin(declination)).normalized()
+	var day := smoothstep(-0.1, 0.2, to_sun.y)
+	var night := 1.0 - smoothstep(-0.16, 0.0, to_sun.y)
+	var low := 1.0 - smoothstep(0.0, 0.4, to_sun.y)
+	var weather := Quality.weather
+	var cover: float = COVER[weather]
+	var grey := smoothstep(0.5, 0.95, cover)
+	# Below the horizon a faint moon stands opposite the sun.
+	var is_night := to_sun.y < -0.05
+	var toward := -to_sun if is_night else to_sun
+	toward.y = maxf(toward.y, 0.03)
+	_sun.look_at_from_position(Vector3.ZERO, -toward)
+	var sunlight := Color(1.0, 0.95, 0.87).lerp(Color(1.0, 0.55, 0.28), low)
+	_sun.light_color = Color(0.55, 0.68, 1.0) if is_night else sunlight.lerp(Color(0.86, 0.9, 0.95), grey)
+	_sun.light_energy = (0.7 if is_night else 2.2 * smoothstep(-0.05, 0.25, to_sun.y)) * SUNLIGHT[weather]
+	_sun.shadow_opacity = SHADOW_OPACITY[weather]
+
+	var horizon := Color(0.60, 0.71, 0.82).lerp(Color(0.88, 0.58, 0.40), low * 0.75)
+	horizon = horizon.lerp(Color(0.66, 0.69, 0.72).lerp(Color(0.55, 0.47, 0.45), low * 0.6), grey)
+	horizon = Color(0.035, 0.05, 0.085).lerp(horizon, day)
+	var top := Color(0.008, 0.014, 0.04).lerp(Color(0.16, 0.33, 0.62), day)
+	var lit := Color(0.95, 0.95, 0.96).lerp(Color(1.0, 0.68, 0.48), low * 0.8).lerp(Color(0.78, 0.80, 0.83), grey)
+	var shade := Color(0.55, 0.61, 0.70).lerp(Color(0.38, 0.32, 0.42), low * 0.8).lerp(Color(0.46, 0.49, 0.54), grey)
+	_sky.set_shader_parameter("sun_direction", to_sun)
+	_sky.set_shader_parameter("sun_color", sunlight * smoothstep(-0.08, 0.05, to_sun.y))
+	_sky.set_shader_parameter("top_color", top)
+	_sky.set_shader_parameter("horizon_color", horizon)
+	_sky.set_shader_parameter("ground_color", Color(0.01, 0.012, 0.018).lerp(Color(0.22, 0.27, 0.27), day))
+	_sky.set_shader_parameter("cloud_lit", Color(0.05, 0.065, 0.1).lerp(lit, day))
+	_sky.set_shader_parameter("cloud_shade", Color(0.02, 0.026, 0.045).lerp(shade, day))
+	_sky.set_shader_parameter("cover", cover)
+	_sky.set_shader_parameter("night", night)
+	_sky.set_shader_parameter("drift", Vector2(0.031, 0.012) * hours)
+
+	# Moonlit nights are blue and bright enough to build by.
+	_environment.ambient_light_color = Color(0.36, 0.46, 0.75).lerp(Color(0.62, 0.64, 0.58), day)
+	_environment.ambient_light_sky_contribution = lerpf(0.0, 0.5, day)
+	_environment.ambient_light_energy = lerpf(1.2, AMBIENT[weather], day)
+	_environment.tonemap_exposure = lerpf(2.4, 1.25, day)
+	_environment.fog_light_color = horizon
+	_environment.fog_density = HAZE * (1.0 + grey)
+	# Morning mist lies in the valleys and over the sea until midday.
+	var mist := smoothstep(4.0, 6.0, hours) * (1.0 - smoothstep(8.5, 11.0, hours))
+	_environment.fog_height = SEA + 60.0
+	_environment.fog_height_density = 0.009 * mist
+	_lamps.set_lit(to_sun.y < 0.05)

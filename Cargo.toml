@@ -11,3 +11,9 @@ opt-level = 2
 
 [profile.dev.package.fdeflate]
 opt-level = 2
+
+# The game always loads the release library, so keep rebuilds quick.
+[profile.release]
+incremental = true
+codegen-units = 32
+debug = "line-tables-only"

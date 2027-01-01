@@ -1,0 +1,395 @@
+extends Node3D
+## Ground cover: ferns, shrubs, grass, boulders, logs, stumps and driftwood, placed
+## deterministically in square cells around the camera. Small plants use 32 m cells,
+## big things 64 m ones.
+
+const Library := preload("res://assets/vegetation/library.gd")
+const SHADER := preload("res://world/vegetation/ground_cover.gdshader")
+const SHADE_SHADER := preload("res://world/vegetation/ground_cover_shade.gdshader")
+const Rings := preload("res://world/vegetation/vegetation_renderer.gd")
+const STRIDE := 16
+## Main-thread time for placing new cells, per frame.
+const BUDGET_USEC := 3000
+const REFILL_M := 8.0
+
+## Kinds: the library's undergrowth, then needle litter made here.
+const NEEDLES := {"name": "needles", "meshes": ["needles"], "height_m": 0.06, "radius_m": 0.4, "draw_distance_m": 32.0}
+## Instances per hectare on the four forest floors the terrain draws (bare soil, needles, moss,
+## turf), in the open and on the shore; clumping (0 even .. 1 patchy), scale range, lying on the slope.
+const RULES := {
+	"sword_fern": {"floor": [1200, 1500, 2600, 300], "open": 60, "shore": 0, "clump": 0.7, "scale": [0.6, 1.4], "lie": false},
+	"salal": {"floor": [0, 120, 500, 100], "open": 100, "shore": 60, "clump": 0.85, "scale": [0.5, 1.0], "lie": false},
+	"grass_short": {"floor": [0, 0, 150, 7000], "open": 2600, "shore": 0, "clump": 0.5, "scale": [0.7, 1.4], "lie": false},
+	"grass_tall": {"floor": [0, 0, 0, 1200], "open": 900, "shore": 250, "clump": 0.75, "scale": [0.7, 1.3], "lie": false},
+	"grass_dry": {"floor": [0, 0, 0, 0], "open": 250, "shore": 700, "clump": 0.75, "scale": [0.6, 1.3], "lie": false},
+	"driftwood": {"floor": [0, 0, 0, 0], "open": 0, "shore": 45, "clump": 0.4, "scale": [0.5, 1.2], "lie": true},
+	"fallen_log": {"floor": [30, 25, 25, 8], "open": 4, "shore": 0, "clump": 0.4, "scale": [0.6, 1.3], "lie": true},
+	"mossy_boulder": {"floor": [10, 10, 30, 8], "open": 8, "shore": 40, "clump": 0.8, "scale": [0.3, 2.0], "lie": true},
+	"stump": {"floor": [25, 30, 20, 10], "open": 12, "shore": 0, "clump": 0.3, "scale": [0.7, 1.6], "lie": false},
+	"needles": {"floor": [2500, 14000, 3000, 600], "open": 0, "shore": 0, "clump": 0.35, "scale": [0.6, 1.5], "lie": true},
+}
+## Must match the noise of terrain_renderer.gd, which the terrain shader picks its ground with.
+const NOISE_SIDE := 512
+
+var _bridge: Node
+var _camera: Camera3D
+var _sea := NAN
+var _mask := PackedByteArray()
+var _mask_origin := Vector2.ZERO
+var _mask_spacing := 1.0
+var _mask_side := 0
+var _mask_channels := 1
+## {cell, reach, types: PackedInt32Array, cells: {Vector2i: Array per mesh}}
+var _layers: Array[Dictionary] = []
+## One per mesh: {type, near, far}
+var _meshes: Array[Dictionary] = []
+var _kinds: Array = []
+var _noise := PackedByteArray()
+var _queue: Array = []
+var _fill_at := Vector3.INF
+var _fill_toward := Vector3.ZERO
+var _dirty := false
+
+
+func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
+	_bridge = bridge
+	_camera = camera
+	_sea = render.get_sea_level()
+	var mask: Dictionary = render.get_raster("MASK")
+	if not mask.is_empty():
+		_mask = mask["data"]
+		_mask_origin = mask["origin"]
+		_mask_spacing = mask["spacing"]
+		_mask_side = mask["side"]
+		_mask_channels = _mask.size() / (_mask_side * _mask_side)
+	var source: ShaderMaterial = load(Library.UNDERGROWTH_MATERIAL)
+	_layers = [
+		{"cell": 16.0, "reach": 0.0, "types": PackedInt32Array(), "cells": {}},
+		{"cell": 32.0, "reach": 0.0, "types": PackedInt32Array(), "cells": {}},
+		{"cell": 64.0, "reach": 0.0, "types": PackedInt32Array(), "cells": {}},
+	]
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.012
+	noise.fractal_octaves = 5
+	var picture := noise.get_seamless_image(NOISE_SIDE, NOISE_SIDE)
+	picture.convert(Image.FORMAT_L8)
+	_noise = picture.get_data()
+	_kinds = Library.UNDERGROWTH + [NEEDLES]
+	for type in _kinds.size():
+		var info: Dictionary = _kinds[type]
+		var layer := _layer(info)
+		layer["types"].append(type)
+		layer["reach"] = maxf(layer["reach"], info["draw_distance_m"])
+		for mesh_name: String in info["meshes"]:
+			var pair := {"type": type, "shade": null}
+			for lod in 2:
+				var material: ShaderMaterial = source.duplicate()
+				material.shader = SHADER
+				var node := MultiMeshInstance3D.new()
+				node.multimesh = MultiMesh.new()
+				node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+				node.multimesh.use_custom_data = true
+				if mesh_name == "needles":
+					_needle_textures(material)
+					node.multimesh.mesh = _needle_mesh()
+				else:
+					node.multimesh.mesh = load(Library.undergrowth_path(mesh_name, lod))
+				node.material_override = material
+				node.visible = false
+				add_child(node)
+				pair["near" if lod == 0 else "far"] = node
+			if info["height_m"] >= 0.5 and info["radius_m"] >= 0.8:
+				# The reduced mesh casts the shadows; the full one costs several times more.
+				var shade := MultiMeshInstance3D.new()
+				shade.multimesh = MultiMesh.new()
+				shade.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+				shade.multimesh.use_custom_data = true
+				shade.multimesh.mesh = pair["far"].multimesh.mesh
+				var caster: ShaderMaterial = pair["near"].material_override.duplicate()
+				caster.shader = SHADE_SHADER
+				shade.material_override = caster
+				shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				shade.visible = false
+				add_child(shade)
+				pair["shade"] = shade
+			_meshes.append(pair)
+
+
+func apply_quality() -> void:
+	for pair in _meshes:
+		var info: Dictionary = _kinds[pair["type"]]
+		var end: float = info["draw_distance_m"] * Quality.tree_distance
+		var turn := end * 0.3
+		_fade(pair["near"], -2.0, -1.0, turn - 4.0, turn + 4.0)
+		_fade(pair["far"], turn - 4.0, turn + 4.0, end * 0.8, end)
+		if pair["shade"] != null:
+			_fade(pair["shade"], -2.0, -1.0, turn - 4.0, turn + 4.0)
+		pair["near"].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pair["far"].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fill_at = Vector3.INF
+
+
+func _fade(node: MultiMeshInstance3D, in_start: float, in_end: float, out_start: float, out_end: float) -> void:
+	var material: ShaderMaterial = node.material_override
+	material.set_shader_parameter("fade_in_start", in_start)
+	material.set_shader_parameter("fade_in_end", in_end)
+	material.set_shader_parameter("fade_out_start", out_start)
+	material.set_shader_parameter("fade_out_end", out_end)
+
+
+func pending_work() -> int:
+	return _queue.size()
+
+
+func invalidate(region: Rect2) -> void:
+	for layer in _layers:
+		for cell: Vector2i in layer["cells"].keys():
+			if region.intersects(Rect2(Vector2(cell) * layer["cell"], Vector2.ONE * layer["cell"])):
+				layer["cells"].erase(cell)
+				_fill_at = Vector3.INF
+
+
+func _process(_delta: float) -> void:
+	var at := _camera.global_position
+	if at.distance_to(_fill_at) > REFILL_M:
+		_plan(at)
+		_dirty = true
+	elif _fill_toward.dot(-_camera.global_basis.z) < Rings.REFILL_TURN:
+		_dirty = true
+	var began := Time.get_ticks_usec()
+	var placed := false
+	while not _queue.is_empty() and Time.get_ticks_usec() - began < BUDGET_USEC:
+		var job: Array = _queue.pop_back()
+		var layer: Dictionary = job[0]
+		layer["cells"][job[1]] = _place(job[1], layer)
+		placed = true
+	# Refill once the queue drains, or every so often while it is long.
+	_dirty = _dirty or placed
+	if _dirty and (_queue.is_empty() or Engine.get_process_frames() % 20 == 0):
+		_fill(at)
+
+
+func _plan(at: Vector3) -> void:
+	_fill_at = at
+	_queue.clear()
+	var above: float = maxf(at.y - _bridge.get_terrain_height(at.x, at.z), 0.0)
+	var here := Vector2(at.x, at.z)
+	for layer in _layers:
+		var size: float = layer["cell"]
+		var far: float = layer["reach"] * Quality.tree_distance
+		var reach := sqrt(maxf(far * far - above * above, 0.0))
+		var cells: Dictionary = layer["cells"]
+		for cell: Vector2i in cells.keys():
+			if ((Vector2(cell) + Vector2(0.5, 0.5)) * size).distance_to(here) > reach + size * 2.0:
+				cells.erase(cell)
+		if reach <= 0.0:
+			continue
+		var centre := Vector2i((here / size).floor())
+		var span := ceili(reach / size)
+		for z in range(-span, span + 1):
+			for x in range(-span, span + 1):
+				var cell := centre + Vector2i(x, z)
+				if not cells.has(cell) and ((Vector2(cell) + Vector2(0.5, 0.5)) * size).distance_to(here) < reach + size * 0.7:
+					_queue.append([layer, cell])
+	# The nearest last, as jobs are taken from the back.
+	_queue.sort_custom(func(a: Array, b: Array) -> bool:
+		return ((Vector2(a[1]) + Vector2(0.5, 0.5)) * a[0]["cell"]).distance_squared_to(here) \
+			> ((Vector2(b[1]) + Vector2(0.5, 0.5)) * b[0]["cell"]).distance_squared_to(here))
+
+
+func _forest(x: float, z: float) -> float:
+	if _mask_side == 0:
+		return 1.0
+	var i := clampi(roundi((x - _mask_origin.x) / _mask_spacing), 0, _mask_side - 1)
+	var j := clampi(roundi((z - _mask_origin.y) / _mask_spacing), 0, _mask_side - 1)
+	return _mask[(j * _mask_side + i) * _mask_channels] / 255.0
+
+
+## One buffer per mesh for a cell.
+func _place(cell: Vector2i, layer: Dictionary) -> Array[PackedFloat32Array]:
+	var out: Array[PackedFloat32Array] = []
+	out.resize(_meshes.size())
+	var size: float = layer["cell"]
+	var low := Vector2(cell) * size
+	var random := RandomNumberGenerator.new()
+	var first := 0
+	for type in _kinds.size():
+		var info: Dictionary = _kinds[type]
+		var variants: int = info["meshes"].size()
+		var slot := first
+		first += variants
+		if not layer["types"].has(type):
+			continue
+		var rule: Dictionary = RULES[info["name"]]
+		random.seed = hash(Vector3i(cell.x, cell.y, type))
+		var most: int = maxi(rule["floor"].max(), maxi(rule["open"], rule["shore"]))
+		var tries := int(most * size * size / 10000.0 + random.randf())
+		var clump: float = rule["clump"]
+		var centre := Vector2.ZERO
+		for n in tries:
+			# Clumped kinds gather round a centre shared by a handful of tries.
+			if n % 6 == 0:
+				centre = low + Vector2(random.randf(), random.randf()) * size
+			var point := low + Vector2(random.randf(), random.randf()) * size
+			if random.randf() < clump:
+				point = centre + Vector2.from_angle(random.randf() * TAU) * random.randf() * info["radius_m"] * 4.0
+			var keep := random.randf() * most
+			var variant := random.randi() % variants
+			var yaw := random.randf() * TAU
+			var scale := lerpf(rule["scale"][0], rule["scale"][1], pow(random.randf(), 1.7))
+			var tint := random.randf()
+			var ground: float = _bridge.get_terrain_height(point.x, point.y)
+			var over := INF if is_nan(_sea) else ground - _sea
+			if over < 0.3:
+				continue
+			var density: float
+			if over < 3.0:
+				density = rule["shore"]
+			else:
+				density = _density(rule, point)
+			if keep >= density:
+				continue
+			var up := Vector3.UP
+			if rule["lie"]:
+				up = Vector3(
+					_bridge.get_terrain_height(point.x - 1.5, point.y) - _bridge.get_terrain_height(point.x + 1.5, point.y),
+					3.0,
+					_bridge.get_terrain_height(point.x, point.y - 1.5) - _bridge.get_terrain_height(point.x, point.y + 1.5)).normalized()
+			var basis := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, yaw)
+			basis = basis.scaled_local(Vector3.ONE * scale)
+			out[slot + variant].append_array(PackedFloat32Array([
+				basis.x.x, basis.y.x, basis.z.x, point.x,
+				basis.x.y, basis.y.y, basis.z.y, ground,
+				basis.x.z, basis.y.z, basis.z.z, point.y,
+				tint, random.randf(), info["height_m"] * scale, 0.0]))
+	return out
+
+
+func _fill(at: Vector3) -> void:
+	_dirty = false
+	_fill_toward = -_camera.global_basis.z
+	var here := Vector2(at.x, at.z)
+	var planes := _camera.get_frustum()
+	# Cells in view, worked out once per layer.
+	var seen: Array[Dictionary] = []
+	for layer in _layers:
+		var size: float = layer["cell"]
+		var found := {}
+		for cell: Vector2i in layer["cells"]:
+			var middle := (Vector2(cell) + Vector2(0.5, 0.5)) * size
+			var away := middle.distance_to(here)
+			var ground: float = _bridge.get_terrain_height(middle.x, middle.y)
+			if Rings.in_view(planes, Vector3(middle.x, ground, middle.y), size * 0.9 + REFILL_M, away):
+				found[cell] = away
+		seen.append(found)
+	for slot in _meshes.size():
+		var pair: Dictionary = _meshes[slot]
+		var info: Dictionary = _kinds[pair["type"]]
+		var layer := _layer(info)
+		var size: float = layer["cell"]
+		var half := size * 0.71 + REFILL_M
+		var end: float = info["draw_distance_m"] * Quality.tree_distance
+		var near := PackedFloat32Array()
+		var far := PackedFloat32Array()
+		var cells: Dictionary = seen[_layers.find(layer)]
+		for cell: Vector2i in cells:
+			var away: float = cells[cell]
+			var buffer: PackedFloat32Array = layer["cells"][cell][slot]
+			if away - half < end * 0.3 + 4.0:
+				near.append_array(buffer)
+			if away + half > end * 0.3 - 4.0 and away - half < end:
+				far.append_array(buffer)
+		if pair["shade"] != null:
+			_upload(pair["shade"], near.duplicate())
+			pair["shade"].visible = pair["shade"].visible and Quality.shadow_quality > 0
+		_upload(pair["near"], near)
+		_upload(pair["far"], far)
+
+
+## Pads `buffer` in place, so pass each buffer once.
+func _upload(node: MultiMeshInstance3D, buffer: PackedFloat32Array) -> void:
+	var count := buffer.size() / STRIDE
+	node.visible = count > 0
+	if count == 0:
+		return
+	var multimesh := node.multimesh
+	if count > multimesh.instance_count or count * 3 < multimesh.instance_count:
+		multimesh.instance_count = count + 64
+	buffer.resize(multimesh.instance_count * STRIDE)
+	multimesh.buffer = buffer
+	multimesh.visible_instance_count = count
+
+
+func _layer(info: Dictionary) -> Dictionary:
+	var end: float = info["draw_distance_m"]
+	return _layers[0 if end <= 40.0 else (1 if end <= 110.0 else 2)]
+
+
+## The terrain's noise map at a texture coordinate, sampled as the shader does.
+func _sample(u: float, v: float) -> float:
+	var x := u * NOISE_SIDE - 0.5
+	var y := v * NOISE_SIDE - 0.5
+	var i := floori(x)
+	var j := floori(y)
+	var a := posmod(i, NOISE_SIDE)
+	var b := posmod(i + 1, NOISE_SIDE)
+	var c := posmod(j, NOISE_SIDE) * NOISE_SIDE
+	var d := posmod(j + 1, NOISE_SIDE) * NOISE_SIDE
+	return lerpf(lerpf(_noise[c + a], _noise[c + b], x - i), lerpf(_noise[d + a], _noise[d + b], x - i), y - j) / 255.0
+
+
+## Density at a point inland, following the ground terrain.gdshader draws there.
+func _density(rule: Dictionary, at: Vector2) -> float:
+	var medium := _sample((0.454 * at.x - 0.891 * at.y) / 311.0, (0.891 * at.x + 0.454 * at.y) / 311.0)
+	var small := _sample(at.x / 83.0, at.y / 83.0)
+	var cover := _forest(at.x, at.y)
+	var trees := smoothstep(0.25, 0.65, cover + (medium + small - 1.0) * 0.35)
+	var litter := clampf((medium * 0.45 + small * 0.55 - 0.5) * 2.6 + 0.5 + (0.5 - cover) * 0.3, 0.0, 1.0)
+	var stage := smoothstep(0.16, 0.28, litter) + smoothstep(0.52, 0.66, litter) + smoothstep(0.78, 0.9, litter)
+	return lerpf(rule["open"], rule["floor"][clampi(roundi(stage), 0, 3)], trees)
+
+
+## A small mat of fallen needles and twigs in the colour of the terrain's conifer floor.
+func _needle_textures(material: ShaderMaterial) -> void:
+	var side := 256
+	var albedo := Image.create_empty(side, side, false, Image.FORMAT_RGBA8)
+	var base: Color = Color(0.0517, 0.0329, 0.0184).linear_to_srgb()
+	albedo.fill(Color(base, 0.0))
+	var random := RandomNumberGenerator.new()
+	random.seed = 7
+	for n in 420:
+		var from := Vector2.from_angle(random.randf() * TAU) * sqrt(random.randf()) * side * 0.42 + Vector2(side, side) * 0.5
+		var step := Vector2.from_angle(random.randf() * TAU)
+		var shade := random.randf_range(0.65, 1.7)
+		var twig := n % 40 == 0
+		var colour := Color(base.r * shade, base.g * shade, base.b * shade, 1.0)
+		for k in (90 if twig else random.randi_range(14, 30)):
+			var p := Vector2i(from + step * k)
+			if p.x >= 0 and p.y >= 0 and p.x < side - 2 and p.y < side - 2:
+				albedo.fill_rect(Rect2i(p, Vector2i.ONE * (3 if twig else 2)), colour)
+	albedo.generate_mipmaps()
+	var normal := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
+	normal.fill(Color(0.5, 0.5, 1.0))
+	for pair: Array in [["foliage_albedo", albedo], ["foliage_normal", normal]]:
+		var texture := Texture2DArray.new()
+		texture.create_from_images([pair[1]] as Array[Image])
+		material.set_shader_parameter(pair[0], texture)
+
+
+## Three crossed, nearly flat cards, 0.8 m across.
+func _needle_mesh() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for card in 3:
+		var turn := Basis(Vector3.UP, card * 2.1) * Basis(Vector3.RIGHT, 0.08)
+		var shift := Vector3(0.18, 0.015 + card * 0.008, 0.0).rotated(Vector3.UP, card * 2.1)
+		for corner: int in [0, 1, 2, 0, 2, 3]:
+			var uv := Vector2(1.0 if corner == 1 or corner == 2 else 0.0, 1.0 if corner >= 2 else 0.0)
+			tool.set_color(Color(1.0, 0.0, 0.0, 1.0))
+			tool.set_uv(uv)
+			tool.set_uv2(Vector2.ZERO)
+			tool.set_normal(Vector3.UP)
+			tool.set_tangent(Plane(turn.x, 1.0))
+			tool.add_vertex(shift + turn * Vector3(uv.x - 0.5, 0.0, uv.y - 0.5) * 0.8)
+	return tool.commit()

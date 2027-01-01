@@ -1,10 +1,11 @@
 //! Reading heightmaps and turning a chosen square of one into a layered world.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use crate::mapdata::{MapData, MapLayer};
-use crate::water::{self, Ground, River};
-use crate::{ocean, GROUND_LEVEL_M, HEIGHT_UNIT, TERRAIN_CELL_SIZE, TERRAIN_CHUNK_CELLS};
+use crate::landcover::{self, Geo};
+use crate::mapdata::{mask_from_cover, MapData, MapLayer, Raster};
+use crate::water::{self, Ground, Spline, SplineKind};
+use crate::{ocean, GROUND_LEVEL_M, TERRAIN_CELL_SIZE, TERRAIN_CHUNK_CELLS};
 
 pub const SUPPORTED_EXTENSIONS: &[&str] = &[
     "png", "tif", "tiff", "hgt", "asc", "r16", "raw", "jpg", "jpeg", "bmp", "tga", "exr",
@@ -50,7 +51,9 @@ pub struct Heightmap {
     /// The shade where land meets that sea.
     shore: Option<f32>,
     lakes: Vec<Vec<usize>>,
-    rivers: Vec<River>,
+    splines: Vec<Spline>,
+    /// GAP land-cover raster and the heightmap's place on the web-mercator grid.
+    landcover: Option<(PathBuf, Geo)>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -489,7 +492,8 @@ impl Heightmap {
             ocean: Vec::new(),
             shore: None,
             lakes: Vec::new(),
-            rivers: Vec::new(),
+            splines: Vec::new(),
+            landcover: None,
         }
     }
 
@@ -511,6 +515,7 @@ impl Heightmap {
                 SUPPORTED_EXTENSIONS.join(", ")
             )),
         }?;
+        map.landcover = landcover::find_raster(path).zip(landcover::geo_from_name(path));
         // Fill voids with the lowest real value.
         let low = map
             .data
@@ -546,8 +551,15 @@ impl Heightmap {
                 .source_width_m
                 .or_else(|| width_from_name(path, map.width));
         }
-        map.lakes = water::find_lakes(&map.data, map.width, map.height, &map.ocean);
-        map.rivers = water::load_rivers(path);
+        // Resampling a flat DEM lake can introduce sub-millimetre float
+        // differences. Keep the original elevations for all other uses.
+        let flat_tolerance = if map.units == ElevationUnits::Metres {
+            0.001
+        } else {
+            0.0
+        };
+        map.lakes = water::find_lakes(&map.data, map.width, map.height, &map.ocean, flat_tolerance);
+        map.splines = water::load_splines(path);
         Ok(map)
     }
 
@@ -560,7 +572,15 @@ impl Heightmap {
     }
 
     pub fn river_count(&self) -> usize {
-        self.rivers.len()
+        self.count_splines(SplineKind::River)
+    }
+
+    pub fn stream_count(&self) -> usize {
+        self.count_splines(SplineKind::Stream)
+    }
+
+    fn count_splines(&self, kind: SplineKind) -> usize {
+        self.splines.iter().filter(|s| s.kind == kind).count()
     }
 
     /// Where the shore seems to be, in file values.
@@ -639,7 +659,7 @@ impl Heightmap {
         for &i in self.lakes.iter().flatten() {
             paint((i % self.width) as f64, (i / self.width) as f64);
         }
-        for river in &self.rivers {
+        for river in self.splines.iter().filter(|s| s.is_water()) {
             for pair in river.points.windows(2) {
                 let [a, b] = [pair[0], pair[1]];
                 let steps = ((b[0] - a[0]).hypot(b[1] - a[1]) as f64 / step).ceil() as usize;
@@ -722,6 +742,14 @@ impl Heightmap {
             data.iter_mut().for_each(|v| *v = v.max(DEEPEST_M));
             notes.push(format!("Depths below {:.0} m were flattened.", -DEEPEST_M));
         }
+        if self.ocean.iter().any(|&is_ocean| is_ocean) {
+            let adjusted = smooth_shoreline(&mut data, self.width, self.height, &self.ocean);
+            if adjusted > 0 {
+                notes.push(format!(
+                    "Smoothed {adjusted} shoreline elevation samples while preserving steep banks."
+                ));
+            }
+        }
         data
     }
 
@@ -740,6 +768,12 @@ impl Heightmap {
         if !finite.iter().all(|v| v.is_finite()) || settings.relief <= 0.0 {
             return Err("invalid elevation settings".to_string());
         }
+        if settings.peak_m.is_some_and(|peak| peak <= 0.0) {
+            return Err("the tallest peak must be positive".to_string());
+        }
+        if self.units == ElevationUnits::Shades && settings.peak_m.is_none() {
+            return Err("a tallest peak is required for a shaded heightmap".to_string());
+        }
         let mut notes = Vec::new();
         if self.repaired > 0 {
             notes.push(format!(
@@ -748,10 +782,7 @@ impl Heightmap {
             ));
         }
         let mut metres = self.metres(settings, &mut notes);
-        let water = metres
-            .iter()
-            .any(|&v| v < -0.5)
-            .then_some(GROUND_LEVEL_M - 0.5);
+        let water = metres.iter().any(|&v| v < -0.5).then_some(GROUND_LEVEL_M);
 
         let cells = playable_cells(settings.playable_m);
         let playable = cells as f32 * TERRAIN_CELL_SIZE;
@@ -764,30 +795,37 @@ impl Heightmap {
             notes.push("The playable area is wider than the image; its edges are mirrored.".into());
         }
 
+        let river_ground = metres.clone();
         let mut ground = Ground {
             metres: &mut metres,
             width: self.width,
             height: self.height,
             pixel_m: pixel,
             center,
-            surface: Vec::new(),
+            sea_y: GROUND_LEVEL_M,
         };
-        for lake in &self.lakes {
-            ground.lake(lake);
-        }
-        for river in &self.rivers {
-            ground.river(river, &self.ocean);
-        }
-        let water_surface = ground
-            .surface
-            .chunks_exact(3)
-            .filter(|t| {
-                t.iter()
-                    .all(|v| v[0].abs().max(v[2].abs()) <= WORLD_SIZE_M * 0.5)
-            })
-            .flatten()
-            .map(|&[x, y, z]| [x, y + GROUND_LEVEL_M, z])
+        let in_world = |x: f32, z: f32| x.abs().max(z.abs()) <= WORLD_SIZE_M * 0.5;
+        let roads = self
+            .splines
+            .iter()
+            .filter_map(|spline| ground.road(spline))
+            .filter(|road| road.points.iter().any(|p| in_world(p[0], p[2])))
             .collect();
+        let lakes = self
+            .lakes
+            .iter()
+            .map(|lake| ground.lake(lake))
+            .filter(|lake| lake.rings[0].iter().any(|p| in_world(p[0], p[1])))
+            .collect();
+        let rivers = self
+            .splines
+            .iter()
+            .filter(|spline| spline.is_water())
+            .flat_map(|river| ground.river(river, &self.ocean, &river_ground))
+            .filter(|river| river.points.iter().any(|p| in_world(p.x, p.z)))
+            .collect();
+        drop(river_ground);
+        let mask = self.vegetation_mask(center, pixel, &mut notes);
         let pyramid = Pyramid::new(self.width, self.height, metres);
 
         let layers = LAYERS
@@ -808,20 +846,10 @@ impl Heightmap {
                     for column in 0..side {
                         let x = origin + column as f32 * spacing;
                         let height = pyramid.sample(level, center[0] + (x / pixel) as f64, y);
-                        data.push(
-                            ((height + GROUND_LEVEL_M) / HEIGHT_UNIT)
-                                .round()
-                                .clamp(0.0, u16::MAX as f32) as u16,
-                        );
+                        data.push(height + GROUND_LEVEL_M);
                     }
                 }
-                MapLayer {
-                    origin: [origin, origin],
-                    spacing,
-                    cols: side,
-                    rows: side,
-                    data,
-                }
+                MapLayer::from_metres([origin, origin], spacing, side, side, &data)
             })
             .collect();
         let id = std::time::SystemTime::now()
@@ -831,18 +859,150 @@ impl Heightmap {
             map: MapData {
                 id,
                 layers,
-                water_level_m: water,
-                water_surface,
+                sea_level: water,
+                mask,
+                rivers,
+                lakes,
+                roads,
+                ..Default::default()
             },
             cells,
             notes,
         })
     }
+
+    /// Bakes tree cover and rock over the whole drawn map, when a land-cover
+    /// raster for this heightmap was found.
+    fn vegetation_mask(
+        &self,
+        center: [f64; 2],
+        pixel: f32,
+        notes: &mut Vec<String>,
+    ) -> Option<Raster> {
+        let (raster, geo) = self.landcover.as_ref()?;
+        let side = SURFACE_SIDE;
+        let (width, height) = (self.width as f64, self.height as f64);
+        let to_image = |x: f64, z: f64| {
+            (
+                (center[0] + x / f64::from(pixel)) / width,
+                (center[1] + z / f64::from(pixel)) / height,
+            )
+        };
+        match landcover::bake(raster, geo, WORLD_SIZE_M, side, to_image) {
+            Ok(data) => Some(mask_from_cover(Raster {
+                origin: [-WORLD_SIZE_M * 0.5; 2],
+                spacing: WORLD_SIZE_M / side as f32,
+                side: side as u32,
+                channels: 4,
+                data,
+            })),
+            Err(error) => {
+                notes.push(format!("Land cover was skipped: {error}"));
+                None
+            }
+        }
+    }
 }
+
+/// Softens only low coastal land within five source pixels of the detected
+/// ocean edge. The sea mask stays fixed; cliff faces and inland relief remain
+/// at source elevation. This removes one-pixel teeth from coarse DEM shorelines.
+fn smooth_shoreline(data: &mut [f32], width: usize, height: usize, ocean: &[bool]) -> usize {
+    if data.len() != width * height || ocean.len() != data.len() || width < 3 || height < 3 {
+        return 0;
+    }
+    let land: Vec<bool> = ocean.iter().map(|is_ocean| !is_ocean).collect();
+    let distance_to_sea = ocean::distance_from_land(&land, width, height, 6);
+    let source = data.to_vec();
+    let mut adjusted = 0;
+    for y in 1..height - 1 {
+        for x in 1..width - 1 {
+            let i = y * width + x;
+            if ocean[i] || distance_to_sea[i] == 0 || distance_to_sea[i] > 5 {
+                continue;
+            }
+            let center = source[i];
+            if !(0.0..=36.0).contains(&center) {
+                continue;
+            }
+            let mut sum = center * 2.0;
+            let mut weight = 2.0;
+            let mut low = center;
+            let mut high = center;
+            for dy in -1isize..=1 {
+                for dx in -1isize..=1 {
+                    if dx == 0 && dy == 0 {
+                        continue;
+                    }
+                    let n = (y as isize + dy) as usize * width + (x as isize + dx) as usize;
+                    if ocean[n] {
+                        continue;
+                    }
+                    let value = source[n];
+                    low = low.min(value);
+                    high = high.max(value);
+                    sum += value;
+                    weight += 1.0;
+                }
+            }
+            // Leave sharp sea cliffs intact even when their first cells are wet.
+            if high - low > 32.0 || weight <= 2.0 {
+                continue;
+            }
+            let smoothed = center * 0.35 + (sum / weight) * 0.65;
+            if (smoothed - center).abs() > 0.01 {
+                data[i] = smoothed.max(0.25);
+                adjusted += 1;
+            }
+        }
+    }
+    adjusted
+}
+
+/// Cells per side of the baked land-cover map over the whole drawn world.
+const SURFACE_SIDE: usize = 1600;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shaded_heightmaps_require_an_explicit_elevation_scale() {
+        let source = Heightmap::new(
+            2,
+            2,
+            vec![0.0, 0.25, 0.5, 1.0],
+            ElevationUnits::Shades,
+            None,
+        );
+        let mut chosen = settings(1_000.0, [0.5, 0.5]);
+        chosen.peak_m = None;
+        assert!(matches!(source.build(&chosen), Err(message) if message.contains("tallest peak")));
+        chosen.peak_m = Some(600.0);
+        let metres = source.metres(&chosen, &mut Vec::new());
+        assert!((metres[3] - 600.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn metre_heightmaps_detect_lakes_with_interpolation_roundoff() {
+        let dir = scratch("float_lake");
+        let path = dir.join("lake.tif");
+        let mut heights = vec![30.0_f32; 40 * 40];
+        heights[0] = 0.0;
+        for y in 10..30 {
+            for x in 10..30 {
+                heights[y * 40 + x] = 20.005 + (((x + y) % 3) as f32 - 1.0) * 0.00001;
+            }
+        }
+        let file = std::fs::File::create(&path).unwrap();
+        let mut encoder = tiff::encoder::TiffEncoder::new(file).unwrap();
+        encoder
+            .write_image::<tiff::encoder::colortype::Gray32Float>(40, 40, &heights)
+            .unwrap();
+        let source = Heightmap::load(&path).unwrap();
+        assert_eq!(source.lake_count(), 1);
+    }
+
     use crate::{Sim, Terrain, Tunables};
 
     fn scratch(name: &str) -> std::path::PathBuf {
@@ -935,7 +1095,8 @@ mod tests {
             ocean,
             shore: None,
             lakes: Vec::new(),
-            rivers: Vec::new(),
+            splines: Vec::new(),
+            landcover: None,
         };
         let mut chosen = settings(2_000.0, [0.5, 0.5]);
         chosen.sea_level = 0.3;

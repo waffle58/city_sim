@@ -9,6 +9,11 @@ pub fn stable_random(entity_id: u64, event: u64, world_seed: u64) -> u64 {
     hash64(entity_id ^ hash64(event ^ world_seed))
 }
 
+/// Like `stable_random`, as a number in 0..1.
+pub fn unit_random(entity_id: u64, event: u64, world_seed: u64) -> f32 {
+    (stable_random(entity_id, event, world_seed) >> 40) as f32 / (1u64 << 24) as f32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,264 @@
+shader_type spatial;
+render_mode world_vertex_coords, diffuse_burley, specular_schlick_ggx;
+#include "terrain_grid.gdshaderinc"
+
+uniform sampler2DArray ground_surface : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray ground_detail : filter_linear_mipmap_anisotropic, repeat_enable;
+// Mean linear colour and tile size in metres of each layer.
+uniform vec4 layers[12];
+uniform sampler2D color_near : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D color_far : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D cover_mask : filter_linear_mipmap, repeat_disable;
+uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
+// World x, z of the corner and 1 / size, for each picture.
+uniform vec3 color_near_area;
+uniform vec3 color_far_area;
+uniform vec3 cover_mask_area;
+uniform float sea_level = -10000.0;
+// Textures fade into their mean colour over this range.
+uniform vec2 detail_fade = vec2(180.0, 600.0);
+
+const int COASTAL_GRASS = 0;
+const int DRY_GRASS = 1;
+const int CONIFER_FLOOR = 2;
+const int MOSSY_FLOOR = 3;
+const int SLASH = 4;
+const int RIVER_GRAVEL = 5;
+const int SAND = 6;
+const int CLIFF = 8;
+const int MOSSY_ROCK = 9;
+const int DIRT_TRACK = 10;
+const int MUD = 11;
+
+varying highp vec3 world;
+
+struct Ground {
+	vec3 albedo;
+	vec3 bump; // added to the world normal
+	float roughness;
+	float ao;
+	float height;
+};
+
+void vertex() {
+	VERTEX = terrain_vertex(VERTEX.xz, UV, MODEL_MATRIX[0][0]);
+	world = VERTEX;
+	NORMAL = vec3(0.0, 1.0, 0.0);
+}
+
+// One texture patch, shifted and turned at random so its repeats never line up.
+void patch_sample(int index, float number, bool turned, vec2 uv, vec2 dx, vec2 dy, out vec4 surface, out vec4 detail) {
+	vec2 random = fract(sin(vec2(number * 127.1, number * 311.7) + 1.7) * 43758.5);
+	float angle = turned ? random.x * TAU : 0.0;
+	mat2 turn = mat2(vec2(cos(angle), sin(angle)), vec2(-sin(angle), cos(angle)));
+	vec3 at = vec3(turn * uv + random, float(index));
+	surface = textureGrad(ground_surface, at, turn * dx, turn * dy);
+	detail = textureGrad(ground_detail, at, turn * dx, turn * dy);
+	// Normals are stored x right, y up while v runs down; turn them back with the patch.
+	vec2 n = vec2(detail.r * 2.0 - 1.0, 1.0 - detail.g * 2.0) * turn;
+	detail.rg = vec2(n.x, -n.y);
+}
+
+// `near` 0 skips the textures. `right` and `up` are the world directions of the texture axes.
+// `patches` is smooth noise; its whole steps choose the patch.
+Ground layer(int index, vec2 at, vec2 dx, vec2 dy, vec3 right, vec3 up, float patches, vec3 tint, float tinting, float near) {
+	vec4 info = layers[index];
+	Ground g;
+	g.albedo = info.rgb;
+	g.bump = vec3(0.0);
+	g.roughness = 0.92;
+	g.ao = 1.0;
+	g.height = 0.5;
+	if (near > 0.0) {
+		float scale = 1.0 / info.a;
+		vec2 uv = at * scale;
+		vec2 uv_dx = dx * scale;
+		vec2 uv_dy = dy * scale;
+		bool turned = up.y == 0.0;
+		float number = floor(patches);
+		float seam = smoothstep(0.35, 0.65, patches - number);
+		vec4 surface;
+		vec4 detail;
+		patch_sample(index, seam < 0.5 ? number : number + 1.0, turned, uv, uv_dx, uv_dy, surface, detail);
+		if (seam > 0.01 && seam < 0.99) {
+			vec4 other_surface;
+			vec4 other_detail;
+			patch_sample(index, seam < 0.5 ? number + 1.0 : number, turned, uv, uv_dx, uv_dy, other_surface, other_detail);
+			float share = seam < 0.5 ? seam : 1.0 - seam;
+			share = clamp(share + (other_surface.a - surface.a) * share, 0.0, 1.0);
+			surface = mix(surface, other_surface, share);
+			detail = mix(detail, other_detail, share);
+		}
+		g.albedo = mix(info.rgb, surface.rgb, near);
+		g.bump = (right * detail.r + up * detail.g) * near;
+		g.roughness = mix(0.92, detail.b, near);
+		g.ao = mix(1.0, detail.a, near);
+		g.height = mix(0.5, surface.a, near);
+	}
+	g.albedo *= mix(vec3(1.0), clamp(tint / info.rgb, vec3(0.25), vec3(3.0)), tinting);
+	return g;
+}
+
+// Lays `over` on `under`; its high points show first.
+Ground cover(Ground under, Ground over, float amount) {
+	float a = clamp((amount * 1.6 - 0.3) + (over.height - under.height) * 0.6 * (1.0 - abs(amount * 2.0 - 1.0)), 0.0, 1.0);
+	Ground g;
+	g.albedo = mix(under.albedo, over.albedo, a);
+	g.bump = mix(under.bump, over.bump, a);
+	g.roughness = mix(under.roughness, over.roughness, a);
+	g.ao = mix(under.ao, over.ao, a);
+	g.height = mix(under.height, over.height, a);
+	return g;
+}
+
+void fragment() {
+	vec2 at = world.xz;
+	vec2 dx = dFdx(at);
+	vec2 dy = dFdy(at);
+	float up_dx = dFdx(world.y);
+	float up_dy = dFdy(world.y);
+	float near = 1.0 - smoothstep(detail_fade.x, detail_fade.y, length(VERTEX));
+
+	vec3 normal = terrain_normal(at);
+	vec4 control = terrain_control(at);
+
+	// Turned and sized so that no two of them repeat together.
+	float coarse = texture(noise_map, mat2(vec2(0.921, 0.391), vec2(-0.391, 0.921)) * at / 1730.0).r;
+	float medium = texture(noise_map, mat2(vec2(0.454, 0.891), vec2(-0.891, 0.454)) * at / 311.0).r;
+	float small = texture(noise_map, at / 83.0).r;
+	float fine = clamp((medium + small) * 1.3 - 0.8, 0.0, 1.0);
+	float patches = (texture(noise_map, at.yx / 197.0).r + medium) * 9.0;
+	float rough_edge = medium + small - 1.0;
+
+	// The pictures are 10 and 20 m a texel; ragged lookups hide the squares.
+	vec2 ragged = at + (vec2(fine, texture(noise_map, at.yx / 59.0).r) - 0.5) * 24.0;
+	vec4 mask = texture(cover_mask, (ragged - cover_mask_area.xy) * cover_mask_area.z);
+	vec2 near_uv = (at - color_near_area.xy) * color_near_area.z;
+	vec2 inside = min(near_uv, 1.0 - near_uv);
+	vec3 picture = texture(color_near, near_uv).rgb;
+	float far_picture = 1.0 - smoothstep(0.0, 0.02, min(inside.x, inside.y));
+	vec3 wide_picture = texture(color_far, (at - color_far_area.xy) * color_far_area.z).rgb;
+	picture = mix(picture, wide_picture, far_picture);
+
+	float trees = smoothstep(0.25, 0.65, mask.r + rough_edge * 0.35) * (1.0 - control.a);
+	// Trees darken the land in clumps until the forest itself is drawn.
+	float clumps = mix(0.5, fine, exp(-length(VERTEX) / 2500.0));
+	picture *= mix(1.0, 0.35 + 0.5 * clumps, trees);
+
+	const vec3 EAST = vec3(1.0, 0.0, 0.0);
+	const vec3 NORTH = vec3(0.0, 0.0, -1.0);
+	Ground g;
+	if (trees > 0.01) {
+		// Floor of a conifer wood, from damp hollows to light gaps: bare soil, needles (the
+		// most), moss, thin grass. The picture shows the crowns, so up close it hardly tints.
+		const int FLOOR[4] = {MUD, CONIFER_FLOOR, MOSSY_FLOOR, COASTAL_GRASS};
+		float crowns = mix(0.75, 0.2, near);
+		float litter = clamp((medium * 0.45 + small * 0.55 - 0.5) * 2.6 + 0.5 + (0.5 - mask.r) * 0.3, 0.0, 1.0);
+		float stage = smoothstep(0.16, 0.28, litter) + smoothstep(0.52, 0.66, litter) + smoothstep(0.78, 0.9, litter);
+		int lower = int(min(floor(stage), 2.0));
+		float into = stage - float(lower);
+		int main_floor = into > 0.5 ? lower + 1 : lower;
+		g = layer(FLOOR[main_floor], at, dx, dy, EAST, NORTH, patches, picture, crowns, near);
+		if (near > 0.0 && into > 0.02 && into < 0.98) {
+			Ground other = layer(FLOOR[into > 0.5 ? lower : lower + 1], at, dx, dy, EAST, NORTH, patches, picture, crowns, near);
+			g = cover(g, other, into > 0.5 ? 1.0 - into : into);
+		}
+	}
+	if (trees < 0.99) {
+		float green = picture.g / max(0.5 * (picture.r + picture.b), 0.002) - 1.0;
+		float by_sea = 1.0 - smoothstep(25.0, 60.0, world.y - sea_level + rough_edge * 20.0);
+		int open_layer = green + rough_edge * 0.2 < 0.12 && by_sea < 0.5 ? SLASH
+			: (by_sea + rough_edge > 0.5 ? COASTAL_GRASS : DRY_GRASS);
+		// The imagery's bare soil leans pink; pull it towards brown.
+		vec3 soil = dot(picture, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.76);
+		picture = mix(picture, soil, 0.6 * (1.0 - smoothstep(0.05, 0.25, green)));
+		Ground open = layer(open_layer, at, dx, dy, EAST, NORTH, patches, picture, 0.7, near);
+		if (trees > 0.01) {
+			g = cover(open, g, trees);
+		} else {
+			g = open;
+		}
+	}
+
+	float above_sea = world.y - sea_level;
+	float shore = 1.0 - smoothstep(2.5, 5.0, above_sea + rough_edge * 2.5);
+	float sand = max(smoothstep(0.2, 0.6, mask.a + rough_edge * 0.3), shore);
+	if (sand > 0.01) {
+		Ground beach = layer(SAND, at, dx, dy, EAST, NORTH, patches, picture, 0.0, near);
+		// Wet sand is the same sand, about half as bright, with a wavy upper edge.
+		float wet = 1.0 - smoothstep(0.4, 1.5, above_sea + rough_edge * 1.0);
+		beach.albedo *= mix(1.0, 0.5, wet);
+		beach.roughness = mix(beach.roughness, 0.45, wet);
+		g = cover(g, beach, sand);
+	}
+	float bank = smoothstep(0.1, 0.8, control.g + rough_edge * 0.4 * step(0.01, control.g));
+	if (bank > 0.01) {
+		// Bars of cobble, patches of boulders, and silt where the current slackens.
+		float sorted = texture(noise_map, at.yx / 53.0 + 0.61).r * 0.6 + small * 0.4;
+		float silt = 1.0 - smoothstep(0.36, 0.46, sorted);
+		float boulders = smoothstep(0.56, 0.62, sorted);
+		Ground bed;
+		if (boulders < 0.99 && silt < 0.99) {
+			bed = layer(RIVER_GRAVEL, at, dx, dy, EAST, NORTH, patches, picture, 0.0, near);
+		}
+		if (silt > 0.01) {
+			Ground mud = layer(medium > 0.5 ? SAND : MUD, at, dx, dy, EAST, NORTH, patches, picture, 0.0, near);
+			mud.albedo *= medium > 0.5 ? 0.6 : 1.3;
+			if (silt < 0.99) {
+				bed = cover(bed, mud, silt);
+			} else {
+				bed = mud;
+			}
+		}
+		if (boulders > 0.01) {
+			Ground large = layer(RIVER_GRAVEL, at * 0.3, dx * 0.3, dy * 0.3, EAST, NORTH, patches, picture, 0.0, near);
+			large.albedo *= 0.75;
+			if (boulders < 0.99) {
+				bed = cover(bed, large, boulders);
+			} else {
+				bed = large;
+			}
+		}
+		bed.albedo *= 0.65 + 0.7 * medium;
+		g = cover(g, bed, bank);
+	}
+	float steep = mix(0.80, 0.62, trees) + rough_edge * 0.10;
+	float rock = max(1.0 - smoothstep(steep - 0.10, steep, normal.y), mask.b * 0.9);
+	if (rock > 0.01) {
+		vec2 side = abs(normal.xz) + 1e-4;
+		float along_x = smoothstep(0.35, 0.65, side.y / (side.x + side.y));
+		// Moss holds on ledges and on the lower, gentler faces.
+		int stone = normal.y + rough_edge * 0.3 > 0.62 ? MOSSY_ROCK : CLIFF;
+		Ground face;
+		if (along_x > 0.01) {
+			face = layer(stone, vec2(at.x, -world.y), vec2(dx.x, -up_dx), vec2(dy.x, -up_dy),
+				EAST, vec3(0.0, 1.0, 0.0), patches, picture, 0.3, near);
+		}
+		if (along_x < 0.99) {
+			Ground other = layer(stone, vec2(at.y, -world.y), vec2(dx.y, -up_dx), vec2(dy.y, -up_dy),
+				vec3(0.0, 0.0, 1.0), vec3(0.0, 1.0, 0.0), patches, picture, 0.3, near);
+			if (along_x > 0.01) {
+				face = cover(other, face, along_x);
+			} else {
+				face = other;
+			}
+		}
+		// Weathering bands follow the bedding.
+		face.albedo *= 0.75 + 0.5 * texture(noise_map, vec2((at.x + at.y) / 400.0, world.y / 37.0)).r;
+		g = cover(g, face, rock);
+	}
+	float track = max(control.r, control.b * 0.8);
+	if (track > 0.01) {
+		g = cover(g, layer(DIRT_TRACK, at, dx, dy, EAST, NORTH, patches, picture, 0.0, near), track);
+	}
+
+	// Rock and soil darken where waves reach; the sand has done so already.
+	float damp = (1.0 - smoothstep(-0.5, 1.5, above_sea)) * (1.0 - sand);
+	ALBEDO = g.albedo * (0.55 + 0.45 * coarse + 0.45 * medium) * mix(1.0, 0.7, damp);
+	NORMAL = normalize(mat3(VIEW_MATRIX) * (normal + g.bump - normal * dot(g.bump, normal)));
+	ROUGHNESS = mix(g.roughness, 0.55, damp);
+	// Crowns hide the sky that damp ground would otherwise mirror.
+	SPECULAR = mix(0.3, 0.06, trees * (1.0 - bank));
+	AO = g.ao;
+	AO_LIGHT_AFFECT = 0.25;
+}

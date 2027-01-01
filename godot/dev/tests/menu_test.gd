@@ -1,0 +1,68 @@
+extends "res://dev/tests/harness.gd"
+## tools/dev.sh godot res://dev/tests/menu_test.tscn
+
+
+func run() -> void:
+	var city := "menu_test_%d" % Time.get_unix_time_from_system()
+	get_tree().root.add_child.call_deferred(preload("res://app/menu.tscn").instantiate())
+	await frames(4)
+	var menu := get_tree().root.get_node("Menu")
+	set_window(Vector2i(1920, 1080))
+	await frames(4)
+	await shot("menu_new")
+	check(menu._name_input.text.begins_with("Cape Flattery"), "preset name is filled in")
+
+	# Flat world, named by typing.
+	await click(center_of(menu.page.get_child(0).get_child(1)))
+	check(menu._terrain == 1, "flat card selects flat terrain")
+	menu._playable.value = 4.0
+	await click(center_of(menu._name_input))
+	await type_text(city)
+	check(menu._name_input.text == city, "typing fills the name")
+	await shot("menu_flat")
+
+	# Bad names never reach the disk.
+	menu._name_input.text = "../escape"
+	await menu.create_city()
+	check(menu.status.text != "" and not DirAccess.dir_exists_absolute(Session.saves_root.path_join("../escape")), "bad name refused")
+	menu._name_input.text = city
+
+	# Heightmap page with a generated image.
+	await click(center_of(menu.page.get_child(0).get_child(2)))
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.01
+	var image := noise.get_image(256, 256)
+	var file := Session.saves_root.path_join("menu_test_heightmap.png")
+	image.save_png(file)
+	await menu._heightmap.load_file(file)
+	await frames(3)
+	check(menu._heightmap.has_source(), "heightmap is read")
+	await shot("menu_heightmap")
+	menu._playable.value = 4.0
+	DirAccess.remove_absolute(file)
+	check(menu._heightmap.create_world(Session.saves_root.path_join(city)).get("error", "") == "", "heightmap world is created")
+
+	menu.show_load()
+	await frames(3)
+	var names: Array = menu.list_saves().map(func(save: Dictionary) -> String: return save["name"])
+	check(names.has(city), "new city is listed")
+	await shot("menu_load")
+	menu._selected_save = city
+	menu._confirm_delete(city)
+	await frames(5)
+	await shot("menu_delete")
+	check(DirAccess.dir_exists_absolute(Session.saves_root.path_join(city)), "delete waits for confirmation")
+	for child in menu.get_children():
+		if child is ConfirmationDialog:
+			child.get_ok_button().pressed.emit()
+	await frames(3)
+	check(not DirAccess.dir_exists_absolute(Session.saves_root.path_join(city)), "confirmed delete removes the city")
+
+	menu.show_settings()
+	await frames(3)
+	await shot("menu_settings")
+	for size: Vector2i in [Vector2i(1280, 720), Vector2i(2560, 1080)]:
+		set_window(size)
+		menu.show_new()
+		await frames(6)
+		await shot("menu_%dx%d" % [size.x, size.y])

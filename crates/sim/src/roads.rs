@@ -540,11 +540,11 @@ pub struct RoadSegment {
     /// Baked centerline length in world metres.
     pub length: f32,
     #[serde(skip)]
-    pub samples: Vec<[f32; 2]>,
+    pub samples: Arc<Vec<[f32; 2]>>,
     #[serde(skip)]
-    pub sample_dist: Vec<f32>,
+    pub sample_dist: Arc<Vec<f32>>,
     #[serde(skip)]
-    pub sample_tangents: Vec<[f32; 2]>,
+    pub sample_tangents: Arc<Vec<[f32; 2]>>,
 }
 
 /// One triangle of an at-grade junction surface. Surface identity is data-driven
@@ -1120,6 +1120,26 @@ impl Roads {
         Ok(())
     }
 
+    /// Take back the nodes and segments of `old`. Road types stay as they are
+    /// now, plus any deleted one that a restored segment still needs.
+    pub(crate) fn restore(&mut self, old: &Roads) {
+        let mut next = old.clone();
+        let mut profiles = self.profiles.clone();
+        for profile in &old.profiles {
+            let used = old.segments.iter().any(|s| s.profile_id == profile.id);
+            if used && !profiles.iter().any(|p| p.id == profile.id) {
+                profiles.push(profile.clone());
+            }
+        }
+        next.profiles = profiles;
+        next.next_profile_id = self.next_profile_id.max(old.next_profile_id);
+        next.next_node_id = self.next_node_id.max(old.next_node_id);
+        next.next_segment_id = self.next_segment_id.max(old.next_segment_id);
+        next.revision = self.revision + 1;
+        next.geometry_revision = self.geometry_revision + 1;
+        *self = next;
+    }
+
     pub fn set_segment_profile(&mut self, segment_id: u32, profile_id: u32) -> bool {
         if self.get_profile(profile_id).is_none() {
             return false;
@@ -1280,9 +1300,9 @@ impl Roads {
             let pb = self.node_pos(b_id);
             let curve = self.segments[i].curve.clone();
             let (samples, sample_dist, sample_tangents, length) = bake_segment(pa, pb, &curve);
-            self.segments[i].samples = samples;
-            self.segments[i].sample_dist = sample_dist;
-            self.segments[i].sample_tangents = sample_tangents;
+            self.segments[i].samples = Arc::new(samples);
+            self.segments[i].sample_dist = Arc::new(sample_dist);
+            self.segments[i].sample_tangents = Arc::new(sample_tangents);
             self.segments[i].length = length;
         }
     }
@@ -1448,9 +1468,9 @@ impl Roads {
             elevation,
             curve,
             length,
-            samples,
-            sample_dist,
-            sample_tangents,
+            samples: Arc::new(samples),
+            sample_dist: Arc::new(sample_dist),
+            sample_tangents: Arc::new(sample_tangents),
         });
         if let Some(&aidx) = self.node_map.get(&a) {
             self.adjacency[aidx].push(id);
@@ -1723,9 +1743,9 @@ impl Roads {
         };
         let (samples, sample_dist, sample_tangents, length) = bake_segment(pa, pb, &curve);
         if let Some(seg_mut) = self.get_segment_mut(seg_id) {
-            seg_mut.samples = samples;
-            seg_mut.sample_dist = sample_dist;
-            seg_mut.sample_tangents = sample_tangents;
+            seg_mut.samples = Arc::new(samples);
+            seg_mut.sample_dist = Arc::new(sample_dist);
+            seg_mut.sample_tangents = Arc::new(sample_tangents);
             seg_mut.length = length;
         }
     }

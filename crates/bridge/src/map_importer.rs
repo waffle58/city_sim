@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use godot::prelude::*;
+use sim::mapdata::MapData;
 use sim::mapimport::{self, ElevationUnits, Heightmap, ImportSettings};
 use sim::{Sim, Terrain, Tunables};
 
@@ -59,6 +60,7 @@ impl MapImporter {
         out.set("has_ocean", flood);
         out.set("lakes", source.lake_count() as i64);
         out.set("rivers", source.river_count() as i64);
+        out.set("streams", source.stream_count() as i64);
         out.set("width", source.width as i64);
         out.set("height", source.height as i64);
         out.set("preview_width", width as i64);
@@ -130,6 +132,33 @@ impl MapImporter {
                 let mut out = VarDictionary::new();
                 out.set("error", "");
                 out.set("notes", notes.as_str());
+                out
+            }
+            Err(error) => failure(&error),
+        }
+    }
+
+    /// Build and save a world from a baked `.csmap` (see `bake_preset`).
+    #[func]
+    fn create_preset_world(
+        &self,
+        save_path: GString,
+        preset_path: GString,
+        playable_m: f32,
+    ) -> VarDictionary {
+        let map = match MapData::read(Path::new(&preset_path.to_string())) {
+            Ok(map) => map,
+            Err(error) => return failure(&error.to_string()),
+        };
+        let terrain = Terrain::from_map(
+            mapimport::playable_cells(playable_m),
+            sim::TERRAIN_CELL_SIZE,
+            Arc::new(map),
+        );
+        match save_world(&save_path.to_string(), terrain) {
+            Ok(()) => {
+                let mut out = VarDictionary::new();
+                out.set("error", "");
                 out
             }
             Err(error) => failure(&error),

@@ -1,12 +1,14 @@
 [configuration]
 entry_symbol = "gdext_rust_init"
-compatibility_minimum = "4.2"
+compatibility_minimum = "4.7"
 reloadable = true
 
 [libraries]
-windows.debug.x86_64 = "res://../target/debug/city_bridge.dll"
+; Both editor and exported builds use the optimised library: terrain sampling
+; and scatter are many times slower unoptimised.
+windows.debug.x86_64 = "res://../target/release/city_bridge.dll"
 windows.release.x86_64 = "res://../target/release/city_bridge.dll"
-linux.debug.x86_64 = "res://../target/debug/libcity_bridge.so"
+linux.debug.x86_64 = "res://../target/release/libcity_bridge.so"
 linux.release.x86_64 = "res://../target/release/libcity_bridge.so"
-macos.debug = "res://../target/debug/libcity_bridge.dylib"
+macos.debug = "res://../target/release/libcity_bridge.dylib"
 macos.release = "res://../target/release/libcity_bridge.dylib"

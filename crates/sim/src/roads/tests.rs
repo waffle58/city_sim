@@ -85,13 +85,13 @@ fn follow_roads_limit_grade_and_request_localized_terrain_cuts() {
     let mut grader = RoadGrader::default();
     grader.sync(&roads, &mut terrain);
     assert!(
-        requests_height(&terrain) < 200,
+        requests_height(&terrain) < 200.0,
         "the raised terrain under the road should be cut"
     );
 
     roads.segments[0].elevation = ElevationMode::Fixed { a: 0.0, b: 0.0 };
     grader.sync(&roads, &mut terrain);
-    assert_eq!(terrain.raw_at(32, 32), 200);
+    assert_eq!(terrain.raw_at(32, 32), 200.0);
 }
 
 #[test]

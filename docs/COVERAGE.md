@@ -1,0 +1,51 @@
+# Coverage board
+
+Every aspect of the project has a state here: **active** (an agent has it), **queued** (who, and what starts it),
+**later** (planned, not started) or **done** (checked). Goals are in [roadmap.md](../roadmap.md).
+
+Delegator, whenever an agent reports: check its result, update this table, start whatever is now unblocked
+(within the team limits in AGENT_GUIDE.md), and leave no row without an owner or a trigger.
+On a new session, read this after HANDOVER.md.
+
+Updated 2027-01-01.
+
+## Overhaul
+
+| Aspect | State | Owner / trigger |
+|---|---|---|
+| Terrain, sky | done (agent's tests); open in HANDOVER.md: canopy tier 3 (with foliage); clouds, night sky, dark forest interiors, TAA (graphics step) | foliage opus / graphics sonnet |
+| Editable scatter and ground-cover painter (ARCHITECTURE.md "Editable vegetation and scatter") | queued | foliage opus with mechanics game-builder, after foliage renderer; UI module after |
+| forest_ground over budget (16.3 ms GPU total) | queued | foliage opus |
+| Missing SOURCES.md for road, water, vegetation assets | queued | foliage agents for vegetation; water and road steps for theirs |
+| Sea, lakes, rivers | first pass done; open: cliff foam, sheltered bays, lake reflections, motion check; river gravel tiling and dark wet sand sent to terrain | world-builder 2, on standby |
+| Menus, panels, road type editor, settings | first step done (agent reports tests pass; menu_test failed once, flaky) | game-builder (UI), on standby |
+| CRITIQUE.md items 4-5 (statistics strip, overlay button, tiny grey text) | done (agent's layout_test) | UI agent, on standby |
+| Contour overlay may paint broad stripes on level ground (seen on test world only) | queued | check on real terrain with the overlays step |
+| CRITIQUE.md items 1-3 (rural sidewalks, worn pavement, shoulders and ditches) | queued | road rendering step, after terrain |
+| UI remaining: overlay and settings-page registries, redo, drag-resize cross-section, live road preview, favourites/recent, edge lines, median | queued | UI agent, after critique; redo and new road data with mechanics |
+| Road, select, bulldoze, terrain tools; citizens; save/load | standby, more work later | game-builder (mechanics): called by the user, delegator or UI agent; for fine-tuning, new research, or new tools once terrain allows |
+| No visible tiling (large seamless textures, stochastic sampling, breakup) and an accurate, artifact-free heightmap; hand shaping pushed to the template allowed | active, checked again at the 12-view pass | world-builders; applies to every ground and water surface |
+| CRITIQUE.md water items: flat beach with few foam lines, no gravel bars or islands on rivers and lakes | queued | water world-builder, after terrain lands (terrain items sent to terrain agent) |
+| Forests look flat and dull: normal mapping, light through leaves and light rays, depth at distance | queued, not urgent | graphics sonnet's next step (leaf shaders only once foliage opus is done with them) |
+| Cheap water eyecandy: underwater look when the camera dips below, parallax, caustics if needed; cheap god rays | queued | graphics sonnet's next step (water files are free, water agent on standby) |
+| Experiment: cheap dynamic volumetric clouds, as an optional add-on with an off switch | later | graphics sonnet, after the basic cloud layer is measured |
+| Day/night, clouds, moon and stars, mist, weather setting, street lamps | first pass done (agent's report); lamps untested with roads; interiors and cloud shadows sent to foliage opus | graphics sonnet, on standby |
+| Active now: foliage (opus) and graphics (sonnet) | active | replaces the "queued" and "sonnet now" notes in the two rows below |
+| Graphical fidelity: day/night cycle, shadows, lights (incl. night), map rendering ("mapping"), eyecandy, all within frame budget | queued | the foliage sonnet, when opus takes foliage over; earlier only if needed and affordable (delegator decides) |
+| Forest, grass, plants, scatter (rocks, logs, driftwood) | active (docs/FOLIAGE.md) | sonnet game-builder now; an opus world-builder takes over when one is free, then sonnet stops |
+| Road rendering: player roads, map roads, bridges | queued | mechanics game-builder, called when terrain passes (renderer exists, unchecked) |
+| Map data validator (`tools/mapbake/validate.py`) | queued | same game-builder, same step |
+| Terrain edits, roads and bulldozing update ground, trees, water; undo; old saves open | queued | game-builder after forest and water land |
+| Overlays on the new terrain | queued | with the step above |
+| All 12 views: no holes or seams, 60 fps, GPU under 14 ms, no popping | queued | world-builder after forest |
+| Code review, one pass | queued | after the 12-view check |
+| BUGS.md and PLANNED_FEATURES.md predate the overhaul: drop stale items, keep live ones | queued | researcher after UI and mechanics report |
+| Agent token audit (docs/EFFICIENCY.md) | active, then repeated | researcher (haiku) after each batch of agent reports |
+| Redo for road edits; terrain redo | queued | game-builder (mechanics), next step after road rendering |
+| Reference research | later | researcher, only when an agent needs an answer |
+
+## After the overhaul (roadmap.md, in order)
+
+Connected map roads; intersections (sidewalk joints, markings); road types as ordered strips; zoning and lots;
+buildings; vehicles and traffic; services and economy. Then: weather and seasons, night lighting, dynamic water,
+forest brush and props, tunnels and interchanges, more maps, exported builds.
