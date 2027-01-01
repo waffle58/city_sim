@@ -183,6 +183,16 @@ pub struct MapRoad {
     pub points: Vec<[f32; 3]>,
 }
 
+impl MapRoad {
+    /// A highway or state route: the only map roads a new city gets as its own.
+    pub fn is_highway(&self) -> bool {
+        self.class == RoadClass::Trunk
+            || ["State Highway ", "State Route "]
+                .iter()
+                .any(|prefix| self.name.starts_with(prefix))
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct MapData {
     /// Identifies the content, so a save only reuses its own map file.

@@ -1,7 +1,7 @@
 extends Node3D
-## Ground cover: ferns, shrubs, grass, boulders, logs, stumps and driftwood, placed
-## deterministically in square cells around the camera. Small plants use 32 m cells,
-## big things 64 m ones.
+## Ground cover: ferns, shrubs, boulders, logs, stumps and driftwood, placed
+## deterministically in square cells around the camera. Small plants use 16 m cells,
+## big things 32 m ones.
 
 const Library := preload("res://assets/vegetation/library.gd")
 const SHADER := preload("res://world/vegetation/ground_cover.gdshader")
@@ -10,7 +10,11 @@ const Rings := preload("res://world/vegetation/vegetation_renderer.gd")
 const STRIDE := 16
 ## Main-thread time for placing new cells, per frame.
 const BUDGET_USEC := 3000
-const REFILL_M := 8.0
+const REFILL_M := 6.0
+## Kinds drawn no further than this are small.
+const SMALL_M := 110.0
+## Share of a kind's range drawn with the full mesh.
+const NEAR_SHARE := 0.22
 
 ## Kinds: the library's undergrowth, then needle litter made here.
 const NEEDLES := {"name": "needles", "meshes": ["needles"], "height_m": 0.06, "radius_m": 0.4, "draw_distance_m": 32.0}
@@ -19,9 +23,6 @@ const NEEDLES := {"name": "needles", "meshes": ["needles"], "height_m": 0.06, "r
 const RULES := {
 	"sword_fern": {"floor": [1200, 1500, 2600, 300], "open": 60, "shore": 0, "clump": 0.7, "scale": [0.6, 1.4], "lie": false},
 	"salal": {"floor": [0, 120, 500, 100], "open": 100, "shore": 60, "clump": 0.85, "scale": [0.5, 1.0], "lie": false},
-	"grass_short": {"floor": [0, 0, 150, 7000], "open": 2600, "shore": 0, "clump": 0.5, "scale": [0.7, 1.4], "lie": false},
-	"grass_tall": {"floor": [0, 0, 0, 1200], "open": 900, "shore": 250, "clump": 0.75, "scale": [0.7, 1.3], "lie": false},
-	"grass_dry": {"floor": [0, 0, 0, 0], "open": 250, "shore": 700, "clump": 0.75, "scale": [0.6, 1.3], "lie": false},
 	"driftwood": {"floor": [0, 0, 0, 0], "open": 0, "shore": 45, "clump": 0.4, "scale": [0.5, 1.2], "lie": true},
 	"fallen_log": {"floor": [30, 25, 25, 8], "open": 4, "shore": 0, "clump": 0.4, "scale": [0.6, 1.3], "lie": true},
 	"mossy_boulder": {"floor": [10, 10, 30, 8], "open": 8, "shore": 40, "clump": 0.8, "scale": [0.3, 2.0], "lie": true},
@@ -66,7 +67,6 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 	_layers = [
 		{"cell": 16.0, "reach": 0.0, "types": PackedInt32Array(), "cells": {}},
 		{"cell": 32.0, "reach": 0.0, "types": PackedInt32Array(), "cells": {}},
-		{"cell": 64.0, "reach": 0.0, "types": PackedInt32Array(), "cells": {}},
 	]
 	var noise := FastNoiseLite.new()
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -99,6 +99,8 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 				node.visible = false
 				add_child(node)
 				pair["near" if lod == 0 else "far"] = node
+			# Without a reduced mesh the near node serves the whole range.
+			pair["single"] = mesh_name == "needles" or info["name"] == "stump"
 			if info["height_m"] >= 0.5 and info["radius_m"] >= 0.8:
 				# The reduced mesh casts the shadows; the full one costs several times more.
 				var shade := MultiMeshInstance3D.new()
@@ -120,8 +122,11 @@ func apply_quality() -> void:
 	for pair in _meshes:
 		var info: Dictionary = _kinds[pair["type"]]
 		var end: float = info["draw_distance_m"] * Quality.tree_distance
-		var turn := end * 0.3
-		_fade(pair["near"], -2.0, -1.0, turn - 4.0, turn + 4.0)
+		var turn := end * NEAR_SHARE
+		if pair["single"]:
+			_fade(pair["near"], -2.0, -1.0, end * 0.8, end)
+		else:
+			_fade(pair["near"], -2.0, -1.0, turn - 4.0, turn + 4.0)
 		_fade(pair["far"], turn - 4.0, turn + 4.0, end * 0.8, end)
 		if pair["shade"] != null:
 			_fade(pair["shade"], -2.0, -1.0, turn - 4.0, turn + 4.0)
@@ -290,18 +295,22 @@ func _fill(at: Vector3) -> void:
 		var size: float = layer["cell"]
 		var half := size * 0.71 + REFILL_M
 		var end: float = info["draw_distance_m"] * Quality.tree_distance
+		var turn := end * NEAR_SHARE + 4.0
 		var near := PackedFloat32Array()
+		var shade := PackedFloat32Array()
 		var far := PackedFloat32Array()
 		var cells: Dictionary = seen[_layers.find(layer)]
 		for cell: Vector2i in cells:
 			var away: float = cells[cell]
 			var buffer: PackedFloat32Array = layer["cells"][cell][slot]
-			if away - half < end * 0.3 + 4.0:
+			if away - half < turn:
+				shade.append_array(buffer)
+			if away - half < (end if pair["single"] else turn):
 				near.append_array(buffer)
-			if away + half > end * 0.3 - 4.0 and away - half < end:
+			if not pair["single"] and away + half > turn - 8.0 and away - half < end:
 				far.append_array(buffer)
 		if pair["shade"] != null:
-			_upload(pair["shade"], near.duplicate())
+			_upload(pair["shade"], shade)
 			pair["shade"].visible = pair["shade"].visible and Quality.shadow_quality > 0
 		_upload(pair["near"], near)
 		_upload(pair["far"], far)
@@ -323,7 +332,7 @@ func _upload(node: MultiMeshInstance3D, buffer: PackedFloat32Array) -> void:
 
 func _layer(info: Dictionary) -> Dictionary:
 	var end: float = info["draw_distance_m"]
-	return _layers[0 if end <= 40.0 else (1 if end <= 110.0 else 2)]
+	return _layers[0 if end <= SMALL_M else 1]
 
 
 ## The terrain's noise map at a texture coordinate, sampled as the shader does.
@@ -339,22 +348,36 @@ func _sample(u: float, v: float) -> float:
 	return lerpf(lerpf(_noise[c + a], _noise[c + b], x - i), lerpf(_noise[d + a], _noise[d + b], x - i), y - j) / 255.0
 
 
-## Density at a point inland, following the ground terrain.gdshader draws there.
-func _density(rule: Dictionary, at: Vector2) -> float:
+## x: share of forest floor, y: 0 bare soil, 1 needles, 2 moss, 3 grass; by terrain_cover.gdshaderinc.
+func _floor(at: Vector2) -> Vector2:
 	var medium := _sample((0.454 * at.x - 0.891 * at.y) / 311.0, (0.891 * at.x + 0.454 * at.y) / 311.0)
 	var small := _sample(at.x / 83.0, at.y / 83.0)
 	var cover := _forest(at.x, at.y)
 	var trees := smoothstep(0.25, 0.65, cover + (medium + small - 1.0) * 0.35)
 	var litter := clampf((medium * 0.45 + small * 0.55 - 0.5) * 2.6 + 0.5 + (0.5 - cover) * 0.3, 0.0, 1.0)
-	var stage := smoothstep(0.16, 0.28, litter) + smoothstep(0.52, 0.66, litter) + smoothstep(0.78, 0.9, litter)
-	return lerpf(rule["open"], rule["floor"][clampi(roundi(stage), 0, 3)], trees)
+	return Vector2(trees, smoothstep(0.16, 0.28, litter) + smoothstep(0.52, 0.66, litter) + smoothstep(0.78, 0.9, litter))
+
+
+## Density at a point inland.
+func _density(rule: Dictionary, at: Vector2) -> float:
+	var kind := _floor(at)
+	return lerpf(rule["open"], rule["floor"][clampi(roundi(kind.y), 0, 3)], kind.x)
+
+
+## Deep forest with no moss or grass within a few metres.
+func is_bare(at: Vector2) -> bool:
+	for corner: Vector2 in [Vector2.ZERO, Vector2(-5, -5), Vector2(5, -5), Vector2(-5, 5), Vector2(5, 5)]:
+		var kind := _floor(at + corner)
+		if kind.x < 0.99 or kind.y > 1.4:
+			return false
+	return true
 
 
 ## A small mat of fallen needles and twigs in the colour of the terrain's conifer floor.
 func _needle_textures(material: ShaderMaterial) -> void:
 	var side := 256
 	var albedo := Image.create_empty(side, side, false, Image.FORMAT_RGBA8)
-	var base: Color = Color(0.0517, 0.0329, 0.0184).linear_to_srgb()
+	var base: Color = Color(0.0470, 0.0302, 0.0172).linear_to_srgb()
 	albedo.fill(Color(base, 0.0))
 	var random := RandomNumberGenerator.new()
 	random.seed = 7

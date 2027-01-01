@@ -1,6 +1,9 @@
 pub mod corridors;
 mod detail;
+pub mod flow;
 pub mod ground;
+pub mod highways;
+pub mod lakes;
 mod junction;
 pub mod landcover;
 pub mod mapdata;

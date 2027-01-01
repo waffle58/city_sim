@@ -10,4 +10,7 @@ static var saves_root := absolute(SAVES_DIR)
 
 
 static func absolute(path: String) -> String:
+	# An exported game has no project folder; its data sits beside the program.
+	if OS.has_feature("template") and path.begins_with("res://../"):
+		return OS.get_executable_path().get_base_dir().path_join(path.trim_prefix("res://../")).simplify_path()
 	return ProjectSettings.globalize_path(path).simplify_path()

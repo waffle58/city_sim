@@ -46,7 +46,8 @@ def chains(source):
         while True:
             end = key(e["pts"][-1])
             other = [j for j in at[end] if j != i]
-            if len(at[end]) != 2 or len(other) != 1 or used[other[0]] or edges[other[0]]["kind"] != e["kind"]:
+            if len(at[end]) != 2 or len(other) != 1 or used[other[0]] or edges[other[0]]["kind"] != e["kind"] \
+                    or edges[other[0]]["name"] != e["name"]:
                 return e
             j = other[0]
             n = edges[j]

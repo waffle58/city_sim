@@ -4,7 +4,8 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ground::{Ground, Window},
+    ground::{Ground, Window, paint_lake},
+    lakes::PlayerLake,
     mapdata::MapData,
     HEIGHT_UNIT, TERRAIN_CELLS, TERRAIN_CELL_SIZE, TERRAIN_CHUNK_CELLS, TERRAIN_GROUND_LEVEL,
 };
@@ -102,12 +103,16 @@ pub struct TerrainSaveData {
     pub origin: [f32; 2],
     pub source: TerrainSource,
     pub edits: Vec<TerrainEditBatch>,
+    #[serde(default)]
+    pub lakes: Vec<PlayerLake>,
 }
 
 // ---------- Terrain ----------
 
 #[derive(Debug)]
 pub struct Terrain {
+    /// The city has its own copy of the map's highways (`Roads::map_highways`).
+    pub highways_built: bool,
     pub cols: u32,
     pub rows: u32,
     pub cell_size: f32,
@@ -117,6 +122,12 @@ pub struct Terrain {
     /// Sparse overrides of the base terrain, shared cheaply between clones.
     tiles: Arc<HashMap<u64, Arc<Tile>>>,
     pub edits: Vec<TerrainEditBatch>,
+    /// Water the player made. See `lakes.rs`.
+    pub lakes: Vec<PlayerLake>,
+    /// Bumped when any of `lakes` appears, changes or goes.
+    pub lakes_revision: u32,
+    /// `revision` when `lakes` last matched the ground.
+    pub(crate) lakes_seen_revision: Option<u32>,
     /// Overall revision. Bumped once per logical change.
     pub revision: u32,
     /// Per-chunk edit counters of the chunks that ever changed.
@@ -136,6 +147,7 @@ pub struct Terrain {
 impl Clone for Terrain {
     fn clone(&self) -> Self {
         Terrain {
+            highways_built: self.highways_built,
             cols: self.cols,
             rows: self.rows,
             cell_size: self.cell_size,
@@ -144,6 +156,9 @@ impl Clone for Terrain {
             ground: self.ground.clone(),
             tiles: self.tiles.clone(),
             edits: self.edits.clone(),
+            lakes: self.lakes.clone(),
+            lakes_revision: self.lakes_revision,
+            lakes_seen_revision: self.lakes_seen_revision,
             revision: self.revision,
             chunk_revisions: self.chunk_revisions.clone(),
             dirty_chunks: self.dirty_chunks.clone(),
@@ -163,6 +178,7 @@ impl Terrain {
         source: TerrainSource,
     ) -> Self {
         Terrain {
+            highways_built: false,
             cols,
             rows,
             cell_size,
@@ -171,6 +187,9 @@ impl Terrain {
             ground: None,
             tiles: Arc::default(),
             edits: Vec::new(),
+            lakes: Vec::new(),
+            lakes_revision: 0,
+            lakes_seen_revision: None,
             revision: 0,
             chunk_revisions: HashMap::new(),
             dirty_chunks: Default::default(),
@@ -223,6 +242,7 @@ impl Terrain {
     /// Costs a few pointer copies, however much has been edited.
     pub fn snapshot(&self) -> Self {
         Terrain {
+            highways_built: self.highways_built,
             cols: self.cols,
             rows: self.rows,
             cell_size: self.cell_size,
@@ -231,6 +251,9 @@ impl Terrain {
             ground: self.ground.clone(),
             tiles: Arc::clone(&self.tiles),
             edits: Vec::new(),
+            lakes: self.lakes.clone(),
+            lakes_revision: self.lakes_revision,
+            lakes_seen_revision: self.lakes_seen_revision,
             revision: self.revision,
             chunk_revisions: self.chunk_revisions.clone(),
             dirty_chunks: Default::default(),
@@ -304,7 +327,7 @@ impl Terrain {
         self.chunk_revisions.get(&chunk_index).copied().unwrap_or(0)
     }
 
-    fn touch_chunks(&mut self, chunks: impl IntoIterator<Item = usize>) {
+    pub(crate) fn touch_chunks(&mut self, chunks: impl IntoIterator<Item = usize>) {
         for index in chunks {
             let revision = self.chunk_revisions.entry(index).or_insert(0);
             *revision = revision.wrapping_add(1);
@@ -337,6 +360,7 @@ impl Terrain {
             origin: self.origin,
             source: self.source.clone(),
             edits: self.edits.clone(),
+            lakes: self.lakes.clone(),
         }
     }
 
@@ -395,6 +419,8 @@ impl Terrain {
         }
         terrain.edits = edits;
         terrain.remove_batches(|batch| matches!(batch.source, EditSource::RoadCarve(_)));
+        terrain.lakes = data.lakes;
+        terrain.refresh_lakes();
         Ok(terrain)
     }
 
@@ -962,6 +988,17 @@ impl Terrain {
                     add(key, tile);
                 }
             }
+        }
+    }
+
+    /// Surface control of a window from the map and the player's lakes: see
+    /// `Ground::paint`. Roads the player built are painted separately.
+    pub fn paint(&self, window: &Window, control: &mut [[u8; 4]]) {
+        if let Some(ground) = &self.ground {
+            ground.paint(window, control);
+        }
+        for shape in self.lakes.iter().filter_map(|lake| lake.shape.as_ref()) {
+            paint_lake(&shape.lake, &shape.bounds, window, control);
         }
     }
 

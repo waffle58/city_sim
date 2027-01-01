@@ -5,8 +5,8 @@ extends RefCounted
 const LAYERS: Array[Dictionary] = [
 	{"name": "coastal_grass", "tile_m": 3.0, "mean_linear": Color(0.0814, 0.1032, 0.0287)}, # short salt-sprayed turf
 	{"name": "dry_grass", "tile_m": 3.5, "mean_linear": Color(0.1723, 0.1420, 0.0529)}, # tall summer-dry grass
-	{"name": "conifer_floor", "tile_m": 3.5, "mean_linear": Color(0.0517, 0.0329, 0.0184)}, # needles, leaf litter and dark soil
-	{"name": "mossy_floor", "tile_m": 3.0, "mean_linear": Color(0.0651, 0.0776, 0.0287)}, # rainforest moss carpet
+	{"name": "conifer_floor", "tile_m": 3.5, "mean_linear": Color(0.0470, 0.0302, 0.0172)}, # needles, twigs and dark soil
+	{"name": "mossy_floor", "tile_m": 3.0, "mean_linear": Color(0.0581, 0.0483, 0.0165)}, # moss cushions among needles
 	{"name": "slash", "tile_m": 6.0, "mean_linear": Color(0.1188, 0.0819, 0.0505)}, # clearcut debris and bare soil
 	{"name": "river_gravel", "tile_m": 3.0, "mean_linear": Color(0.1459, 0.1386, 0.1210)}, # rounded river cobble
 	{"name": "sand", "tile_m": 4.0, "mean_linear": Color(0.2705, 0.2381, 0.1756)}, # dry grey-tan beach sand

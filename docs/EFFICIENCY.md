@@ -29,3 +29,25 @@ Partly true. The sonnet UI agent re-reads about 1.35x the context of an opus wor
 5. Cap turns: ask for a summary file and a handback after about 12 tool calls, then delegate the rest to a new agent.
 
 Audit method: script in scratchpad, read-only. No code changed.
+
+## Check 2 (02:07 local, agents active in last 20 min)
+
+Source: same script over subagent transcripts (scratchpad `tokcheck.py`). Cache-read and output are summed per message id; "last ctx" is the latest message's input plus cache.
+
+| Agent id | Role (model) | Msgs | Cache-read | Output | Last ctx | Outliers |
+|---|---|---|---|---|---|---|
+| a86d8e034f33d75d5 | world-builder, water renderer (opus) | 34 | 3.97M | 110k | 241k | 7 images; `sheet.png` read 6 times; 500 KB Read; 6 Bash errors |
+| a9c2a413ff259ba9a | world-builder, foliage (opus) | 41 | 5.43M | 78k | 219k | 10 images; `a.png` read 7 times; same build command repeated 3 times; 5 Bash errors |
+| ae9fa691924237287 | game-builder, tools (sonnet) | 65 | 6.93M | 50k | 173k | 350 KB Read; build grep repeated 3 times |
+| a3c8e0bb37c2deba7 | game-builder, UI (sonnet) | 32 | 3.22M | 45k | 156k | three full-size images (312, 278, 491 KB) |
+| a48ba0ad14bbb7e3b | game-builder, autosave/tests (sonnet) | 9 | 0.44M | 11k | 67k | none |
+| a3ec8a775ca813a5d | audit, coverage (sonnet) | 9 | 0.47M | 6k | 68k | none |
+| ad9ae1c84c0ae6739 | researcher, bug lists (haiku) | 10 | 0.44M | 8k | 61k | none |
+| a3f607d9efec6a13e | researcher, quick token check (haiku) | 3 | 0.07M | 3k | 40k | none |
+
+Fixes:
+1. a86d8e034f33d75d5: reuse one contact sheet and stop re-reading `sheet.png`; view a fresh sheet only after a change.
+2. a9c2a413ff259ba9a: cache the build result and do not repeat the same build command; re-read `a.png` only after a new capture.
+3. ae9fa691924237287: replace full-file Reads of the large UI and docs files with grep and sed line ranges.
+
+Re-check in a few minutes after fixes land.

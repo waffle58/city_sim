@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::corridors::{Corridors, Strip, StripKind};
 use crate::detail::Detail;
+use crate::flow::FlowIndex;
 use crate::mapdata::{MapData, MapLake, MapLayer, RiverPoint};
 use crate::TERRAIN_CELL_SIZE;
 
@@ -280,6 +281,7 @@ pub struct Ground {
     /// [min_x, min_z, max_x, max_z] of each lake.
     lake_bounds: Vec<[f32; 4]>,
     detail: &'static Detail,
+    flow: OnceLock<FlowIndex>,
     tiles: Mutex<HashMap<(i32, i32), Arc<[f32; TILE_SAMPLES]>>>,
 }
 
@@ -301,6 +303,7 @@ impl Ground {
             lake_bounds,
             layers,
             detail: DETAIL.get_or_init(Detail::new),
+            flow: OnceLock::new(),
             tiles: Mutex::default(),
             map,
         }
@@ -313,6 +316,20 @@ impl Ground {
     /// Surface of the larger water that a point of a river already lies in.
     pub fn receiving_water(&self, river: usize, point: &RiverPoint) -> Option<f32> {
         receiving_water(&self.map, &self.lake_bounds, &self.corridors, river, point)
+    }
+
+    /// Flow of the map's rivers and lakes, indexed on first use.
+    pub fn flow(&self) -> &FlowIndex {
+        self.flow
+            .get_or_init(|| FlowIndex::new(&self.map, &self.lake_bounds))
+    }
+
+    /// Index of the map lake over a spot.
+    pub fn lake_at(&self, x: f32, z: f32) -> Option<usize> {
+        let mut lakes = self.map.lakes.iter().zip(&self.lake_bounds);
+        lakes.position(|(lake, [x0, z0, x1, z1])| {
+            x >= *x0 && x <= *x1 && z >= *z0 && z <= *z1 && lake.contains(x, z)
+        })
     }
 
     pub fn corridors(&self) -> &Corridors {
@@ -340,37 +357,8 @@ impl Ground {
     /// Paint the surface control (RGBA: track, water's edge, paved shoulder,
     /// cleared ground) of a window. Lakes count as cleared ground.
     pub fn paint(&self, window: &Window, control: &mut [[u8; 4]]) {
-        let [x0, z0, x1, z1] = window.bounds();
-        let texel = window.texel();
-        let mut crossings = Vec::new();
-        for (lake, [left, top, right, bottom]) in self.map.lakes.iter().zip(&self.lake_bounds) {
-            if *left > x1 || *right < x0 || *top > z1 || *bottom < z0 {
-                continue;
-            }
-            for (i, line) in control.chunks_exact_mut(window.cols).enumerate() {
-                let z = (window.z + i as i32) as f32 * texel;
-                if z < *top || z > *bottom {
-                    continue;
-                }
-                crossings.clear();
-                for ring in &lake.rings {
-                    for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
-                        if (a[1] > z) != (b[1] > z) {
-                            crossings.push(a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]));
-                        }
-                    }
-                }
-                crossings.sort_by(f32::total_cmp);
-                for span in crossings.chunks_exact(2) {
-                    let texel_at = |x: f32| (x / texel).ceil() as i64 - window.x as i64;
-                    let cols = window.cols as i64;
-                    let (from, to) = (texel_at(span[0]), texel_at(span[1]));
-                    for pixel in &mut line[from.clamp(0, cols) as usize..to.clamp(0, cols) as usize]
-                    {
-                        pixel[3] = 255;
-                    }
-                }
-            }
+        for (lake, bounds) in self.map.lakes.iter().zip(&self.lake_bounds) {
+            paint_lake(lake, bounds, window, control);
         }
         self.corridors.paint(window, control);
     }
@@ -460,6 +448,43 @@ impl Ground {
         let far = at(0, 1);
         let far = far + (at(1, 1) - far) * tx;
         near + (far - near) * tz
+    }
+}
+
+/// Marks a lake's water as cleared ground.
+pub(crate) fn paint_lake(
+    lake: &MapLake,
+    [left, top, right, bottom]: &[f32; 4],
+    window: &Window,
+    control: &mut [[u8; 4]],
+) {
+    let [x0, z0, x1, z1] = window.bounds();
+    if *left > x1 || *right < x0 || *top > z1 || *bottom < z0 {
+        return;
+    }
+    let texel = window.texel();
+    let cols = window.cols as i64;
+    let texel_at = |x: f32| ((x / texel).ceil() as i64 - window.x as i64).clamp(0, cols) as usize;
+    let mut crossings = Vec::new();
+    for (i, line) in control.chunks_exact_mut(window.cols).enumerate() {
+        let z = (window.z + i as i32) as f32 * texel;
+        if z < *top || z > *bottom {
+            continue;
+        }
+        crossings.clear();
+        for ring in &lake.rings {
+            for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
+                if (a[1] > z) != (b[1] > z) {
+                    crossings.push(a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]));
+                }
+            }
+        }
+        crossings.sort_by(f32::total_cmp);
+        for span in crossings.chunks_exact(2) {
+            for pixel in &mut line[texel_at(span[0])..texel_at(span[1])] {
+                pixel[3] = 255;
+            }
+        }
     }
 }
 

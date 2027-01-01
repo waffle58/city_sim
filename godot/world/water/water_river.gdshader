@@ -16,7 +16,9 @@ void vertex() {
 }
 
 void fragment() {
-	float speed = COLOR.r * 4.0;
+	// Slower at the banks, as in crates/sim/src/flow.rs.
+	float off = abs(UV.x * 2.0 - 1.0);
+	float speed = COLOR.r * 4.0 * (1.0 - 0.7 * off * off);
 	float width = COLOR.a * 64.0;
 	float bank = COLOR.b;
 	float away = length(VERTEX);

@@ -173,7 +173,22 @@ impl Sim {
         sim.next_growth_tick = sim.tick_count + sim.roll_growth_interval(sim.tick_count);
         sim.next_death_tick = sim.tick_count + sim.roll_death_interval(sim.tick_count);
         sim.next_couple_tick = sim.tick_count + sim.roll_couple_interval(sim.tick_count);
+        sim.spawn_map_highways();
         sim
+    }
+
+    fn spawn_map_highways(&mut self) {
+        let Some(map) = self.terrain.map().cloned() else {
+            return;
+        };
+        let t = &self.terrain;
+        let half = [t.cols, t.rows].map(|n| (n - 1) as f32 * t.cell_size * 0.5);
+        crate::highways::spawn(&mut self.roads, &map.roads, half);
+        self.terrain.highways_built = self.roads.map_highways;
+        if self.roads.map_highways {
+            crate::highways::start::build(&mut self.roads, &mut self.terrain);
+        }
+        self.sync_roads_terrain();
     }
 
     pub fn spawn_civ(&mut self, is_native: bool) -> Option<u32> {

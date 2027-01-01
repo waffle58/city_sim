@@ -8,6 +8,13 @@ use crate::road_mesh::{build_road_mesh_data, road_mesh_data_to_dictionary};
 
 #[godot_api(secondary)]
 impl CityBridge {
+    /// Levelled starting ground as x, z, radius; zero when the city has none.
+    #[func]
+    fn get_start_area(&self) -> Vector3 {
+        let area = self.sim.as_ref().and_then(|s| s.roads.start_area);
+        area.map_or(Vector3::ZERO, |[x, z, r]| Vector3::new(x, z, r))
+    }
+
     #[func]
     fn get_roads_revision(&self) -> u32 {
         self.sim.as_ref().map(|s| s.roads.revision).unwrap_or(0)

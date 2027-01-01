@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 #include "terrain_grid.gdshaderinc"
+#include "terrain_cover.gdshaderinc"
+#include "res://world/sky/weather.gdshaderinc"
 
 uniform sampler2DArray ground_surface : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray ground_detail : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -18,11 +20,6 @@ uniform float sea_level = -10000.0;
 // Textures fade into their mean colour over this range.
 uniform vec2 detail_fade = vec2(180.0, 600.0);
 
-const int COASTAL_GRASS = 0;
-const int DRY_GRASS = 1;
-const int CONIFER_FLOOR = 2;
-const int MOSSY_FLOOR = 3;
-const int SLASH = 4;
 const int RIVER_GRAVEL = 5;
 const int SAND = 6;
 const int CLIFF = 8;
@@ -140,7 +137,7 @@ void fragment() {
 	vec3 wide_picture = texture(color_far, (at - color_far_area.xy) * color_far_area.z).rgb;
 	picture = mix(picture, wide_picture, far_picture);
 
-	float trees = smoothstep(0.25, 0.65, mask.r + rough_edge * 0.35) * (1.0 - control.a);
+	float trees = cover_trees(mask.r, rough_edge) * (1.0 - control.a);
 	// Trees darken the land in clumps until the forest itself is drawn.
 	float clumps = mix(0.5, fine, exp(-length(VERTEX) / 2500.0));
 	picture *= mix(1.0, 0.35 + 0.5 * clumps, trees);
@@ -153,8 +150,7 @@ void fragment() {
 		// most), moss, thin grass. The picture shows the crowns, so up close it hardly tints.
 		const int FLOOR[4] = {MUD, CONIFER_FLOOR, MOSSY_FLOOR, COASTAL_GRASS};
 		float crowns = mix(0.75, 0.2, near);
-		float litter = clamp((medium * 0.45 + small * 0.55 - 0.5) * 2.6 + 0.5 + (0.5 - mask.r) * 0.3, 0.0, 1.0);
-		float stage = smoothstep(0.16, 0.28, litter) + smoothstep(0.52, 0.66, litter) + smoothstep(0.78, 0.9, litter);
+		float stage = cover_floor(mask.r, medium, small);
 		int lower = int(min(floor(stage), 2.0));
 		float into = stage - float(lower);
 		int main_floor = into > 0.5 ? lower + 1 : lower;
@@ -165,10 +161,8 @@ void fragment() {
 		}
 	}
 	if (trees < 0.99) {
-		float green = picture.g / max(0.5 * (picture.r + picture.b), 0.002) - 1.0;
-		float by_sea = 1.0 - smoothstep(25.0, 60.0, world.y - sea_level + rough_edge * 20.0);
-		int open_layer = green + rough_edge * 0.2 < 0.12 && by_sea < 0.5 ? SLASH
-			: (by_sea + rough_edge > 0.5 ? COASTAL_GRASS : DRY_GRASS);
+		float green = cover_green(picture);
+		int open_layer = cover_open(green, rough_edge, world.y - sea_level);
 		// The imagery's bare soil leans pink; pull it towards brown.
 		vec3 soil = dot(picture, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.76);
 		picture = mix(picture, soil, 0.6 * (1.0 - smoothstep(0.05, 0.25, green)));
@@ -254,7 +248,7 @@ void fragment() {
 
 	// Rock and soil darken where waves reach; the sand has done so already.
 	float damp = (1.0 - smoothstep(-0.5, 1.5, above_sea)) * (1.0 - sand);
-	ALBEDO = g.albedo * (0.55 + 0.45 * coarse + 0.45 * medium) * mix(1.0, 0.7, damp);
+	ALBEDO = g.albedo * (0.55 + 0.45 * coarse + 0.45 * medium) * mix(1.0, 0.7, damp) * cloud_light(at);
 	NORMAL = normalize(mat3(VIEW_MATRIX) * (normal + g.bump - normal * dot(g.bump, normal)));
 	ROUGHNESS = mix(g.roughness, 0.55, damp);
 	// Crowns hide the sky that damp ground would otherwise mirror.

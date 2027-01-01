@@ -596,6 +596,14 @@ pub struct Roads {
     pub segments: Vec<RoadSegment>,
     pub next_node_id: u32,
     pub next_segment_id: u32,
+    /// The map's highways became roads of this graph, so the map must not
+    /// draw them again. False in older saves.
+    #[serde(default)]
+    pub map_highways: bool,
+    /// Levelled starting ground as x, z and radius, for the camera and for
+    /// clearing its trees.
+    #[serde(default)]
+    pub start_area: Option<[f32; 3]>,
     #[serde(skip)]
     pub revision: u32,
     /// Changes only when rendered road geometry or its profile changes.
@@ -631,6 +639,8 @@ impl Roads {
             segments: self.segments.clone(),
             next_node_id: self.next_node_id,
             next_segment_id: self.next_segment_id,
+            map_highways: self.map_highways,
+            start_area: self.start_area,
             revision: self.revision,
             geometry_revision: self.geometry_revision,
             adjacency: self.adjacency.clone(),
@@ -661,6 +671,8 @@ impl Default for Roads {
             segments: Vec::new(),
             next_node_id: 0,
             next_segment_id: 0,
+            map_highways: false,
+            start_area: None,
             revision: 0,
             geometry_revision: 0,
             adjacency: Vec::new(),

@@ -33,6 +33,7 @@ func run() -> void:
 	check(main.city_name() == city, "the new city opens")
 	await shot("flow_city")
 	var at: Vector2 = Vector2(main.camera.focus.x, main.camera.focus.z)
+	var roads_before: int = main.bridge.get_road_segment_count()
 	var a: int = main.bridge.add_road_node(at.x, at.y)
 	var b: int = main.bridge.add_road_node(at.x + 80.0, at.y)
 	main.bridge.add_road_segment(a, b, true, 0)
@@ -47,7 +48,8 @@ func run() -> void:
 	main = await _city()
 	await main.world_ready
 	print("  longest frame while reopening: %.0f ms" % longest_gap)
-	check(main.bridge.get_road_segment_count() == 1, "the saved road is there")
+	check(main.bridge.get_road_segment_count() == roads_before + 1,
+		"the saved road is there: %d before, %d now" % [roads_before, main.bridge.get_road_segment_count()])
 	check(Vector2(main.camera.focus.x, main.camera.focus.z).distance_to(at) < 1.0, "the camera starts at the city")
 	TestWorlds.remove(Session.save_path)
 

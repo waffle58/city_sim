@@ -51,6 +51,23 @@ anti_aliasing/quality/use_debanding=true
 
 [shader_globals]
 
+wind={
+"type": "vec4",
+"value": Vector4(0.8, 0.6, 0.5, 0)
+}
+cloud_field={
+"type": "vec4",
+"value": Vector4(0, 0, 0.5, 0)
+}
+cloud_sun={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+cloud_noise={
+"type": "sampler2D",
+"value": ""
+}
+
 terrain_height_map={
 "type": "sampler2DArray",
 "value": ""

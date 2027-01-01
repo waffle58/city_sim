@@ -22,6 +22,11 @@ const START_HOUR := 10.0
 ## At normal speed a day lasts 24 minutes.
 const HOURS_PER_SECOND := 1.0 / 60.0
 const SETTLE_TIMEOUT := 30.0
+const AUTOSAVE_SECONDS := 300.0
+## Running time that counts as progress worth asking about.
+const PLAYED_UNSAVED_SECONDS := 60.0
+## Kept beside the city's own files.
+const CLOCK_FILE := "clock.json"
 
 @onready var bridge: Node = $CityBridge
 @onready var camera: Camera3D = $Camera
@@ -41,6 +46,9 @@ var clock_hours := START_HOUR
 var day := 1
 
 var _sky_hour := -1.0
+var _saved_state: Array = []
+var _played_unsaved := 0.0
+var _since_save := 0.0
 
 
 func _ready() -> void:
@@ -54,6 +62,7 @@ func _ready() -> void:
 	if bridge.get_loaded_path() != Session.save_path:
 		loading.fail("This city could not be opened.\n%s" % Session.save_path, exit_to_menu)
 		return
+	_load_clock()
 	await loading.step("Preparing the land", 0.25)
 	if bridge.has_method("get_world_render"):
 		render = bridge.get_world_render()
@@ -79,6 +88,10 @@ func _ready() -> void:
 		ui.setup(self)
 		ui.visible = true
 	is_open = true
+	_mark_saved()
+	# Closing the window goes through _notification, which can ask first.
+	if not benchmark:
+		get_tree().auto_accept_quit = false
 	set_process(true)
 	await loading.finish()
 	world_ready.emit()
@@ -125,6 +138,10 @@ func _wait_for_streaming(loading: LoadingScreen) -> void:
 
 
 func _place_camera() -> void:
+	var start: Vector3 = bridge.get_start_area()
+	if start.z > 0.0:
+		camera.jump_to(Vector2(start.x, start.y), 600.0)
+		return
 	var nodes: PackedFloat32Array = bridge.get_road_nodes_buffer()
 	if nodes.size() >= 3:
 		camera.jump_to(Vector2(nodes[0], nodes[1]), 600.0)
@@ -192,7 +209,75 @@ func _process(delta: float) -> void:
 		if clock_hours >= 24.0:
 			clock_hours -= 24.0
 			day += 1
+		_played_unsaved += delta
 	_update_sky()
+	_autosave(delta)
+
+
+func _exit_tree() -> void:
+	get_tree().auto_accept_quit = true
+
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_CLOSE_REQUEST or benchmark:
+		return
+	if is_open and has_unsaved_changes():
+		ui.pause_menu.ask_quit()
+	else:
+		get_tree().quit()
+
+
+func has_unsaved_changes() -> bool:
+	return _played_unsaved >= PLAYED_UNSAVED_SECONDS or _state() != _saved_state
+
+
+## What an edit changes; compared against the last save.
+func _state() -> Array:
+	var lakes := 0
+	if render != null and render.has_method("get_player_lakes_revision"):
+		lakes = render.get_player_lakes_revision()
+	return [bridge.get_roads_revision(), bridge.get_terrain_revision(), hash(bridge.get_road_profiles()), lakes]
+
+
+func _mark_saved() -> void:
+	_saved_state = _state()
+	_played_unsaved = 0.0
+	_since_save = 0.0
+
+
+## Waits while a mouse button is held, so a stroke or drag is not saved halfway.
+func _autosave(delta: float) -> void:
+	_since_save += delta
+	if _since_save < AUTOSAVE_SECONDS or Input.get_mouse_button_mask() != 0 or not Quality.persistent:
+		return
+	if not has_unsaved_changes():
+		_since_save = 0.0
+	elif _write_save():
+		ui.show_notice("City autosaved")
+	else:
+		_since_save = 0.0
+		ui.show_notice("Autosave failed")
+
+
+func _write_save() -> bool:
+	if not bridge.save_world():
+		return false
+	var file := FileAccess.open(Session.save_path.path_join(CLOCK_FILE), FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify({"day": day, "hours": clock_hours}))
+	_mark_saved()
+	return true
+
+
+func _load_clock() -> void:
+	var path := Session.save_path.path_join(CLOCK_FILE)
+	if not FileAccess.file_exists(path):
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if data is Dictionary:
+		day = maxi(1, int(data.get("day", 1)))
+		clock_hours = fposmod(float(data.get("hours", START_HOUR)), 24.0)
 
 
 func _update_sky() -> void:
@@ -225,7 +310,7 @@ func city_name() -> String:
 func save_city() -> bool:
 	tools.cancel_all()
 	bridge.prune_orphan_road_nodes()
-	return bridge.save_world()
+	return _write_save()
 
 
 func exit_to_menu() -> void:

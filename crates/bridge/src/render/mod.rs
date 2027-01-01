@@ -54,6 +54,7 @@ pub struct WorldRender {
     terrain_id: u64,
     terrain_revision: u32,
     roads_revision: u32,
+    lakes_revision: u32,
     painted: HashMap<u32, PaintedRoad>,
     /// Changed world areas not yet handed to Godot.
     dirty: Vec<Rect>,
@@ -71,6 +72,7 @@ impl WorldRender {
             terrain_id: 0,
             terrain_revision: 0,
             roads_revision: 0,
+            lakes_revision: 0,
             painted: HashMap::new(),
             dirty: Vec::new(),
             bounds: Default::default(),
@@ -85,9 +87,14 @@ impl WorldRender {
             return;
         }
         let mut bridge = self.bridge.bind_mut();
+        let is_editing = bridge.terrain_stroke_id.is_some();
         let Some(sim) = bridge.sim.as_mut() else {
             return;
         };
+        // Water settles once the brush is lifted.
+        if !is_editing {
+            sim.terrain.refresh_lakes();
+        }
         let is_new = sim.terrain.instance_id() != self.terrain_id;
         let roads_changed = is_new || sim.roads.geometry_revision != self.roads_revision;
         if !roads_changed && sim.terrain.revision == self.terrain_revision {
@@ -123,6 +130,7 @@ impl WorldRender {
         };
         (self.terrain_id, self.terrain_revision) = (sim.terrain.instance_id(), terrain.revision);
         self.roads_revision = sim.roads.geometry_revision;
+        self.lakes_revision = terrain.lakes_revision;
         drop(bridge);
 
         if is_new {
@@ -140,6 +148,12 @@ impl WorldRender {
         );
         self.dirty.extend(dirty);
     }
+}
+
+/// x, z and rate in m3/s (negative for outlets) of each port in turn.
+fn port_table(ports: &[sim::flow::Port]) -> PackedFloat32Array {
+    let values = ports.iter().flat_map(|port| [port.at[0], port.at[1], port.rate]);
+    values.collect()
 }
 
 /// Joins chunk rectangles that touch along a row, so a long road does not
@@ -374,7 +388,39 @@ impl WorldRender {
             .map(|lake| {
                 let mut out = lake.mesh.to_dictionary();
                 out.set("surface_y", lake.surface_y);
+                let ports = match (lake.source, world.terrain.ground()) {
+                    (Some(i), Some(ground)) => ground.flow().lake_ports(i),
+                    _ => &[],
+                };
+                out.set("ports", &port_table(ports));
                 out
+            })
+            .collect()
+    }
+
+    /// Changes whenever `get_player_lakes` does.
+    #[func]
+    fn get_player_lakes_revision(&mut self) -> i64 {
+        self.sync();
+        self.lakes_revision as i64
+    }
+
+    /// Like `get_lake_meshes`, for the lakes the player made, each with its `id`.
+    #[func]
+    fn get_player_lakes(&mut self) -> Array<VarDictionary> {
+        self.sync();
+        let Some(world) = self.workers.world() else {
+            return Array::new();
+        };
+        let lakes = world.terrain.lakes.iter();
+        lakes
+            .filter_map(|lake| {
+                let shape = lake.shape.as_ref()?;
+                let mut out = water::sheet(&shape.sheet, shape.lake.surface_y).to_dictionary();
+                out.set("id", lake.id);
+                out.set("surface_y", shape.lake.surface_y);
+                out.set("ports", &port_table(&shape.ports));
+                Some(out)
             })
             .collect()
     }

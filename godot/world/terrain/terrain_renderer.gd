@@ -14,6 +14,11 @@ const NO_LIMIT := 1.0e9
 ## Height range a shadow caster may have around the camera's ground.
 const CASTER_DEPTH := 500.0
 
+## The ground's material while a world is open; the meadow reads its pictures from it.
+static var shared: ShaderMaterial
+## The grid mesh, for the forest canopy that lies over it.
+static var grid: ArrayMesh
+
 var _bridge: Node
 var _render: RefCounted
 var _camera: Camera3D
@@ -41,7 +46,9 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 	RenderingServer.global_shader_parameter_set("terrain_normal_map", _normal.get_rid())
 	RenderingServer.global_shader_parameter_set("terrain_control_map", _control.get_rid())
 	var mesh := _grid_mesh()
-	_ground = _add_grid(mesh, _ground_material())
+	grid = mesh
+	shared = _ground_material()
+	_ground = _add_grid(mesh, shared)
 	_ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ground.custom_aabb = AABB(Vector3(-60000, -500, -60000), Vector3(120000, 4000, 120000))
 	var shadow := ShaderMaterial.new()
@@ -56,6 +63,8 @@ func pending_work() -> int:
 
 
 func _exit_tree() -> void:
+	shared = null
+	grid = null
 	for map: String in ["terrain_height_map", "terrain_normal_map", "terrain_control_map"]:
 		RenderingServer.global_shader_parameter_set(map, RID())
 

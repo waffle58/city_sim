@@ -9,6 +9,7 @@ var _ui: CanvasLayer
 var _speed_before := 1
 var _buttons: PanelContainer
 var _settings: PanelContainer
+var _quit: PanelContainer
 
 
 func setup(main: Node3D, ui: CanvasLayer) -> void:
@@ -55,6 +56,25 @@ func setup(main: Node3D, ui: CanvasLayer) -> void:
 		close()))
 	page.add_child(Kit.button("Back", _show_settings.bind(false), "PrimaryButton"))
 
+	_quit = PanelContainer.new()
+	center.add_child(_quit)
+	var ask := VBoxContainer.new()
+	ask.custom_minimum_size.x = 300
+	_quit.add_child(Kit.margin(ask, 12))
+	ask.add_child(Kit.label("Quit the game?", "Heading"))
+	ask.add_child(Kit.label("There are changes since the last save."))
+	ask.add_child(Kit.button("Save and quit", _save_and_quit, "PrimaryButton"))
+	ask.add_child(Kit.button("Quit without saving", get_tree().quit, "DangerButton"))
+	ask.add_child(Kit.button("Cancel", _show_settings.bind(false)))
+
+
+## Shown when the window is closed with unsaved changes.
+func ask_quit() -> void:
+	open()
+	_settings.visible = false
+	_buttons.visible = false
+	_quit.visible = true
+
 
 func open() -> void:
 	if visible:
@@ -70,7 +90,15 @@ func close() -> void:
 	_main.set_speed_step(_speed_before)
 
 
+func _save_and_quit() -> void:
+	if _main.save_city():
+		get_tree().quit()
+	else:
+		_ui.show_notice("The city could not be saved")
+
+
 func _show_settings(on: bool) -> void:
+	_quit.visible = false
 	_settings.visible = on
 	_buttons.visible = not on
 
@@ -87,7 +115,7 @@ func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey:
 		return
 	if event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		if _settings.visible:
+		if _settings.visible or _quit.visible:
 			_show_settings(false)
 		else:
 			close()

@@ -298,7 +298,7 @@ pub fn build(
     let mut heights = vec![0.0; fine.len()];
     terrain.fill_heights(&fine, &mut heights);
     let mut control = vec![[0; 4]; fine.len()];
-    ground.paint(&fine, &mut control);
+    terrain.paint(&fine, &mut control);
     built_roads.paint(&fine, &mut control);
     let rough = window(2);
     let riverside = ground.corridors().river_influence(&rough, RIVERSIDE_M);

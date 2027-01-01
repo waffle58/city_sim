@@ -16,7 +16,9 @@ void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	origin.y = terrain_height(origin.xz);
 	vec2 fade = shadow_tier(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
-	if (fade.x <= 0.0 || fade.y <= 0.0) {
+	// Far off a stand shades the ground just as well with half its trees.
+	bool spare = (INSTANCE_ID & 1) == 1 && distance(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz) > 180.0;
+	if (spare || fade.x <= 0.0 || fade.y <= 0.0) {
 		POSITION = vec4(0.0, 0.0, -10.0, 1.0);
 	} else {
 		float width = length(MODEL_MATRIX[0].xyz);

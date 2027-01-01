@@ -52,10 +52,10 @@ River beds, lake beds, the sea bed and road beds are already carved into the HGT
 
 | Tier | Distance | Representation |
 |---|---|---|
-| 0 | 0-70 m | full mesh, wind, shadows |
-| 1 | 70-220 m | reduced mesh, shadows |
-| 2 | 220 m-2.6 km | octahedral impostor, normals + depth, lit like the mesh |
-| 3 | beyond | canopy: terrain shader raises the ground by stand height and shades it with a canopy texture baked from the same trees |
+| 0 | 0-32 m | full mesh, wind, shadows |
+| 1 | 32-100 m | reduced mesh, shadows |
+| 2 | 100 m-2.6 km | octahedral impostor, normals + depth, lit like the mesh |
+| 3 | beyond | canopy: a second skin on the terrain grid (`canopy.gdshader`), raised by stand height and shaded with a canopy texture baked from the same trees |
 
 All transitions are dithered cross-fades. Ground height comes from `terrain_height()` in the vertex shader, so edits never leave trees floating.
 
@@ -80,7 +80,8 @@ poll_trees() -> Dictionary                                # {} or {chunk, specie
 get_raster(tag: String) -> Dictionary                     # COLR/COL1/MASK: {origin: Vector2, spacing, side, data: PackedByteArray}
 get_sea_level() -> float
 get_river_chunks() -> Array[Dictionary]                   # {aabb, arrays (Mesh arrays)} UV = (across 0..1, metres downstream), COLOR = (speed/4, depth/8, bank fade, width/64), tangent = flow
-get_lake_meshes() -> Array[Dictionary]                    # {aabb, arrays, surface_y}
+get_lake_meshes() -> Array[Dictionary]                    # {aabb, arrays, surface_y, ports} ports = x, z, m3/s of each river in (+) or out (-)
+get_player_lakes() -> Array[Dictionary]                   # the same plus id, for lakes the player made; rebuilt when get_player_lakes_revision() changes
 get_map_road_chunks() -> Array[Dictionary]                # paved roads in ROAD: {aabb, arrays} UV = (across metres, along metres), COLOR.r = class/8
 get_terrain_revision() -> int
 take_dirty_regions() -> Array[Rect2]                      # world rects changed since the last call
@@ -102,6 +103,12 @@ Details the renderers rely on:
 * `take_dirty_regions()` covers terrain edits and road changes. Brushes never move the ground under a paved map road.
 
 Tree species order: 0 Sitka spruce, 1 western hemlock, 2 Douglas-fir, 3 red alder, 4 young conifer, 5 snag.
+
+Player lakes and flow (`crates/sim/src/lakes.rs`, `flow.rs`; calls in `crates/bridge/src/api/lakes.rs`):
+
+* `probe_lake`, `preview_lake`, `create_lake`, `remove_lake`, `get_lake_at`, `get_lake_surface`. Only a spot and a level are saved, with the terrain. The shape follows from the ground: lakes refill after a terrain stroke, drain to a new outlet, and come back on undo. Largest lake 3 km2.
+* `get_water_flow(x, z)`: kind, direction, speed and rate of the topmost water, for dams, sewage and overlays. Rivers use the map's data, lakes spread from their inlets to their outlets, and the shaders use the same formulas. No physics.
+* Test: `tools/dev.sh godot res://dev/tests/lake_test.tscn`.
 
 Existing `CityBridge` methods (roads, editing, citizens, saving, picking) keep their names.
 

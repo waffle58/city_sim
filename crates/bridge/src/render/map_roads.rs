@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use sim::Terrain;
 use sim::corridors::ROAD_CLEARANCE_M;
+use sim::highways;
 use sim::mapdata::MapRoad;
 
 use super::mesh::MeshData;
@@ -193,6 +194,9 @@ fn push_row(mesh: &mut MeshData, road: &MapRoad, s: &Section) {
 }
 
 pub fn chunks(terrain: &Terrain) -> Vec<RoadChunk> {
+    // Highways the city owns are drawn as its roads, bridges excepted.
+    let half = [terrain.cols, terrain.rows]
+        .map(|n| n.saturating_sub(1) as f32 * terrain.cell_size * 0.5);
     let Some(map) = terrain.map() else {
         return Vec::new();
     };
@@ -219,9 +223,18 @@ pub fn chunks(terrain: &Terrain) -> Vec<RoadChunk> {
                     bridges: MeshData::at(origin),
                 }
             });
-            push_row(&mut chunk.mesh, road, &sections[start]);
-            for s in &sections[start + 1..=end] {
-                push_row(&mut chunk.mesh, road, s);
+            let city = terrain.highways_built && road.is_highway();
+            let mut joined = false;
+            for span in sections[start..=end].windows(2) {
+                if city && span.iter().all(|s| highways::inside(half, s.center)) {
+                    joined = false;
+                    continue;
+                }
+                if !joined {
+                    push_row(&mut chunk.mesh, road, &span[0]);
+                    joined = true;
+                }
+                push_row(&mut chunk.mesh, road, &span[1]);
                 chunk.mesh.join_rows(5);
             }
             if road.is_bridge {

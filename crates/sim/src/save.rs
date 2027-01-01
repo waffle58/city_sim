@@ -369,7 +369,7 @@ impl Sim {
         let household_shard: HouseholdShard = read_json(&root.join("households/data.json"))?;
         let sites_shard: SitesShard = read_json(&root.join("sites/data.json"))?;
         let mut roads: Roads = read_json(&root.join("roads/data.json"))?;
-        let terrain = if meta.version >= 21 {
+        let mut terrain = if meta.version >= 21 {
             let data: TerrainSaveData = read_json(&root.join("terrain/data.json"))?;
             let map = match data.source {
                 TerrainSource::Map => {
@@ -501,6 +501,7 @@ impl Sim {
             ));
         }
 
+        terrain.highways_built = roads.map_highways;
         let mut sim = Sim {
             world_seed: meta.world_seed,
             tick_count: meta.tick_count,

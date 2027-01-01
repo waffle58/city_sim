@@ -4,6 +4,7 @@
 // UV2 = (atlas layer, half width of a frame as a fraction of tree height).
 #include "foliage_common.gdshaderinc"
 #include "impostor_frames.gdshaderinc"
+#include "res://world/sky/weather.gdshaderinc"
 
 // (atlas layer, half width); a renderer may take them from elsewhere to batch variants.
 #ifndef IMPOSTOR_CARD
@@ -19,6 +20,7 @@ varying flat float v_share_b;
 varying flat vec4 v_cells;
 varying flat vec3 v_info; // layer, tint, tree height in metres
 varying flat vec2 v_yaw;
+varying flat float v_light;
 varying vec2 v_uv_a;
 varying vec2 v_uv_b;
 
@@ -82,6 +84,7 @@ void vertex() {
 		v_cells = vec4(cells[first], cells[second]);
 		v_uv_a = frame_position(cells[first], eye, corner, half_width);
 		v_uv_b = frame_position(cells[second], eye, corner, half_width);
+		v_light = cloud_light(origin.xz);
 		v_info = vec3(IMPOSTOR_CARD.x, INSTANCE_CUSTOM.x, height);
 
 		vec3 world = centre + turn * (corner * scale);
@@ -114,7 +117,7 @@ void fragment() {
 	if (color.a < 0.5) {
 		discard;
 	}
-	ALBEDO = tree_tint(color.rgb, v_info.y);
+	ALBEDO = tree_tint(color.rgb, v_info.y) * v_light;
 	vec4 packed = textureLod(impostor_normal, at, lod);
 	vec3 normal = unpack_crown_normal(packed.rg);
 	normal = vec3(v_yaw.x * normal.x - v_yaw.y * normal.z, normal.y, v_yaw.y * normal.x + v_yaw.x * normal.z);

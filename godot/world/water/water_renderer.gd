@@ -1,6 +1,7 @@
 extends Node3D
-## Draws the sea, lakes and rivers. The water itself never changes while playing,
-## so its meshes are uploaded once, a few per frame.
+## Draws the sea, lakes and rivers. The map's water never changes while playing,
+## so its meshes are uploaded once, a few per frame. Lakes the player makes are
+## drawn again whenever one of them changes.
 
 const Library := preload("res://assets/water/library.gd")
 const OPEN_SHADER := preload("res://world/water/water_open.gdshader")
@@ -14,20 +15,28 @@ const SEA_SNAP := 64.0
 const STREAM_DISTANCE := 5000.0
 const RIVER_DISTANCE := 30000.0
 const UPLOADS_PER_FRAME := 24
+## Rivers in and out of one lake that the shader can take.
+const MAX_PORTS := 8
 
 var _camera: Camera3D
 var _sea: MeshInstance3D
 var _waiting: Array[Dictionary] = []
+var _render: RefCounted
+var _lake_material: ShaderMaterial
+var _player_lakes: Array[MeshInstance3D] = []
+var _player_lakes_revision := 0
 
 
 func setup(_bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 	_camera = camera
+	_render = render
 	var open_sea := _material(OPEN_SHADER, 0)
 	var lake := _material(OPEN_SHADER, -1)
 	lake.set_shader_parameter("wind", 0.4)
 	lake.set_shader_parameter("surf", 0.0)
 	lake.set_shader_parameter("deep_color", Color(0.16, 0.24, 0.24))
 	lake.set_shader_parameter("shallow_color", Color(0.31, 0.37, 0.32))
+	_lake_material = lake
 	var river := _material(RIVER_SHADER, 1)
 	river.set_shader_parameter("deep_color", Color(0.20, 0.27, 0.24))
 	river.set_shader_parameter("shallow_color", Color(0.33, 0.37, 0.30))
@@ -43,7 +52,7 @@ func setup(_bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 		_sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_sea)
 	for data: Dictionary in render.get_lake_meshes():
-		_waiting.append({"data": data, "material": lake, "distance": 0.0})
+		_waiting.append({"data": data, "material": _lake_with_ports(data["ports"]), "distance": 0.0})
 	for data: Dictionary in render.get_river_chunks():
 		_waiting.append({"data": data, "material": river,
 			"distance": STREAM_DISTANCE if data["is_stream"] else RIVER_DISTANCE})
@@ -56,6 +65,8 @@ func pending_work() -> int:
 func _process(_delta: float) -> void:
 	for i in mini(UPLOADS_PER_FRAME, _waiting.size()):
 		_add_surface(_waiting.pop_back())
+	if _render.get_player_lakes_revision() != _player_lakes_revision:
+		_rebuild_player_lakes()
 	if _sea != null:
 		var at := _camera.global_position
 		_sea.position.x = snappedf(at.x, SEA_SNAP)
@@ -72,7 +83,33 @@ func _material(shader: Shader, priority: int) -> ShaderMaterial:
 	return material
 
 
-func _add_surface(item: Dictionary) -> void:
+func _rebuild_player_lakes() -> void:
+	_player_lakes_revision = _render.get_player_lakes_revision()
+	for instance in _player_lakes:
+		instance.queue_free()
+	_player_lakes.clear()
+	for data: Dictionary in _render.get_player_lakes():
+		_player_lakes.append(_add_surface({"data": data, "material": _lake_with_ports(data["ports"]), "distance": 0.0}))
+
+
+## The lake material, with the currents of the rivers that meet this lake.
+## `table` holds x, z and m3/s of each in turn.
+func _lake_with_ports(table: PackedFloat32Array) -> ShaderMaterial:
+	if table.is_empty():
+		return _lake_material
+	var ports: Array[Vector4] = []
+	for i in range(0, table.size(), 3):
+		ports.append(Vector4(table[i], table[i + 1], table[i + 2], 0.0))
+	ports.sort_custom(func(a: Vector4, b: Vector4) -> bool: return absf(a.z) > absf(b.z))
+	var count := mini(ports.size(), MAX_PORTS)
+	ports.resize(MAX_PORTS)
+	var material: ShaderMaterial = _lake_material.duplicate()
+	material.set_shader_parameter("ports", ports)
+	material.set_shader_parameter("port_count", count)
+	return material
+
+
+func _add_surface(item: Dictionary) -> MeshInstance3D:
 	var data: Dictionary = item["data"]
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data["arrays"])
@@ -83,6 +120,7 @@ func _add_surface(item: Dictionary) -> void:
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	instance.visibility_range_end = item["distance"]
 	add_child(instance)
+	return instance
 
 
 func _sea_disc() -> ArrayMesh:

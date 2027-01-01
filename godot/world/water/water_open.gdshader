@@ -10,10 +10,26 @@ uniform float wind : hint_range(0.0, 1.5) = 1.0;
 // Breaking waves, 0 on lakes.
 uniform float surf : hint_range(0.0, 1.0) = 1.0;
 
+// Rivers in and out of a lake: x, z, m3/s (negative for outlets).
+uniform vec4 ports[8];
+uniform int port_count : hint_range(0, 8) = 0;
+
+const float CYCLE = 6.0;
+
 varying vec3 world_position;
 
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+// The same sum as lake_current() in crates/sim/src/flow.rs.
+vec2 lake_current(vec2 at, float depth) {
+	vec2 flow = vec2(0.0);
+	for (int i = 0; i < port_count; i++) {
+		vec2 from_port = at - ports[i].xy;
+		flow += from_port * ports[i].z / (PI * max(depth, 1.0) * max(dot(from_port, from_port), 64.0));
+	}
+	return flow / max(length(flow), 1.0);
 }
 
 // Breakers roll in along lines of equal depth, about 35 m apart on a beach.
@@ -55,6 +71,17 @@ void fragment() {
 	vec2 waves = wave_slope(at, 0.0, WAVE_TILE, vec2(0.98, -0.2), vec2(1.9, 1.4) * TIME, wide_shift, wide_blend);
 	vec2 chop = wave_slope(at, 0.0, WAVE_TILE * 0.43, vec2(0.8, 0.6), vec2(1.1, 0.8) * TIME, wide_shift, wide_blend);
 	vec2 ripples = wave_slope(at, 1.0, RIPPLE_TILE, vec2(0.91, 0.41), vec2(0.5, 0.35) * TIME, near_shift, near_blend);
+	if (port_count > 0) {
+		// Ripples ride the current for one cycle, under cover of a second set.
+		vec2 current = lake_current(at, depth) * CYCLE;
+		float phase = fract(TIME / CYCLE);
+		float other = fract(phase + 0.5);
+		vec2 wind_drift = vec2(0.5, 0.35) * TIME;
+		ripples = mix(
+			wave_slope(at - current * (phase - 0.5), 1.0, RIPPLE_TILE, vec2(0.91, 0.41), wind_drift, near_shift, near_blend),
+			wave_slope(at - current * (other - 0.5) + 2.7, 1.0, RIPPLE_TILE, vec2(0.91, 0.41), wind_drift, near_shift, near_blend),
+			abs(phase * 2.0 - 1.0));
+	}
 	vec2 slope = swell * 0.35 * surf + (waves * 0.55 + chop * 0.35) * breeze
 		+ ripples * 0.4 * breeze * (1.0 - smoothstep(60.0, 300.0, away));
 	vec3 normal = normalize(vec3(slope.x, 1.0, slope.y));

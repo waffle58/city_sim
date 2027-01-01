@@ -10,6 +10,15 @@ const HAZE := 0.000022
 const COVER := [0.18, 0.5, 0.95]
 const SUNLIGHT := [1.0, 0.9, 0.32]
 ## Below 1 lets some light into shade, so forest interiors stay readable.
+## Strength of the wind, 0..1, and where it blows to: inland from the Pacific, a little north.
+const WIND := [0.4, 0.5, 0.7]
+const WIND_TOWARD := Vector2(0.94, -0.34)
+## Metres a second.
+const GUST_SPEED := 7.0
+const CLOUD_SPEED := 14.0
+const CLOUD_HEIGHT := 2000.0
+## As in weather.gdshaderinc.
+const CLOUD_SCALE := 5.5e-5
 const SHADOW_OPACITY := [0.86, 0.82, 0.65]
 const AMBIENT := [2.2, 2.4, 2.8]
 const SEA := 500.0
@@ -21,6 +30,10 @@ var _environment: Environment
 var _lamps: Node3D
 var _camera: Camera3D
 var _hours := 14.0
+var _cloud_noise: ImageTexture
+## Noise level where cloud begins, and the darkness of its shadow.
+var _clouds := Vector2(0.5, 0.0)
+var _blown := 0.0
 
 
 func setup(bridge: Node, _render: RefCounted, camera: Camera3D) -> void:
@@ -39,15 +52,12 @@ func setup(bridge: Node, _render: RefCounted, camera: Camera3D) -> void:
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.frequency = 0.012
 	noise.fractal_octaves = 5
-	var texture := NoiseTexture2D.new()
-	texture.width = 512
-	texture.height = 512
-	texture.seamless = true
-	texture.generate_mipmaps = true
-	texture.noise = noise
+	var picture := noise.get_seamless_image(512, 512)
+	picture.generate_mipmaps()
+	_cloud_noise = ImageTexture.create_from_image(picture)
+	RenderingServer.global_shader_parameter_set("cloud_noise", _cloud_noise.get_rid())
 	_sky = ShaderMaterial.new()
 	_sky.shader = preload("res://world/sky/sky.gdshader")
-	_sky.set_shader_parameter("noise", texture)
 	var sky := Sky.new()
 	sky.sky_material = _sky
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
@@ -81,7 +91,8 @@ func setup(bridge: Node, _render: RefCounted, camera: Camera3D) -> void:
 	_apply_quality()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_blow(delta)
 	# Low cameras get sharper shadows, high ones see them further.
 	var at := _camera.global_position
 	var height: float = at.y - _camera.surface_height(at.x, at.z)
@@ -89,6 +100,20 @@ func _process(_delta: float) -> void:
 	var reach := clampf(height * 2.5, base * 0.65, base * 2.0)
 	if absf(reach - _sun.directional_shadow_max_distance) > reach * 0.1:
 		_sun.directional_shadow_max_distance = reach
+
+
+## Moves the wind and the clouds on. Everything outdoors reads them through weather.gdshaderinc.
+func _blow(delta: float) -> void:
+	_blown += delta
+	var strength: float = WIND[Quality.weather]
+	RenderingServer.global_shader_parameter_set("wind",
+		Vector4(WIND_TOWARD.x, WIND_TOWARD.y, strength, _blown * GUST_SPEED))
+	var drift := Vector2(0.031, 0.012) * _hours - WIND_TOWARD * _blown * CLOUD_SPEED * CLOUD_SCALE
+	RenderingServer.global_shader_parameter_set("cloud_field", Vector4(drift.x, drift.y, _clouds.x, _clouds.y))
+
+
+func _exit_tree() -> void:
+	RenderingServer.global_shader_parameter_set("cloud_noise", RID())
 
 
 func _apply_quality() -> void:
@@ -140,7 +165,10 @@ func set_time_of_day(hours: float) -> void:
 	_sky.set_shader_parameter("cloud_shade", Color(0.02, 0.026, 0.045).lerp(shade, day))
 	_sky.set_shader_parameter("cover", cover)
 	_sky.set_shader_parameter("night", night)
-	_sky.set_shader_parameter("drift", Vector2(0.031, 0.012) * hours)
+	# Overcast light is even already, and a low sun throws the shadows too far to follow.
+	var edge := lerpf(0.80, 0.12, cover)
+	_clouds = Vector2(edge, 0.45 * (1.0 - grey) * day * (1.0 - low * 0.7))
+	RenderingServer.global_shader_parameter_set("cloud_sun", Vector2(to_sun.x, to_sun.z) / maxf(to_sun.y, 0.15) * CLOUD_HEIGHT)
 
 	# Moonlit nights are blue and bright enough to build by.
 	_environment.ambient_light_color = Color(0.36, 0.46, 0.75).lerp(Color(0.62, 0.64, 0.58), day)

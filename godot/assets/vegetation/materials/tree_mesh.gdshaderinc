@@ -4,15 +4,11 @@
 // Define TREE_SHADOW for a caster that only tests the cut-out: no dither, one plain sample.
 // INSTANCE_CUSTOM = (tint, phase, height in metres, stand age).
 #include "foliage_common.gdshaderinc"
+#include "res://world/sky/weather.gdshaderinc"
 
-#ifdef TREE_SHADOW
+// Anisotropic filtering costs a tenth of the vegetation's time here and barely shows.
 uniform sampler2DArray foliage_albedo : source_color, filter_linear_mipmap, repeat_enable;
-#else
-uniform sampler2DArray foliage_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-#endif
 uniform sampler2DArray foliage_normal : hint_default_black, filter_linear_mipmap, repeat_enable;
-uniform vec2 wind_direction = vec2(0.8, 0.6);
-uniform float wind_strength : hint_range(0.0, 2.0) = 0.5;
 
 varying flat vec2 v_fade;
 varying flat vec2 v_surface; // texture layer, foliage flag
@@ -37,18 +33,22 @@ void vertex() {
 		mat3 basis = mat3(MODEL_MATRIX);
 		vec3 offset = basis * VERTEX;
 		float phase = INSTANCE_CUSTOM.y * 6.2832;
-		float gust = sin(TIME * 0.45 + dot(origin.xz, vec2(0.021, 0.017))) * 0.5 + 0.7;
-		float lean = (sin(TIME * 1.1 + phase) * 0.35 + 0.5) * gust * VERTEX.y * VERTEX.y * 0.018 * INSTANCE_CUSTOM.z * (1.0 - COLOR.a);
-		float flutter = sin(TIME * (2.1 + COLOR.b) + phase + COLOR.b * 6.2832) * COLOR.g * gust * 0.13;
-		offset.xz += wind_direction * lean * wind_strength;
-		offset += vec3(wind_direction.y * 0.5, 1.0, -wind_direction.x * 0.5) * flutter * wind_strength;
+		float gust = wind_gust(origin.xz);
+		// Tall trees swing slowly round a lean that follows the gusts; VERTEX.y is the height within the tree.
+		float pace = 5.5 / sqrt(INSTANCE_CUSTOM.z + 1.0);
+		float lean = (1.0 + 0.45 * sin(TIME * pace + phase)) * gust * VERTEX.y * VERTEX.y * 0.011 * INSTANCE_CUSTOM.z * (1.0 - COLOR.a);
+		float flutter = sin(TIME * (1.6 + COLOR.b) + phase + COLOR.b * 6.2832) * COLOR.g * gust * 0.06;
+		offset.xz += wind.xy * lean;
+		offset += vec3(wind.y * 0.5, 1.0, -wind.x * 0.5) * flutter;
 		vec3 world = origin + offset;
 		POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);
 		VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
 		v_normal = mat3(VIEW_MATRIX) * normalize(basis * NORMAL);
 		v_tangent = mat3(VIEW_MATRIX) * normalize(basis * TANGENT);
 		NORMAL = v_normal;
-		v_shade = crown_shade(COLOR.r);
+		// Close by, the depths of a crown and bark are lighter than the impostors' baked shade.
+		float away = distance(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+		v_shade = mix(mix(0.5, 0.3, smoothstep(30.0, 95.0, away)), 1.0, COLOR.r) * cloud_light(origin.xz);
 		v_surface = UV2;
 		v_tint = INSTANCE_CUSTOM.x;
 	}

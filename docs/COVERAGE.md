@@ -30,6 +30,18 @@ Updated 2027-01-01.
 | Cheap water eyecandy: underwater look when the camera dips below, parallax, caustics if needed; cheap god rays | queued | graphics sonnet's next step (water files are free, water agent on standby) |
 | Experiment: cheap dynamic volumetric clouds, as an optional add-on with an off switch | later | graphics sonnet, after the basic cloud layer is measured |
 | Day/night, clouds, moon and stars, mist, weather setting, street lamps | first pass done (agent's report); lamps untested with roads; interiors and cloud shadows sent to foliage opus | graphics sonnet, on standby |
+| Default real roads in new games (highways and vital state routes only, real profiles), road rendering, CRITIQUE items 1-3 | active | mechanics game-builder (called back 2027-01-01) |
+| Default starting area: highway exit, dead end, flattened cleared patch; terrain tools verified on new terrain | active | mechanics game-builder |
+| Player-made lakes (create, remove, save) | active | water world-builder with mechanics |
+| Out-of-place bright green branch texture on forest floor | active | foliage opus |
+| Bridges, elevated roads on foundations, tunnels, no terrain clipping | queued | mechanics, after default roads and start area; world-builder if tunnels need terrain holes |
+| Road tools: slope smoothing, roundabouts, TM:PE-like lane and junction rules | queued | mechanics builds, then UI agent adds the toolbar module |
+| Water flow data for dams and sewage | active | water world-builder |
+| Gentle directional wind shared by foliage, clouds, water | active | foliage opus |
+| Views toolbar of its own: topography, slope, debug paths, wind direction, water flow (later traffic, utilities); each view a registered module | backburner | UI agent, once wind and water-flow data exist |
+| Live items from old bug and feature lists | done: docs/BACKLOG.md (researcher) | give items to the owning agent when it is next on those files |
+| AUDIT.md gaps: autosave, quit prompt, clock saved, run-all tests, export preset | active | sonnet game-builder |
+| AUDIT.md other gaps (start-area camera, lake UI and bridge, stale rows) | queued | relay to owning agents as they report |
 | Active now: foliage (opus) and graphics (sonnet) | active | replaces the "queued" and "sonnet now" notes in the two rows below |
 | Graphical fidelity: day/night cycle, shadows, lights (incl. night), map rendering ("mapping"), eyecandy, all within frame budget | queued | the foliage sonnet, when opus takes foliage over; earlier only if needed and affordable (delegator decides) |
 | Forest, grass, plants, scatter (rocks, logs, driftwood) | active (docs/FOLIAGE.md) | sonnet game-builder now; an opus world-builder takes over when one is free, then sonnet stops |

@@ -5,6 +5,8 @@ extends Node3D
 
 const Library := preload("res://assets/vegetation/library.gd")
 const Scatter := preload("res://world/vegetation/scatter.gd")
+const Meadow := preload("res://world/vegetation/meadow.gd")
+const Canopy := preload("res://world/vegetation/canopy.gd")
 const NEAR_SHADER := preload("res://world/vegetation/tree_near.gdshader")
 const FAR_SHADER := preload("res://world/vegetation/tree_far.gdshader")
 const NEAR_SHADE_SHADER := preload("res://world/vegetation/tree_near_shade.gdshader")
@@ -15,7 +17,7 @@ const CELL_M := 16.0
 const STRIDE := 16
 ## Tier limits in metres at tree_distance 1.
 const NEAR_M := 32.0
-const MID_M := 120.0
+const MID_M := 100.0
 const FAR_M := 2600.0
 ## Beyond this a chunk draws every second tree.
 const THIN_M := 1400.0
@@ -29,6 +31,8 @@ var _bridge: Node
 var _render: RefCounted
 var _camera: Camera3D
 var _scatter: Node3D
+var _meadow: Node3D
+var _canopy: MultiMeshInstance3D
 ## Chunk -> {node, species, cells, count}; cells stays empty until the chunk comes near.
 var _chunks := {}
 var _wanted: Array[Vector2i] = []
@@ -87,6 +91,12 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 	_scatter = Scatter.new()
 	add_child(_scatter)
 	_scatter.setup(bridge, render, camera)
+	_meadow = Meadow.new()
+	add_child(_meadow)
+	_meadow.setup(bridge, camera, _scatter)
+	_canopy = Canopy.new()
+	add_child(_canopy)
+	_canopy.setup(bridge, render, camera)
 	Quality.changed.connect(_apply_quality)
 	_apply_quality()
 
@@ -112,6 +122,8 @@ func _apply_quality() -> void:
 	for ring in _mid:
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_scatter.apply_quality()
+	_meadow.apply_quality()
+	_canopy.set_start(far)
 	_plan_at = Vector3.INF
 	_dirty = true
 
@@ -136,7 +148,6 @@ func _ring(mesh: Mesh, material: Material) -> MultiMeshInstance3D:
 
 
 func _process(_delta: float) -> void:
-	_ablate()
 	var at := _camera.global_position
 	_take_edits()
 	if at.distance_to(_plan_at) > CHUNK_M * 0.25:
@@ -348,32 +359,3 @@ func _set_ring(ring: MultiMeshInstance3D, buffer: PackedFloat32Array) -> void:
 	buffer.resize(multimesh.instance_count * STRIDE)
 	multimesh.buffer = buffer
 	multimesh.visible_instance_count = count
-
-
-func _ablate() -> void:
-	var off := OS.get_environment("VEG_OFF").split(",")
-	if "count" in off and Engine.get_process_frames() % 300 == 0:
-		for list in [_near, _mid, _shade]:
-			var n := 0
-			for ring in list: n += ring.multimesh.visible_instance_count
-			print("COUNT ring ", n)
-		for pair in _scatter._meshes:
-			for k in ["near", "far"]:
-				var m: MultiMesh = pair[k].multimesh
-				print("COUNT ", _scatter._kinds[pair["type"]]["name"], " ", k, " ", m.visible_instance_count, " x ", m.mesh.surface_get_array_index_len(0) / 3, " cast ", pair[k].cast_shadow, " ", pair[k].visible)
-		var c := 0
-		for chunk in _chunks.values(): c += chunk["count"]
-		print("COUNT chunks ", _chunks.size(), " trees ", c)
-	if "small" in off: RenderingServer.directional_shadow_atlas_set_size(2048, true)
-	if "near" in off:
-		for ring in _near: ring.transparency = 0.0; ring.layers = 0
-	if "mid" in off:
-		for ring in _mid: ring.layers = 0
-	if "shade" in off:
-		for ring in _shade: ring.layers = 0
-	if "scatter" in off:
-		_scatter.visible = false
-	for chunk in _chunks.values():
-		if chunk["node"] != null:
-			if "far" in off: chunk["node"].layers = 0
-			if "farshade" in off: chunk["node"].get_child(0).layers = 0

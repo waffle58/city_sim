@@ -7,8 +7,8 @@ Both libraries publish under CC0 1.0. Pages: `https://ambientcg.com/view?id=<ass
 | Layer | Made from | Library |
 |---|---|---|
 | coastal_grass, dry_grass | Grass004 | ambientCG |
-| conifer_floor | Ground023 | ambientCG |
-| mossy_floor | Moss001 | ambientCG |
+| conifer_floor | brown_mud_03 with needles and twigs drawn over it by `tools/assets/forest_floor.py` | Poly Haven, created |
+| mossy_floor | The conifer floor above with moss cushions shaped by Moss001, `forest_floor.py` | ambientCG, created |
 | slash | Ground071, with extra debris added by the script | ambientCG |
 | river_gravel | ganges_river_pebbles | Poly Haven |
 | sand, wet_sand | Ground080 | ambientCG |

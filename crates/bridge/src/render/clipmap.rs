@@ -136,9 +136,7 @@ pub fn build(terrain: &Terrain, built_roads: &Corridors, level: u32, corner: [i3
     normal.convert_from_f32_slice(&slopes);
 
     let mut control = vec![[0; 4]; window.len()];
-    if let Some(ground) = terrain.ground() {
-        ground.paint(&window, &mut control);
-    }
+    terrain.paint(&window, &mut control);
     built_roads.paint(&window, &mut control);
     Level {
         level,

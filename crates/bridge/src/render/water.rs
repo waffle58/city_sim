@@ -30,6 +30,8 @@ pub struct RiverChunk {
 }
 
 pub struct Lake {
+    /// Index of the map lake; `None` for loose water of version 1 maps.
+    pub source: Option<usize>,
     pub mesh: MeshData,
     pub surface_y: f32,
 }
@@ -241,27 +243,23 @@ fn widened(ring: &[[f32; 2]], is_shore: bool) -> Vec<[f32; 2]> {
         .collect()
 }
 
-fn lake(lake: &MapLake) -> Option<Lake> {
+/// A flat sheet of water inside the first ring and outside the others.
+pub fn sheet(rings: &[Vec<[f32; 2]>], surface_y: f32) -> MeshData {
     let mut outline: Vec<[f32; 2]> = Vec::new();
     let mut holes: Vec<u32> = Vec::new();
-    for (i, ring) in lake.rings.iter().enumerate() {
-        if ring.len() < 3 {
-            if i == 0 {
-                return None;
-            }
-            continue;
-        }
+    for (i, ring) in rings.iter().enumerate() {
         if i > 0 {
             holes.push(outline.len() as u32);
         }
-        outline.extend(widened(ring, i == 0));
+        outline.extend(ring);
     }
-    let origin = [outline.first()?[0], lake.surface_y, outline[0][1]];
+    let corner = outline.first().copied().unwrap_or_default();
+    let origin = [corner[0], surface_y, corner[1]];
     let mut triangles: Vec<u32> = Vec::new();
     earcut::Earcut::new().earcut(outline.iter().copied(), &holes, &mut triangles);
     let mut mesh = MeshData::at(origin);
     for p in &outline {
-        mesh.push_position([p[0], lake.surface_y, p[1]]);
+        mesh.push_position([p[0], surface_y, p[1]]);
         mesh.normals.push([0.0, 1.0, 0.0]);
         mesh.uvs.push(*p);
     }
@@ -271,7 +269,21 @@ fn lake(lake: &MapLake) -> Option<Lake> {
         let order = if cross > 0.0 { [0, 1, 2] } else { [0, 2, 1] };
         mesh.indices.extend(order.map(|i: usize| t[i] as i32));
     }
+    mesh
+}
+
+fn lake(source: usize, lake: &MapLake) -> Option<Lake> {
+    if lake.rings.first()?.len() < 3 {
+        return None;
+    }
+    let rings = lake.rings.iter().enumerate();
+    let rings: Vec<_> = rings
+        .filter(|(_, ring)| ring.len() >= 3)
+        .map(|(i, ring)| widened(ring, i == 0))
+        .collect();
+    let mesh = sheet(&rings, lake.surface_y);
     (!mesh.is_empty()).then_some(Lake {
+        source: Some(source),
         mesh,
         surface_y: lake.surface_y,
     })
@@ -280,7 +292,9 @@ fn lake(lake: &MapLake) -> Option<Lake> {
 /// Lake surfaces. Version 1 maps store all inland water as loose triangles,
 /// which are returned in square pieces instead.
 pub fn lakes(map: &MapData) -> Vec<Lake> {
-    let mut out: Vec<Lake> = map.lakes.iter().filter_map(lake).collect();
+    let mut out: Vec<Lake> = (map.lakes.iter().enumerate())
+        .filter_map(|(i, l)| lake(i, l))
+        .collect();
     let mut pieces: BTreeMap<(i32, i32), MeshData> = BTreeMap::new();
     for triangle in map.legacy_water.chunks_exact(3) {
         let key = (
@@ -300,6 +314,7 @@ pub fn lakes(map: &MapData) -> Vec<Lake> {
         }
     }
     out.extend(pieces.into_values().map(|mesh| Lake {
+        source: None,
         surface_y: mesh.origin[1],
         mesh,
     }));

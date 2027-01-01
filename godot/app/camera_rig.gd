@@ -81,7 +81,8 @@ func surface_height(x: float, z: float) -> float:
 	for lake: Dictionary in _lakes.get(Vector2i(floori(x / LAKE_CELL), floori(z / LAKE_CELL)), []):
 		if lake["shore"].has_point(Vector2(x, z)):
 			height = maxf(height, lake["surface_y"])
-	return height
+	var made: float = _bridge.get_lake_surface(x, z)
+	return height if is_nan(made) else maxf(height, made)
 
 
 ## Move at once, without smoothing.

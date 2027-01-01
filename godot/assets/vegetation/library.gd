@@ -59,15 +59,15 @@ const CANOPY_ALBEDO := ROOT + "canopy_albedo.res"
 const CANOPY_NORMAL := ROOT + "canopy_normal.res"
 
 
+## Grass (layer 0) and flower (layer 1) cards, drawn by world/vegetation/meadow.gd.
+const MEADOW_ALBEDO := ROOT + "meadow_albedo.res"
+
 ## Undergrowth and props. Meshes are in metres with the origin on the ground; both levels use UNDERGROWTH_MATERIAL.
 ## Give instances the same custom data as trees, with their height in metres.
 const UNDERGROWTH_MATERIAL := ROOT + "materials/undergrowth.tres"
 const UNDERGROWTH: Array[Dictionary] = [
 	{"name": "sword_fern", "meshes": ["fern_a", "fern_b"], "height_m": 0.55, "radius_m": 0.95, "draw_distance_m": 90.0},
 	{"name": "salal", "meshes": ["salal_a", "salal_b"], "height_m": 0.95, "radius_m": 1.1, "draw_distance_m": 110.0},
-	{"name": "grass_short", "meshes": ["grass_short"], "height_m": 0.38, "radius_m": 0.3, "draw_distance_m": 70.0},
-	{"name": "grass_tall", "meshes": ["grass_tall"], "height_m": 0.76, "radius_m": 0.5, "draw_distance_m": 90.0},
-	{"name": "grass_dry", "meshes": ["grass_dry"], "height_m": 0.7, "radius_m": 0.5, "draw_distance_m": 90.0},
 	{"name": "driftwood", "meshes": ["driftwood"], "height_m": 1.5, "radius_m": 4.0, "draw_distance_m": 350.0},
 	{"name": "fallen_log", "meshes": ["log"], "height_m": 0.7, "radius_m": 4.6, "draw_distance_m": 200.0},
 	{"name": "mossy_boulder", "meshes": ["boulder_a", "boulder_b", "boulder_c"], "height_m": 1.0, "radius_m": 1.0, "draw_distance_m": 250.0},

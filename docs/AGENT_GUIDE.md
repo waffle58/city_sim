@@ -30,6 +30,9 @@ Questions: when an agent asks for information, the delegator passes it to the re
 before token audits. The researcher looks it up, infers the best choice and says why, marking anything unverified.
 If it cannot be answered, the delegator takes it to the user.
 
+Keeping busy: with fewer than 4 agents running (delegator not counted), start a queued task or split a big one,
+if it will not collide over files and is worth its tokens.
+
 Blocks: terrain or water problems too big to fix in passing (found by a critique, or blocking a sonnet or opus
 agent) go back to the delegator, which calls a world-builder back. Agents do not start agents themselves.
 
@@ -38,6 +41,17 @@ its findings go to the delegator, who passes them to the agent owning the files.
 
 The delegator keeps [COVERAGE.md](COVERAGE.md) current, so every aspect is active, queued or planned, and continues
 to the next queued step on its own.
+
+## End protocol
+
+When the user calls the end of a session:
+
+1. The delegator sets a time, documents team, rules, git and state in [HANDOVER.md](HANDOVER.md).
+2. Every running agent finishes only its important current step, leaves the build passing, and writes
+   `docs/handover/<role>.md`: done, not done, next step, files, contracts with other agents, pitfalls, how to check.
+   Detailed but concise, enough that a fresh agent needs no project-wide reread. Then it reports and clocks out.
+3. About 5 minutes after the notice, the delegator stops any agent still running, checks the build, updates
+   HANDOVER.md and COVERAGE.md, and commits.
 
 ## Progress log
 

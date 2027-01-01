@@ -316,7 +316,11 @@ fn run(shared: &Shared) {
                 drop(state);
                 match job {
                     Job::Rivers => drop(world.rivers()),
-                    Job::Lakes => drop(world.lakes()),
+                    Job::Lakes => {
+                        world.lakes();
+                        // Indexes the rivers now, so that no query has to.
+                        world.terrain.ground().map(|ground| ground.flow());
+                    }
                     _ => drop(world.map_roads()),
                 }
                 state = lock(&shared.state);
