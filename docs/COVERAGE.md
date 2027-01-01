@@ -13,61 +13,38 @@ Updated 2027-01-01.
 
 | Aspect | State | Owner / trigger |
 |---|---|---|
-| Terrain, sky | done (agent's tests); open in HANDOVER.md: canopy tier 3 (with foliage); clouds, night sky, dark forest interiors, TAA (graphics step) | foliage opus / graphics sonnet |
-| Editable scatter and ground-cover painter (ARCHITECTURE.md "Editable vegetation and scatter") | queued | foliage opus with mechanics game-builder, after foliage renderer; UI module after |
-| forest_ground over budget (16.3 ms GPU total) | queued | foliage opus |
-| Missing SOURCES.md for road, water, vegetation assets | queued | foliage agents for vegetation; water and road steps for theirs |
-| Sea, lakes, rivers | first pass done; open: cliff foam, sheltered bays, lake reflections, motion check; river gravel tiling and dark wet sand sent to terrain | world-builder 2, on standby |
-| Menus, panels, road type editor, settings | first step done (agent reports tests pass; menu_test failed once, flaky) | game-builder (UI), on standby |
-| CRITIQUE.md items 4-5 (statistics strip, overlay button, tiny grey text) | done (agent's layout_test) | UI agent, on standby |
-| Contour overlay may paint broad stripes on level ground (seen on test world only) | queued | check on real terrain with the overlays step |
-| CRITIQUE.md items 1-3 (rural sidewalks, worn pavement, shoulders and ditches) | queued | road rendering step, after terrain |
-| UI remaining: overlay and settings-page registries, redo, drag-resize cross-section, live road preview, favourites/recent, edge lines, median | queued | UI agent, after critique; redo and new road data with mechanics |
-| Road, select, bulldoze, terrain tools; citizens; save/load | standby, more work later | game-builder (mechanics): called by the user, delegator or UI agent; for fine-tuning, new research, or new tools once terrain allows |
-| No visible tiling (large seamless textures, stochastic sampling, breakup) and an accurate, artifact-free heightmap; hand shaping pushed to the template allowed | active, checked again at the 12-view pass | world-builders; applies to every ground and water surface |
-| CRITIQUE.md water items: flat beach with few foam lines, no gravel bars or islands on rivers and lakes | queued | water world-builder, after terrain lands (terrain items sent to terrain agent) |
-| Forests look flat and dull: normal mapping, light through leaves and light rays, depth at distance | queued, not urgent | graphics sonnet's next step (leaf shaders only once foliage opus is done with them) |
-| Cheap water eyecandy: underwater look when the camera dips below, parallax, caustics if needed; cheap god rays | queued | graphics sonnet's next step (water files are free, water agent on standby) |
-| Experiment: cheap dynamic volumetric clouds, as an optional add-on with an off switch | later | graphics sonnet, after the basic cloud layer is measured |
-| Day/night, clouds, moon and stars, mist, weather setting, street lamps | first pass done (agent's report); lamps untested with roads; interiors and cloud shadows sent to foliage opus | graphics sonnet, on standby |
-| Default real roads in new games (highways and vital state routes only, real profiles), road rendering, CRITIQUE items 1-3 | active | mechanics game-builder (called back 2027-01-01) |
-| Default starting area: highway exit, dead end, flattened cleared patch; terrain tools verified on new terrain | active | mechanics game-builder |
-| Player-made lakes (create, remove, save) | active | water world-builder with mechanics |
-| Out-of-place bright green branch texture on forest floor | active | foliage opus |
-| Bridges, elevated roads on foundations, tunnels, no terrain clipping | queued | mechanics, after default roads and start area; world-builder if tunnels need terrain holes |
-| Road tools: slope smoothing, roundabouts, TM:PE-like lane and junction rules | queued | mechanics builds, then UI agent adds the toolbar module |
-| Water flow data for dams and sewage | active | water world-builder |
-| Gentle directional wind shared by foliage, clouds, water | active | foliage opus |
-| Views toolbar of its own: topography, slope, debug paths, wind direction, water flow (later traffic, utilities); each view a registered module | backburner | UI agent, once wind and water-flow data exist |
-| Live items from old bug and feature lists | done: docs/BACKLOG.md (researcher) | give items to the owning agent when it is next on those files |
-| AUDIT.md gaps: autosave, quit prompt, clock saved, run-all tests, export preset | active | sonnet game-builder |
-| AUDIT.md other gaps (start-area camera, lake UI and bridge, stale rows) | queued | relay to owning agents as they report |
-| Active now: foliage (opus) and graphics (sonnet) | active | replaces the "queued" and "sonnet now" notes in the two rows below |
-| Graphical fidelity: day/night cycle, shadows, lights (incl. night), map rendering ("mapping"), eyecandy, all within frame budget | queued | the foliage sonnet, when opus takes foliage over; earlier only if needed and affordable (delegator decides) |
-| Forest, grass, plants, scatter (rocks, logs, driftwood) | active (docs/FOLIAGE.md) | sonnet game-builder now; an opus world-builder takes over when one is free, then sonnet stops |
-| Road rendering: player roads, map roads, bridges | queued | mechanics game-builder, called when terrain passes (renderer exists, unchecked) |
-| Map data validator (`tools/mapbake/validate.py`) | queued | same game-builder, same step |
-| Terrain edits, roads and bulldozing update ground, trees, water; undo; old saves open | queued | game-builder after forest and water land |
-| Overlays on the new terrain | queued | with the step above |
-| All 12 views: no holes or seams, 60 fps, GPU under 14 ms, no popping | queued | world-builder after forest |
+| Graphics pass 2: CRITIQUE.md 5-8 (clearcuts, forest variety, surf and shore, underwater), High preset (14.9 ms in handover/foliage.md), popping | active | graphics agent |
+| Road bugs (BUGS_2027-01-01.md open items, earthworks review 1, 2, 4, 5) and planning sheet (docs/planning/) | active | mechanics game-builder |
+| Overlay view fixes (BUGS visual check 1-3: flat-ground topography, still-water arrows, shore markers) | active | UI agent |
+| Lake bugs: level depends on click point; undo at low fill (BUGS 5, 6) | queued | water world-builder |
+| Dark-green wedge under a raised road ramp (BUGS visual check 4, not confirmed) | queued | mechanics, after its current step |
+| CRITIQUE.md 1, 3, 4 (elevated road, rural road context, road tint): blend wall dropped, Rural Road preset not done (ROADS.md) | queued | mechanics game-builder |
+| CRITIQUE.md 9 (tiny grey text, statistics and overlay controls; check against handover/ui.md) | queued | UI agent |
+| Canopy light: player-built junction and undo, dapples in movement and low sun, Low and High timing, TAA on High, cloud shadows | queued | graphics or foliage agent, after pass 2 |
+| Ground clutter or sparsity close up; water as underground barrier, pooling in unconnected low ground (CRITIQUE.md user notes) | queued | world-builder (foliage, water) |
+| Water follow-ups: surf motion, draining and large lakes unchecked in game; underwater view needs the camera tool; benchmark after last shader change | queued | water world-builder; camera tool |
+| Editable scatter and ground-cover painter (proposal in handover/foliage.md) | queued | foliage opus with mechanics, after foliage renderer; UI module after |
+| Missing SOURCES.md for road, water, vegetation assets | queued | owning agents |
+| Road tools: slope smoothing, roundabouts, TM:PE-like lane and junction rules | queued | mechanics builds, then UI agent adds the module |
+| Redo for road and terrain edits | queued | mechanics, after road bugs |
+| UI: drag-resize cross-section, live road preview, favourites/recent, settings-page registry, edge lines, median, debug paths, close X | queued | UI agent |
+| Terrain edits, roads, bulldozing update ground, trees, water; old saves open; overlays on new terrain | queued | game-builder, after editable scatter |
+| Run-all tests on a quiet tree (tool_cost_test, layout_test failures noted), then export templates and export | queued | sonnet game-builder, after running agents finish |
+| All 12 views: no holes or seams, 60 fps, GPU under 14 ms, no popping, no visible tiling | queued | world-builder, after pass 2 |
 | Code review, one pass | queued | after the 12-view check |
-| BUGS.md and PLANNED_FEATURES.md predate the overhaul: drop stale items, keep live ones | queued | researcher after UI and mechanics report |
-| Agent token audit (docs/EFFICIENCY.md) | active, then repeated | researcher (haiku) after each batch of agent reports |
-| Light through the canopy (user, 2027-01-01). Priority: ground, bark and forest interior lit as if through a tree (dappled sun, leaf transmission, scattered bounce). Lesser: god rays leaking through branches. Branches are mostly flat planes, so faking is fine | queued | next foliage or graphics world-builder, once the running foliage and water steps report; same budget |
-| Camera (photo) tool with a graphics mode for realism that would be unplayable in game: darker nights and similar | queued | graphics agent (look) with UI agent (tool and panel), cooperatively; after canopy light |
-| Water follow-ups: settings toggle for `Quality.god_rays`; underwater view unreachable (camera stays 3 m above water), wants the camera tool; surf motion unchecked | queued | UI agent after its current step; camera tool |
-| Bug (user, 2027-01-01): contour and topography overlays react to grass and trees; should follow terrain only | active | UI agent |
-| Bug (user, 2027-01-01): grass and plants stick out of roads | active | graphics agent |
-| Roads (user, 2027-01-01): road creation must prevent terrain clipping; no clipping on default roads; highways and default spawned roads connect to the map edge; if the area lacks large infrastructure, one or two fake but realistic highways are allowed | queued | game-builder (mechanics), sonnet medium, when the road look step reports |
-| Planning map (user): drawable topo sheet in docs/planning/ for agreeing roads and start area; marks read back to game x/z | active | sonnet low |
-| Road bugs from docs/BUGS_2027-01-01.md (ground road under a raised road splits the deck; grade view ignores decks) | queued | game-builder (mechanics), after the clipping step |
-| Redo for road edits; terrain redo | queued | game-builder (mechanics), next step after road rendering |
-| Vehicles, civilians, routing (research/vehicles_and_civs.md): own parametric vehicle generator (Kenney only as placeholder); civilians Microsoft Rocketbox (MIT) with vertex animation; own lane graph with IDM and MOBIL | later | traffic step in roadmap.md; unverified: Rocketbox in Godot, fake names vs trademarks |
-| Buildings (research/buildings.md): own Rust generator, presets stored like RoadProfile, CC0 textures, HABS/HAER for real buildings; straight-skeleton crate and bpypolyskel are GPL | later | zoning and buildings steps in roadmap.md |
-| Reference research | later | researcher, only when an agent needs an answer |
+| BUGS.md and PLANNED_FEATURES.md stale items (live ones are in BACKLOG.md) | queued | researcher |
+| Usage and token audit (EFFICIENCY.md) | queued | haiku: after agent reports, past 20 minutes, or on a 6th agent |
+| Camera (photo) tool with a realism graphics mode | queued | graphics and UI agents together |
+| Volumetric clouds experiment, optional with off switch | later | graphics sonnet |
+| Vehicles, civilians, routing (research/vehicles_and_civs.md); unverified: Rocketbox in Godot, fake names vs trademarks | later | traffic step in roadmap.md |
+| Buildings (research/buildings.md); straight-skeleton crate and bpypolyskel are GPL | later | zoning and buildings steps in roadmap.md |
 
 ## After the overhaul (roadmap.md, in order)
 
 Connected map roads; intersections (sidewalk joints, markings); road types as ordered strips; zoning and lots;
 buildings; vehicles and traffic; services and economy. Then: weather and seasons, night lighting, dynamic water,
 forest brush and props, tunnels and interchanges, more maps, exported builds.
+| Forest critique (user, 2027-01-01): default sky mostly sunny with scattered cloud; canopy light on roads and nearby objects; realistic bark brightness; cheap tree-to-ground blend; close-up quality within budget, effort where players look (edges, forest roads) | active | graphics agent |
+| Underpasses (user, 2027-01-01): refused unless an arched tunnel is possible; for a bridged upper road, build the lower road first. Revisit when tunnels (terrain holes) exist | active (refusal); tunnels later | game-builder (mechanics) |
+| Tunnels and arched underpasses (user, 2027-01-01): fake it, no voxels. Cut a hole in the terrain surface (mask discarded by the terrain shader; picking, vegetation and far LOD respect it), with a lined interior and portals so the underworld is never visible. Then underpasses are allowed instead of refused | queued | world-builder (hole) with game-builder (tunnel mesh, placement), after graphics pass 2 and road limits |
+| UI redesign (user, 2027-01-01): slim vertical toolbar on the left, Cities: Skylines 2 inspiration, liquid-glass-inspired panels, less harsh and smaller; most things on the toolbar; remove the big population counter, small box for demand, money, population change | queued | UI agent, as soon as the camera tool step reports; research in research/ui_inspiration.md |

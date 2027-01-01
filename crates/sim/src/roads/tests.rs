@@ -1154,3 +1154,38 @@ fn raised_roads_pass_over_and_keep_their_slope_when_cut() {
     assert!(matches!(heights[0], ElevationMode::Fixed { a, b } if a == 0.0 && (b - 2.5).abs() < 0.01));
     assert!(matches!(heights[1], ElevationMode::Fixed { a, b } if b == 10.0 && (a - 2.5).abs() < 0.01));
 }
+
+#[test]
+fn ground_road_preview_ignores_a_raised_deck() {
+    let terrain = Terrain::flat(64, 64, 1.0, 0);
+    let mut r = Roads::default();
+    let (a, b) = (r.add_node([10.0, 30.0]), r.add_node([50.0, 30.0]));
+    r.add_segment_auto(a, b, 0, None, ElevationMode::Fixed { a: 6.0, b: 6.0 })
+        .unwrap();
+    let c = r.add_node([30.0, 10.0]);
+    let under =
+        r.preview_crossings_over(c, [30.0, 50.0], None, ElevationMode::Follow, &terrain);
+    assert!(under.is_empty(), "{under:?}");
+    assert_eq!(r.preview_segment_intersections(c, [30.0, 50.0], None).len(), 1);
+}
+
+#[test]
+fn a_deep_cut_banks_back_without_a_wall() {
+    let mut terrain = Terrain::flat(160, 160, 4.0, (50.0 / crate::HEIGHT_UNIT) as u16);
+    terrain.origin = [-320.0, -320.0];
+    let mut roads = Roads::default();
+    roads.profiles = RoadProfile::default_profiles();
+    let a = roads.add_node([-100.0, 0.0]);
+    let b = roads.add_node([100.0, 0.0]);
+    let floor = ElevationMode::Fixed { a: 5.0, b: 5.0 };
+    roads
+        .add_segment_auto_over(a, b, 0, None, floor, Some(&terrain))
+        .unwrap();
+    RoadGrader::default().sync(&roads, &mut terrain);
+    let mut previous = terrain.height_at(0.0, 0.0);
+    for i in 1..=30 {
+        let height = terrain.height_at(0.0, i as f32 * 4.0);
+        assert!(height - previous < 3.5, "wall at {} m: {previous} to {height}", i * 4);
+        previous = height;
+    }
+}

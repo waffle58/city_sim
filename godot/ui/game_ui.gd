@@ -180,11 +180,15 @@ func _build_registered() -> void:
 	for id: String in UiRegistry.sorted(UiRegistry.tools):
 		var info: Dictionary = UiRegistry.tools[id]
 		var button := Kit.icon_button(info["icon"], info.get("tooltip", info["title"]), 52)
-		button.toggle_mode = true
 		Kit.caption_button(button, info["title"].get_slice(" ", 0))
-		button.pressed.connect(func() -> void:
-			tools.use(id)
-			_on_tool_changed(id))
+		# An entry with an action runs it instead of selecting a tool.
+		if info.has("action"):
+			button.pressed.connect(info["action"].bind(main))
+		else:
+			button.toggle_mode = true
+			button.pressed.connect(func() -> void:
+				tools.use(id)
+				_on_tool_changed(id))
 		_toolbar.add_child(button)
 		_tool_buttons[id] = button
 		if info.has("options_panel"):

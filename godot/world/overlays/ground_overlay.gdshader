@@ -122,10 +122,13 @@ void fragment() {
 	vec3 tint = mix(vec3(0.02, 0.22, 0.06), vec3(0.64, 0.48, 0.12), smoothstep(0.0, 150.0, height));
 	tint = mix(tint, vec3(0.26, 0.09, 0.04), smoothstep(150.0, 400.0, height));
 	tint = mix(tint, vec3(0.90), smoothstep(400.0, 800.0, height));
-	result = over(result, tint, 0.65 * topography_strength * step(0.0, height) * ground.w);
+	result = over(result, tint, 0.65 * topography_strength * step(-0.1, height) * ground.w);
 	float minor = lines(height, contour_step, 1.2) * 0.45;
 	float major = lines(height, contour_step * 5.0, 2.2) * 0.9;
-	result = over(result, contour_color, max(minor, major) * max(contour_strength, topography_lines) * ground.w);
+	// Flat ground lying on a contour level would fill with stripes.
+	vec3 normal = terrain_normal(ground.xz);
+	float sloped = smoothstep(0.001, 0.004, length(normal.xz));
+	result = over(result, contour_color, max(minor, major) * sloped * max(contour_strength, topography_lines) * ground.w);
 
 	vec2 offset = world.xz - grid_origin;
 	float c = cos(grid_angle);

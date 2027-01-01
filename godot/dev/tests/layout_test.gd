@@ -31,6 +31,7 @@ func run() -> void:
 		await _check_editor(label)
 		if size.y == 720:
 			await _check_views()
+			await _check_photo()
 		await _check_overlays(label)
 		main.ui.pause_menu.open()
 		main.ui.pause_menu._show_settings(true)
@@ -58,6 +59,39 @@ func run() -> void:
 		await seconds(0.3)
 		await shot("roads_" + view)
 	TestWorlds.remove(Session.save_path)
+
+
+## The photo camera: by mouse, saves a picture, puts everything back.
+func _check_photo() -> void:
+	var camera: Camera3D = main.camera
+	var environment := camera.get_world_3d().environment
+	var before := [camera.global_transform, camera.fov, Quality.weather, main.fixed_hour,
+		environment.tonemap_exposure, environment.fog_density, main.bridge.is_paused()]
+	await click(center_of(main.ui._tool_buttons["photo"]))
+	await frames(4)
+	var mode: CanvasLayer = main.get_node_or_null("PhotoMode")
+	check(mode != null and not main.ui.visible, "photo camera hides the interface")
+	var window := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	check(window.encloses(mode._panel.get_global_rect()), "photo panel fits")
+	var start := camera.global_position
+	await drag(Vector2(300, 300), Vector2(360, 330), MOUSE_BUTTON_LEFT)
+	await drag(Vector2(300, 300), Vector2(340, 360), MOUSE_BUTTON_RIGHT)
+	check(not camera.global_position.is_equal_approx(start), "photo camera moves by mouse")
+	mode.hour = 23.0
+	mode.darkness = 1.0
+	mode.haze = 3.0
+	mode.apply_look()
+	await seconds(0.3)
+	await shot("photo_night")
+	await click(center_of(mode._save))
+	await seconds(0.3)
+	check(FileAccess.file_exists(mode.last_saved), "photo is saved")
+	DirAccess.remove_absolute(mode.last_saved)
+	await click(center_of(mode._close))
+	await frames(4)
+	var after := [camera.global_transform, camera.fov, Quality.weather, main.fixed_hour,
+		environment.tonemap_exposure, environment.fog_density, main.bridge.is_paused()]
+	check(main.ui.visible and str(after) == str(before), "leaving photo camera restores: %s / %s" % [before, after])
 
 
 ## Each map view alone, over the built roads.

@@ -7,6 +7,8 @@ const SHADER := preload("res://world/overlays/ground_overlay.gdshader")
 
 var _material := ShaderMaterial.new()
 var _active := {}
+## Height tinted as 0 m on a map without a sea.
+const DRY_DATUM := 500.0
 
 
 func _init() -> void:
@@ -29,7 +31,8 @@ func show_contours(on: bool, step_m: float = 5.0) -> void:
 
 
 func show_topography(on: bool, sea_level: float) -> void:
-	_material.set_shader_parameter("base_height", sea_level)
+	_material.set_shader_parameter("base_height",
+			sea_level if on and sea_level >= 0.0 else DRY_DATUM)
 	_set_aid("topography_strength", 1.0 if on else 0.0)
 	_set_aid("topography_lines", 1.0 if on else 0.0)
 

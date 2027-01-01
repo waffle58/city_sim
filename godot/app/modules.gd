@@ -6,6 +6,7 @@ const RoadOptions := preload("res://ui/road_options.gd")
 const RoadTypeEditor := preload("res://ui/road_type_editor.gd")
 const LakeOptions := preload("res://ui/lake_options.gd")
 const TerrainOptions := preload("res://ui/terrain_options.gd")
+const PhotoMode := preload("res://ui/photo/photo_mode.gd")
 ## Map views; each registers its own overlay.
 const VIEWS: Array[Script] = [
 	preload("res://ui/views/topography_view.gd"),
@@ -29,6 +30,8 @@ static func register() -> void:
 	UiRegistry.add_tool("bulldoze", {"icon": "bulldoze", "title": "Bulldoze", "tooltip": "Bulldoze  (B)", "order": 90})
 	UiRegistry.add_stat("population", {"icon": "people", "title": "Population", "order": 0,
 		"value": func(city: Node) -> String: return str(city.bridge.get_civ_count())})
+
+	PhotoMode.register()
 
 	for view: Script in VIEWS:
 		view.register()

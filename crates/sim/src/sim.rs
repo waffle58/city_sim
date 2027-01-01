@@ -876,6 +876,15 @@ impl Sim {
         curve: Option<crate::roads::CurveType>,
         heights: [f32; 2],
     ) -> Result<Vec<u32>, String> {
+        let position = |id| self.roads.nodes.iter().find(|n| n.id == id).map(|n| n.pos);
+        // The road graph reports unknown node ids itself.
+        if let (Some(from), Some(to)) = (position(a), position(b)) {
+            if let Some(reason) =
+                self.road_refusal(from, to, profile_id, curve.as_ref(), Some(heights))
+            {
+                return Err(reason);
+            }
+        }
         let elevation = crate::roads::ElevationMode::Fixed {
             a: heights[0],
             b: heights[1],
@@ -886,6 +895,36 @@ impl Sim {
             .add_segment_auto_over(a, b, profile_id, curve, elevation, terrain)?;
         self.sync_roads_terrain();
         Ok(ids)
+    }
+
+    /// Why the player may not build this road, if they may not. `heights` is
+    /// `None` for a road that follows the ground. Default and map roads are
+    /// not drawn by the player and skip this.
+    pub fn road_refusal(
+        &self,
+        from: [f32; 2],
+        to: [f32; 2],
+        profile_id: u32,
+        curve: Option<&crate::roads::CurveType>,
+        heights: Option<[f32; 2]>,
+    ) -> Option<String> {
+        let profile = self.roads.get_profile(profile_id)?;
+        if let Some(heights) = heights {
+            if !heights.iter().all(|height| height.is_finite()) {
+                return Some("The road has no valid height".into());
+            }
+            let length = crate::roads::path_length(from, to, curve);
+            if (heights[1] - heights[0]).abs() > (profile.max_grade() + 0.002) * length {
+                return Some(format!(
+                    "Too steep for {}: {:.0} % at most",
+                    profile.name,
+                    profile.max_grade() * 100.0
+                ));
+            }
+        }
+        self.roads
+            .undercuts(from, to, profile, curve, heights, &self.terrain)
+            .then(|| "Cannot pass under a road: build the lower road first, then bridge over it".into())
     }
 
     pub fn add_road_segment_curved_auto(
@@ -1363,6 +1402,38 @@ pub struct PopStats {
     pub aptitude_min: f32,
     pub aptitude_max: f32,
     pub aptitude_mode: f32,
+}
+
+#[cfg(test)]
+mod road_grade_limit_tests {
+    use super::*;
+
+    #[test]
+    fn underpasses_are_refused_but_bridging_over_works() {
+        let mut sim = Sim::new(1);
+        let nodes = [[-100.0, 0.0], [100.0, 0.0], [0.0, -100.0], [0.0, 100.0]]
+            .map(|p| sim.add_road_node(p));
+        let ground = sim.terrain.height_at(0.0, 0.0);
+        sim.add_road_segment_auto(nodes[0], nodes[1], 0).unwrap();
+        let low = [ground - 8.0; 2];
+        let reason = sim.add_elevated_road(nodes[2], nodes[3], 0, None, low).unwrap_err();
+        assert!(reason.contains("lower road first"), "{reason}");
+        let high = [ground + 8.0; 2];
+        sim.add_elevated_road(nodes[2], nodes[3], 0, None, high).unwrap();
+    }
+
+    #[test]
+    fn steep_raised_roads_are_refused_by_type() {
+        let mut sim = Sim::new(1);
+        let (a, b) = (sim.add_road_node([0.0, 0.0]), sim.add_road_node([100.0, 0.0]));
+        let highway = sim.roads.profiles.iter().find(|p| p.name == "Highway").unwrap().id;
+        let reason = sim.add_elevated_road(a, b, highway, None, [0.0, 12.0]).unwrap_err();
+        assert!(reason.contains("Highway"), "{reason}");
+        assert!(sim.add_elevated_road(a, b, 0, None, [0.0, f32::NAN]).is_err());
+        let ground = sim.terrain.height_at(0.0, 0.0);
+        let climb = [ground + 10.0, ground + 22.0];
+        sim.add_elevated_road(a, b, 0, None, climb).unwrap();
+    }
 }
 
 #[cfg(test)]

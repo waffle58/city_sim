@@ -84,6 +84,15 @@ impl CityBridge {
             .collect()
     }
 
+    /// Deck height `distance` metres along a road.
+    #[func]
+    fn get_road_height_at(&self, seg_id: i32, distance: f32) -> f32 {
+        self.sim.as_ref().filter(|_| seg_id >= 0).map_or(0.0, |sim| {
+            sim.roads
+                .height_at_distance(seg_id as u32, distance, &sim.terrain)
+        })
+    }
+
     /// Curve kinds as in `preview_road_intersections` (0, 1, 2).
     #[func]
     fn add_elevated_road(
@@ -107,9 +116,34 @@ impl CityBridge {
                 out.set("count", ids.len() as i32);
                 out.set("last_id", *ids.last().unwrap_or(&0) as i32);
             }
-            Err(e) => godot_warn!("add_elevated_road failed: {}", e),
+            Err(e) => {
+                godot_warn!("add_elevated_road failed: {}", e);
+                out.set("reason", e.as_str());
+            }
         }
         out
+    }
+
+    /// Why the player may not build this road, or "". Curve kinds as in
+    /// `preview_road_intersections`; `heights` only counts for a raised road.
+    #[func]
+    fn get_road_refusal(
+        &self,
+        from: Vector2,
+        to: Vector2,
+        profile_id: i32,
+        curve_kind: i32,
+        ctrl_a: Vector2,
+        ctrl_b: Vector2,
+        raised: bool,
+        heights: Vector2,
+    ) -> GString {
+        let reason = self.sim.as_ref().zip(u32::try_from(profile_id).ok()).and_then(|(sim, id)| {
+            let curve = tool_curve(curve_kind, ctrl_a, ctrl_b);
+            let heights = raised.then_some([heights.x, heights.y]);
+            sim.road_refusal([from.x, from.y], [to.x, to.y], id, curve.as_ref(), heights)
+        });
+        GString::from(reason.unwrap_or_default().as_str())
     }
 
     /// Fixed-height road centrelines with their half widths, for the piers and
@@ -120,14 +154,14 @@ impl CityBridge {
         let Some(sim) = &self.sim else {
             return out;
         };
-        let bridges: Vec<&[f32; 3]> = sim
+        let bridges: Vec<&[[f32; 3]]> = sim
             .terrain
             .map()
             .map(|map| {
                 map.roads
                     .iter()
                     .filter(|r| r.is_bridge)
-                    .flat_map(|r| r.points.iter())
+                    .map(|r| r.points.as_slice())
                     .collect()
             })
             .unwrap_or_default();
@@ -138,11 +172,11 @@ impl CityBridge {
             let Some(profile) = sim.roads.get_profile(segment.profile_id) else {
                 continue;
             };
-            let middle = sim.roads.centerline_at(segment.id, segment.length * 0.5).0;
-            if bridges
-                .iter()
-                .any(|p| (p[0] - middle[0]).hypot(p[2] - middle[1]) < 12.0)
-            {
+            // The whole segment must follow the bridge: one crossing it keeps its piers.
+            if [0.1, 0.5, 0.9].iter().all(|f| {
+                let at = sim.roads.centerline_at(segment.id, segment.length * f).0;
+                bridges.iter().any(|line| near_line(line, at, 12.0))
+            }) {
                 continue;
             }
             let count = (segment.length / 4.0).ceil().max(1.0) as usize;
@@ -206,9 +240,13 @@ impl CityBridge {
             }
             _ => None,
         };
-        let points =
-            sim.roads
-                .preview_segment_intersections(start_node as u32, [end_x, end_y], curve);
+        let points = sim.roads.preview_crossings_over(
+            start_node as u32,
+            [end_x, end_y],
+            curve,
+            sim::ElevationMode::Follow,
+            &sim.terrain,
+        );
         let converted: Vec<Vector2> = points.iter().map(|p| Vector2::new(p[0], p[1])).collect();
         PackedVector2Array::from(converted.as_slice())
     }
@@ -1141,4 +1179,14 @@ fn tool_curve(kind: i32, a: Vector2, b: Vector2) -> Option<CurveType> {
         2 => Some(CurveType::QuadraticBezier { ctrl: [a.x, a.y] }),
         _ => None,
     }
+}
+
+/// Whether a plan-view point lies within `reach` of a 3D polyline.
+fn near_line(line: &[[f32; 3]], at: [f32; 2], reach: f32) -> bool {
+    line.windows(2).any(|w| {
+        let (dx, dz) = (w[1][0] - w[0][0], w[1][2] - w[0][2]);
+        let t = ((at[0] - w[0][0]) * dx + (at[1] - w[0][2]) * dz) / (dx * dx + dz * dz).max(1e-6);
+        let t = t.clamp(0.0, 1.0);
+        (w[0][0] + dx * t - at[0]).hypot(w[0][2] + dz * t - at[1]) < reach
+    })
 }

@@ -4,7 +4,7 @@ extends Node3D
 ## drop is deep or wet. Nothing here changes the terrain.
 
 const BANK_LIMIT := 6.0
-const MIN_RISE := 0.4
+const MIN_RISE := 0.2
 const DECK_DEPTH := 1.0
 const PARAPET := Vector2(0.35, 1.0)
 const BANK_SLOPE := 1.2
@@ -92,7 +92,11 @@ func _ground(at: Vector3) -> float:
 
 func _build_span(points: PackedVector3Array, half: float, concrete: SurfaceTool, earth: SurfaceTool, used: Array) -> void:
 	var along := 0.0
-	var next := SUPPORT_SPACING * 0.5
+	var length := 0.0
+	for index in points.size() - 1:
+		length += Vector2(points[index].x, points[index].z).distance_to(Vector2(points[index + 1].x, points[index + 1].z))
+	# Short spans still get a support.
+	var next := minf(SUPPORT_SPACING, length) * 0.5
 	for index in points.size() - 1:
 		var a := points[index]
 		var b := points[index + 1]
@@ -101,8 +105,12 @@ func _build_span(points: PackedVector3Array, half: float, concrete: SurfaceTool,
 		var right := flat.normalized().cross(Vector3.UP)
 		var middle := a.lerp(b, 0.5)
 		var rise := middle.y - _ground(middle)
+		# One edge can hang over a dip while the centre rests on the ground.
+		var gap := rise
+		for side: float in [-1.0, 1.0]:
+			gap = maxf(gap, middle.y - _ground(middle + right * side * half))
 		var wet: bool = not _bridge.get_water_flow(middle.x, middle.z).is_empty()
-		if rise < MIN_RISE and not wet:
+		if gap < MIN_RISE and not wet:
 			continue
 		var bank := rise <= BANK_LIMIT and not wet
 		var down := Vector3(0, -0.12, 0)

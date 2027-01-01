@@ -17,3 +17,13 @@ Done later 2027-01-01: "Sun shafts" toggle (Quality.god_rays) in settings; road 
 (views/road_grade_view.gd, water_depth_view.gd), from the terrain heightmap. Road grade is drawn once on
 toggle (roads built while it is on need a re-toggle) and reads bridges and tunnels as ground grade.
 Water depth dots are not yet seen over water (the test world is dry). layout_test passed, no flaky clicks.
+
+Photo camera (toolbar "Photo"): ui/photo/photo_mode.gd, tools/free_camera.gd; toolbar entries may now have an
+"action" instead of a tool. Changes only camera, Environment, `main.fixed_hour` and `Quality.weather` (unsaved);
+all restored on leaving. Covered by layout_test (`_check_photo`). Pictures go to user://screenshots.
+Underwater view not yet seen (test world is dry). Active map views stay visible in photo mode.
+Wanted from graphics (photo mode does not touch their files):
+* Darker nights only lowers ambient and exposure, so moon and lamps dim with it: a sky.gd night factor for
+  moonlight and night sky, separate from street lamps, would give true dark nights.
+* It reads `sky._to_sun`: please keep it or give a `night_amount()` method.
+* Optional: cloud cover and wind values settable apart from the three weather presets.

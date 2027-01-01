@@ -8,14 +8,19 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 
-use super::{ElevationMode, RoadSegment, Roads};
+use super::{
+    path_length, path_points, CurveType, ElevationMode, RoadProfile, RoadSegment, Roads,
+    GRADE_SEPARATION_M,
+};
 use crate::terrain::Terrain;
 
 /// Gap between the finished road bed and the road's design height.
 const ROAD_BED_CLEARANCE: f32 = 0.05;
 /// Rise over run of cut and fill banks (1:1.5).
 const BANK_SLOPE: f32 = 1.0 / 1.5;
-const MAX_BANK_WIDTH: f32 = 32.0;
+/// Wide enough for a 64 m deep cut; banks are only as wide as the relief needs.
+const MAX_BANK_WIDTH: f32 = 96.0;
+const BANK_SEARCH_STEP: f32 = 8.0;
 const STATION_SPACING: f32 = 2.0;
 
 /// Road bed level proposed for one terrain vertex.
@@ -112,7 +117,9 @@ fn dip_under_sags(stations: &mut [([f32; 2], f32)]) {
     let heights: Vec<f32> = stations.iter().map(|station| station.1).collect();
     let last = heights.len() - 1;
     for (i, station) in stations.iter_mut().enumerate() {
-        let around = heights[i.saturating_sub(2)] + heights[(i + 2).min(last)];
+        // Symmetric reach, so a plain slope never reads as a sag at its ends.
+        let reach = i.min(last - i).min(2);
+        let around = heights[i - reach] + heights[i + reach];
         station.1 -= (around * 0.5 - heights[i]).max(0.0);
     }
 }
@@ -242,6 +249,90 @@ impl Roads {
     }
 }
 
+/// Ground a road may lose under a higher neighbour before it counts as undercut.
+const UNDERCUT_TOLERANCE: f32 = 1.0;
+
+/// Distance from `at` to a sampled line, and how far along it (0 to 1) that is.
+fn nearest(line: &[[f32; 2]], at: [f32; 2]) -> (f32, f32) {
+    let mut best = (f32::INFINITY, 0.0);
+    for (i, pair) in line.windows(2).enumerate() {
+        let chord = [pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]];
+        let offset = [at[0] - pair[0][0], at[1] - pair[0][1]];
+        let squared = (chord[0] * chord[0] + chord[1] * chord[1]).max(1e-10);
+        let t = ((offset[0] * chord[0] + offset[1] * chord[1]) / squared).clamp(0.0, 1.0);
+        let distance = (offset[0] - chord[0] * t).hypot(offset[1] - chord[1] * t);
+        if distance < best.0 {
+            best = (distance, (i as f32 + t) / (line.len() - 1) as f32);
+        }
+    }
+    best
+}
+
+impl Roads {
+    /// Whether a new road and an unjoined one would pass one under the other
+    /// with the lower one's cutting removing the ground beneath the upper.
+    /// `heights` is `None` for a new road that follows the ground; building a
+    /// bridge over an existing road is never an undercut.
+    pub(crate) fn undercuts(
+        &self,
+        from: [f32; 2],
+        to: [f32; 2],
+        profile: &RoadProfile,
+        curve: Option<&CurveType>,
+        heights: Option<[f32; 2]>,
+        terrain: &Terrain,
+    ) -> bool {
+        let steps = (path_length(from, to, curve) / STATION_SPACING).ceil().clamp(1.0, 2000.0);
+        let line = path_points(from, to, curve, steps as usize);
+        let half = |profile: &RoadProfile| {
+            profile.cross_section_on(0).sidewalk_outer.max(
+                -profile.cross_section_on(1).sidewalk_outer,
+            )
+        };
+        let shoulder = terrain.cell_size * std::f32::consts::SQRT_2;
+        let new_height = |along: f32, at: [f32; 2]| match heights {
+            Some([a, b]) => a + (b - a) * along,
+            None => terrain.natural_height_at(at[0], at[1]),
+        };
+        // A ceiling `gap` metres to the side of a road at `low` clears `high`.
+        let removes = |low: f32, high: f32, gap: f32, edge: f32| {
+            let outside = (gap - edge - shoulder).max(0.0);
+            high - (low - ROAD_BED_CLEARANCE + outside * BANK_SLOPE) > UNDERCUT_TOLERANCE
+        };
+
+        self.segments.iter().any(|segment| {
+            let cuts = matches!(segment.elevation, ElevationMode::Fixed { .. });
+            // Only a fixed road cuts under others; a ground road can lose ground.
+            if heights.is_none() && !cuts {
+                return false;
+            }
+            let Some(other) = self.get_profile(segment.profile_id) else {
+                return false;
+            };
+            let count = (segment.length / STATION_SPACING).ceil().max(1.0) as usize;
+            let mut undercut = false;
+            for i in 0..=count {
+                let distance = segment.length * i as f32 / count as f32;
+                let at = self.centerline_at(segment.id, distance).0;
+                let (gap, along) = nearest(&line, at);
+                let theirs = self.height_at_distance(segment.id, distance, terrain);
+                let mine = new_height(along, line[(along * steps).round() as usize]);
+                // Roads that meet at a shared level are joined, not crossed.
+                if gap < STATION_SPACING && (mine - theirs).abs() < GRADE_SEPARATION_M {
+                    return false;
+                }
+                // The new road cuts under a ground road, or lies under a cut one.
+                undercut |= heights.is_some()
+                    && !cuts
+                    && removes(mine, theirs, gap, half(profile));
+                // An existing cutting removes the ground a new ground road needs.
+                undercut |= heights.is_none() && cuts && removes(theirs, mine, gap, half(other));
+            }
+            undercut
+        })
+    }
+}
+
 impl Design {
     /// Widest distance from the centreline that the earthworks can read.
     fn max_reach(&self, terrain: &Terrain) -> f32 {
@@ -310,7 +401,7 @@ impl Design {
             }
 
             // Size the search to the tallest bank this stretch can need.
-            let probe = core + MAX_BANK_WIDTH * 0.5;
+            let probe = core + 16.0;
             let inverse = length_squared.sqrt().recip();
             let normal = [-chord[1] * inverse, chord[0] * inverse];
             let relief = [-probe, -core, 0.0, core, probe]
@@ -321,7 +412,19 @@ impl Design {
                     (ground - h0).abs()
                 })
                 .fold(0.0, f32::max);
-            let reach = core + (relief / BANK_SLOPE + 2.0 * terrain.cell_size).min(MAX_BANK_WIDTH);
+            let mut bank = (relief / BANK_SLOPE + 2.0 * terrain.cell_size).min(MAX_BANK_WIDTH);
+            // Ground that keeps rising beyond the probes would end in a wall.
+            while bank < MAX_BANK_WIDTH
+                && [-1.0, 1.0].iter().any(|side| {
+                    let offset = side * (core + bank);
+                    let ground = terrain
+                        .natural_height_at(p0[0] + normal[0] * offset, p0[1] + normal[1] * offset);
+                    (ground - h0).abs() > bank * BANK_SLOPE
+                })
+            {
+                bank = (bank + BANK_SEARCH_STEP).min(MAX_BANK_WIDTH);
+            }
+            let reach = core + bank;
 
             let min_x = cell(p0[0].min(p1[0]) - reach, terrain.origin[0], terrain.cols);
             let max_x = cell(p0[0].max(p1[0]) + reach, terrain.origin[0], terrain.cols);

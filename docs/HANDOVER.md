@@ -4,7 +4,7 @@
 1. Start a session with `/model sonnet` and `/effort low`: the main session is the **delegator**.
 2. Read this file, then [COVERAGE.md](COVERAGE.md) (state of every aspect) and the notes in `docs/handover/` //Also skim other files like critique md and roads md to aid in delegation
    for the role you are about to fill. Read nothing else unless the step needs it.
-3. First check: `tools/dev.sh build`, then the run-all tests if listed as done under "Agent end states".
+3. First check: `tools/dev.sh build`, then the run-all tests (see "Last recorded test results").
    Agents from this session cannot be resumed in a new one: use fresh agents pointed at their role notes.
 
 ## Team (definitions in `.claude/agents/`)
@@ -14,10 +14,15 @@
 | World (1-2) | world-builder | opus / high | terrain, water, sky, vegetation shaders, Rust geometry |
 | UI (1) | game-builder | sonnet / medium | `godot/ui`, `godot/app` |
 | Mechanics/roads (1) | game-builder | sonnet / medium | `godot/tools`, `crates/sim`, `crates/bridge/src/api` |
-| Research, audits, critique | researcher | sonnet / low or medium | docs only |
+| Research, critique | researcher | sonnet / low or medium | docs only |
+| Token and usage audits | researcher | haiku | docs only |
 
 ## Standing rules from the user
-* With fewer than 4 agents running (delegator not counted), start queued work or split a big task, if worth the tokens.
+* Agents (delegator not counted): 4 is ideal, 5 the max; a 6th triggers an audit (normal or abnormal).
+  With 3 or fewer, try to reach 4 by starting queued work or splitting a big task.
+* Agents check in and out: `tools/roster.sh in <name> "<task>"`, `out <name>`, `list` gives the active count.
+* Token and usage audits go to haiku, including when an agent passes 20 minutes. Research is sonnet.
+* The 5-hour usage limit comes first. Commit and push often, via `overhaul-clean`, never `main`.
 * Agent questions go to the researcher: research first, infer the best choice; only impossible ones go to the user.
 * The researcher also critiques key images (few, small contact sheet). Terrain/water problems too big to fix in passing: call a world-builder.
 * Agents cooperate where files meet (terrain/water, terrain/foliage colours, roads/UI, roads/water saves).
@@ -51,19 +56,27 @@ Heights match lidar (median error 0.01 m on land), template not reshaped; cape c
 Water and foliage include `terrain_clipmap.gdshaderinc` and call `terrain_height(xz)`; river beds come from control G.
 Open: far canopy (foliage), sun shafts, cloud shadows on ground, TAA motion vectors on High preset unchecked.
 
-## Agent end states (all closed, 2027-01-01)
-| Role | Notes | State |
-|---|---|---|
-| Roads and tools | [ROADS.md](ROADS.md) | highways (SR 112 etc.) and start spur in new cities; terrain brush and undo work. No lake tool, elevation or road tools yet |
-| UI | [handover/ui.md](handover/ui.md) | road type editor, modular toolbar, overlays, camera frames start area |
-| Water | [handover/water.md](handover/water.md) | sea, rivers, lakes, player lakes and flow data through bridge calls only |
-| Foliage | [handover/foliage.md](handover/foliage.md), [FOLIAGE.md](FOLIAGE.md) | horizon canopy, meadow, forest floor; editable scatter not started |
-| Graphics | "Terrain: done" above | day/night, clouds, weather (default Overcast), street lamps |
-| Autosave, tests, export | [handover/persistence-tests.md](handover/persistence-tests.md) | in; export needs Godot export templates installed |
+## Today's work (9b40a75..d3d3c74)
+Lake tool, road elevation and bridges, map views, beach foam, underwater, god rays, canopy light, grass off roads,
+autosave and quit prompt, road clipping fixes, planning sheets, vehicle and building research.
+The WIP commit 3638beb says build and tests were not re-run. Bugs: [BUGS_2027-01-01.md](BUGS_2027-01-01.md)
+(found by reading code; items marked Fixed are not recorded as verified). Uncommitted road and overlay edits exist.
 
-## Final check (delegator)
-`tools/dev.sh test`: Rust 207 pass; PersistenceTest, camera, flow, highway, layout, menu, tools and terrain pass.
-**One failure:** `tool_cost_test`, "road is built on real terrain". Likely the new default roads or start patch; not checked.
+## Running now
+Graphics pass 2 (CRITIQUE 5-8, High preset, popping); road bugs and planning sheet; overlay view fixes.
+
+## Role notes
+| Role | Notes |
+|---|---|
+| Roads and tools | [ROADS.md](ROADS.md): highways, start spur, lake tool, elevation and bridges; road tools still open |
+| UI | [handover/ui.md](handover/ui.md) |
+| Water | [handover/water.md](handover/water.md) |
+| Foliage and graphics | [handover/foliage.md](handover/foliage.md), [FOLIAGE.md](FOLIAGE.md): editable scatter not started |
+| Autosave, tests, export | [handover/persistence-tests.md](handover/persistence-tests.md): export needs Godot export templates |
+
+## Last recorded test results (not re-run since later work)
+`tools/dev.sh test`: Rust 207 pass; most scenes pass; `tool_cost_test` failed on "road is built on real terrain".
+[persistence-tests.md](handover/persistence-tests.md) also records `layout_test` failures in a partial run.
 
 ## Next session
-Audit and model plan: [SESSION_AUDIT.md](SESSION_AUDIT.md). Follow its order.
+Work from [COVERAGE.md](COVERAGE.md); audit and model plan in [SESSION_AUDIT.md](SESSION_AUDIT.md).

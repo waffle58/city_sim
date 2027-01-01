@@ -390,6 +390,18 @@ impl RoadProfile {
         self.carriageway_width() / total as f32
     }
 
+    /// Steepest rise over run allowed for a road built at fixed heights; faster
+    /// roads must be gentler.
+    pub fn max_grade(&self) -> f32 {
+        if self.speed_limit >= 20.0 {
+            0.08
+        } else if self.speed_limit >= 15.0 {
+            0.10
+        } else {
+            0.15
+        }
+    }
+
     pub fn default_profiles() -> Vec<Self> {
         vec![
             Self {
@@ -798,6 +810,26 @@ fn curve_position(pa: [f32; 2], pb: [f32; 2], curve: &Option<CurveType>, t: f32)
 }
 
 /// Analytic derivative with respect to the normalized curve parameter.
+/// Points along the centreline a road between two points would take.
+fn path_points(
+    from: [f32; 2],
+    to: [f32; 2],
+    curve: Option<&CurveType>,
+    steps: usize,
+) -> Vec<[f32; 2]> {
+    let curve = curve.cloned();
+    (0..=steps)
+        .map(|i| curve_position(from, to, &curve, i as f32 / steps as f32))
+        .collect()
+}
+
+pub(crate) fn path_length(from: [f32; 2], to: [f32; 2], curve: Option<&CurveType>) -> f32 {
+    path_points(from, to, curve, 64)
+        .windows(2)
+        .map(|p| (p[1][0] - p[0][0]).hypot(p[1][1] - p[0][1]))
+        .sum()
+}
+
 fn curve_derivative(pa: [f32; 2], pb: [f32; 2], curve: &Option<CurveType>, t: f32) -> [f32; 2] {
     let t = t.clamp(0.0, 1.0);
     let mt = 1.0 - t;

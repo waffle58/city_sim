@@ -216,9 +216,9 @@ func _build() -> void:
 		KIND_STRAIGHT: result = bridge.add_road_segment(start_node, end_node, true, profile_id)
 		KIND_QUADRATIC: result = bridge.add_road_segment_quadratic(start_node, end_node, a.x, a.y, true, profile_id)
 		KIND_CUBIC: result = bridge.add_road_segment_curved(start_node, end_node, a.x, a.y, b.x, b.y, true, profile_id)
-	if result.is_empty():
+	if result.is_empty() or result.has("reason"):
 		_drop_pending_except(start_node)
-		manager.notice.emit("A road already connects these points")
+		manager.notice.emit(result.get("reason", "A road already connects these points"))
 		return
 	_pending = PackedInt32Array()
 	var added := PackedInt32Array()
@@ -451,6 +451,9 @@ func _measure(plan: Dictionary) -> void:
 		plan["grade"] = absf(heights.y - heights.x) / maxf(length, 0.01)
 	if length < MIN_LENGTH:
 		plan["problem"] = "Too short"
+	elif plan["problem"] == "":
+		plan["problem"] = bridge.get_road_refusal(points[0], points[-1], profile_id, plan["kind"],
+			plan["control_a"], plan["control_b"], raised, heights)
 
 
 func _ground(at: Vector2) -> float:
@@ -466,14 +469,7 @@ func _end_height(snap: Dictionary) -> float:
 
 
 func _road_height(snap: Dictionary) -> float:
-	var ends: Array = Array(bridge.get_road_segment_endpoints(snap["segment"]))
-	if ends.size() < 2:
-		return _ground(snap["pos"])
-	var nodes: Array = ends.map(func(at: Vector2) -> Dictionary: return bridge.pick_road_node(at.x, at.y, 0.5))
-	if nodes[0].is_empty() or nodes[1].is_empty():
-		return _ground(snap["pos"])
-	var t: float = snap["pos"].distance_to(ends[0]) / maxf(ends[0].distance_to(ends[1]), 0.01)
-	return lerpf(bridge.get_road_node_height(nodes[0]["id"]), bridge.get_road_node_height(nodes[1]["id"]), clampf(t, 0.0, 1.0))
+	return bridge.get_road_height_at(snap["segment"], snap["along"])
 
 
 func _blocked_by_water(at: Vector2) -> bool:
