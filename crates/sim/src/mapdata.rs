@@ -522,7 +522,8 @@ impl MapData {
         for (tag, section) in sections {
             section.write(&mut out, &tag)?;
         }
-        out.flush()
+        out.flush()?;
+        out.get_ref().sync_all()
     }
 
     pub fn read(path: &Path) -> io::Result<Self> {

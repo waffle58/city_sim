@@ -68,13 +68,14 @@ void vertex() {
 		mat3 basis = mat3(MODEL_MATRIX);
 		vec3 offset = basis * VERTEX * grown;
 		float phase = INSTANCE_CUSTOM.y * 6.2832;
-		float gust = wind_gust(origin.xz);
+		vec3 blows = wind_at(origin.xz);
+		float gust = wind_gust(origin.xz, blows.z);
 		// Tall trees swing slowly round a lean that follows the gusts; VERTEX.y is the height within the tree.
 		float pace = 5.5 / sqrt(INSTANCE_CUSTOM.z + 1.0);
 		float lean = (1.0 + 0.45 * sin(TIME * pace + phase)) * gust * VERTEX.y * VERTEX.y * 0.011 * INSTANCE_CUSTOM.z * (1.0 - COLOR.a);
 		float flutter = sin(TIME * (1.6 + COLOR.b) + phase + COLOR.b * 6.2832) * COLOR.g * gust * 0.06;
-		offset.xz += wind.xy * lean;
-		offset += vec3(wind.y * 0.5, 1.0, -wind.x * 0.5) * flutter;
+		offset.xz += blows.xy * lean;
+		offset += vec3(blows.y * 0.5, 1.0, -blows.x * 0.5) * flutter;
 #ifdef TREE_STANDS
 		v_up = VERTEX.y * INSTANCE_CUSTOM.z;
 		if (UV2.y < 0.5 && v_up < ROOT_M) {

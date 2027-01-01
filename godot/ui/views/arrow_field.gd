@@ -1,28 +1,34 @@
 extends MultiMeshInstance3D
 ## A grid of arrows around what the camera looks at, spaced to match the zoom.
-## `sample(x, z)` returns {} for nothing there, or {direction: Vector2 (zero
-## draws a dot), color, y}.
+## The bridge's ArrowGrid looks the cells up; `draw(grid)` turns it into
+## MultiMesh buffers with one of the grid's own calls.
 
 const SIDE := 36
+## Time for looking up cells in one frame.
+const BUDGET_MS := 1.5
 
-var sample: Callable
-## Spots tried per cell and axis, so narrow things such as streams are found.
-var probes := 1
+var draw: Callable
+var _grid := ArrowGrid.new()
+## Middle of the grid and, as y, its spacing.
 var _at := Vector3.INF
+var _busy := false
 var _dots := MultiMeshInstance3D.new()
 var _city: Node
 var _revisions := []
+## The weather last drawn.
+var _weather := -1
 var _wait := 0.0
 
 
-## Adds or removes the field called `field_name` under the city's world.
-static func show_in(city: Node, field_name: String, on: bool, sampler: Callable, tries := 1) -> void:
+## Adds or removes the field called `field_name` under the city's world. It
+## covers water only, or `everywhere`.
+static func show_in(city: Node, field_name: String, on: bool, drawer: Callable, everywhere := false) -> void:
 	var field: Node = city.world.get_node_or_null(field_name)
 	if on and field == null:
 		field = new()
 		field.name = field_name
-		field.sample = sampler
-		field.probes = tries
+		field.draw = drawer
+		field._grid.everywhere = everywhere
 		field._city = city
 		city.world.add_child(field)
 	elif not on and field != null:
@@ -85,10 +91,21 @@ func _mesh(points: PackedVector3Array) -> ArrayMesh:
 
 func _process(delta: float) -> void:
 	_wait -= delta
+	if not _busy and _wait <= 0.0:
+		_wait = 0.1
+		_aim()
+	if _busy and _grid.update(_city.bridge, Vector2(_at.x, _at.z), _at.y, SIDE, BUDGET_MS):
+		_busy = false
+		var found: Dictionary = draw.call(_grid)
+		_fill(multimesh, found, "arrows", "arrow_count")
+		_fill(_dots.multimesh, found, "dots", "dot_count")
+
+
+## Starts an update if the camera, the ground or the water has changed.
+func _aim() -> void:
 	var camera := get_viewport().get_camera_3d()
-	if _wait > 0.0 or camera == null:
+	if camera == null:
 		return
-	_wait = 0.25
 	var from := camera.global_position
 	var ahead := -camera.global_basis.z
 	var reach := from.y - 500.0
@@ -100,50 +117,18 @@ func _process(delta: float) -> void:
 	var revisions := [_city.bridge.get_terrain_revision(), 0]
 	if _city.render != null and _city.render.has_method("get_player_lakes_revision"):
 		revisions[1] = _city.render.get_player_lakes_revision()
-	if at == _at and revisions == _revisions:
+	var weather: int = _city.renderers["sky"].weather.revision if _grid.everywhere and _city.renderers.has("sky") else 0
+	if at == _at and revisions == _revisions and weather == _weather:
 		return
+	if revisions != _revisions:
+		_grid.clear()
 	_at = at
 	_revisions = revisions
-	var count := 0
-	var dots := 0
-	for row in SIDE:
-		for column in SIDE:
-			var x := at.x + (column - SIDE / 2) * spacing
-			var z := at.z + (row - SIDE / 2) * spacing
-			var found := _wet(x, z)
-			# Off centre only for water too narrow to reach a neighbouring cell,
-			# so that shores keep an even grid.
-			if found.is_empty() and probes > 1 and _wet(x - spacing, z).is_empty() and _wet(x + spacing, z).is_empty() \
-					and _wet(x, z - spacing).is_empty() and _wet(x, z + spacing).is_empty():
-				for probe in probes * probes:
-					var px := x + ((probe % probes + 0.5) / probes - 0.5) * spacing
-					var pz := z + ((probe / probes + 0.5) / probes - 0.5) * spacing
-					found = _wet(px, pz)
-					if not found.is_empty():
-						x = px
-						z = pz
-						break
-			if found.is_empty():
-				continue
-			var direction: Vector2 = found["direction"]
-			var still := direction == Vector2.ZERO
-			var size := spacing * (0.18 if still else 0.7)
-			var turn := Basis(Vector3.UP, -direction.angle()).scaled(Vector3(size, 1.0, size))
-			var into := _dots.multimesh if still else multimesh
-			var index := dots if still else count
-			into.set_instance_transform(index, Transform3D(turn, Vector3(x, found["y"] + 1.0, z)))
-			into.set_instance_color(index, found["color"])
-			if still:
-				dots += 1
-			else:
-				count += 1
-	multimesh.visible_instance_count = count
-	_dots.multimesh.visible_instance_count = dots
+	_weather = weather
+	_busy = true
 
 
-## The sample at a spot, leaving out the barely wet edge that looks like land.
-func _wet(x: float, z: float) -> Dictionary:
-	var found: Dictionary = sample.call(x, z)
-	if found.is_empty() or found["y"] - _city.bridge.get_terrain_height(x, z) < 0.15:
-		return {}
-	return found
+func _fill(into: MultiMesh, found: Dictionary, buffer: String, count: String) -> void:
+	into.visible_instance_count = found.get(count, 0)
+	if into.visible_instance_count > 0:
+		into.buffer = found[buffer]

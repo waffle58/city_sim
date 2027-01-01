@@ -6,16 +6,11 @@ const LATITUDE := 48.2
 const DECLINATION := 6.0
 ## Share of sunlight left after one kilometre of haze is exp(-1000 * HAZE).
 const HAZE := 0.000022
-## Per Quality.Weather: clear, scattered cloud, overcast.
-const COVER := [0.18, 0.36, 0.95]
+## Each of these lists holds values for the cloud amounts in WeatherState.COVER.
 const SUNLIGHT := [1.0, 0.97, 0.32]
 ## Below 1 lets some light into shade, so forest interiors stay readable.
-## Strength of the wind, 0..1, and where it blows to: inland from the Pacific, a little north.
-const WIND := [0.4, 0.5, 0.7]
-const WIND_TOWARD := Vector2(0.94, -0.34)
-## Metres a second.
-const GUST_SPEED := 7.0
-const CLOUD_SPEED := 14.0
+## Wind up there, compared with that on the ground.
+const CLOUD_SPEED := 2.0
 const CLOUD_HEIGHT := 2000.0
 ## As in weather.gdshaderinc.
 const CLOUD_SCALE := 5.5e-5
@@ -28,9 +23,13 @@ const OVERCAST_GLOW := 0.8
 const GAP_PIXELS := 256
 const GAP_TILE := 48.0
 const GAPS := 3600
-const Ground := preload("res://world/terrain/terrain_renderer.gd")
+const WeatherState := preload("res://world/sky/weather_state.gd")
 const StreetLights := preload("res://world/sky/street_lights.gd")
 
+## The weather of this city, for everything that needs it.
+var weather := WeatherState.new()
+var _weather_shown := -1
+var _wind_regions: ImageTexture
 var _sun: DirectionalLight3D
 var _sky: ShaderMaterial
 var _environment: Environment
@@ -41,7 +40,8 @@ var _cloud_noise: ImageTexture
 var _canopy_gaps: ImageTexture
 ## Noise level where cloud begins, and the darkness of its shadow.
 var _clouds := Vector2(0.5, 0.0)
-var _blown := 0.0
+## Metres the gusts have travelled.
+var _blown := Vector2.ZERO
 var _rays: MeshInstance3D
 var _ray_material: ShaderMaterial
 var _to_sun := Vector3.UP
@@ -121,6 +121,8 @@ func setup(bridge: Node, _render: RefCounted, camera: Camera3D) -> void:
 
 
 func _process(delta: float) -> void:
+	if weather.revision != _weather_shown:
+		set_time_of_day(_hours)
 	_blow(delta)
 	_aim_rays()
 	# Low cameras get sharper shadows, high ones see them further.
@@ -137,7 +139,7 @@ func _aim_rays() -> void:
 	var facing := (-_camera.global_basis.z).dot(_to_sun)
 	var shafts := _ray_strength if facing > 0.35 else 0.0
 	var at := _camera.global_position
-	# Crowns reach about 60 m; above them no beam is seen from inside.
+	# Crowns reach about 60 m; above them no beam is seen from inside. The shader asks where they stand.
 	var beams := _beam_strength if at.y - _camera.surface_height(at.x, at.z) < 50.0 else 0.0
 	_rays.visible = Quality.god_rays and maxf(shafts, beams) > 0.01
 	if not _rays.visible:
@@ -148,22 +150,37 @@ func _aim_rays() -> void:
 	_ray_material.set_shader_parameter("strength", shafts * smoothstep(0.35, 0.65, facing))
 	_ray_material.set_shader_parameter("beams", beams)
 	_ray_material.set_shader_parameter("to_sun", _to_sun)
-	if Ground.shared != null:
-		for key: String in ["cover_mask", "cover_mask_area"]:
-			_ray_material.set_shader_parameter(key, Ground.shared.get_shader_parameter(key))
 
 
 ## Moves the wind and the clouds on. Everything outdoors reads them through weather.gdshaderinc.
 func _blow(delta: float) -> void:
-	_blown += delta
-	var strength: float = WIND[Quality.weather]
-	RenderingServer.global_shader_parameter_set("wind",
-		Vector4(WIND_TOWARD.x, WIND_TOWARD.y, strength, _blown * GUST_SPEED))
-	var drift := Vector2(0.031, 0.012) * _hours - WIND_TOWARD * _blown * CLOUD_SPEED * CLOUD_SCALE
+	_blown += weather.mean_wind() * WeatherState.FULL_WIND * delta
+	RenderingServer.global_shader_parameter_set("wind", Vector4(_blown.x, _blown.y, 1.0, 0.0))
+	var drift := Vector2(0.031, 0.012) * _hours - _blown * CLOUD_SPEED * CLOUD_SCALE
 	RenderingServer.global_shader_parameter_set("cloud_field", Vector4(drift.x, drift.y, _clouds.x, _clouds.y))
 
 
+## Hands the wind of each region to the shaders.
+func _show_wind() -> void:
+	_weather_shown = weather.revision
+	var side := WeatherState.SIDE
+	var image := Image.create_from_data(side, side, false, Image.FORMAT_RGF, weather.wind_regions().to_byte_array())
+	if _wind_regions == null:
+		_wind_regions = ImageTexture.create_from_image(image)
+		RenderingServer.global_shader_parameter_set("wind_regions", _wind_regions.get_rid())
+	else:
+		_wind_regions.update(image)
+
+
+## Value for the cloud amount from a list with one for each weather setting.
+func _by_cover(values: Array) -> float:
+	var stops := WeatherState.COVER
+	var next := 1 if weather.cover < stops[1] else 2
+	return lerpf(values[next - 1], values[next], clampf(inverse_lerp(stops[next - 1], stops[next], weather.cover), 0.0, 1.0))
+
+
 func _exit_tree() -> void:
+	RenderingServer.global_shader_parameter_set("wind_regions", RID())
 	RenderingServer.global_shader_parameter_set("cloud_noise", RID())
 	RenderingServer.global_shader_parameter_set("canopy_gaps", RID())
 
@@ -202,9 +219,16 @@ func _apply_quality() -> void:
 		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 
 
+func get_sun_direction() -> Vector3:
+	return _to_sun
+
+
 ## Solar time, 0..24. The world has +x east and +z south.
 func set_time_of_day(hours: float) -> void:
 	_hours = hours
+	weather.follow(Quality.weather)
+	if weather.revision != _weather_shown:
+		_show_wind()
 	var turn := deg_to_rad((hours - 12.0) * 15.0)
 	var latitude := deg_to_rad(LATITUDE)
 	var declination := deg_to_rad(DECLINATION)
@@ -215,8 +239,7 @@ func set_time_of_day(hours: float) -> void:
 	var day := smoothstep(-0.1, 0.2, to_sun.y)
 	var night := 1.0 - smoothstep(-0.16, 0.0, to_sun.y)
 	var low := 1.0 - smoothstep(0.0, 0.4, to_sun.y)
-	var weather := Quality.weather
-	var cover: float = COVER[weather]
+	var cover := weather.cover
 	var grey := smoothstep(0.5, 0.95, cover)
 	# Below the horizon a faint moon stands opposite the sun.
 	var is_night := to_sun.y < -0.05
@@ -228,14 +251,14 @@ func set_time_of_day(hours: float) -> void:
 	var sunlight := Color(1.0, 0.95, 0.87).lerp(Color(1.0, 0.55, 0.28), low)
 	_ray_material.set_shader_parameter("colour", sunlight)
 	_sun.light_color = Color(0.55, 0.68, 1.0) if is_night else sunlight.lerp(Color(0.86, 0.9, 0.95), grey)
-	_sun.light_energy = (0.7 if is_night else 2.2 * smoothstep(-0.05, 0.25, to_sun.y)) * SUNLIGHT[weather]
+	_sun.light_energy = (0.7 if is_night else 2.2 * smoothstep(-0.05, 0.25, to_sun.y)) * _by_cover(SUNLIGHT)
 	var scattered := _sun.light_color.srgb_to_linear() * _sun.light_energy
 	RenderingServer.global_shader_parameter_set("canopy_sun", Vector4(
 		scattered.r + OVERCAST_GLOW * grey * day, scattered.g + OVERCAST_GLOW * grey * day,
 		scattered.b + OVERCAST_GLOW * grey * day, 1.0 if Quality.shadow_quality > 0 else 0.0))
 	# Beams between the trees, drawn with the shafts.
 	_beam_strength = (1.0 - grey) * smoothstep(0.03, 0.2, to_sun.y)
-	_sun.shadow_opacity = SHADOW_OPACITY[weather]
+	_sun.shadow_opacity = _by_cover(SHADOW_OPACITY)
 
 	var horizon := Color(0.60, 0.71, 0.82).lerp(Color(0.88, 0.58, 0.40), low * 0.75)
 	horizon = horizon.lerp(Color(0.66, 0.69, 0.72).lerp(Color(0.55, 0.47, 0.45), low * 0.6), grey)
@@ -260,7 +283,7 @@ func set_time_of_day(hours: float) -> void:
 	# Moonlit nights are blue and bright enough to build by.
 	_environment.ambient_light_color = Color(0.36, 0.46, 0.75).lerp(Color(0.62, 0.64, 0.58), day)
 	_environment.ambient_light_sky_contribution = lerpf(0.0, 0.5, day)
-	_environment.ambient_light_energy = lerpf(1.2, AMBIENT[weather], day)
+	_environment.ambient_light_energy = lerpf(1.2, _by_cover(AMBIENT), day)
 	_environment.tonemap_exposure = lerpf(2.4, 1.25, day)
 	_environment.fog_light_color = horizon
 	_environment.fog_density = HAZE * (1.0 + grey)

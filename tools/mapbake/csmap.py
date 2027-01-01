@@ -53,11 +53,11 @@ def roads(items, sea_y):
     return b"".join(out)
 
 
-def write(path, sea_y, sections):
+def write(path, sea_y, sections, map_id=MAP_ID):
     path = Path(path)
     tmp = path.with_suffix(".csmap.tmp")
     with open(tmp, "wb") as fh:
-        fh.write(MAGIC + struct.pack("<QfI", MAP_ID, sea_y, len(sections)))
+        fh.write(MAGIC + struct.pack("<QfI", map_id, sea_y, len(sections)))
         for tag, payload in sections:
             fh.write(tag.encode("ascii") + struct.pack("<IQ", 0, len(payload)))
             fh.write(payload)
@@ -83,6 +83,18 @@ class _Cursor:
         a = np.frombuffer(self.buf, dtype, n, self.at).reshape(shape)
         self.at += a.nbytes
         return a
+
+
+def sections(path):
+    """Every section's undecoded payload by tag, in file order."""
+    buf = memoryview(Path(path).read_bytes())
+    at, out = 24, {}
+    for _ in range(struct.unpack_from("<I", buf, 20)[0]):
+        tag = bytes(buf[at : at + 4]).decode("ascii")
+        length = struct.unpack_from("<Q", buf, at + 8)[0]
+        out[tag] = bytes(buf[at + 16 : at + 16 + length])
+        at += 16 + length
+    return out
 
 
 def read(path):

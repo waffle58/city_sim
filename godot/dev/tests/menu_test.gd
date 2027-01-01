@@ -45,17 +45,49 @@ func run() -> void:
 	DirAccess.remove_absolute(file)
 	check(menu._heightmap.create_world(Session.saves_root.path_join(city)).get("error", "") == "", "heightmap world is created")
 
+	# A save cut off between its renames leaves no folder under the city's own name.
+	var saved_at := Session.saves_root.path_join(city)
+	DirAccess.rename_absolute(saved_at, saved_at + ".bak")
+	check(menu._free_name(city) != city, "a name is taken while its backup exists")
+	var second: Control = preload("res://app/menu.tscn").instantiate()
+	get_tree().root.add_child(second)
+	check(DirAccess.dir_exists_absolute(saved_at), "opening the menu recovers the city")
+	second.queue_free()
+	if DirAccess.dir_exists_absolute(saved_at):
+		DirAccess.rename_absolute(saved_at, saved_at + ".bak")
+	for ending: String in [".bak", ".BAK", ".Tmp"]:
+		check(not menu._usable_name("Town" + ending), "no city may be called Town" + ending)
+	menu._name_input.text = city
+	await menu.create_city()
+	check(menu.status.text.begins_with("There is already") and DirAccess.dir_exists_absolute(saved_at),
+			"a new city does not replace an interrupted save")
+
 	menu.show_load()
 	await frames(3)
 	var names: Array = menu.list_saves().map(func(save: Dictionary) -> String: return save["name"])
 	check(names.has(city), "new city is listed")
 	await shot("menu_load")
 	# A save cut off between its renames leaves only these two.
-	var saved_at := Session.saves_root.path_join(city)
+	# The new one was cut off in its last file, so the backup is the good copy.
 	DirAccess.rename_absolute(saved_at, saved_at + ".bak")
+	DirAccess.make_dir_recursive_absolute(saved_at + ".tmp/households")
+	DirAccess.copy_absolute(saved_at + ".bak/meta.json", saved_at + ".tmp/meta.json")
+	FileAccess.open(saved_at + ".tmp/households/data.json", FileAccess.WRITE).close()
 	names = menu.list_saves().map(func(save: Dictionary) -> String: return save["name"])
 	check(names.has(city), "an interrupted save is listed again")
+	check(FileAccess.file_exists(saved_at + "/roads/data.json"), "a cut-off save is not preferred to the backup")
+	# With its marker the new one is whole, and newer than the backup.
+	DirAccess.rename_absolute(saved_at, saved_at + ".bak")
+	FileAccess.open(saved_at + ".tmp/complete", FileAccess.WRITE).close()
+	menu.recover_saves()
+	check(FileAccess.file_exists(saved_at + "/complete") and DirAccess.dir_exists_absolute(saved_at + ".bak") \
+			and not DirAccess.dir_exists_absolute(saved_at + ".tmp"), "a finished save is preferred to the backup")
 	menu._selected_save = city
+	# What a recovery or an unfinished save leaves beside the city.
+	for suffix: String in [".bak", ".tmp", ".bak.tmp"]:
+		DirAccess.make_dir_recursive_absolute(saved_at + suffix + "/households")
+		for part: String in ["meta.json", "households/data.json"]:
+			DirAccess.copy_absolute(saved_at.path_join(part), (saved_at + suffix).path_join(part))
 	menu._confirm_delete(city)
 	await frames(5)
 	await shot("menu_delete")
@@ -65,6 +97,11 @@ func run() -> void:
 			child.get_ok_button().pressed.emit()
 	await frames(3)
 	check(not DirAccess.dir_exists_absolute(Session.saves_root.path_join(city)), "confirmed delete removes the city")
+	names = menu.list_saves().map(func(save: Dictionary) -> String: return save["name"])
+	check(not names.has(city), "a deleted city does not come back")
+	check(not DirAccess.dir_exists_absolute(saved_at + ".bak") \
+			and not DirAccess.dir_exists_absolute(saved_at + ".tmp") \
+			and not DirAccess.dir_exists_absolute(saved_at + ".bak.tmp"), "its leftovers go with it")
 
 	menu.show_settings()
 	await frames(3)

@@ -231,6 +231,23 @@ func _forest(x: float, z: float) -> float:
 	return _mask[(j * _mask_side + i) * _mask_channels] / 255.0
 
 
+## Share of beach, as cover_sand() in terrain_cover.gdshaderinc draws it, without its rough edge.
+func _sand(at: Vector2, above_sea: float) -> float:
+	var beach := 0.0
+	if _mask_side > 0 and _mask_channels > 3:
+		var i := clampi(roundi((at.x - _mask_origin.x) / _mask_spacing), 0, _mask_side - 1)
+		var j := clampi(roundi((at.y - _mask_origin.y) / _mask_spacing), 0, _mask_side - 1)
+		beach = smoothstep(0.2, 0.6, _mask[(j * _mask_side + i) * _mask_channels + 3] / 255.0)
+	if beach >= 1.0:
+		return 1.0
+	# Length of the ground normal's xz.
+	var slope := Vector2(
+		_bridge.get_terrain_height(at.x + 4.0, at.y) - _bridge.get_terrain_height(at.x - 4.0, at.y),
+		_bridge.get_terrain_height(at.x, at.y + 4.0) - _bridge.get_terrain_height(at.x, at.y - 4.0)).length() / 8.0
+	var top := lerpf(1.2, 3.2, smoothstep(0.04, 0.10, slope / sqrt(1.0 + slope * slope)))
+	return maxf(beach, 1.0 - smoothstep(top * 0.35, top, above_sea))
+
+
 ## One buffer per mesh for a cell.
 func _place(cell: Vector2i, layer: Dictionary) -> Array[PackedFloat32Array]:
 	var out: Array[PackedFloat32Array] = []
@@ -274,14 +291,14 @@ func _place(cell: Vector2i, layer: Dictionary) -> Array[PackedFloat32Array]:
 			var over := INF if is_nan(_sea) else ground - _sea
 			if over < 0.3:
 				continue
-			var density: float
-			if over < 3.0:
-				density = rule["shore"]
-			else:
+			var sand := _sand(point, over) if over < 3.0 else 0.0
+			var density := 0.0
+			if sand < 1.0:
 				density = _density(rule, point)
 				if not cleared.is_empty():
 					var texel := Vector2i(((point - low) / 8.0).round()).clamp(Vector2i.ZERO, Vector2i.ONE * (cleared_side - 1))
 					density = minf(density, lerpf(density, rule["open"], cleared[texel.y * cleared_side + texel.x] / 255.0))
+			density = lerpf(density, rule["shore"], sand)
 			if keep >= density:
 				continue
 			var up := Vector3.UP

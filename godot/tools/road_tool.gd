@@ -525,7 +525,7 @@ func _ground(at: Vector2) -> float:
 func _end_height(snap: Dictionary) -> float:
 	match snap["kind"]:
 		"node": return bridge.get_road_node_height(snap["node"])
-		"road": return _ground(snap["pos"]) if elevation == 0.0 else maxf(_ground(snap["pos"]), _road_height(snap))
+		"road": return maxf(_ground(snap["pos"]), _road_height(snap))
 	return _ground(snap["pos"]) + elevation
 
 

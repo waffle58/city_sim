@@ -6,6 +6,7 @@ use crate::terrain::{Terrain, TerrainSaveData, TerrainSource};
 use crate::tunables::Tunables;
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 
 /// 24 stores terrain edits with fractional heights.
@@ -118,7 +119,10 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
     value
         .serialize(&mut ser)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-    fs::write(path, buf)
+    let mut file = fs::File::create(path)?;
+    file.write_all(&buf)?;
+    // On disk before the swap: a power cut must not leave an empty file.
+    file.sync_all()
 }
 
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> std::io::Result<T> {
@@ -130,6 +134,9 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> std::io::Result<T> {
     let s = fs::read_to_string(path).map_err(|e| named(e.kind(), e.to_string()))?;
     serde_json::from_str(&s).map_err(|e| named(std::io::ErrorKind::InvalidData, e.to_string()))
 }
+
+/// Written last: without it a `.tmp` folder was cut off. The menu's recovery reads it.
+const COMPLETE_FILE: &str = "complete";
 
 /// The folder next to a save with `suffix` after its whole name, which may
 /// itself contain dots.
@@ -269,6 +276,8 @@ impl Sim {
         let final_path = Path::new(dir);
         let tmp_path = beside(final_path, ".tmp");
 
+        // The marker goes first, so a half-removed folder never looks finished.
+        let _ = fs::remove_file(tmp_path.join(COMPLETE_FILE));
         let _ = fs::remove_dir_all(&tmp_path);
         fs::create_dir_all(&tmp_path)?;
 
@@ -356,17 +365,28 @@ impl Sim {
             member_ids: self.household_member_ids.clone(),
         };
         write_json(&households_dir.join("data.json"), &household_shard)?;
+        fs::File::create(tmp_path.join(COMPLETE_FILE))?.sync_all()?;
 
+        // The previous save stays as .bak until the next one replaces it.
         let bak_path = beside(final_path, ".bak");
-        let _ = fs::remove_dir_all(&bak_path);
+        // A .bak held open by another program cannot be moved: it then stays, and the
+        // previous save steps aside under the spare name instead.
+        let spare_path = beside(final_path, ".bak.tmp");
+        let mut previous = &bak_path;
         if final_path.exists() {
-            fs::rename(final_path, &bak_path)?;
+            let _ = fs::remove_dir_all(&spare_path);
+            let moved = !bak_path.exists() || fs::rename(&bak_path, &spare_path).is_ok();
+            // The spare itself may be the one held open.
+            if !moved && !(spare_path.exists() && fs::remove_dir_all(&bak_path).is_ok()) {
+                previous = &spare_path;
+            }
+            fs::rename(final_path, previous)?;
         }
         if let Err(e) = fs::rename(&tmp_path, final_path) {
-            let _ = fs::rename(&bak_path, final_path); // best-effort restore
+            let _ = fs::rename(previous, final_path); // best-effort restore
             return Err(e);
         }
-        let _ = fs::remove_dir_all(&bak_path);
+        let _ = fs::remove_dir_all(&spare_path);
         Ok(())
     }
 
@@ -612,8 +632,65 @@ mod road_width_migration_tests {
             Sim::new(7).save(path.to_str().unwrap()).unwrap();
         }
         assert!(other.exists() && path.join("meta.json").exists());
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 3);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn the_previous_save_is_kept_until_the_next_one_is_in_place() {
+        let root = std::env::temp_dir().join(format!("city_sim_save_bak_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (path, bak) = (root.join("city"), root.join("city.bak"));
+        let mut sim = Sim::new(7);
+        sim.save(path.to_str().unwrap()).unwrap();
+        sim.food += 1;
+        sim.save(path.to_str().unwrap()).unwrap();
+        let food = |dir: &Path| Sim::load(dir.to_str().unwrap()).unwrap().food;
+        assert_eq!(food(&bak), food(&path) - 1);
+
+        // A swap that failed twice leaves no city folder: the backup is then the only copy.
+        fs::remove_dir_all(&path).unwrap();
+        sim.save(path.to_str().unwrap()).unwrap();
+        assert!(bak.join("meta.json").exists());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_locked_file_in_the_backup_does_not_stop_saving() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = std::env::temp_dir().join(format!("city_sim_save_lock_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (path, bak) = (root.join("city"), root.join("city.bak"));
+        let mut sim = Sim::new(7);
+        for _ in 0..2 {
+            sim.food += 1;
+            sim.save(path.to_str().unwrap()).unwrap();
+        }
+        let food = |dir: &Path| Sim::load(dir.to_str().unwrap()).unwrap().food;
+        let kept = food(&bak);
+        let lock = fs::OpenOptions::new().read(true).share_mode(0).open(bak.join("meta.json")).unwrap();
+        for _ in 0..2 {
+            sim.food += 1;
+            sim.save(path.to_str().unwrap()).unwrap();
+            assert_eq!(food(&path), sim.food);
+        }
+        drop(lock);
+        assert_eq!(food(&bak), kept, "the locked backup is left whole");
+        sim.food += 1;
+        sim.save(path.to_str().unwrap()).unwrap();
+        assert_eq!(food(&bak), sim.food - 1);
         assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_finished_save_is_marked_complete() {
+        let path = std::env::temp_dir().join(format!("city_sim_save_mark_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&path);
+        Sim::new(7).save(path.to_str().unwrap()).unwrap();
+        assert!(path.join("complete").exists());
+        fs::remove_dir_all(&path).unwrap();
     }
 
     #[test]

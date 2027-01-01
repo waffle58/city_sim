@@ -59,15 +59,13 @@ Balance: Haiku is nearly free, so give it the gathering and chores. Timers, flus
   The exe saves to `saves/` beside itself.
 * The `road_surface.gdshader` import error is stale editor cache, harmless.
 
-## Current state (2027-01-01, session closed)
-* Shipped: first beta `0.05-26-Overhaul-Beta` (save version 26), entry in [UPDATES.md](../UPDATES.md). No game code has
-  changed since that build apart from a version comment. The user has played it: [FEEDBACK_beta.md](FEEDBACK_beta.md).
-* Next update planned, nothing of it built yet. No agents running, working tree clean.
-* Disk cleanup (the drive was 95-97 % full): build and test output, captures and old saves deleted; test worlds now
-  delete themselves. `resourcetemp/` and `backups/` are in `BACKUP/`, which the user copies elsewhere and flushes.
-  Older paths in documents that name them now live under `BACKUP/`.
-* `Play.cmd` opens the last export (rebuild it with `tools/dev.sh export`).
-* The editor may show old errors in `clipmap.rs`; the code compiles. Restart rust-analyzer.
+## Current state (2027-01-01, First City wave 1-2, in progress)
+* Base: first beta `0.05-26-Overhaul-Beta` (save version 26). Wave 1-2 work is **uncommitted** on `overhaul` (about 50 modified and 26 untracked files). Nothing committed or pushed this session.
+* Wave 1-2 items A01, A02, A14, A15, M5, R1 and R2 are built, but several checks are open (by-eye look, reruns, full bake). Details in [COVERAGE.md](COVERAGE.md), "Next update".
+* Running: the full test run; save recovery fixes (savefix2); W1 water prototype (w1c), awaiting a judging agent's ruling. W2-W7 and C4 wait for that ruling ([planning/decisions_log.md](planning/decisions_log.md)).
+* Open with no owner: save findings S4 and S5, road R3 and R4, and the ramp wedge under a raised road.
+* Cleanup (A05) approved by the user; build table done, delete checks not run. Audit: [planning/audit_wave1.md](planning/audit_wave1.md).
+* `Play.cmd` is modified; its export check is unverified.
 
 ## Terrain: done (agent's tests)
 Clipmap, culled grid, 12 ground materials with stochastic tiling, sun/sky/haze by hour. No cracks; 2.5-3.0 ms.

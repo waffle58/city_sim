@@ -10,7 +10,9 @@ static func remove(path: String) -> void:
 	if not path.begins_with(root) or path.length() <= root.length():
 		push_error("Not a test world: " + path)
 		return
-	_remove_tree(path)
+	for suffix: String in ["", ".bak", ".tmp", ".bak.tmp"]:
+		if DirAccess.dir_exists_absolute(path + suffix):
+			_remove_tree(path + suffix)
 
 
 static func _remove_tree(path: String) -> void:

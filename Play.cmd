@@ -5,4 +5,6 @@ if not exist "%~dp0target\export\CitySim.exe" (
   pause
   exit /b 1
 )
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\export_age.ps1"
+if errorlevel 1 timeout /t 5
 start "" /D "%~dp0target\export" "%~dp0target\export\CitySim.exe"

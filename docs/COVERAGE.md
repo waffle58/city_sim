@@ -7,7 +7,7 @@ Delegator, whenever an agent reports: check its result, update this table, start
 (within the team limits in AGENT_GUIDE.md), and leave no row without an owner or a trigger.
 On a new session, read this after HANDOVER.md.
 
-Updated 2027-01-01 at session close; shipped build is the first beta (`0.05-26-Overhaul-Beta`). `backups/` is now `BACKUP/backups/`.
+Updated 2027-01-01 at session close, then First City wave 1-2 rows added (uncommitted); shipped build is the first beta (`0.05-26-Overhaul-Beta`). `backups/` is now `BACKUP/backups/`.
 
 **Scope (user, 2027-01-01):** the whole roadmap is not needed yet. Buildings, vehicles, economy and the like stay
 "later"; the focus is the overhaul.
@@ -15,6 +15,27 @@ Updated 2027-01-01 at session close; shipped build is the first beta (`0.05-26-O
 ## Next update: First City (0.06 to 0.09), 40 projects
 
 Plan in [roadmap.md](../roadmap.md) and [planning/next_update_plan.md](planning/next_update_plan.md). Queued for the next session; playtest notes in [FEEDBACK_beta.md](FEEDBACK_beta.md).
+
+### First City wave 1-2 (this session, uncommitted)
+
+| Aspect | State | Owner / trigger |
+|---|---|---|
+| A01 editor UI off screen: project window 1536x864 | open | by-eye check in the editor not done; screens under 1920x1080 or with scaling not covered |
+| A02 wind and water flow views: cached arrows, per-frame budget | open | views_test passes; one 17.4 ms frame unexplained; layout_test not rerun |
+| A14 sun beams and light on felled ground (live wood value) | open | beam strength in dense old wood; tree_test assertion; full dev.sh test not run |
+| A15 weather panel, regional wind | open | water does not read weather (uniform `wind` clash); views_test and tools_test not rerun |
+| M5 grassland and painted streets (map bake) | open | full bake not run; scatter.gd shore rule (drift agent); overview.png and cape_flattery*.webp stale |
+| R1, R2 road deck height and crossing refusal | open | tools_test rerun not done |
+| R3 road undercuts (earthworks.rs) | open | no owner; not started |
+| R4 road undo by position (road_tool.gd) | open | no owner; not started |
+| Ramp wedge under a raised road (road_structures.gd) | open | no owner |
+| Save findings S4 (locked .bak blocks saves), S5 (no way back to .bak) | open | no owner |
+| Save recovery fixes | active | savefix2 agent |
+| Full test run | active | running; result not yet known |
+| W1 water prototype (lake basin, white streak on trench) | active | judging agent rules on W1; W2-W7 and C4 held until then |
+| A06 split of roads.rs, terrain.rs, sim.rs | later | starts after savefix2 leaves save.rs and wave 1 is committed ([planning/a06_split.md](planning/a06_split.md)) |
+| M2/M3 highways | later | design in [planning/m2_highways.md](planning/m2_highways.md); needs A06 first |
+| A05 cleanup | open | approved; delete checks not run; BUGS.md, PLANNED_FEATURES.md, ROAD_EDITING_DESIGN.md still tracked |
 
 ## Overhaul
 

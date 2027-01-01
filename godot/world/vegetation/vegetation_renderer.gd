@@ -7,6 +7,7 @@ const Library := preload("res://assets/vegetation/library.gd")
 const Scatter := preload("res://world/vegetation/scatter.gd")
 const Meadow := preload("res://world/vegetation/meadow.gd")
 const Canopy := preload("res://world/vegetation/canopy.gd")
+const WoodMap := preload("res://world/vegetation/wood_map.gd")
 const NEAR_SHADER := preload("res://world/vegetation/tree_near.gdshader")
 const FAR_SHADER := preload("res://world/vegetation/tree_far.gdshader")
 const NEAR_SHADE_SHADER := preload("res://world/vegetation/tree_near_shade.gdshader")
@@ -41,6 +42,7 @@ var _camera: Camera3D
 var _scatter: Node3D
 var _meadow: Node3D
 var _canopy: MultiMeshInstance3D
+var _wood := WoodMap.new()
 ## Chunk -> {node, species, cells, count}; cells stays empty until the chunk comes near.
 var _chunks := {}
 var _wanted: Array[Vector2i] = []
@@ -121,6 +123,15 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 	_apply_quality()
 
 
+func _exit_tree() -> void:
+	_wood.clear()
+
+
+## How much crown stands over a spot near the camera, as the light sees it: crown area over ground area.
+func wood_at(at: Vector2) -> float:
+	return _wood.cover_at(at)
+
+
 func pending_work() -> int:
 	return _wanted.size() + _requested.size() + _scatter.pending_work()
 
@@ -184,7 +195,9 @@ func _process(_delta: float) -> void:
 	# One chunk a frame.
 	var got: Dictionary = _render.poll_trees()
 	if not got.is_empty():
-		_receive(got["chunk"], got["species"])
+		_receive(got["chunk"], got["species"], got["wood"])
+	_wood.follow(at, _chunks)
+	_wood.upload()
 	var toward := -_camera.global_basis.z
 	if _dirty or at.distance_to(_fill_at) > REFILL_M or toward.dot(_fill_toward) < REFILL_TURN:
 		_fill_rings(at, toward)
@@ -268,7 +281,7 @@ func _variant(species: int, phase: float, height: float) -> int:
 	return mini(int(phase * count), count - 1)
 
 
-func _receive(chunk: Vector2i, species: Array) -> void:
+func _receive(chunk: Vector2i, species: Array, wood: PackedByteArray) -> void:
 	_requested.erase(chunk)
 	if _chunks.has(chunk):
 		_drop(chunk)
@@ -300,7 +313,8 @@ func _receive(chunk: Vector2i, species: Array) -> void:
 		shade.material_override = _far_shade
 		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		node.add_child(shade)
-	_chunks[chunk] = {"node": node, "species": species, "cells": {}, "count": count}
+	_chunks[chunk] = {"node": node, "species": species, "cells": {}, "count": count, "wood": wood}
+	_wood.put(chunk, wood)
 	var away := _chunk_distance(chunk, _camera.global_position)
 	_tune(chunk, away)
 	if away < MID_M * Quality.tree_distance:

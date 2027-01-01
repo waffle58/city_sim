@@ -77,14 +77,14 @@ void vertex() {
 		amount = mix(open, under, trees);
 		worn = max(control.r, control.b);
 		// Dune grass holds the top of the beach, thinner towards the sea.
-		float sand = max(smoothstep(0.2, 0.6, mask.a + rough_edge * 0.3), 1.0 - smoothstep(2.5, 5.0, above + rough_edge * 2.5));
+		vec3 slope = terrain_normal(at);
+		float sand = cover_sand(mask.a, rough_edge, above, length(slope.xz));
 		amount = mix(amount, 0.35 * smoothstep(2.0, 4.5, above) * smoothstep(0.45, 0.6, small), sand);
 		amount *= 1.0 - smoothstep(0.3, 0.7, worn);
 		amount *= 1.0 - smoothstep(0.1, 0.5, control.g);
 		// Last, so that nothing above brings grass back onto a road.
 		amount *= 1.0 - step(0.2, control.a);
 		layer = sand > 0.5 ? DRY_GRASS : layer;
-		vec3 slope = terrain_normal(at);
 		amount *= smoothstep(0.66, 0.78, slope.y) * (1.0 - smoothstep(0.3, 0.6, mask.b));
 		NORMAL = mat3(VIEW_MATRIX) * slope;
 	}
@@ -131,9 +131,10 @@ void vertex() {
 		float turn = other.w * TAU;
 		vec2 flat_offset = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * VERTEX.xz * size.x;
 		// Blades bow with each passing gust and tremble a little across it.
-		float gust = wind_gust(at);
+		vec3 blows = wind_at(at);
+		float gust = wind_gust(at, blows.z);
 		float bow = gust * (0.55 + 0.06 * sin(TIME * 2.1 + random.z * TAU)) * (flower ? 0.6 : 1.0) * VERTEX.y;
-		vec2 sway = (wind.xy * bow + vec2(-wind.y, wind.x) * sin(TIME * 1.7 + random.w * TAU) * 0.05 * gust * VERTEX.y) * size.y;
+		vec2 sway = (blows.xy * bow + vec2(-blows.y, blows.x) * sin(TIME * 1.7 + random.w * TAU) * 0.05 * gust * VERTEX.y) * size.y;
 		vec3 world = vec3(at.x, ground - 0.02, at.y) + vec3(flat_offset.x + sway.x, VERTEX.y * size.y * grown * (1.0 - 0.45 * bow * bow), flat_offset.y + sway.y);
 		VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
 		POSITION = PROJECTION_MATRIX * vec4(VERTEX, 1.0);

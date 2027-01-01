@@ -185,8 +185,7 @@ void fragment() {
 	}
 
 	float above_sea = world.y - sea_level;
-	float shore = 1.0 - smoothstep(2.5, 5.0, above_sea + rough_edge * 2.5);
-	float sand = max(smoothstep(0.2, 0.6, mask.a + rough_edge * 0.3), shore);
+	float sand = cover_sand(mask.a, rough_edge, above_sea, length(normal.xz));
 	if (sand > 0.01) {
 		Ground beach = layer(SAND, at, dx, dy, EAST, NORTH, patches, picture, 0.0, near);
 		// The last wave runs up the sand in tongues: it mirrors the sky behind

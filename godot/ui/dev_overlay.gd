@@ -2,8 +2,12 @@ extends PanelContainer
 ## F3 developer overlay: frame timing, renderer load and test actions.
 
 const Kit := preload("res://ui/ui_kit.gd")
+const WeatherPanel := preload("res://ui/weather_panel.gd")
 const FrameGraph := preload("res://ui/frame_graph.gd")
 const TEXT_INTERVAL := 0.25
+
+var weather_panel: Control
+var weather_button: Button
 
 var _main: Node3D
 var _numbers: Label
@@ -26,7 +30,7 @@ func setup(main: Node3D) -> void:
 	body.custom_minimum_size.x = 330
 	body.add_theme_constant_override("separation", 6)
 	add_child(body)
-	body.add_child(Kit.label("DEVELOPER  (F3)", "SectionLabel"))
+	body.add_child(Kit.label("DEVELOPER", "SectionLabel"))
 	_graph = FrameGraph.new()
 	_graph.custom_minimum_size = Vector2(330, 80)
 	body.add_child(_graph)
@@ -45,6 +49,13 @@ func setup(main: Node3D) -> void:
 	paths.focus_mode = FOCUS_NONE
 	paths.toggled.connect(_show_paths)
 	body.add_child(paths)
+	weather_panel = WeatherPanel.new()
+	get_parent().add_child(weather_panel)
+	weather_panel.setup(main)
+	Kit.glass(weather_panel)
+	weather_button = Kit.button("Time and weather", func() -> void: weather_panel.visible = not weather_panel.visible)
+	weather_button.focus_mode = FOCUS_NONE
+	body.add_child(weather_button)
 	visibility_changed.connect(_on_visibility)
 	get_tree().process_frame.connect(_on_frame_began)
 	RenderingServer.frame_pre_draw.connect(_on_scripts_done)

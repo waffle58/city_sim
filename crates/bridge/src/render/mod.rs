@@ -63,6 +63,7 @@ pub struct WorldRender {
     dirty: Vec<Rect>,
     /// The same for trees planted or felled.
     dirty_trees: Vec<Rect>,
+    tree_chunk_size: f32,
     /// Height ranges of the terrain windows handed to Godot.
     bounds: [Option<clipmap::TileBounds>; clipmap::LEVELS as usize],
     /// Combines terrain and road revisions across worlds.
@@ -83,6 +84,7 @@ impl WorldRender {
             painted: HashMap::new(),
             dirty: Vec::new(),
             dirty_trees: Vec::new(),
+            tree_chunk_size: 256.0,
             bounds: Default::default(),
             revision: 0,
         })
@@ -353,16 +355,19 @@ impl WorldRender {
     }
 
     /// Queue the forest of the chunk covering `chunk * chunk_size` onwards.
-    /// Chunks closest to the last clipmap camera are built first.
+    /// Chunks closest to the last clipmap camera are built first. All callers
+    /// use one size.
     #[func]
     fn request_trees(&mut self, chunk: Vector2i, chunk_size: f32) {
         self.sync();
         if chunk_size >= 16.0 && chunk_size <= 4096.0 {
+            self.tree_chunk_size = chunk_size;
             self.workers.request_trees([chunk.x, chunk.y], chunk_size);
         }
     }
 
-    /// The next finished forest chunk, or an empty dictionary.
+    /// The next finished forest chunk, or an empty dictionary. Its "wood" is
+    /// the crown cover of every 8 m, see `trees::wood`.
     #[func]
     fn poll_trees(&mut self) -> VarDictionary {
         self.sync();
@@ -376,6 +381,8 @@ impl WorldRender {
             .collect();
         out.set("chunk", Vector2i::new(chunk[0], chunk[1]));
         out.set("species", &species);
+        let wood = trees::wood(&trees, chunk, self.tree_chunk_size);
+        out.set("wood", &PackedByteArray::from(wood));
         out
     }
 

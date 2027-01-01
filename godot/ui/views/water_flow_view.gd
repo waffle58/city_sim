@@ -5,19 +5,16 @@ const ArrowField := preload("res://ui/views/arrow_field.gd")
 const STILL := Color(0.35, 0.55, 0.85)
 const SLOW := Color(0.35, 0.90, 0.95)
 const FAST := Color(1.0, 0.45, 0.30)
+## Speeds in m/s with their colours. Up to the first one water counts as still.
+const SPEEDS: PackedFloat32Array = [0.05, 0.05, 2.0]
+const COLORS: PackedColorArray = [STILL, SLOW, FAST]
 
 
 static func register() -> void:
 	UiRegistry.add_overlay("water_flow", {"icon": "flow", "title": "Water flow", "order": 30, "combines": false,
-		"legend": [[STILL, "Still water"], [SLOW, "Slow current"], [FAST, "Fast, 2 m/s and over"]],
-		"set_active": func(city: Node, on: bool) -> void: ArrowField.show_in(city, "FlowArrows", on, _sample.bind(city), 4)})
+		"legend": [[STILL, "Still, under 0.05 m/s"], [SLOW, "Slow, 0.1 m/s"], [FAST, "Fast, 2 m/s and over"]],
+		"set_active": func(city: Node, on: bool) -> void: ArrowField.show_in(city, "FlowArrows", on, _draw)})
 
 
-static func _sample(x: float, z: float, city: Node) -> Dictionary:
-	var water: Dictionary = city.bridge.get_water_flow(x, z)
-	if water.is_empty():
-		return {}
-	var speed: float = water["speed"]
-	var moving: bool = speed > 0.05
-	return {"direction": water["direction"] if moving else Vector2.ZERO,
-		"color": SLOW.lerp(FAST, clampf(speed / 2.0, 0.0, 1.0)) if moving else STILL, "y": water["surface_y"]}
+static func _draw(grid: ArrowGrid) -> Dictionary:
+	return grid.water(false, SPEEDS, COLORS)

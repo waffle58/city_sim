@@ -209,6 +209,7 @@ def main():
         if not p.exists():
             save(p, get(COVER.format(t=t)))
     jobs = {
+        "worldcover": lambda: None,  # fetched above; enough for grassland.py
         "lidar_play": lambda: raster("lidar_play", LIDAR, 20_600, 4, 6),
         "lidar_world": lambda: raster("lidar_world", LIDAR, 40_960, 16, 6),
         "seabed": lambda: raster("seabed", SEABED, 40_960, 16, 4),

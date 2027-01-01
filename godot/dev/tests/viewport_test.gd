@@ -5,14 +5,20 @@ extends "res://dev/tests/harness.gd"
 ## two panels overlap. Pictures: captures/tests/view_<size>_<screen>.png.
 
 const TestWorlds := preload("res://dev/test_worlds.gd")
-const SIZES := [Vector2i(1600, 820), Vector2i(1280, 650), Vector2i(1920, 1080), Vector2i(1000, 760), Vector2i(800, 900)]
+const SIZES := [Vector2i(1536, 864), Vector2i(1600, 820), Vector2i(1280, 650), Vector2i(1920, 1080), Vector2i(1000, 760), Vector2i(800, 900)]
 const TOOLS := ["select", "road", "terrain", "lake", "river", "trees", "bulldoze"]
+
+## What the editor's floating game window adds around the game on Windows: its
+## title bar and toolbar above, its borders on both sides. Measured in 4.7.2.
+const EDITOR_ABOVE := 74
+const EDITOR_SIDES := 28
 
 var label := ""
 
 
 func run() -> void:
 	var world := fresh_world("flat")
+	await _check_larger_than_screen()
 	await _check_menu()
 	Session.save_path = world
 	var main: Node3D = preload("res://app/main.tscn").instantiate()
@@ -36,6 +42,22 @@ func run() -> void:
 	main.queue_free()
 	await frames(3)
 	TestWorlds.remove(world)
+
+
+## The editor centres the game on the screen at the project's window size, with
+## its own frame around it, and never shrinks that to the screen. Judged on the
+## baseline 1920x1080 screen with a taskbar.
+func _check_larger_than_screen() -> void:
+	var start := Vector2i(
+		ProjectSettings.get_setting("display/window/size/window_width_override"),
+		ProjectSettings.get_setting("display/window/size/window_height_override"))
+	check(_fits_in_editor(start), "editor game window %s is on screen with its frame" % start)
+	check(not _fits_in_editor(Vector2i(1920, 1080)), "a game window as large as the screen is caught")
+
+
+func _fits_in_editor(size: Vector2i) -> bool:
+	var usable := Vector2i(1920, 1032)
+	return size.x + EDITOR_SIDES <= usable.x and (usable.y - size.y) / 2 >= EDITOR_ABOVE
 
 
 func _resize(size: Vector2i) -> void:

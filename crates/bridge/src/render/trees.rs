@@ -235,6 +235,33 @@ pub fn build(site: &Site, chunk: [i32; 2], size: f32) -> Chunk {
     out
 }
 
+/// Side of a square of the wood map, and the crown cover that fills a byte.
+const WOOD_CELL_M: f32 = 8.0;
+const WOOD_FULL: f32 = 8.0;
+/// Crown radius over the width a tree is drawn with.
+const CROWN_RADIUS: f32 = 0.15;
+
+/// How much crown stands over each 8 m square of a chunk: two bytes, the crowns'
+/// area over the square's (255 = 8 times), and the same times their height (1 = 80 m).
+pub fn wood(trees: &Chunk, chunk: [i32; 2], size: f32) -> Vec<u8> {
+    let side = (size / WOOD_CELL_M).round().max(1.0) as usize;
+    let low = chunk.map(|c| c as f32 * size);
+    let cell = |v: f32, low: f32| (((v - low) / WOOD_CELL_M) as usize).min(side - 1);
+    let mut cover = vec![[0.0f32; 2]; side * side];
+    // Snags, the last species, have no crown.
+    for tree in trees[..SPECIES - 1].iter().flat_map(|buffer| buffer.chunks_exact(16)) {
+        let radius = CROWN_RADIUS * tree[0].hypot(tree[2]);
+        let share = std::f32::consts::PI * radius * radius / (WOOD_CELL_M * WOOD_CELL_M * WOOD_FULL);
+        let at = &mut cover[cell(tree[11], low[1]) * side + cell(tree[3], low[0])];
+        at[0] += share;
+        at[1] += share * tree[5] / 80.0;
+    }
+    cover
+        .iter()
+        .flat_map(|at| at.map(|v| (v * 255.0).round().min(255.0) as u8))
+        .collect()
+}
+
 /// The tree standing closest to a spot, at most `reach` metres away.
 pub fn nearest(site: &Site, at: [f32; 2], reach: f32) -> Option<Tree> {
     const SIZE: f32 = 32.0;
@@ -622,6 +649,24 @@ mod tests {
         assert_eq!(in_sight(&site, eye, ground).unwrap().foot()[2], 100.0);
         assert!(in_sight(&site, [160.0, y + 215.0, 300.0], [160.0, y, 85.0]).is_none());
         assert!(in_sight(&site, [f32::NAN; 3], ground).is_none());
+    }
+
+    #[test]
+    fn the_wood_map_counts_the_crowns_that_stand() {
+        let (flat, mut forest) = (Terrain::default_world(), Forest::default());
+        let coast = Coast::new(test_world::terrain().ground().unwrap());
+        let roads = sim::Roads::default();
+        // Spruce only, in the square that starts at 80, 240 of a chunk left of the origin.
+        let only: [f32; SPECIES] = std::array::from_fn(|i| f32::from(i == 0));
+        assert!(forest.plant_one(&flat, &roads, [-172.0, 244.0], &only).is_ok());
+        let planted = Site { coast: None, ..site(&flat, &coast, &forest.edits) };
+        let map = wood(&build(&planted, [-1, 0], 256.0), [-1, 0], 256.0);
+        let standing: Vec<usize> = (0..32 * 32).filter(|i| map[i * 2] > 0).collect();
+        assert_eq!((map.len(), standing), (32 * 32 * 2, vec![30 * 32 + 10]));
+        assert!(forest.fell_planted(0, [-172.0, 244.0]) || forest.fell_planted(1, [-172.0, 244.0]));
+        let bare = Site { coast: None, ..site(&flat, &coast, &forest.edits) };
+        let map = wood(&build(&bare, [-1, 0], 256.0), [-1, 0], 256.0);
+        assert!(map.iter().all(|&v| v == 0));
     }
 
     #[test]

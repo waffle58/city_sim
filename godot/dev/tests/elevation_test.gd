@@ -34,6 +34,8 @@ func run() -> void:
 	check(bridge.get_road_segment_count() >= count + 3, "raised sections built")
 	check(bridge.get_elevated_spans().size() > 0, "raised spans reported")
 	tool.cancel()
+	_join_deck_from_ground(bridge, tool, centre)
+	tool.cancel()
 	await key(KEY_ESCAPE)
 	main.camera.jump_to(centre, 220.0)
 	await seconds(6.0)
@@ -53,3 +55,32 @@ func run() -> void:
 		await seconds(6.0)
 		await shot("elevation_map_bridge")
 	TestWorlds.remove(path)
+
+
+## At elevation 0 a road snapped to a raised one must meet its deck.
+func _join_deck_from_ground(bridge: Node, tool: Node3D, centre: Vector2) -> void:
+	tool.elevation = 0.0
+	var on_deck := centre + Vector2(47, 0)
+	var deck: float = bridge.get_terrain_height(centre.x + 25, centre.y) + 12.0
+	_hover(bridge, tool, on_deck)
+	tool.press(Vector3.ZERO, null)
+	check(absf(tool._start_height - deck) < 3.0, "a road started on the deck leaves at its height: %.1f" % tool._start_height)
+	tool.cancel()
+	_hover(bridge, tool, on_deck + Vector2(0, -140))
+	tool.press(Vector3.ZERO, null)
+	_hover(bridge, tool, on_deck)
+	check(tool._snap["kind"] == "road", "ground road snaps to the deck: %s" % tool._snap["kind"])
+	check(tool._plan["raised"] and absf(tool._plan["heights"].y - deck) < 3.0,
+		"its end meets the deck at %.1f m: %.1f" % [deck, tool._plan["heights"].y])
+	check(tool._plan["problem"] == "", "the climb is allowed: %s" % tool._plan["problem"])
+	var before: int = bridge.get_road_segment_count()
+	var crossed: int = tool._plan["crossings"].size()
+	tool.press(Vector3.ZERO, null)
+	var added: int = bridge.get_road_segment_count() - before
+	# One for the road, one for the split deck, two for each road crossed on the way.
+	var expected: int = 2 + 2 * crossed
+	check(added == expected, "the climb splits and joins the deck: %d of %d" % [added, expected])
+
+
+func _hover(bridge: Node, tool: Node3D, at: Vector2) -> void:
+	tool.hover(Vector3(at.x, bridge.get_terrain_height(at.x, at.y), at.y))

@@ -924,6 +924,12 @@ impl Sim {
                     profile.max_grade() * 100.0
                 ));
             }
+            if self.roads.steps_at_crossing(from, to, curve, heights, &self.terrain) {
+                return Some(
+                    "Too close to the raised road it crosses: raise the road to pass over, or end it there to join"
+                        .into(),
+                );
+            }
         }
         self.roads
             .undercuts(from, to, profile, curve, heights, &self.terrain)
@@ -1423,6 +1429,30 @@ mod road_grade_limit_tests {
         assert!(reason.contains("lower road first"), "{reason}");
         let high = [ground + 8.0; 2];
         sim.add_elevated_road(nodes[2], nodes[3], 0, None, high).unwrap();
+    }
+
+    #[test]
+    fn raised_roads_only_join_where_their_heights_meet() {
+        let cross = |old: Option<f32>, new: f32| {
+            let mut sim = Sim::new(1);
+            let nodes = [[-100.0, 0.0], [100.0, 0.0], [0.0, -100.0], [0.0, 100.0]]
+                .map(|p| sim.add_road_node(p));
+            let ground = sim.terrain.height_at(0.0, 0.0);
+            match old {
+                Some(lift) => sim.add_elevated_road(nodes[0], nodes[1], 0, None, [ground + lift; 2]),
+                None => sim.add_road_segment_auto(nodes[0], nodes[1], 0),
+            }
+            .unwrap();
+            sim.add_elevated_road(nodes[2], nodes[3], 0, None, [ground + new; 2])
+                .map(|built| built.len())
+        };
+        for (old, new) in [(2.0, 4.0), (2.0, 6.0), (6.0, 2.0)] {
+            let reason = cross(Some(old), new).unwrap_err();
+            assert!(reason.contains("raise the road"), "{old} under {new}: {reason}");
+        }
+        assert_eq!(cross(Some(4.0), 4.0), Ok(2), "level roads join");
+        assert_eq!(cross(Some(2.0), 8.0), Ok(1), "a high road passes over");
+        assert_eq!(cross(None, 2.0), Ok(2), "a ground road ramps up to a raised one");
     }
 
     #[test]

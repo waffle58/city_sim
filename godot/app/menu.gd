@@ -35,6 +35,7 @@ var _shade: ColorRect
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	Quality.apply_window()
+	recover_saves()
 	var map := TextureRect.new()
 	map.texture = MAP
 	map.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -285,20 +286,20 @@ func show_settings() -> void:
 
 ## Puts cities back whose save was cut off between its two last steps: moving the old
 ## folder to .bak and the finished new one from .tmp into its place. The .bak stays until
-## the next save. A .tmp without a .bak was never finished.
+## the next save replaces it. A .tmp without the "complete" marker was never finished.
 func recover_saves() -> void:
 	if not DirAccess.dir_exists_absolute(Session.saves_root):
 		return
 	for folder in DirAccess.get_directories_at(Session.saves_root):
-		var path := Session.saves_root.path_join(folder.trim_suffix(".bak"))
-		if not folder.ends_with(".bak") or DirAccess.dir_exists_absolute(path):
+		var path := Session.saves_root.path_join(folder.left(-4))
+		if not folder.to_lower().ends_with(".bak") or DirAccess.dir_exists_absolute(path):
 			continue
-		for source: String in [path + ".tmp", path + ".bak"]:
-			# The households are written last.
-			if FileAccess.file_exists(source.path_join("meta.json")) \
-					and FileAccess.file_exists(source.path_join("households/data.json")) \
-					and DirAccess.rename_absolute(source, path) == OK:
-				break
+		if FileAccess.file_exists(path + ".tmp/complete") \
+				and DirAccess.rename_absolute(path + ".tmp", path) == OK:
+			continue
+		if FileAccess.file_exists(path + ".bak/meta.json") \
+				and FileAccess.file_exists(path + ".bak/households/data.json"):
+			DirAccess.rename_absolute(path + ".bak", path)
 
 
 ## Saved cities, newest first.
@@ -309,7 +310,7 @@ func list_saves() -> Array[Dictionary]:
 		return out
 	for folder in DirAccess.get_directories_at(Session.saves_root):
 		var meta := Session.saves_root.path_join(folder).path_join("meta.json")
-		if folder.ends_with(".tmp") or folder.ends_with(".bak") or not FileAccess.file_exists(meta):
+		if _is_leftover(folder) or not FileAccess.file_exists(meta):
 			continue
 		out.append({"name": folder, "modified": FileAccess.get_modified_time(meta)})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["modified"] > b["modified"])
@@ -339,7 +340,12 @@ func _confirm_delete(city: String) -> void:
 func delete_save(city: String) -> void:
 	if not _usable_name(city):
 		return
-	var error := OS.move_to_trash(Session.saves_root.path_join(city))
+	var path := Session.saves_root.path_join(city)
+	var error := OK
+	# The leftovers go first: a .bak left behind would be recovered as the city.
+	for folder: String in [path + ".bak", path + ".tmp", path + ".bak.tmp", path]:
+		if error == OK and DirAccess.dir_exists_absolute(folder):
+			error = OS.move_to_trash(folder)
 	show_load()
 	if error != OK:
 		status.text = "Could not delete \"%s\": %s." % [city, error_string(error)]
@@ -351,12 +357,13 @@ func open_save(city: String) -> void:
 
 
 func create_city() -> void:
+	recover_saves()
 	var city := _name_input.text.strip_edges()
 	if not _usable_name(city):
 		status.text = "Enter a name that can also be a folder name."
 		return
 	var path := Session.saves_root.path_join(city)
-	if DirAccess.dir_exists_absolute(path):
+	if _name_taken(city):
 		status.text = "There is already a city called \"%s\"." % city
 		return
 	if _terrain == 2 and not _heightmap.has_source():
@@ -379,13 +386,23 @@ func create_city() -> void:
 
 func _usable_name(city: String) -> bool:
 	return not city.is_empty() and city.is_valid_filename() and not city.begins_with(".") \
-		and not city.ends_with(".") and not city.ends_with(".tmp") and not city.ends_with(".bak")
+		and not city.ends_with(".") and not _is_leftover(city)
+
+
+## The folders a save leaves beside a city. Windows ignores case in folder names.
+func _is_leftover(folder: String) -> bool:
+	return folder.to_lower().ends_with(".tmp") or folder.to_lower().ends_with(".bak")
+
+
+func _name_taken(city: String) -> bool:
+	var path := Session.saves_root.path_join(city)
+	return DirAccess.dir_exists_absolute(path) or DirAccess.dir_exists_absolute(path + ".bak")
 
 
 func _free_name(base: String) -> String:
 	var candidate := base
 	var number := 2
-	while DirAccess.dir_exists_absolute(Session.saves_root.path_join(candidate)):
+	while _name_taken(candidate):
 		candidate = "%s %d" % [base, number]
 		number += 1
 	return candidate

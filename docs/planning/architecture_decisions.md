@@ -17,6 +17,7 @@ Authority: [owner feedback](../FEEDBACK_beta.md). Baseline: RX 580, 60 fps (16.7
 ## EQ, the economic quotient (derived from the legacy code)
 
 The owner's old simulation document cannot be fetched; the owner asked for the design to be derived from the legacy code.
+**Replaced indivisual funds as to save simulation resources, acts as a capacity, doesnt decrease with spending, increases and decreases based on job, which is done via apptitude and randoms**
 **The rules below marked "code" are facts; the meaning and effects are our proposal, to change freely.** They were read in
 `sim.rs` (`triangular`, `spawn_civ`, `tick`, `bulk_form_couples`), `random.rs`, `tunables.rs`, `names.rs` and `git show 1f4831b`.
 

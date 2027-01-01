@@ -14,6 +14,7 @@ import carve
 import cover
 import csmap
 import frame as f
+import grassland
 import grid as g
 import hydro
 import roads
@@ -61,7 +62,8 @@ def main():
     z32 = near * w + z32 * (1 - w)
 
     colr, col1, mask = stage("cover", lambda: cover.bake(z8, z32, land, water))
-    csmap.write(args.out, f.SEA_Y, [
+    bare = f.CACHE / "before_grassland.csmap"
+    csmap.write(bare, f.SEA_Y, [
         ("HGT0", csmap.heights(z8, g.PLAY8, f.SEA_Y)),
         ("HGT1", csmap.heights(z32, g.WORLD32, f.SEA_Y)),
         ("COLR", csmap.raster(colr, g.COLR)),
@@ -71,6 +73,8 @@ def main():
         ("LAKE", csmap.lakes(land["lakes"], f.SEA_Y)),
         ("ROAD", csmap.roads(ways, f.SEA_Y)),
     ])
+    print("grassland", flush=True)
+    grassland.treat(bare, args.out)
     print(f"wrote {args.out} in {time.time() - began:.0f} s")
 
 

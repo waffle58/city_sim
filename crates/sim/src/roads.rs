@@ -887,6 +887,8 @@ fn curve_derivative(pa: [f32; 2], pb: [f32; 2], curve: &Option<CurveType>, t: f3
 /// The two returned curves reproduce the original geometry on [0,t] and [t,1].
 /// Rise between two roads at which they cross without joining.
 pub const GRADE_SEPARATION_M: f32 = 4.5;
+/// Height difference that still makes a smooth junction of two fixed roads.
+const JOIN_STEP_M: f32 = 0.3;
 
 /// (second half, first half) of a segment cut at fraction `t`.
 fn split_heights(elevation: ElevationMode, t: f32) -> (ElevationMode, ElevationMode) {
@@ -2926,6 +2928,30 @@ impl Roads {
         };
         let old_height = self.height_at_distance(seg_id, existing_d, terrain);
         (new_height - old_height).abs() >= GRADE_SEPARATION_M
+    }
+
+    /// Whether a road at fixed `heights` would join another fixed road above or
+    /// below it, leaving a step. Roads that follow the ground ramp to the join.
+    pub(crate) fn steps_at_crossing(
+        &self,
+        from: [f32; 2],
+        to: [f32; 2],
+        curve: Option<&CurveType>,
+        heights: [f32; 2],
+        terrain: &Terrain,
+    ) -> bool {
+        let (samples, sample_dist, _, _) = bake_segment(from, to, &curve.cloned());
+        let total = sample_dist.last().copied().unwrap_or(0.0);
+        self.find_crossings(&samples, &sample_dist)
+            .iter()
+            .any(|&(new_d, id, existing_d, _)| {
+                let raised = self
+                    .get_segment(id)
+                    .is_some_and(|s| matches!(s.elevation, ElevationMode::Fixed { .. }));
+                let height = heights[0] + (heights[1] - heights[0]) * (new_d / total.max(1e-5));
+                let gap = (height - self.height_at_distance(id, existing_d, terrain)).abs();
+                raised && (JOIN_STEP_M..GRADE_SEPARATION_M).contains(&gap)
+            })
     }
 
     /// Where a proposed road would join others, leaving out those it passes over.

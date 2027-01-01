@@ -1,6 +1,6 @@
 extends Node
 ## Benchmark and screenshot run. See "Godot layout" in docs/ARCHITECTURE.md.
-## User arguments: --label=name  --views=a,b  --no-fly  --time=14.0  --seconds=3  --preset=low|medium|high  --weather=clear|broken|overcast
+## User arguments: --label=name  --map=file.csmap  --views=a,b  --no-fly  --time=14.0  --seconds=3  --preset=low|medium|high  --weather=clear|broken|overcast
 
 const Main := preload("res://app/main.tscn")
 const Session := preload("res://app/session.gd")
@@ -12,7 +12,7 @@ const FLY_WARM_UP := 5.0
 
 var main: Node3D
 var camera: Camera3D
-var options := {"label": "bench", "views": "", "time": "14.0", "seconds": "3", "preset": "medium", "weather": ""}
+var options := {"label": "bench", "views": "", "time": "14.0", "seconds": "3", "preset": "medium", "weather": "", "map": ""}
 var fly := true
 var output := ""
 var stats := {}
@@ -100,7 +100,7 @@ func _run() -> void:
 func _prepare_world() -> String:
 	var root := Session.absolute("res://../target/test_worlds")
 	DirAccess.make_dir_recursive_absolute(root)
-	var preset := Session.absolute(Session.PRESET_MAP)
+	var preset: String = options["map"] if options["map"] != "" else Session.absolute(Session.PRESET_MAP)
 	var size := FileAccess.get_size(preset)
 	var name_now := "%s%d_%d" % [WORLD_PREFIX, FileAccess.get_modified_time(preset), size]
 	var path := root.path_join(name_now)

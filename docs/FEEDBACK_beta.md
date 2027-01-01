@@ -77,3 +77,9 @@ and time, with proper scattering and ambient light.
 * **Backups** (user): keep in `BACKUP/`, which the user flushes elsewhere now and then.
 * **Painted paths** (user, two screenshots): many ground paths follow roads or trails. The winding forest ones look good;
   keep them. Ones that clearly follow a **city street grid** look bad (inland of a beach).
+
+## Later critiques (user, 2027-01-01, in passing)
+* The LOD seam between the far canopy (false canopy) and real trees is very noticeable, although smoothed.
+* Water: streams look good and clear. The **ocean is too bright**, worse with the shallow sea floor. (A) Deepen the sea
+  floor: deep enough for future ships not to bug out, shallow enough to stay optimized. (B) Darken the ocean to match
+  the real Pacific **without ruining lakes or rivers**.

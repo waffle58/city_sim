@@ -183,11 +183,6 @@ func _ground_material() -> ShaderMaterial:
 	_set_raster(material, "COLR", "color_near", Color(0.27, 0.31, 0.25), false)
 	_set_raster(material, "COL1", "color_far", Color(0.27, 0.31, 0.25), true)
 	_set_raster(material, "MASK", "cover_mask", Color(0, 0, 0, 0), false)
-	# Everything lit by the sun asks whether it stands in a wood, see canopy_light.gdshaderinc.
-	var mask: Texture2D = material.get_shader_parameter("cover_mask")
-	var mask_area: Vector3 = material.get_shader_parameter("cover_mask_area")
-	RenderingServer.global_shader_parameter_set("forest_cover", mask.get_rid())
-	RenderingServer.global_shader_parameter_set("forest_area", Vector4(mask_area.x, mask_area.y, mask_area.z, 0.0))
 	var sea: float = _render.get_sea_level()
 	if not is_nan(sea):
 		material.set_shader_parameter("sea_level", sea)

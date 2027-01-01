@@ -64,6 +64,7 @@ All transitions are dithered cross-fades. Ground height comes from `terrain_heig
 * Ground cover (grass, forest floor, needles) follows the ground material under it. A paint tool can override the material in any area.
 * Trees can be planted and felled: `crates/sim/src/forest.rs`, calls in `crates/bridge/src/api/trees.rs`, tool `tree_tool.gd`. Natural trees stand on a fixed stem pattern (`forest::stems`), so a felled one is an empty stem, saved as tile and stem number in `forest/data.json`; **never change the pattern**. Brushed trees take stems of the same pattern, so holding the brush cannot stack them. A planted tree under a later road or lake is hidden, not deleted.
 * Felled ground counts as cleared in clipmap levels 2 and up, which cuts it out of the distant canopy. Planted trees do not show there beyond the impostors' range.
+* Light inside a wood (`in_wood()` in `canopy_light.gdshaderinc`, sun beams) reads `vegetation/wood_map.gd`: crowns counted from the trees drawn within about 1 km, so it follows felling, planting and roads. The map's tree-cover raster only decides ground materials and where trees grow.
 * Boulders, logs and other large scatter: not editable yet.
 * Base placement is read once per chunk (deterministic, from the treemaps and rules) and cached. Saves store only changes, per chunk: removed instance ids, added or moved instances (type, position, yaw, scale), and sparse paint tiles. Ids must stay stable across sessions and map re-bakes of the same template.
 * Owners: foliage world-builder (placement, ids, rendering), mechanics game-builder (save format, tools, undo), UI (toolbar module). The two builders agree the bridge calls before writing them.
@@ -79,6 +80,7 @@ pending_clipmap() -> int                                  # windows requested bu
 get_terrain_nodes(camera, above, frustum: Array[Plane], reach) -> PackedFloat32Array   # MultiMesh transforms of the grid nodes to draw; above = camera height over ground
 request_trees(chunk: Vector2i, chunk_size: float)         # chunk_size 256
 poll_trees() -> Dictionary                                # {} or {chunk, species: Array[PackedFloat32Array]} MultiMesh buffers: 12 transform floats + 4 custom (tint, phase, height_m, stand age)
+                                                          # also "wood": per 8 m square 2 bytes, crown area / ground area / 8 and that times height / 80 m
 get_raster(tag: String) -> Dictionary                     # COLR/COL1/MASK: {origin: Vector2, spacing, side, data: PackedByteArray}
 get_sea_level() -> float
 get_river_chunks() -> Array[Dictionary]                   # {aabb, arrays (Mesh arrays)} UV = (across 0..1, metres downstream), COLOR = (speed/4, depth/8, bank fade, width/64), tangent = flow
@@ -133,6 +135,7 @@ Every renderer is a Node3D with `setup(bridge: Node, render: RefCounted, camera:
 
 * `pending_work() -> int`: requests and uploads still outstanding around the camera. The loading screen and the benchmark wait for 0.
 * `set_time_of_day(hours: float)` on `sky.gd`, 0..24. Sky owns the sun, the WorldEnvironment and their shadow settings.
+* `renderers["sky"].weather` (`sky/weather_state.gd`) is the one weather object: cloud amount, wind by region (8 x 8 over the map, blended), rain (unused). Scripts ask `wind_at(at)`; a raised `revision` means it changed. Shaders use `wind_at` and `wind_gust` of `weather.gdshaderinc`. Not saved.
 
 The camera may be moved by anyone; renderers read `camera.global_position` each frame. During a benchmark it teleports between views.
 

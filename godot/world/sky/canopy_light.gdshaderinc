@@ -6,8 +6,9 @@
 global uniform sampler2D canopy_gaps : filter_linear_mipmap, repeat_enable;
 // rgb: sunlight as scattered inside a wood, w: 0 while nothing casts shadows, as no gap would show.
 global uniform vec4 canopy_sun;
-// Tree cover (red) of the whole map; xy: its corner, z: 1 / its size in metres.
-global uniform sampler2D forest_cover : filter_linear_mipmap, repeat_disable;
+// Trees standing around the camera, see wood_map.gd. Red: crown area over ground area / 8, green: that times
+// the crowns' height / 80 m. Repeats over the world. xy: middle of the part that counts, z: 1 / its side, w: half its side.
+global uniform sampler2D forest_cover : filter_linear_mipmap, repeat_enable;
 global uniform highp vec4 forest_area;
 
 const float GAP_TILE = 48.0;
@@ -22,8 +23,9 @@ vec2 gap_place(vec3 world, vec2 slant) {
 // Where the swaying boughs have moved that place to; z: how much its gap has opened or closed.
 vec3 gap_sway(vec2 place) {
 	float slow = TIME * 0.8 + dot(place, vec2(0.13, 0.07));
-	vec2 sway = (wind.xy * sin(slow) + vec2(-wind.y, wind.x) * 0.5 * sin(slow * 1.7)) * wind.z * 0.5;
-	float breath = 0.16 * wind.z * sin(TIME * 1.5 + dot(place, vec2(0.9, 1.3)));
+	vec3 blows = wind_at(place);
+	vec2 sway = (blows.xy * sin(slow) + vec2(-blows.y, blows.x) * 0.5 * sin(slow * 1.7)) * blows.z * 0.5;
+	float breath = 0.16 * blows.z * sin(TIME * 1.5 + dot(place, vec2(0.9, 1.3)));
 	return vec3((place + sway) / GAP_TILE, breath);
 }
 
@@ -33,10 +35,18 @@ bool sun_gap(vec2 place) {
 	return texture(canopy_gaps, gap.xy).r + gap.z > 0.5;
 }
 
-// How much the light of a wood holds at a place, 0..1. It carries on over roads and other narrow clearings,
-// so everything standing there is lit alike.
+// How much the light of a wood holds at a place, 0..1: none where no trees stand. Averaged over some 40 m, so it
+// carries on over roads and other narrow clearings and everything standing there is lit alike.
 float in_wood(vec2 at) {
-	return canopy_sun.w * smoothstep(0.3, 0.75, textureLod(forest_cover, (at - forest_area.xy) * forest_area.z, 1.0).r);
+	vec2 off = abs(at - forest_area.xy);
+	float near = 1.0 - smoothstep(0.8, 0.98, max(off.x, off.y) / max(forest_area.w, 1.0));
+	return canopy_sun.w * near * smoothstep(0.06, 0.28, textureLod(forest_cover, at * forest_area.z, 2.0).r * 8.0);
+}
+
+// How high the crowns around a place reach, in metres.
+float crown_top(vec2 at) {
+	vec2 wood = textureLod(forest_cover, at * forest_area.z, 3.0).rg;
+	return 80.0 * wood.g / max(wood.r, 0.004);
 }
 
 // Light scattered to a place inside a wood, 0..1: more near sunlit spots.

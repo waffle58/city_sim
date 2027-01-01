@@ -32,3 +32,12 @@ int cover_open(float green, float rough_edge, float above_sea) {
 	}
 	return by_sea + rough_edge > 0.5 ? COASTAL_GRASS : DRY_GRASS;
 }
+
+// Share of beach. The cover mask holds the real beaches; any other shore gets a strip by height,
+// up to 3 m on a beach's slope but only to the tide line on flats, where marsh and prairie begin.
+// `steepness` is the length of the ground normal's xz.
+float cover_sand(float mask, float rough_edge, float above_sea, float steepness) {
+	float top = mix(1.2, 3.2, smoothstep(0.04, 0.10, steepness));
+	float strip = 1.0 - smoothstep(top * 0.35, top, above_sea + rough_edge * top * 0.5);
+	return max(smoothstep(0.2, 0.6, mask + rough_edge * 0.3), strip);
+}
