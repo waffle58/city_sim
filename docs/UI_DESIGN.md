@@ -18,7 +18,7 @@ The model is a city builder's interface: toolbars, menus and statistics that are
 
 | Place | Contents |
 |---|---|
-| Left edge, centred | Slim vertical tool rail (52 px buttons with a small caption): build tools, bulldoze, photo camera, map views, menu. Dividers separate groups. The views list opens beside it |
+| Left edge, centred | Slim vertical tool rail (44 px buttons with a small caption): build tools, bulldoze, photo camera, map views, menu. Dividers separate groups. The views list opens beside it |
 | Top centre | City name, date and time, speed |
 | Top right | Small figures box: population with its change today, money, demand (R, C, I). Dashes until simulated |
 | Below the top bar | Undo and Redo bubble, shown only while a tool is open (anything but Select). Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z work at any time |
@@ -31,7 +31,7 @@ The model is a city builder's interface: toolbars, menus and statistics that are
 
 Decided 2027-01-01: calm, small, quiet.
 
-* Panels are frosted glass (`Kit.glass`, `ui/glass.gdshader`): blurred screen, dark tint of 0.74 (never below 0.65), soft lit rim, 14 px corners. Glass goes on the outermost panel only and is never stacked; buttons and cards on it are plain fills. Pause menu and popups stay solid.
+* Panels are clear frosted glass (`Kit.glass`, `ui/glass.gdshader`): strong blur, very low tint, bright thin rim, top sheen, slight refraction at the edges, 14 px corners. The world must show through as soft shapes and colour; readability comes from dimming only bright ground and a soft dark outline on text, never from heavy tint. Glass goes on the outermost panel only and is never stacked; buttons and cards on it are plain fills. Pause menu and popups stay solid.
 * One muted teal accent, slate surfaces, no saturated blue and no hard borders.
 * Body text 14 px, captions 10 to 12 px, rail icons 22 px.
 * No large counters. Icons are our own (`ui/icons/SOURCES.md`).

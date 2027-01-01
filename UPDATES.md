@@ -1,3 +1,14 @@
+## 0.04-25-TerrainOverhaul-PreAlpha — Terrain, water, roads and UI overhaul (branch `overhaul`)
+
+**Status: committed on the branch; not fully validated.**
+
+- Terrain and map: larger map from lidar, clipmap terrain, new ground materials, sun, sky and haze.
+- Water, vegetation and graphics: lake tool, shore and underwater effects, forest and canopy light, High preset at 13.4 ms.
+- Roads: elevation and bridges, grade limits, underpasses refused, curve handles, extension guides, clipping and deck fixes.
+- UI: left tool rail, blurred glass panels, figures box, undo/redo, photo camera, overlay view fixes, autosave.
+- Numeric save-format version was not changed by this entry.
+- Not validated: the full test run predates much of this work (`tool_cost_test` and `layout_test` failures recorded); new bridge supports not checked by picture; export not done; 12-view visual and performance check not done.
+
 ## [PR #126: Physical sidewalk joints and curb sizing](https://github.com/waffle58/city_sim/pull/126)
 
 **Status: implementation in progress; validation pending.**

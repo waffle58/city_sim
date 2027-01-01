@@ -9,7 +9,7 @@ const DevOverlay := preload("res://ui/dev_overlay.gd")
 const Modules := preload("res://app/modules.gd")
 const OverlayMenu := preload("res://ui/overlay_menu.gd")
 ## Width kept free for the tool rail.
-const RAIL_SPACE := 76.0
+const RAIL_SPACE := 66.0
 
 var main: Node3D
 var tools: Node3D

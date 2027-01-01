@@ -10,7 +10,7 @@ const MODES := [
 	["cubic", "Double curve: start, two bends, end"], ["freeform", "Continuous: smooth sections, click by click"],
 ]
 const GRID_SIZES := [5.0, 10.0, 20.0, 40.0]
-const CARD_WIDTH := 152.0
+const CARD_WIDTH := 118.0
 const BUILT_IN_TYPES := 4
 
 var _tool: Node3D
@@ -31,18 +31,18 @@ func setup(tool: Node3D, editor: RoadTypeEditor) -> void:
 	_tool = tool
 	_editor = editor
 	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 20)
+	columns.add_theme_constant_override("separation", 10)
 	add_child(columns)
 
 	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 6)
+	left.add_theme_constant_override("separation", 3)
 	columns.add_child(left)
 	left.add_child(Kit.label("SHAPE", "SectionLabel"))
 	var modes := HBoxContainer.new()
 	modes.add_theme_constant_override("separation", 4)
 	left.add_child(modes)
 	for index in MODES.size():
-		var button := Kit.icon_button(MODES[index][0], MODES[index][1], 42)
+		var button := Kit.icon_button(MODES[index][0], MODES[index][1], 30)
 		button.toggle_mode = true
 		button.pressed.connect(func() -> void: _tool.set_mode(index))
 		modes.add_child(button)
@@ -53,7 +53,7 @@ func setup(tool: Node3D, editor: RoadTypeEditor) -> void:
 	left.add_child(snaps)
 	for entry: Array in [["snap", "snap_to_roads", "Roads and junctions"],
 			["angle", "snap_to_angles", "15° angles and 5 m lengths"], ["grid", "snap_to_grid", "Map grid"]]:
-		var button := Kit.icon_button(entry[0], entry[2], 42)
+		var button := Kit.icon_button(entry[0], entry[2], 30)
 		button.toggle_mode = true
 		button.button_pressed = _tool.get(entry[1])
 		button.toggled.connect(func(on: bool) -> void: _tool.set_option(entry[1], on))
@@ -70,13 +70,13 @@ func setup(tool: Node3D, editor: RoadTypeEditor) -> void:
 	var lower := Button.new()
 	var raise := Button.new()
 	_elevation = Kit.label("")
-	_elevation.custom_minimum_size.x = 72
+	_elevation.custom_minimum_size.x = 52
 	_elevation.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for entry: Array in [[lower, "-", "Lower the road", -1], [raise, "+", "Raise the road: embankment, then bridge", 1]]:
 		var button: Button = entry[0]
 		button.text = entry[1]
 		button.tooltip_text = entry[2]
-		button.custom_minimum_size = Vector2(42, 42)
+		button.custom_minimum_size = Vector2(42, 30)
 		button.focus_mode = FOCUS_NONE
 		var steps: int = entry[3]
 		button.pressed.connect(func() -> void: _tool.change_elevation(steps))
@@ -86,7 +86,7 @@ func setup(tool: Node3D, editor: RoadTypeEditor) -> void:
 
 	columns.add_child(VSeparator.new())
 	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 6)
+	right.add_theme_constant_override("separation", 3)
 	columns.add_child(right)
 	right.add_child(Kit.label("ROAD TYPE", "SectionLabel"))
 	_tabs = TabBar.new()
@@ -101,22 +101,22 @@ func setup(tool: Node3D, editor: RoadTypeEditor) -> void:
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	types.add_child(_scroll)
 	_cards = HBoxContainer.new()
-	_cards.add_theme_constant_override("separation", 6)
+	_cards.add_theme_constant_override("separation", 3)
 	_scroll.add_child(_cards)
 	var manage := GridContainer.new()
 	manage.columns = 2
 	manage.size_flags_vertical = SIZE_SHRINK_CENTER
 	types.add_child(manage)
-	var add := Kit.icon_button("plus", "New road type", 42)
+	var add := Kit.icon_button("plus", "New road type", 30)
 	add.pressed.connect(func() -> void: _editor.open_new())
 	manage.add_child(add)
-	var edit := Kit.icon_button("edit", "Edit this road type", 42)
+	var edit := Kit.icon_button("edit", "Edit this road type", 30)
 	edit.pressed.connect(func() -> void: _editor.open_edit(_tool.profile()))
 	manage.add_child(edit)
-	var copy := Kit.icon_button("duplicate", "Duplicate this road type", 42)
+	var copy := Kit.icon_button("duplicate", "Duplicate this road type", 30)
 	copy.pressed.connect(func() -> void: _editor.open_duplicate(_tool.profile()))
 	manage.add_child(copy)
-	_delete = Kit.icon_button("trash", "Delete this road type", 42)
+	_delete = Kit.icon_button("trash", "Delete this road type", 30)
 	_delete.pressed.connect(_editor.delete_selected)
 	manage.add_child(_delete)
 	visibility_changed.connect(func() -> void:
@@ -149,7 +149,7 @@ func _rebuild_cards() -> void:
 	for profile: Dictionary in shown:
 		_cards.add_child(_card(profile))
 	# Five cards at most; the rest scroll.
-	_scroll.custom_minimum_size = Vector2(minf(shown.size(), 5.0) * (CARD_WIDTH + 6.0) - 6.0, 124)
+	_scroll.custom_minimum_size = Vector2(minf(shown.size(), 5.0) * (CARD_WIDTH + 3.0) - 3.0, 84)
 	reset_size()
 	_refresh()
 
@@ -160,26 +160,27 @@ func _card(profile: Dictionary) -> Button:
 	card.toggle_mode = true
 	card.theme_type_variation = "SaveRow"
 	card.focus_mode = FOCUS_NONE
-	card.custom_minimum_size = Vector2(CARD_WIDTH, 116)
+	card.custom_minimum_size = Vector2(CARD_WIDTH, 80)
 	card.tooltip_text = "%s\n%.1f m wide, %d lanes, %d km/h" % [
 		profile["name"], profile["width"], profile["lanes"], roundi(profile["speed_limit"] * 3.6)]
 	card.pressed.connect(func() -> void: _tool.set_profile(id))
 	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 2)
+	body.add_theme_constant_override("separation", 0)
 	body.mouse_filter = MOUSE_FILTER_IGNORE
 	var section := CrossSection.new()
 	section.profile = profile
-	section.custom_minimum_size.y = 46
+	section.custom_minimum_size.y = 30
 	body.add_child(section)
 	var title := Kit.label(profile["name"])
+	title.add_theme_font_size_override("font_size", 12)
 	title.clip_text = true
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	body.add_child(title)
 	var facts := Kit.label("%d lanes  %.0f m" % [profile["lanes"], profile["width"]], "Caption")
 	facts.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0))
-	facts.add_theme_font_size_override("font_size", 17)
+	facts.add_theme_font_size_override("font_size", 11)
 	body.add_child(facts)
-	var inset := Kit.margin(body, 8)
+	var inset := Kit.margin(body, 5)
 	inset.mouse_filter = MOUSE_FILTER_IGNORE
 	inset.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	card.add_child(inset)

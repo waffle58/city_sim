@@ -75,7 +75,8 @@ func _add_lake(lake: Dictionary) -> void:
 ## Ground or water surface, whichever is higher. A spot inside a lake's bounds
 ## and below its surface is taken as water.
 func surface_height(x: float, z: float) -> float:
-	if _bridge == null:
+	# A spot that is not a number once crashed the game: docs/CRASH_2027-01-01.md.
+	if _bridge == null or not (is_finite(x) and is_finite(z)):
 		return 0.0
 	var height: float = maxf(_bridge.get_terrain_height(x, z), _sea_level)
 	for lake: Dictionary in _lakes.get(Vector2i(floori(x / LAKE_CELL), floori(z / LAKE_CELL)), []):
@@ -87,6 +88,9 @@ func surface_height(x: float, z: float) -> float:
 
 ## Move at once, without smoothing.
 func jump_to(point: Vector2, to_distance: float, to_yaw := 0.0) -> void:
+	if not (point.is_finite() and is_finite(to_distance) and is_finite(to_yaw)):
+		push_warning("camera: ignored a jump to %s" % point)
+		return
 	_target_focus = point
 	_target_distance = clampf(to_distance, MIN_DISTANCE, MAX_DISTANCE)
 	_target_yaw = to_yaw
@@ -159,6 +163,8 @@ func _hold_zoom_anchor() -> void:
 
 
 func _move_focus(shift: Vector2) -> void:
+	if not shift.is_finite():
+		return
 	_target_focus = (_target_focus + shift).clamp(bounds.position, bounds.end)
 
 

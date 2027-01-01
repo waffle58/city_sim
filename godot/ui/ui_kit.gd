@@ -33,7 +33,7 @@ static func button(text: String, action: Callable, variation := "") -> Button:
 	var out := Button.new()
 	out.text = text
 	out.theme_type_variation = variation
-	out.custom_minimum_size.y = 30
+	out.custom_minimum_size.y = 28
 	out.pressed.connect(action)
 	return out
 
@@ -59,8 +59,8 @@ static func icon_button(icon_name: String, tooltip: String, size := 40.0) -> But
 static func caption_button(out: Button, text: String) -> void:
 	out.text = text
 	out.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	out.custom_minimum_size = Vector2(52, 44)
-	out.add_theme_font_size_override("font_size", 10)
+	out.custom_minimum_size = Vector2(44, 40)
+	out.add_theme_font_size_override("font_size", 9)
 
 
 static func icon_image(icon_name: String, size := 20.0) -> TextureRect:
@@ -70,7 +70,7 @@ static func icon_image(icon_name: String, size := 20.0) -> TextureRect:
 	out.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	out.custom_minimum_size = Vector2(size, size)
 	out.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	out.modulate = Color(0.6, 0.72, 0.8)
+	out.modulate = Color(0.92, 0.96, 1.0)
 	return out
 
 

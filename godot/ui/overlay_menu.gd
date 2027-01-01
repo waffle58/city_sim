@@ -34,7 +34,8 @@ func setup(city: Node) -> void:
 	add_child(_list)
 	Kit.glass(_list)
 	_rows = VBoxContainer.new()
-	_rows.custom_minimum_size.x = 190
+	_rows.custom_minimum_size.x = 150
+	_rows.add_theme_constant_override("separation", 2)
 	_list.add_child(_rows)
 	# A tool sets its own ground aids; the chosen overlays go back on after it.
 	city.tools.tool_changed.connect(func(_name: String) -> void: _apply())
@@ -71,7 +72,7 @@ func rebuild() -> void:
 			var line := HBoxContainer.new()
 			var swatch := ColorRect.new()
 			swatch.color = entry[0]
-			swatch.custom_minimum_size = Vector2(16, 16)
+			swatch.custom_minimum_size = Vector2(11, 11)
 			swatch.size_flags_vertical = SIZE_SHRINK_CENTER
 			line.add_child(swatch)
 			line.add_child(Kit.label(entry[1]))

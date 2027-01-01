@@ -56,14 +56,26 @@ Heights match lidar (median error 0.01 m on land), template not reshaped; cape c
 Water and foliage include `terrain_clipmap.gdshaderinc` and call `terrain_height(xz)`; river beds come from control G.
 Open: far canopy (foliage), sun shafts, cloud shadows on ground, TAA motion vectors on High preset unchecked.
 
-## Today's work (9b40a75..d3d3c74)
-Lake tool, road elevation and bridges, map views, beach foam, underwater, god rays, canopy light, grass off roads,
-autosave and quit prompt, road clipping fixes, planning sheets, vehicle and building research.
-The WIP commit 3638beb says build and tests were not re-run. Bugs: [BUGS_2027-01-01.md](BUGS_2027-01-01.md)
-(found by reading code; items marked Fixed are not recorded as verified). Uncommitted road and overlay edits exist.
+## Current state (2027-01-01, last commit ccc677b)
+* Focus is the overhaul; buildings, vehicles, economy stay later (see COVERAGE.md).
+* Committed since the WIP checkpoint: lakes, roads and bridges, UI rail and glass panels, undo/redo, photo camera,
+  graphics pass 2 (High 13.4 ms). Summary in [UPDATES.md](../UPDATES.md).
+* Uncommitted: rivers (`crates/sim/src/rivers.rs`, `api/rivers.rs`, `godot/tools/river_tool.gd`, `ui/river_options.gd`),
+  junction markings (`road_mesh/junction_marks.rs`), title map, camera guard, version comment in `save.rs`.
+* Agents running at time of writing: water-tool, ui-redesign, junction-marks, title-map (`tools/roster.sh list`).
 
-## Running now
-Graphics pass 2 (CRITIQUE 5-8, High preset, popping); road bugs and planning sheet; overlay view fixes.
+## Open items
+* Errors in `junction_marks.rs` (user); legacy pre-overhaul intersection code is a good reference.
+* Title screen cleanup, distinct from world creation/loading; topo map instead of satellite image.
+* UI glass: translucent and blurred, liquid-glass look (36378ad; user check pending).
+* Driver timeout crash: [CRASH_2027-01-01.md](CRASH_2027-01-01.md).
+* `godot/dev/zz_marks.*` look like temporary files: remove before committing.
+* Bugs: [BUGS_2027-01-01.md](BUGS_2027-01-01.md); items marked Fixed are not all verified.
+
+## Keeping the main session cheap
+* Compact often; chat length is a large part of usage.
+* Hand record-keeping (UPDATES, COVERAGE, HANDOVER) and petty checks to a low-effort clerk (Sonnet low or Haiku high).
+* On each release update: `UPDATES.md` entry and the version comment below `SAVE_VERSION` (now 0.04-25).
 
 ## Role notes
 | Role | Notes |

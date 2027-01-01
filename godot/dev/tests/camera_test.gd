@@ -82,6 +82,11 @@ func _pan_rate() -> void:
 
 
 func _range() -> void:
+	camera.jump_to(Vector2(6000, -2000), 1500.0)
+	camera.jump_to(Vector2.INF, 1500.0)
+	camera.jump_to(Vector2(NAN, 0), NAN)
+	await frames(2)
+	check(camera.global_position.is_finite() and camera.focus.x == 6000.0, "a jump to nowhere is ignored")
 	camera.jump_to(Vector2(6000, -2000), camera.MIN_DISTANCE)
 	await frames(2)
 	var low: float = camera.global_position.y - camera.surface_height(camera.global_position.x, camera.global_position.z)

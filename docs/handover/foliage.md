@@ -2,7 +2,13 @@
 
 State on 2027-01-01. What exists, costs and open points: [../FOLIAGE.md](../FOLIAGE.md). Nothing here is committed by this lane.
 
-## Last step: user critiques on colour, bark and light (graphics2)
+## Last step: High budget, road in the wood, ferns (graphics4)
+* High shadow map is 2048 (`quality.gd`): 16.09 to 13.36 ms in `forest_ground`, scattered cloud. No difference seen in stills among trunks.
+* Sword fern is a deeper green with the needles' glow (`FERN_TONE` in `tree_mesh.gdshaderinc`).
+* A road with a junction built through the bridge (`add_road_node`, `add_road_segment`) in a wood: trees cleared, spots and crown shade fall on it (clear weather, 12 to 13 ms).
+* Left: popping watched in movement (all tree and scatter tiers cross-fade by design), and item 5 below.
+
+## Before that: user critiques on colour, bark and light (graphics2)
 Done and seen in stills (`captures/g2_b`, `g2_over`, `g2_high`; before: `g2_base` overcast, `g2_basec` clear):
 * Default weather is scattered cloud (`quality.gd`, `sky.gd` COVER). Settings files from before version 1 are moved to it once.
 * `in_wood(xz)` in `canopy_light.gdshaderinc` says how much wood light a place gets, from the globals `forest_cover` and `forest_area`. Terrain, trees, plants and `road_surface.gdshader` use it.
@@ -19,11 +25,7 @@ Done and seen in stills (`captures/g2_b`, `g2_over`, `g2_high`; before: `g2_base
 | Low, `forest_ground` | 5.7 (older) | 6.1 |
 | High, `forest_ground` | 14.9 (older, overcast) | 16.0 scattered |
 
-Left, in order:
-1. **High is at 16.0 ms, limit 14**, although shadows now end at 1000 m (was 1400), use the low filter and trees reach 1.3 (was 1.5) in `quality.gd`. Before and after differ in weather, so what those cuts gained is unknown. Cost TAA, 4096 shadows and beams apart.
-2. **Roads in woods not seen.** The shader compiles, but no picture shows a player road in a wood. A test needs the tools, which do not load with `main.benchmark = true`.
-3. Popping not watched in movement. Shadows off, night and an old settings file not tried.
-4. Ferns look bright yellow-green beside the darker needles (`GLOW_LEAF`, `INSIDE_SUN_TREE` in `tree_mesh.gdshaderinc`).
+Left then (1, 2 and 4 are done above):
 5. Clearcuts: straight edges, leftover clumps and stream buffers need the cover mask or `trees.rs`, not a shader.
 
 ## Before that: light through the canopy, plants off roads

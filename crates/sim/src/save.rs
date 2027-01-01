@@ -9,6 +9,7 @@ use std::path::Path;
 
 /// 24 stores terrain edits with fractional heights.
 const SAVE_VERSION: u32 = 24;
+// Version: 0.04-25-TerrainOverhaul-PreAlpha
 const CITIZENS_PER_SHARD: usize = 10_000;
 const MAP_FILE: &str = "terrain/map.bin";
 

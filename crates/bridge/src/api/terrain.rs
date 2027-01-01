@@ -74,6 +74,9 @@ impl CityBridge {
 
     #[func]
     fn get_terrain_height(&self, x: f32, z: f32) -> f32 {
+        if !queryable_spot(x, z) {
+            return 0.0;
+        }
         self.sim
             .as_ref()
             .map(|s| s.terrain.height_at_world(x, z))
@@ -206,5 +209,26 @@ impl CityBridge {
             sim.sync_roads_terrain();
         }
         changed
+    }
+}
+
+/// False for infinite, NaN or absurdly distant coordinates, which the terrain
+/// cannot answer (docs/CRASH_2027-01-01.md).
+fn queryable_spot(x: f32, z: f32) -> bool {
+    const LIMIT: f32 = 1.0e7;
+    x.abs() < LIMIT && z.abs() < LIMIT
+}
+
+#[cfg(test)]
+mod tests {
+    use super::queryable_spot;
+
+    #[test]
+    fn rejects_spots_the_terrain_cannot_answer() {
+        assert!(queryable_spot(0.0, -12_000.0));
+        for bad in [f32::INFINITY, f32::NEG_INFINITY, f32::NAN, 1.0e30] {
+            assert!(!queryable_spot(bad, 0.0));
+            assert!(!queryable_spot(0.0, bad));
+        }
     }
 }

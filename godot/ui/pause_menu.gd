@@ -18,9 +18,13 @@ func setup(main: Node3D, ui: CanvasLayer) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	var shade := ColorRect.new()
-	shade.color = Color(0.03, 0.05, 0.07, 0.55)
+	shade.color = Color(0.03, 0.05, 0.07, 0.3)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
+	# So the glass here frosts the dimmed city and interface, not the bare world.
+	var copy := BackBufferCopy.new()
+	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	add_child(copy)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
@@ -66,6 +70,8 @@ func setup(main: Node3D, ui: CanvasLayer) -> void:
 	ask.add_child(Kit.button("Save and quit", _save_and_quit, "PrimaryButton"))
 	ask.add_child(Kit.button("Quit without saving", get_tree().quit, "DangerButton"))
 	ask.add_child(Kit.button("Cancel", _show_settings.bind(false)))
+	for panel: PanelContainer in [_buttons, _settings, _quit]:
+		Kit.glass(panel)
 
 
 ## Shown when the window is closed with unsaved changes.

@@ -29,6 +29,9 @@ varying vec2 v_inside; // how deep inside a wood, light scattered there
 varying highp vec2 v_gap;
 #endif
 varying flat float v_tint;
+#ifndef TREE_STANDS
+const vec3 FERN_TONE = vec3(0.66, 0.74, 0.9);
+#endif
 #ifdef TREE_STANDS
 varying flat vec3 v_tone;
 varying float v_up; // metres above the foot
@@ -153,6 +156,12 @@ void fragment() {
 		colour = mix(colour, BARK_MOSS * (0.6 + 6.0 * texel.g), moss * 0.55);
 		float heap = 1.0 - smoothstep(0.0, 0.25 + patches, v_up);
 		colour = mix(colour, LITTER, heap * 0.85) * mix(0.6, 1.0, smoothstep(0.0, 0.9, v_up));
+	}
+#else
+	// Sword fern (layer 0) is a deeper green than its scan, to sit with the needles over it.
+	if (v_surface.x < 0.5) {
+		colour *= FERN_TONE;
+		glow = GLOW_NEEDLE;
 	}
 #endif
 	ALBEDO = colour * v_shade;

@@ -52,14 +52,14 @@ func setup(tool: Node3D) -> void:
 	_tool = tool
 	visible = false
 	var body := VBoxContainer.new()
-	body.custom_minimum_size.x = 420
-	body.add_theme_constant_override("separation", 6)
+	body.custom_minimum_size.x = 330
+	body.add_theme_constant_override("separation", 3)
 	add_child(body)
 	_title = Kit.label("", "Heading")
 	body.add_child(_title)
 	_section = CrossSection.new()
 	_section.labels = true
-	_section.custom_minimum_size.y = 80
+	_section.custom_minimum_size.y = 58
 	body.add_child(_section)
 	_width_label = Kit.label("", "Caption")
 	_width_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -72,7 +72,7 @@ func setup(tool: Node3D) -> void:
 	body.add_child(scroll)
 	var form := VBoxContainer.new()
 	form.size_flags_horizontal = SIZE_EXPAND_FILL
-	form.add_theme_constant_override("separation", 6)
+	form.add_theme_constant_override("separation", 3)
 	scroll.add_child(form)
 
 	_name = _text(form, "Name", "Name")

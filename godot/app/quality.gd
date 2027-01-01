@@ -22,7 +22,8 @@ const PRESET_VALUES := {
 	Preset.MEDIUM: {"render_scale": 1.0, "antialiasing": AntiAliasing.SMAA, "shadow_quality": 2, "tree_distance": 1.0, "god_rays": true},
 	Preset.HIGH: {"render_scale": 1.0, "antialiasing": AntiAliasing.TAA, "shadow_quality": 3, "tree_distance": 1.3, "god_rays": true},
 }
-const SHADOW_MAP_SIZES := [256, 2048, 2048, 4096]
+## High keeps the 2048 map: 4096 cost 2.8 ms among trunks with no difference seen.
+const SHADOW_MAP_SIZES := [256, 2048, 2048, 2048]
 const SHADOW_DISTANCES := [0.0, 350.0, 700.0, 1000.0]
 const SHADOW_FILTERS := [
 	RenderingServer.SHADOW_QUALITY_HARD,
