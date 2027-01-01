@@ -70,3 +70,10 @@ and time, with proper scattering and ambient light.
 * **EQ / sim document** (user): cannot be fetched; **derive it from the legacy code**. The old sim used efficient
   Rust-side pathfinding, random curves, EQ, columnar save shards, a basic vertical slice of households, deaths and
   growth, and names (`crates/sim/src/names.rs` holds many).
+* **EQ** (user): derived from work, a way to avoid simulating every dollar. Civilians have no money simulated; EQ is
+  their capacity, driven by their job; spending does not affect it (they cannot spend without capacity); the job raises
+  or lowers it and the job is driven by aptitude. **IDs** may show in whatever form is most efficient (only a developer
+  sees them). **Length of a life** is backburner until there is a day, season and year.
+* **Backups** (user): keep in `BACKUP/`, which the user flushes elsewhere now and then.
+* **Painted paths** (user, two screenshots): many ground paths follow roads or trails. The winding forest ones look good;
+  keep them. Ones that clearly follow a **city street grid** look bad (inland of a beach).
