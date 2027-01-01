@@ -23,7 +23,7 @@ const float REACH = 0.7;
 const int BEAM_STEPS = 14;
 const float BEAM_REACH_M = 42.0;
 // Share of sunlight scattered by a metre of forest air.
-const float BEAM_AIR = 0.012;
+const float BEAM_AIR = 0.0042;
 
 varying flat float v_beams;
 
@@ -73,7 +73,7 @@ void fragment() {
 		}
 		// Brightest towards the sun, faint from the side.
 		float toward = dot(along, to_sun);
-		float phase = 0.35 + 1.6 * pow(max(toward * 0.5 + 0.5, 0.0), 6.0);
+		float phase = 0.25 + 1.6 * pow(max(toward * 0.5 + 0.5, 0.0), 6.0);
 		ALBEDO += canopy_sun.rgb * vec3(1.0, 0.97, 0.72) * lit * stride * BEAM_AIR * phase * v_beams;
 	}
 }

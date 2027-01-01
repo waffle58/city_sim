@@ -12,12 +12,14 @@ Code: `godot/world/vegetation/`. Asset origins: `godot/assets/vegetation/SOURCES
 * Scatter: fern, salal, needle litter, logs, stumps, boulders, driftwood.
 * Ground rules shared by terrain and meadow: `world/terrain/terrain_cover.gdshaderinc`; `scatter.gd` `_floor()` repeats the forest part on the CPU.
 * Wind and clouds: `world/sky/weather.gdshaderinc`, filled by `sky.gd`. Cloud shadows on terrain and plants.
+* Light through the canopy: moving sun spots, scattered light and beams from one shared picture of gaps, see the hand-over.
 * Forest floor textures redrawn without maple leaves and green sprigs: `tools/assets/forest_floor.py`, `dev/bake/edit_layer.gd`.
 
 ## Measured (GPU, 1080p, medium)
 | View | Total | Note |
 |---|---|---|
 | `forest_ground` | 8.4 ms | 5.0 of it vegetation, on budget. Low 5.7, High 14.9 |
+| The same with canopy light | 9.1 ms | Overcast. Clear weather with beams 9.9, `forest_sunward` 10.3; Low and High not timed again |
 | `meadow_ground` | 6.7 ms | Low 4.2, High 12.0 |
 | `forest_mid` | 5.7 ms | Low 3.8, High 9.6 |
 | `clearcut_mid` | 3.8 ms | |
@@ -32,6 +34,6 @@ Code: `godot/world/vegetation/`. Asset origins: `godot/assets/vegetation/SOURCES
 * Roads, buildings and water do not take cloud shadows yet; water does not read the shared wind.
 
 ## Known problems
-* Forest interiors are lighter than they were but still dim.
+* Under the default overcast sky forest interiors have scattered light but no sun spots.
 * `dev/bench.tscn` frames near 16 s of the flight spend about 20 ms on the CPU (one chunk or window arriving); not traced.
 * Flower choice and heights are from general knowledge, not from `research/`, which has no plant list.

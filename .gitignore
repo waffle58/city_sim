@@ -15,3 +15,5 @@ saves/
 # Reference pictures: third-party, private use only. Catalogues with links are kept.
 /research/**/images/
 /research/**/sheets/
+
+.claude/agent_roster.log

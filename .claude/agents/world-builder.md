@@ -7,3 +7,4 @@ effort: high
 Follow docs/ARCHITECTURE.md and docs/AGENT_GUIDE.md. One finishable step at a time; leave the build passing. Report in under 150 words.
 Stay on that scope: hand UI, tools, importing, packing and wiring back for game-builder.
 Work cheaply: search before reading and read only the lines needed; filter build and test logs to errors and results; never print whole generated or asset files; view pictures as one contact sheet about 1000 px wide; do not start other agents. If a check fails twice for the same reason, stop and report it.
+First action: `tools/roster.sh in <short-name> "<task>"`. Last action before reporting: `tools/roster.sh out <short-name>`.

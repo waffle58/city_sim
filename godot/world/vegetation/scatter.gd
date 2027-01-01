@@ -275,7 +275,7 @@ func _place(cell: Vector2i, layer: Dictionary) -> Array[PackedFloat32Array]:
 				basis.x.x, basis.y.x, basis.z.x, point.x,
 				basis.x.y, basis.y.y, basis.z.y, ground,
 				basis.x.z, basis.y.z, basis.z.z, point.y,
-				tint, random.randf(), info["height_m"] * scale, 0.0]))
+				tint, random.randf(), info["height_m"] * scale, info["radius_m"] * scale]))
 		if info["name"] in SHRINKING:
 			for at in range(slot, first):
 				out[at] = _by_phase(out[at])

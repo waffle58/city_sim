@@ -76,12 +76,13 @@ void vertex() {
 		float under = 0.05 * smoothstep(1.6, 2.0, stage) + 0.6 * smoothstep(2.3, 3.0, stage);
 		amount = mix(open, under, trees);
 		worn = max(control.r, control.b);
-		amount *= 1.0 - smoothstep(0.3, 0.7, worn);
-		amount *= 1.0 - smoothstep(0.1, 0.5, control.g);
-		amount *= 1.0 - step(0.2, control.a);
 		// Dune grass holds the top of the beach, thinner towards the sea.
 		float sand = max(smoothstep(0.2, 0.6, mask.a + rough_edge * 0.3), 1.0 - smoothstep(2.5, 5.0, above + rough_edge * 2.5));
 		amount = mix(amount, 0.35 * smoothstep(2.0, 4.5, above) * smoothstep(0.45, 0.6, small), sand);
+		amount *= 1.0 - smoothstep(0.3, 0.7, worn);
+		amount *= 1.0 - smoothstep(0.1, 0.5, control.g);
+		// Last, so that nothing above brings grass back onto a road.
+		amount *= 1.0 - step(0.2, control.a);
 		layer = sand > 0.5 ? DRY_GRASS : layer;
 		vec3 slope = terrain_normal(at);
 		amount *= smoothstep(0.66, 0.78, slope.y) * (1.0 - smoothstep(0.3, 0.6, mask.b));

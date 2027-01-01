@@ -67,3 +67,14 @@ Re-check in a few minutes after fixes land.
 | agent-ac | Token audit only. Agent transcripts are JSONL files (*.outpu | claude-haiku-5-5 | 10 | 434,257 | 7,826 | 54,220 | 0.0 | running: let finish |
 | agent-ae | Project c:\Projects\city_sim. You are the UI lane (godot/ui, | claude-sonnet-5-6 | 12 | 659,103 | 10,612 | 72,112 | 0.5 | running: let finish |
 | agent-ae | Project c:\Projects\city_sim. Follow-up to docs/research/veh | claude-haiku-5-5 | 5 | 190,316 | 3,358 | 52,329 | 2.8 | running: let finish |
+
+## Token audit 2027-01-01 (running and recent agents)
+
+| Agent | Status | Model | First prompt | Msgs | Cache read | Output | Last ctx | Wall min | Min since write |
+|---|---|---|---|---|---|---|---|---|---|
+| a0bf5cce0cc65c807 | running | sonnet-5-6 | Project c:\Projects\city_sim. Read docs/BUGS_2027- | 5 | 190,724 | 4,241 | 58,783 | 12 | 0.0 |
+| a40ea5362bba33bca | running | sonnet-5-6 | Project c:\Projects\city_sim. Read docs/BUGS_2027- | 9 | 408,054 | 8,906 | 61,344 | 11 | 1.6 |
+| a71b0fe21081884ed | running | haiku-5-5 | Usage audit only. Run python -I C:\Users\waffle\Ap | 5 | 160,100 | 6,430 | 48,977 | 12 | 0.0 |
+| af94f8098987424d9 | running | opus-5-6 | Project c:\Projects\city_sim. Read docs/handover/f | 24 | 2,451,028 | 36,788 | 151,106 | 50 | 0.0 |
+
+Finished agents this session: 16 (all handed back). Verdicts: see audit report.

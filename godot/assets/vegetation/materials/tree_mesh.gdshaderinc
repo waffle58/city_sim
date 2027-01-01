@@ -4,7 +4,7 @@
 // Define TREE_SHADOW for a caster that only tests the cut-out: no dither, one plain sample.
 // Define TREE_SUN_GAPS for a caster whose leaves let sunbeams through.
 // Define TREE_SHRINKS for small plants that shrink away one by one towards `shrink_end`.
-// INSTANCE_CUSTOM = (tint, phase, height in metres, stand age).
+// INSTANCE_CUSTOM = (tint, phase, height in metres, stand age, or reach in metres for plants and dead wood).
 #include "foliage_common.gdshaderinc"
 #include "res://world/sky/weather.gdshaderinc"
 #include "res://world/sky/canopy_light.gdshaderinc"
