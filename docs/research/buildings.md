@@ -1,76 +1,97 @@
 # Buildings: research (Block 2)
 
-Clock: block start 2027-01-01 11:56:34 CST. Search-result pages only; nothing downloaded into the project. Items marked **unverified** were not checked on the source page.
+Rewritten 2027-01-01. Nothing was downloaded into the project. Tags: **[page]** = opened; **[search]** = search-result summary only; **unverified** = not checked.
+Page answers came through a summarising fetch tool; read licence files before shipping. The design proposals below are ours, not sourced facts.
 
-## Ranked recommendations
+## Ranked recommendation
 
-1. **Build the preset catalogue on Kenney modular packs (CC0).** Modular Buildings (90+ models, CC0, OBJ/FBX/glTF) for houses; Building Kit (80+ models, walls, doors, windows); City Kit (Commercial) for shops. Same family as the vehicle/civ baseline, so scale and style match. Sources: https://kenney-assets.itch.io/modular-buildings ; https://kenney-assets.itch.io/building-kit ; https://kenney.nl/assets/city-kit-commercial
-2. **Player-editable procedural buildings: split-grammar model.** The Müller et al. CGA shape grammar idea (split a footprint into floors/facades, then apply rules) is the standard. Implement a small Rust or GDScript rule set, not a full CGA engine. Reference implementation: a university "Procedural Building Generator" (Müller-based, incomplete): https://cs.utexas.edu/~fussell/courses/cs384g-fall2011/projects/final/artifacts/alim/graphics.htm (licence: **unverified**).
-3. **Textures: CC0 PBR sets.** 3dtextures.me brick sets (CC0, seamless PBR, Godot-compatible): https://3dtextures.me/2026/04/29/wall-brick-028-free-seamless-pbr-texture/ . Meshy texture library (listed CC0, sourced from ambientCG): https://www.meshy.ai/textures/red-brick . Check each download page for the CC0 tag before shipping.
-4. **Named-building sourcing:** not resolved in this pass. Named or landmark buildings (e.g. a lighthouse, a harbour shed) need their own search; **unverified**.
+1. **Build our own generator in Rust, with presets saved like road profiles.** Footprint, floors, facade bays, roof, materials. No open project found that does this in Godot with a usable licence for all parts.
+2. **Textures from ambientCG and Poly Haven (CC0)**, plus our own trim sheets for windows and doors.
+3. **Named buildings: model our own generic versions** from public-domain drawings (HABS/HAER) and photos; rename and remove signage.
+4. **Kits (Kenney, KayKit) only as blockout placeholders**; they are stylised.
 
-## (a) Sourcing for named/notable building types
+## 1. Sources for named and notable buildings
 
-- Kenney Modular Buildings: townhouse and house modules, CC0. https://kenney.nl/assets/modular-buildings
-- Kenney City Kit (Commercial): commercial and skyscraper pieces, CC0, compatible with City Kit (Roads). https://kenney.nl/assets/city-kit-commercial
-- City Kit (Suburban): 35 to 40 models, CC0, OBJ/FBX/DAE/STL/glTF. https://www.kenney.nl/assets/city-kit-suburban
-- Loafbrr Building Kit 1: CC0 per listing, includes Godot files. https://loafbrr.itch.io/building-kit-1 (licence: **verify**)
-- Lighthouse, harbour, cannery, church, school: **unverified**, no results.
-- Poly counts for all packs: **unverified**.
+- **HABS/HAER/HALS** (measured drawings, photos, histories; materials made for the programme are public domain) [page] https://www.nps.gov/subjects/heritagedocumentation/collection.htm . The Library of Congress notes that some items may be restricted, so check each record [search] https://www.loc.gov/collections/historic-american-buildings-landscapes-and-engineering-records/about-this-collection/
+- Washington lighthouses: Point Wilson (1914) and Admiralty Head (1903); HAER WA-171 photos of Point Wilson [search] https://www.nps.gov/maritime/inventories/lights/wa.htm
+- Gig Harbor net sheds: one-storey wood frame on pilings over water; Skansie shed dates to 1910; one shed listed at about 1,440 sq ft [search] https://gigharborwa.gov/407/Historic-Netsheds . HAER drawings reported commissioned, not seen (**unverified**).
+- False-front main streets (La Conner, Coupeville), canneries (Anacortes), Craftsman bungalows [search] https://dahp.wa.gov/node/453 . The DAHP false-front page is under construction (1880 to 1910 only) [page] https://dahp.wa.gov/node/427
+- Rights: US copyright does not stop pictures of a publicly visible building (17 U.S.C. 120(a)) [search] https://uscode.house.gov/us/usc/t17/s120/ . Whether that covers a 3D game model, and trademark or trade dress on business buildings, is **unverified**. Not legal advice.
+- Footprints for real places: Microsoft US footprints and Overture buildings are ODbL (attribution and share-alike duties on the data) [search] https://github.com/microsoft/USBuildingFootprints , https://docs.overturemaps.org/guides/buildings
 
-## (b) Building textures and licences
+## 2. Textures
 
-- 3dtextures.me: CC0, commercial use, no attribution; brick and wall sets. https://3dtextures.me/tag/brick/
-- Meshy texture library: red brick sets, listed CC0, 1K to 4K PBR (base colour, normal, roughness); Meshy credits ambientCG. https://www.meshy.ai/textures/red-brick
-- OpenGameArt seamless brick sets: CC0 listed, 512 px, low res for facades. https://opengameart.org/content/seamless-brick-textures
-- Texture Box: 600+ free PBR sets, mixed licences; check each. https://www.cgchannel.com/2020/02/get-over-100-sets-of-free-pbr-textures-from-texture-box/
-- CGTrader "Royalty Free License" textures are not CC0 by default: do not ship without reading the terms.
+- ambientCG: all assets CC0, raw files may ship in a game [page] https://docs.ambientcg.com/license/
+  - Wood siding 010, 011, 013 [search] https://ambientcg.com/view?id=WoodSiding010
+  - Roofing tiles (013 A, 014 A, Substance 001) [search] https://ambientcg.com/view?id=RoofingTiles014A
+  - Corrugated steel 001 to 008 [search] https://ambientcg.com/view?id=CorrugatedSteel005
+  - Some asset pages say "Public Domain" instead of CC0; the site licence page says CC0.
+- Poly Haven: CC0 [page] https://polyhaven.com/license . Weathered plank siding, weathered brown planks, corrugated iron [search] https://polyhaven.com/a/weathered_plank_siding
+- Fake window interiors: interior-mapping shaders for Godot 4, some listed MIT [search] https://godotshaders.com/shader/interior-mapping-shader/ (licence per shader **unverified**). Room images must be our own or CC0.
 
-## (c) Procedural buildings with player editing tools
+## 3. Procedural buildings with player manipulation
 
-- Split grammar / CGA: Müller et al. (ACM, 2006), DOI https://www.doi.org/10.1145/1141911.1141931 (paper; licence n/a).
-- Commercial reference: CityEngine uses CGA rules (proprietary): https://doc.arcgis.com/en/cityengine/2021.0/get-started/get-started-about-cityengine.htm
-- Unity paid: Genustruct, building generator with "re-roll or bulldoze" buildings in a city mode; price/licence **unverified**: https://www.fab.com/listings/adacc9d7-b7be-40a2-8810-425db7f8bca0 (listing not opened; **unverified**).
-- Recommended player tools: footprint draw, floor count slider, facade style picker, re-roll seed, "bulldoze and rebuild" action.
+### Libraries and tools
 
-## (d) Existing research and open projects
+| What | Licence | Use |
+|---|---|---|
+| `geo-buffer` 0.2.0, straight skeleton buffering (Rust) | Apache-2.0 [page] https://docs.rs/crate/geo-buffer/latest | Candidate; last release 2023; roof faces support **unverified** |
+| `straight-skeleton` 0.2.1 (Rust, has roofs) | **GPL-2.0-or-later** [page] https://docs.rs/crate/straight-skeleton/latest | Do not link unless the game is GPL |
+| bpypolyskel (hipped roofs from footprints) | **GPL-3.0** [page] https://github.com/prochitecture/bpypolyskel | Reference only |
+| building_tools (Blender: floors, windows, doors, roofs, stairs) | MIT, v1.0.13 [page] https://github.com/ranjian0/building_tools | Good feature checklist; offline kit authoring |
+| Buildify (Blender geometry nodes) | free base version; terms **unverified** https://paveloliva.gumroad.com/l/buildify | Check before using output |
+| WaveFunctionCollapse | MIT; sample tiles excluded [page] https://github.com/mxgmn/WaveFunctionCollapse | Facade detail variation |
+| GodotInGameBuildingSystem | MIT [search] https://github.com/aurodev/GodotInGameBuildingSystem | Player placement and save example |
+| ProtonGraph | MIT, experimental [search] https://github.com/belzecue/protongraph | Low priority |
 
-- godot-watabou-city (Godot 4 importer for Watabou city JSON, MIT): https://godotengine.org/asset-library/asset/edit/7288 (licence from listing, **verify**).
-- t-mw/citygen and t-mw/citygen-godot (Godot 3 GDScript port): https://github.com/t-mw/citygen-godot ; licence **unverified**.
-- thomthom/citygen (SketchUp city generator): https://github.com/thomthom/citygen ; licence **unverified**.
-- CityCrafter3D for Godot 4: https://immaculate-lift-studio.itch.io/citycrafter3d-for-godot-4 ; licence **unverified**.
-- Kenney Starter Kit City Builder (Godot store): https://store.godotengine.org/asset/kenney/starter-kit-city-builder/ ; licence **unverified** (likely CC0).
-- Note: no search result showed a Cities: Skylines building editor with CGA-style rules; **unverified**.
+Kits [page]: Kenney Building Kit, CC0, over 80 models, OBJ/FBX/glTF https://kenney-assets.itch.io/building-kit . KayKit City Builder Bits, CC0, 32+ free models, cartoon style https://kaylousberg.itch.io/city-builder-bits
 
-## (e) Preset catalogue (profile format, like road profiles)
+### Player tools (proposal)
 
-Save as `docs/research` catalogue, one row per preset. Proposed fields:
+- Draw or drag a footprint on a lot, snapped to road frontage.
+- Handles for floor count and bay width; per-face facade style; roof type and pitch.
+- Add wing, porch, false front, dormer, piling base.
+- Material swatches, reroll seed, copy style to neighbour, "save as preset".
 
-- `id` (string), `name` (generic, e.g. "Harbour shed"), `category` (house, shop, civic, industrial, harbour)
-- `footprint_m` (w, d), `floors` (min, max), `height_m`, `roof` (gable, hip, flat, shed)
-- `facade_style` (brick, clapboard, shingle, concrete), `texture_set` (id)
-- `kit_base` (Kenney module list), `lod_far` (impostor id), `cost_budget` (draw calls)
-- `tags` (coastal, rain, wood), `license` (CC0 source), `source_url`
+### Generator shape (proposal)
 
-Example presets (generic names, no real sites): Coastal cottage, Main-street shop, Harbour shed, Two-storey boarding house, Cannery annex, Fire station. Each is a profile; no real building copied.
+Mass (footprint extruded, wings) -> faces -> floors -> bays -> parts -> roof. Deterministic from preset + footprint + seed, so only those are saved. Flat and gable roofs on rectangles first; skeleton hips later. Near: parts instanced; far: one box and roof with baked facade colours.
 
-## Trademark and design risk
+## 4. Research and open projects
 
-- Named or branded buildings (real businesses, landmarks with trademarked signage) need debranding. Keep facades generic and avoid logos, exact colours of brands.
-- Kenney, Quaternius, 3dtextures.me and Meshy are CC0 or similar; the risk is low, but check each download page.
+- Müller et al. 2006, CGA shape grammar: the basis of split rules [search] https://course.khoury.northeastern.edu/cs5150f14/readings/muller_buildings.pdf
+- Lipp, Wonka, Wimmer 2008: visual, direct editing of grammars; closest to player editing [search] https://cg.tuwien.ac.at/research/publications/2008/LIPP-2008-IEV
+- Nishida et al. 2016: sketch to procedural building [search] https://cs.purdue.edu/cgvlab/www/publications/nishida2016interactive
+- Vanegas et al. 2012: inverse design, set goals and solve parameters [search] https://www.cs.purdue.edu/homes/bbenes/papers/Vanegas12ToG.pdf
+- Townscaper: player places blocks, wave function collapse fits parts [search] https://www.gamedeveloper.com/game-platforms/how-townscaper-works-a-story-four-games-in-the-making
+- Infinigen: BSD-3, Blender; mainly interiors and nature for our purposes [search] https://infinigen.cs.princeton.edu/docs/latest/index.html
+- Cities: Skylines II asset editor (December 2025): imported meshes on an 8 m cell grid, not procedural [search] https://www.pcgamer.com/games/city-builder/cities-skylines-2-finally-gets-its-asset-editor-in-a-parting-gift-from-the-series-original-developers/
 
-## Caveats
+## 5. Preset catalogue
 
-- Search snippets only; no page fetched in full.
-- Poly counts, exact licences for open projects, and named-building sources are **unverified**.
+Store like `RoadProfile` in `c:\Projects\city_sim\crates\sim\src\roads.rs`: a serde struct with `id`, `name`, `category`, serde defaults for older saves, and a list held by the simulation.
 
-## Realistic coastal building sourcing (ranked, checked 2027-01-01)
+Fields: `footprint_min/max` (m), `floors_min/max`, `floor_height`, `ground_floor_height`, `roof` (flat, gable, hip, shed), `pitch`, `eave`, `false_front_height`, `bay_width`, `window_style`, `door_style`, `wall_material`, `roof_material`, `trim_colour`, `porch`, `foundation` (slab, plinth, pilings), `setback`, `use`.
 
-Named coastal types (lighthouse, cannery, harbour shed, church, school) had no verified realistic pack in this pass; treat as **unverified** until pages are opened.
+Starter presets (sizes are our targets, not survey data):
 
-1. **Kenney City Kit Suburban** (CC0 1.0, no attribution required; 35 to 40 models, OBJ/FBX/DAE/STL/glTF): https://www.kenney.nl/assets/city-kit-suburban and https://opengameart.org/content/city-kit-suburban. Stylised, but one family with City Kit Roads and City Kit Commercial (https://kenney.nl/assets/city-kit-commercial) and Industrial.
-2. **Make-our-own, Blender scripts**: script licence depends on author; Blender itself is GPL. No specific script verified: **unverified**.
-3. **Meshy** for facade or prop concepts only: free-plan output CC BY 4.0 with attribution (https://intercom.help/meshy/en/articles/16102098-can-i-use-meshy-assets-commercially). Not a consistent family source.
-4. **Texture sources** for realistic facades (brick, clapboard, shingle): not checked in this pass; **unverified**.
+| Preset | Footprint (m) | Floors | Roof | Look |
+|---|---|---|---|---|
+| Coastal cottage | 8 x 10 | 1 | gable | clapboard, porch |
+| Craftsman bungalow | 9 x 13 | 1.5 | low gable | shingle, deep eaves |
+| Foursquare house | 10 x 10 | 2 | hip | clapboard |
+| False-front shop | 8 x 18 | 1 to 2 | gable behind parapet | shiplap |
+| Brick main-street block | 15 x 25 | 2 to 3 | flat | brick, big ground windows |
+| Net shed | 8 x 16 | 1 | gable | weathered planks, pilings |
+| Cannery | 20 x 50 | 1 to 2 | gable | corrugated metal, pilings |
+| Grange hall | 10 x 18 | 1 | gable | white clapboard |
+| Schoolhouse | 14 x 20 | 2 | hip | clapboard or brick |
+| Fire station | 16 x 20 | 2 | flat | brick, bay doors |
+| Warehouse | 25 x 40 | 1 | shed or low gable | metal |
+| Apartment block | 18 x 30 | 3 to 5 | flat | stucco or brick |
 
-Note: a named building (real cannery, lighthouse) needs debranding and a generic preset, not a copied model. Licence of any real-building mesh: **unverified**.
+## Corrections to the previous pass
+
+- Kit-based presets are no longer the recommendation.
+- Named-building sources are now identified (HABS/HAER, local inventories).
+- Avoid the GPL roof libraries.

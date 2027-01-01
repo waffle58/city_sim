@@ -12,6 +12,8 @@
 - Camera should frame the start area: asked UI agent (`godot/app/main.gd`).
 - Map bridges: piers and parapets come from `get_map_road_chunks`, which no GDScript draws (world lane).
 - Deleting a highway leaves its bed in the ground.
+- Terrain clipping fixed on simulation terrain: Follow roads cut and fill the full profile width, Fixed roads (highways, decks) cut only, and sag stations are lowered (`roads/earthworks.rs`). `highways/map_tests.rs` checks the preset city. Distant terrain LOD poking through is not covered (world lane).
+- Default roads reach the map edge (State Highway 112 leaves east; its west end at Neah Bay is the real terminus, so no fake highway was added).
 - Road surface wear, shoulders' cut banks (CRITIQUE.md 2, 3).
 - Free elevation: bridges; elevated roads as embankment with occasional supports; tunnels (holes need a world agent); no terrain clipping.
 - Road tools: slope smoothing, roundabout creator, TM:PE-like lane and junction rules (data now). Give calls to the UI agent.

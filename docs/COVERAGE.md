@@ -60,9 +60,10 @@ Updated 2027-01-01.
 | Bug (user, 2027-01-01): grass and plants stick out of roads | active | graphics agent |
 | Roads (user, 2027-01-01): road creation must prevent terrain clipping; no clipping on default roads; highways and default spawned roads connect to the map edge; if the area lacks large infrastructure, one or two fake but realistic highways are allowed | queued | game-builder (mechanics), sonnet medium, when the road look step reports |
 | Planning map (user): drawable topo sheet in docs/planning/ for agreeing roads and start area; marks read back to game x/z | active | sonnet low |
+| Road bugs from docs/BUGS_2027-01-01.md (ground road under a raised road splits the deck; grade view ignores decks) | queued | game-builder (mechanics), after the clipping step |
 | Redo for road edits; terrain redo | queued | game-builder (mechanics), next step after road rendering |
-| Vehicle and civilian models, one consistent pipeline, debranded analogs; lane-graph routing with per-lane costs, `pathfinding` crate, avoid `raasta` (GPL) | later: research first pass in research/vehicles_and_civs.md | Traffic step in roadmap.md. Kenney CC0 is placeholder only (stylised, not realistic; delegator's view); licences unverified |
-| Buildings: preset catalogue saved like road profiles, player editing by a small split-grammar, CC0 textures | later: research first pass in research/buildings.md | Zoning and buildings steps in roadmap.md; named-building sources unresolved |
+| Vehicles, civilians, routing (research/vehicles_and_civs.md): own parametric vehicle generator (Kenney only as placeholder); civilians Microsoft Rocketbox (MIT) with vertex animation; own lane graph with IDM and MOBIL | later | traffic step in roadmap.md; unverified: Rocketbox in Godot, fake names vs trademarks |
+| Buildings (research/buildings.md): own Rust generator, presets stored like RoadProfile, CC0 textures, HABS/HAER for real buildings; straight-skeleton crate and bpypolyskel are GPL | later | zoning and buildings steps in roadmap.md |
 | Reference research | later | researcher, only when an agent needs an answer |
 
 ## After the overhaul (roadmap.md, in order)
