@@ -118,7 +118,7 @@ func show_title() -> void:
 		var item := Kit.button(entry[0], entry[1], entry[2])
 		item.custom_minimum_size.y = 42
 		page.add_child(item)
-	var credit := Kit.label("Map data: USGS, NOAA, ESA WorldCover (CC BY 4.0)", "Caption")
+	var credit := Kit.label("Map data: USGS, NOAA, ESA WorldCover, Meta/WRI canopy height (CC BY 4.0)", "Caption")
 	credit.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	credit.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	credit.grow_horizontal = Control.GROW_DIRECTION_BEGIN
