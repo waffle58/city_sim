@@ -1,6 +1,6 @@
 """Composes whole-branch foliage cards from scanned twigs and leaves, plus the bark layers.
 
-usage: boughs.py <downloads dir> <resourcetemp/textures dir> <output dir> [layer...]
+usage: boughs.py <downloads dir> <BACKUP/resourcetemp/textures dir> <output dir> [layer...]
 Writes foliage_<layer>_albedo.png (RGBA) and foliage_<layer>_normal.png (RG normal) for the
 layers listed in LAYERS. Foliage layers hold a 2x2 grid of cards; each card grows from its bottom
 centre towards its top edge. Bark layers tile.

@@ -81,7 +81,7 @@ end; cut by the order in the plan if short.
 * Water: predictable, but a hazard if not cared for (rain later). No water infrastructure or spring object; natural
   landforming. Dams are far back burner (perhaps a city that spawns with one, or a new-game option).
 * Highways: realistic Washington State practice. Default: SR 112 east and the south-east trunk road, divided 2+2.
-* EQ is **economic** quotient. Its definition is derived from the legacy code, with proposed effects on pay, spending,
+* EQ is **economic** quotient: capacity that stands in for money, driven by the job (job by aptitude), unaffected by spending. Its definition is derived from the legacy code, with proposed effects on pay, spending,
   homes, couples and neighbourhoods ([architecture decisions](docs/planning/architecture_decisions.md), "EQ"); change freely.
 * People: every one an individual, optimized (needs, trips, leisure, EQ, shifts), in compact columnar shards.
 * Households: couples can share a surname, with a small share of other cases; children and roommates later.
@@ -92,7 +92,7 @@ end; cut by the order in the plan if short.
 1. Cleanup: may the listed folders and old saves be deleted, and may backups go to the public repo? Default: delete only
    regenerable files; keep saves; no large or private files published.
 2. Smaller, from [architecture_decisions.md](docs/planning/architecture_decisions.md): ids shown coded or plain (default
-   coded), length of a life (default about 20 play hours), dam-free flood test values (default 2 m rise in 30 s).
+   coded; any efficient form is fine), length of a life (backburner until there is a day, season and year), dam-free flood test values (default 2 m rise in 30 s).
 
 ## Next: make it a city
 

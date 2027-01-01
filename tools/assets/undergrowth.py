@@ -1,6 +1,6 @@
 """Undergrowth cards and plant meshes: sword fern, salal, grass clumps; plus textures for the scanned props.
 
-usage: undergrowth.py <downloads dir> <resourcetemp/textures dir> <output dir> <poly haven dir>
+usage: undergrowth.py <downloads dir> <BACKUP/resourcetemp/textures dir> <output dir> <poly haven dir>
 Writes undergrowth_albedo.raw / undergrowth_normal.raw and <plant>_lod<n>.bin into <output dir>.
 Lengths are metres. The scanned props are simplified by godot/dev/bake/bake_scans.gd.
 """

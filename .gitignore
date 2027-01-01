@@ -20,3 +20,6 @@ saves/
 
 # Python compiled caches
 __pycache__/
+
+# Local files waiting to be copied elsewhere, then flushed by the owner
+/BACKUP/

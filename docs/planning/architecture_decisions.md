@@ -34,23 +34,23 @@ The owner's old simulation document cannot be fetched; the owner asked for the d
 | Names | Gender and given name from id and seed, surname stored as the id it came from; three lists of 1,000 entries in `names.rs` |
 | Movement, saves | Rust path search on road nodes with smooth sidewalk curves (`pathfinding.rs`, `sample_route`); columns sharded by 10,000 rows |
 
-### Proposed meaning and effects
+### Meaning and effects (owner, 2027-01-01)
 
-**Meaning:** how well a person turns work and money into a secure life (earning, saving, spending sense), 0 to 1. It is not
-skill: **aptitude** stays the fixed talent for a job, and EQ is the part that life moves.
+**EQ is a person's economic capacity.** It stands in for money, so that not every dollar is simulated: civilians have no
+money. EQ comes from work: the **job** raises or lowers it, and which job a person holds is driven by **aptitude** (fixed
+for life). **Spending never changes EQ**; nobody can spend beyond the capacity it gives. City money (B6) is separate.
 
-| Effect | Proposed rule | Arrives with |
+| Effect | Rule (detail is ours to tune) | Arrives with |
 |---|---|---|
-| Pay | job's wage x (0.7 + 0.6 x EQ); aptitude decides which jobs can be held | B4, B6 |
-| Spending | higher EQ saves more; shop trips and sales follow household money | B4, B6 |
-| Homes | household mean EQ and income pick the home tier and whether they move | B3 |
-| Couples | close EQ pairs more often (seeded weight, never a hard rule) | B5 |
+| Job | aptitude decides which jobs can be held | B4 |
+| Drift | the job pushes EQ up or down; no job pushes down; the pull to the birth value stays | B4, B5 |
+| Capacity | EQ caps what a person or household can afford: home tier, shops visited, leisure | B3, B4 |
 | Neighbourhood | mean EQ per block is a map view and one input to land value | C1 |
-| Drift causes | steady work and short commutes push up; no job or no home pushes down; the pull to base stays | B5 |
+| Couples | close EQ pairs more often (our proposal; seeded weight, never a hard rule) | B5 |
 
 **Changes to the rules:** keep the birth curve and base exactly (same seed, same people). Apply drift once a game day, not
 per tick: at 20 ticks a second the present rule rolls each person about once a second. Store EQ finer than 0.01 so that
-the pull works. Effects stay small until money exists (B6).
+the pull works. Capacity effects start with homes and jobs (B3, B4).
 
 ## Order to decide
 

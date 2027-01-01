@@ -289,6 +289,8 @@ must, M. game-builder, opus. After: A06.
 * Verify: `tools_test`; contact sheet of all preset pairs. [Research](../research/next_update/03_roads_junctions.md).
 
 ### M5 Grassland from land cover
+Also remove painted paths that follow a city street grid (owner screenshot, 2027-01-01: a grid of pale streets bleeding
+into a yellow-green wash inland of a beach). Keep winding forest trails and road traces; those look good.
 must, M. world-builder, opus. After: none (python bake; the csmap is not in the public repo, so back it up first).
 * Exists: `tools/mapbake/cover.py` reads ESA WorldCover; `mapssources/WashingtonLandCover` (GAP/LANDFIRE);
   `colorsat.png`, aerial tiles.
@@ -334,7 +336,7 @@ must, L. opus. After: B3, A11. **own: sim.rs**.
 * Build: job is a person id held by a site, with a shift; needs, leisure, home, work and shop trips on sidewalks; people
   wake on their next due event ([D2](architecture_decisions.md)); the day clock moves into the sim; aptitude affects job
   fit. EQ is the economic quotient
-  ([derived definition](architecture_decisions.md)): pay and spending read it from here.
+  ([derived definition](architecture_decisions.md)): EQ is economic capacity: driven by the job (job by aptitude), never by spending; civilians hold no money.
 * Verify: commute happens on schedule in tests; save and load mid-trip.
 
 ### B5 Events on again
