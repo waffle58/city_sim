@@ -39,6 +39,7 @@ run_tests() {
     if grep -q 'SCRIPT ERROR' "$log" && [ "${failed[*]: -1}" != "$name" ]; then failed+=("$name"); fi
     grep -E 'FAIL|SCRIPT ERROR|^TEST |^terrain_test:' "$log" | head -20
   done
+  rm -rf "$root/target/test_worlds" # generated worlds are not kept; the log is
   if [ ${#failed[@]} -gt 0 ]; then echo "dev.sh test: FAILED ${failed[*]}"; return 1; fi
   echo "dev.sh test: all passed"
 }
@@ -51,6 +52,6 @@ case "${1:-}" in
     cp mapssources/presets/*.csmap target/export/mapssources/presets/ ;;
   build) cargo build -p city_bridge --release ;;
   import) timeout "${DEV_TIMEOUT:-600}" "$godot" --headless --path godot --import ;;
-  godot) shift; run_godot "$@" ;;
+  godot) shift; run_godot "$@"; status=$?; rm -rf "$root/target/test_worlds"; exit $status ;;
   *) sed -n 2,9p "$0"; exit 2 ;;
 esac

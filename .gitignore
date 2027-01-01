@@ -17,3 +17,6 @@ saves/
 /research/**/sheets/
 
 .claude/agent_roster.log
+
+# Python compiled caches
+__pycache__/

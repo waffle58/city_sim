@@ -12,9 +12,9 @@ Updated 2027-01-01, first beta (`0.05-26-Overhaul-Beta`, commit 4e787c9).
 **Scope (user, 2027-01-01):** the whole roadmap is not needed yet. Buildings, vehicles, economy and the like stay
 "later"; the focus is the overhaul.
 
-## Next update: 0.06, Roads and Water
+## Next update: First City (0.06 to 0.09), 40 projects
 
-Plan in [roadmap.md](../roadmap.md) and [planning/0.06_plan.md](planning/0.06_plan.md). Queued for the next session; playtest notes in [FEEDBACK_beta.md](FEEDBACK_beta.md).
+Plan in [roadmap.md](../roadmap.md) and [planning/next_update_plan.md](planning/next_update_plan.md). Queued for the next session; playtest notes in [FEEDBACK_beta.md](FEEDBACK_beta.md).
 
 ## Overhaul
 

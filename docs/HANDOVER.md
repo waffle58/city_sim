@@ -99,9 +99,9 @@ Open: far canopy (foliage), sun shafts, cloud shadows on ground, TAA motion vect
 Pictures of the views and the performance figures are in [COVERAGE.md](COVERAGE.md) and the role notes.
 
 ## Next session
-The next update is **0.06, Roads and Water**. Read, in order:
-1. [roadmap.md](../roadmap.md), section "Now: 0.06": milestones and waves.
-2. [planning/0.06_plan.md](planning/0.06_plan.md): each step with files, agent, how to verify, and repro steps for the oddities.
+The next update is **First City (0.06 to 0.09)**, 40 projects. Read, in order:
+1. [roadmap.md](../roadmap.md), section "Now": milestones, waves and open decisions.
+2. [planning/next_update_plan.md](planning/next_update_plan.md): each project with files, agent, how to verify.
 3. [FEEDBACK_beta.md](FEEDBACK_beta.md): the user's playtest notes. These come first.
 
 The research behind it is in [research/next_update/INDEX.md](research/next_update/INDEX.md); many claims there are inferred.

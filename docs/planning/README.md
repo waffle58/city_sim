@@ -9,6 +9,9 @@ A developer aid for agreeing on roads and the start area. Not an in-game map.
 
 Labels are game metres: x grows east, z grows south. Magenta marks the current start area and its spur road.
 
+`start_proposed.png` is the proposed new start area (flat pad, spur, cleared ground) for the owner to confirm or mark a copy of
+(read it back with `--sheet start_proposed`).
+
 ## Marking up
 
 1. Copy a sheet, for example to `start_marked.png`.

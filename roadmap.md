@@ -1,60 +1,85 @@
 # City Sim roadmap
 
-Rewritten 2026-12-31 for the overhaul, updated 2027-01-01 after its beta. The previous roadmap, with its detailed road and terrain notes, is in
+Rewritten 2026-12-31 for the overhaul, updated 2027-01-01 after its beta and the playtest answers. The previous roadmap, with its detailed road and terrain notes, is in
 `backups/2026-12-31_pre_overhaul/docs/roadmap.md`. Technical contract: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Numbers to hit: [docs/VISUAL_TARGETS.md](docs/VISUAL_TARGETS.md).
 
 **Goal:** a city builder that looks real at a glance, holds up when you zoom in, and runs at 60 fps at 1080p on an RX 580.
 
 A milestone is finished when its "done when" line is true on the baseline machine, shown by a benchmark run and by looking at the captures.
 
-## Now: 0.06, Roads and Water (proposed; owner decisions open)
+## Now: First City (0.06 to 0.09), one large update, 40 projects
 
-The overhaul shipped as `0.05-26-Overhaul-Beta` ([UPDATES.md](UPDATES.md)). This update fixes what the
-[beta playtest](docs/FEEDBACK_beta.md) found, then brings water up to the bar of other city builders, then roads.
-Sound, buildings, vehicles and the economy stay out. Release name: `0.06-<save version>-RoadsAndWater-Beta`.
-Per step files, agents, repros and checks: [docs/planning/0.06_plan.md](docs/planning/0.06_plan.md).
+The overhaul shipped as `0.05-26-Overhaul-Beta` ([UPDATES.md](UPDATES.md)), about 40 projects. This update is the same size,
+bundled into one session: **A** repair the foundation, **W** water, **M** map, **B** finish the trunk (basic city mechanics,
+slowly, on legacy code), **C** branches and leaves. Sound stays out. Per project scope, files, agents and checks:
+[docs/planning/next_update_plan.md](docs/planning/next_update_plan.md). Open owner decisions are listed below.
 
-Milestones in order of owner impact. **Must** blocks the release.
+Release tags and save versions: `0.06-27-Foundation`, `0.07-29-LandAndWater`, `0.08-30-Trunk`, release `0.09-31-FirstCity-Beta`
+(save 27 ids and shards, 28 props and connections, 29 dams and springs, 30 city, 31 tunnels and services).
 
-### 1. The beta works (must)
-- [ ] In the editor's Game view and in a window, every menu and panel is on screen.
-- [ ] The Wind view shows arrows; the water views pan with no frame over 16.7 ms.
-- [ ] Frame rate after a new city is 60 fps in a normal window, or the reason is written down and accepted.
-- [ ] Code review findings are closed.
+### Milestones: done when
 
-### 2. Water that behaves like a city builder's (must)
-- [ ] A pit dug inland stays dry until a trench joins it to water.
-- [ ] A lake or drawn river can be selected, its level, course, width and depth changed, and removed, by mouse, with preview and undo.
-- [ ] Water visibly rises, drains and spills after a change instead of jumping.
-- [ ] Roads cannot be laid through a river unnoticed; steep rivers and banks no longer show solid white or hard foam.
-- [ ] Dams and one-click ponds work and survive save and load (should).
+**1. Foundation (A01-A13, must)**
+- [ ] Loading from the editor and in a window, every menu and panel is on screen; `Play.cmd` opens the game.
+- [ ] Wind view shows arrows; water views pan with no frame over 16.7 ms; 60 fps after a new city, or the reason accepted.
+- [ ] Temporary and scrap code and files are gone, backups verified first; big source files split; tests pass.
+- [ ] Ids, households, tick systems, id-range shards, routes and inspector work; a 100k-person run is written down.
 
-### 3. Roads
-- [ ] Rural Road is a preset in every city, any two presets join cleanly, and outside connections are marked (must).
-- [ ] A node can be turned into a sized roundabout (should).
-- [ ] A run of road can be smoothed to a grade limit (should).
+**2. Land and water (W1-W7, M1-M6)**
+- [ ] The owner has judged the dam and trench prototype.
+- [ ] Inland pits stay dry until a trench joins them; no water under ground or floating edges; map rivers react to digging.
+- [ ] Lakes and rivers are edited by handle with undo; water rises, drains and spills; dams work (springs: should).
+- [ ] New cities start on the handcrafted pad off the forest highway; the beach road is unchanged.
+- [ ] More two-lane highways, one or two divided highways with grass medians; exits run past the playable edge without a
+      bottleneck.
+- [ ] More natural grassland; the prop and grass brush works.
 
-### 4. Tunnels and comforts
-- [ ] City rename, save as and recentre (should).
-- [ ] A road passes under a hill with no view into the underworld (should; may move to 0.07).
-- Cut first: key rebinding, ground-cover painter, background saving, wind speed field, shore brush, wetlands, grid and parallel roads.
+**3. Trunk (B1-B8)**
+- [ ] Zoned lots grow buildings; households arrive by highway, hold jobs, travel on a shared clock, age and have children.
+- [ ] Money and demand are real numbers with reasons (must). Cars and junction control (should).
 
-### Release (must)
-- [ ] `tools/dev.sh test` passes, every view holds 60 fps at 1080p on the RX 580, the exe and the editor both run a city, records updated.
+**4. Branches and release (C1-C6)**
+- [ ] First-minutes guide, utilities, roundabouts, slope smoothing, comforts (should); tunnels (cut first).
+- [ ] `tools/dev.sh test` passes, every view holds 60 fps at 1080p on the RX 580, old saves load, exe and editor run.
 
-### Sessions and delegation
+### Waves
 
-| Session | Wave | Work | Agents |
+Each wave ends with full tests, commit, push. 4 agents ideal, 5 most. Opus unless noted. One GPU run at a time; one owner
+of `sim.rs`, `save.rs`, `terrain.rs`, `game_ui.gd`.
+
+| Wave | Projects (parallel) | Owned files | Rough use, M tokens |
 |---|---|---|---|
-| 1 | 1 | Editor view; overlays; frame rate; code review | 4: sonnet, opus x3 |
-| 1 | 2 | Dry low ground; lake editing; rural preset and roads seeing rivers | 3 opus, haiku for chores |
-| 2 | 3 | River editing; water response and looks; roundabouts | 3 opus |
-| 2 | 4 | Dams and ponds; slope smoothing; save as and recentre | 3: opus x2, sonnet |
-| 3 | 5 | Tunnels (if kept), release, records | opus, haiku |
+| 1 | A01, A02, A04, A05 (haiku), W1 | none | 10 |
+| 2 | A06, A03, M5 | A06: sim, roads, terrain, game_ui | 10 |
+| 3 | A07, W2, M2, M4 | A07: sim; W2: terrain | 14 |
+| 4 | A08, M3, W3, M1 | A08: sim; M1: terrain | 14 |
+| 5 | A10, A09, W4, A12 | A10: save; A09: sim | 14 |
+| 6 | A11, M6, W5 | A11: sim; M6: save, game_ui | 15 |
+| 7 | A13 (haiku), W6, C5 (sonnet), C3 | W6: save, terrain; C5: game_ui | 13 |
+| 8 | B1, W7 | B1: save | 8 |
+| 9 | B2, B3, C4 | B3: sim; C4: terrain, save | 13 |
+| 10 | B4, B6, C2 | B4: sim; B6: game_ui | 15 |
+| 11 | B5, B7 | B5: sim | 8 |
+| 12 | B8, C1 | C1: game_ui | 5 |
+| 13 | C6 | release | 4 |
 
-The main session only delegates, checks, commits and pushes. 4 agents is ideal, 5 the most; one step per agent, handed back
-near 100k context. One Godot GPU run at a time; one owner at a time for `sim.rs`, `save.rs`, `terrain.rs`, `game_ui.gd`;
-one save-version claimer at a time. Each wave ends with the full test run, a commit and a push.
+**Usage (a guess):** processed tokens, mostly cache reads, from the overhaul's agent records (S about 1-2M, M 2-3M, L 5M,
+plus the main session): about 140M. If one 5-hour window holds about 35-45M, the update needs **three to four windows**.
+Expect forced pauses near the end of **wave 3**, **wave 6** and **wave 10**. Check use after each wave and stop only at a wave
+end; cut by the order in the plan if short.
+
+### Owner decisions open (defaults apply if unanswered)
+
+1. Start area: accept [start_proposed.png](docs/planning/start_proposed.png) or mark a copy. Default: as drawn.
+2. Water: predictable tool or flood hazard; dam fill time. Default: tool, about 10 s, walled bays stay wet, the largest lakes fixed.
+3. Highways: which roads become big divided ones, and lanes at exits. Default: SR 112 east and the south-east trunk road, 2+2.
+4. EQ: what it means and changes first; ids on screen. Default: emotional quotient; couples and mood; coded ids.
+5. People and time: how many are individuals, length of a life. Default: all individual up to the A13 limit; about 20 play
+   hours; people age and have children.
+6. Households and old cities: pairing and surnames; wake events in old saves? Default: any couple, either surname; new cities only.
+7. Cleanup: may the listed folders and old saves be deleted, and may backups go to the public repo? Default: delete only
+   regenerable files; keep saves; no large or private files published.
+8. Dams make power, springs in normal play? Default: no power yet; springs free in normal play.
 
 ## Next: make it a city
 

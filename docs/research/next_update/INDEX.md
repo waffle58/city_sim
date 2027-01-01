@@ -7,6 +7,7 @@ Files:
 4. [04_tunnels_underpasses.md](04_tunnels_underpasses.md)
 5. [05_comforts_and_ui.md](05_comforts_and_ui.md): includes the editor Game view problem
 6. [06_missing_expectations.md](06_missing_expectations.md)
+7. [07_city_basics.md](07_city_basics.md): minimum playable city (zoning, demand, traffic, utilities, money, first minutes)
 
 Marks: seen / inferred; "snippet" means a search summary, not the page itself. Several forum links are not mapped claim-to-thread. No pictures saved; links only, licences unverified.
 
