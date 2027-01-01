@@ -12,6 +12,10 @@ Updated 2027-01-01, first beta (`0.05-26-Overhaul-Beta`, commit 4e787c9).
 **Scope (user, 2027-01-01):** the whole roadmap is not needed yet. Buildings, vehicles, economy and the like stay
 "later"; the focus is the overhaul.
 
+## Next update: 0.06, Roads and Water
+
+Plan and waves in [roadmap.md](../roadmap.md) (draft). Queued; starts when the user confirms scope and lists the beta oddities.
+
 ## Overhaul
 
 | Aspect | State | Owner / trigger |
@@ -52,7 +56,7 @@ Updated 2027-01-01, first beta (`0.05-26-Overhaul-Beta`, commit 4e787c9).
 | Beta checks (user to confirm in a normal window): exe and dev run showed 33 fps about 4 s after a new city, off-screen, unexplained; editor's embedded Game view not tried; 300 m brush frame time not measured; planted trees not drawn past about 2.6 km; load-error screen, refusal messages, PgUp fix and .tmp recovery untested | queued | user, then game-builder or world-builder |
 | Views on High, RX 580, 1080p: no holes or seams seen; 73-205 fps, forest floor slowest; fly-through 120 fps average, p99 24.3 ms, worst 31.5 ms | done | beta; full 12-view set not rerun since |
 | Beta known gaps: no sound; no city rename or save as; no minimap or recentre; no key rebinding; saving runs on the main thread; one-Godot-at-a-time lock in tools/dev.sh not done | later | user to prioritise |
-| Code review, one pass | later | after the beta |
+| Code review, one pass | queued | reviewer, wave A of 0.06 |
 | BUGS.md and PLANNED_FEATURES.md stale items (live ones are in docs/BACKLOG.md) | queued | researcher |
 | Usage and token audit (EFFICIENCY.md) | queued | haiku: after agent reports, past 20 minutes, or on a 6th agent |
 | Volumetric clouds experiment, optional with off switch | later | graphics sonnet |

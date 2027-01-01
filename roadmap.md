@@ -1,21 +1,54 @@
 # City Sim roadmap
 
-Rewritten 2026-12-31 for the overhaul. The previous roadmap, with its detailed road and terrain notes, is in
+Rewritten 2026-12-31 for the overhaul, updated 2027-01-01 after its beta. The previous roadmap, with its detailed road and terrain notes, is in
 `backups/2026-12-31_pre_overhaul/docs/roadmap.md`. Technical contract: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Numbers to hit: [docs/VISUAL_TARGETS.md](docs/VISUAL_TARGETS.md).
 
 **Goal:** a city builder that looks real at a glance, holds up when you zoom in, and runs at 60 fps at 1080p on an RX 580.
 
 A milestone is finished when its "done when" line is true on the baseline machine, shown by a benchmark run and by looking at the captures.
 
-## Now: the overhaul
+## Now: 0.06, Roads and Water (draft, not yet confirmed by the user)
 
-| # | Milestone | Done when | State |
+The overhaul shipped as `0.05-26-Overhaul-Beta` ([UPDATES.md](UPDATES.md)). This update makes that beta solid, then
+finishes shaping the land and building roads on it. Buildings, vehicles and the economy stay out, so that they start
+on a base that holds. Release name: `0.06-<save version>-RoadsAndWater-Beta`.
+
+| # | Milestone | Done when |
+|---|---|---|
+| 0 | **Playtest fixes.** The user's beta oddities, the unverified beta checks (33 fps after a new city, fly-through hitches, editor Game view, refusal and load-error screens), one code review, and a one-Godot-at-a-time lock in `tools/dev.sh` | Every listed oddity is fixed or explained, review findings are closed, frame rate in a normal window is understood |
+| 1 | **Water that behaves.** No water underground or pooling in unconnected low ground; select and edit lakes and rivers; ponds, dams, drain and fill, shores; steep rivers and bank foam look right; roads see water drawn before or after them | Dig, dam, drain and reroute work by mouse, survive save and load, and undo |
+| 2 | **Roads and junctions.** Connected, editable map roads with outside connections; junction shapes and lane rules; roundabouts; slope smoothing; Rural Road preset; cross-section drag and live preview | A new city starts on editable roads that reach the map edge, and any two road types join cleanly |
+| 3 | **Tunnels and arched underpasses.** Cut a hole in the terrain surface (no voxels), lined interior and portals | A road passes under a hill or another road with no view of the underworld |
+| 4 | **Comforts.** City rename and save as, recentre and go-to, key rebinding, saving off the main thread, ground-cover painter | All reachable by mouse, with tests |
+| 5 | **Release.** Full test run, 12-view check, frame time, export, update log, handover | `tools/dev.sh test` passes, every view holds 60 fps on the RX 580, the exe runs a city |
+
+Open choices for the user: **sound** (none today; ambience and UI clicks could join milestone 4), and whether road types
+as ordered strips (item 3 below) belongs in this update.
+
+### How it is delegated
+
+The main session only delegates, checks, commits and pushes. Team limits: 4 agents is ideal, 5 the most.
+
+| Wave | Work | Agent, model / effort | Starts when |
 |---|---|---|---|
-| 1 | Foundation: map bake, Rust render services, tree and ground assets, app and tools | The map validator passes, every `WorldRender` call returns real data, each tool has a passing scripted test | In progress |
-| 1b | UI to spec: [docs/UI_DESIGN.md](docs/UI_DESIGN.md), full road type editor restored | Every tool, road type field, overlay and statistic is reachable by mouse alone; a feature can be added or removed in one line | Next |
-| 2 | World renderers: terrain, water, forest, sky, map roads | All 12 benchmark views render with no holes, seams or floating objects | Next |
-| 3 | Look and speed | Every view is at 60 fps or better with GPU time at or under 14 ms; the slow camera move shows no popping; captures hold up beside reference photos and Cities: Skylines shots | |
-| 4 | Editing on the new world | Terrain edits, roads and bulldozing update ground, trees and water in step; undo restores them; old saves open | |
+| A | Turn the oddities into a bug list with repro and owner | triage, haiku / high | the user lists them |
+| A | `tools/dev.sh` Godot lock | chore, haiku / high | at once; before any parallel Godot work |
+| A | Code review of `main..overhaul`, roads and saves first | reviewer, opus | at once |
+| A | Oddity and review fixes, one batch per area | 1-2 builders, opus | triage done |
+| B | Water level and underground pooling, then ponds, dams, shores | world-builder, opus | wave A fixes in |
+| B | Lake and river select and edit, water panel | game-builder, opus | water level model settled |
+| B | Connected map roads, then junction shapes and lane rules | mechanics, opus | wave A fixes in |
+| B | Rural preset, cross-section drag, live preview | UI, sonnet / medium | with mechanics |
+| C | Tunnel hole in terrain, then tunnel mesh and placement | world-builder and game-builder, opus | junction work done |
+| C | Comforts, one step per agent | game-builder, sonnet / medium | any free slot |
+| Release | Checks and export, then records | builder, opus; clerk, haiku / high | all milestones met |
+
+Rules for every wave:
+
+* One step per agent; hand back near 100k context, audit at 20 minutes, never resume a finished heavy agent.
+* Files that two agents need (`sim.rs`, `save.rs`, `terrain.rs`, `game_ui.gd`) have one owner at a time.
+* Only the delegator commits. A save-version bump is claimed by one agent at a time.
+* Each wave ends with the full test run, a commit and a push.
 
 ## Next: make it a city
 
@@ -34,10 +67,10 @@ Ordered by what unlocks the most.
 - Rain, wet surfaces, low cloud and fog banks; seasons
 - Night lighting
 - Water that responds to digging and damming
-- Forest brush and hand-placed trees, rocks and props
-- Tunnels, elevated roads and interchanges
+- Hand-placed rocks and props
+- Interchanges
 - More maps baked with the same pipeline
-- Exported builds (the library path still points into `target/`)
+- Installer and signed builds
 
 ## Rules that keep it fast
 
@@ -49,8 +82,4 @@ Ordered by what unlocks the most.
 
 ## Known gaps
 
-Small defects live in [BUGS.md](BUGS.md). Larger known gaps:
-
-- Trees cannot be edited by hand, apart from what roads and bulldozing clear.
-- Water is shaped when the map is baked. Digging next to a river will not redirect it.
-- Citizens are still simple markers, and population events are off by default.
+Open defects and unverified checks live in [docs/COVERAGE.md](docs/COVERAGE.md); older debt in [docs/BACKLOG.md](docs/BACKLOG.md).

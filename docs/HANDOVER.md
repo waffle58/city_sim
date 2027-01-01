@@ -1,7 +1,7 @@
 # Handover (beta, 2027-01-01)
 
 ## Start here
-1. Start a session with `/model sonnet` and `/effort low`: the main session is the **delegator**.
+1. Start a session with `/model sonnet` and `/effort medium`: the main session is the **delegator**.
 2. Read this file, then [COVERAGE.md](COVERAGE.md) (state of every aspect) and the notes in `docs/handover/` for the
    role you are about to fill. Read nothing else unless the step needs it.
 3. First check: `tools/dev.sh build`, then `tools/dev.sh test` (see "Test results").
@@ -10,19 +10,19 @@
 ## Team (definitions in `.claude/agents/`)
 | Role | Agent type | Model / effort | Owns |
 |---|---|---|---|
-| Delegator (1) | main session | sonnet / low | hands out steps, checks, commits, keeps COVERAGE.md |
-| World (1-2) | world-builder | opus / high | terrain, water, sky, vegetation shaders, Rust geometry |
-| UI (1) | game-builder | sonnet / medium | `godot/ui`, `godot/app` |
-| Mechanics/roads (1) | game-builder | sonnet / medium | `godot/tools`, `crates/sim`, `crates/bridge/src/api` |
-| Research, critique | researcher | sonnet / low or medium | docs only |
-| Token and usage audits | researcher | haiku | docs only |
-| Record keeping (clerk) | game-builder | sonnet / low or haiku / high | UPDATES, COVERAGE, HANDOVER, role notes |
+| Delegator (1) | main session | sonnet / medium | hands out steps, checks, commits, pushes |
+| World (1-2) | world-builder | opus | terrain, water, sky, vegetation shaders, Rust geometry |
+| Mechanics/roads (1) | game-builder | opus | `godot/tools`, `crates/sim`, `crates/bridge/src/api` |
+| UI (1) | game-builder | sonnet / medium, opus if multi-system | `godot/ui`, `godot/app` |
+| Chores, triage, audits, records | general-purpose | haiku / high (never low), under 100k | docs and small scripts |
+
+Less Sonnet overall: Opus for heavy work, Haiku for chores. Current models only.
 
 ## Standing rules from the user
 * Agents (delegator not counted): 4 is ideal, 5 the max; a 6th triggers an audit (normal or abnormal).
   With 3 or fewer, try to reach 4 by starting queued work or splitting a big task.
 * Agents check in and out: `tools/roster.sh in <name> "<task>"`, `out <name>`, `list` gives the active count.
-* Token and usage audits go to haiku, including when an agent passes 20 minutes. Research is sonnet.
+* Token and usage audits go to haiku (medium or high), including when an agent passes 20 minutes. Research is sonnet.
 * The 5-hour usage limit comes first. Commit and push often, via `overhaul-clean`, never `main`.
 * Agent questions go to the researcher: research first, infer the best choice; only impossible ones go to the user.
 * The researcher also critiques key images (few, small contact sheet). Terrain/water problems too big to fix in passing: call a world-builder.
@@ -33,7 +33,7 @@
 * Large seamless textures, stochastic tiling and breakup; heightmap artifact-free; hand shaping allowed in an own save
   and may be pushed to the template (back it up, keep reproducible).
 * Terrain, water, trees and ground cover must be player editable. Conifer forest floor, Cascadia plants, gentle directional wind.
-* Code review pass deferred until after the beta.
+* Code review pass: due now, in wave A of the next update.
 
 ## Token habits (EFFICIENCY.md)
 * Biggest waste: long-lived agents (150-240k context re-read every step). One step per agent, then notes and a fresh one.
@@ -56,7 +56,7 @@
   The exe saves to `saves/` beside itself.
 * The `road_surface.gdshader` import error is stale editor cache, harmless.
 
-## Current state (beta, 2027-01-01, last commit 4e787c9)
+## Current state (beta, 2027-01-01, last code commit 4e787c9)
 * First beta of the overhaul: version `0.05-26-Overhaul-Beta` (save version 26). Entry in [UPDATES.md](../UPDATES.md).
 * Done in the beta: tree tool (single, brush, weighted species, right-click removes natural or planted trees, undo);
   rivers, creeks and canals tool; junction markings; right-hand traffic fix; title, new, load and settings screens;
@@ -99,4 +99,11 @@ Open: far canopy (foliage), sun shafts, cloud shadows on ground, TAA motion vect
 Pictures of the views and the performance figures are in [COVERAGE.md](COVERAGE.md) and the role notes.
 
 ## Next session
-Work from [COVERAGE.md](COVERAGE.md); audit and model plan in [SESSION_AUDIT.md](SESSION_AUDIT.md).
+The next update is **0.06, Roads and Water**: milestones, waves and owners are in [roadmap.md](../roadmap.md).
+It is a draft until the user confirms it.
+
+1. Get the user's list of beta oddities (they said there are "plenty"; none are written down yet).
+2. Confirm scope, including sound and road types as ordered strips.
+3. Start wave A: triage, the `tools/dev.sh` Godot lock, code review, then fixes.
+
+State of every aspect: [COVERAGE.md](COVERAGE.md).
