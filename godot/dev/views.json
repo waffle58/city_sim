@@ -2,6 +2,7 @@
   "_help": "World x = east, z = south, metres. 'above' is height over ground or sea at 'at'; 'look_above' likewise at 'look'.",
   "views": {
     "coast_cliffs":      {"at": [-7950, -15150], "above": 70, "look": [-7150, -15650], "look_above": 15, "fov": 55},
+    "underwater": {"at": [-2800, -10900], "above": -1.0, "look": [-2770, -10860], "look_above": -2.5, "fov": 70},
     "beach_hobuck":      {"at": [-2620, -11200], "above": 40, "look": [-2250, -9700], "look_above": 0, "fov": 55},
     "ozette_lake":       {"at": [-1300, 10900], "above": 160, "look": [-600, 14200], "look_above": 0, "fov": 55},
     "hoko_river_close":  {"at": [15764, 2529], "above": 9, "look": [15842, 2446], "look_above": 0, "fov": 60},
@@ -9,6 +10,7 @@
     "clearcut_mid":      {"at": [6900, 8300], "above": 220, "look": [6110, 7260], "look_above": 0, "fov": 50},
     "clearcut_ground":   {"at": [6110, 7260], "above": 1.7, "look": [6140, 7235], "look_above": 0.6, "fov": 60},
     "meadow_ground":     {"at": [-1900, -9750], "above": 1.7, "look": [-1870, -9775], "look_above": 0.6, "fov": 60},
+    "forest_edge": {"at": [-2460, -11060], "above": 9, "look": [-2330, -11130], "look_above": 6, "fov": 60},
     "road_sand":         {"at": [2264.7, -14845.6], "above": 2.2, "look": [2288.6, -14846.1], "look_above": 0, "fov": 65},
     "road_open":         {"at": [22052.2, -3315.5], "above": 2.2, "look": [22075.9, -3312.2], "look_above": 0, "fov": 65},
     "road_wood":         {"at": [-1827.9, -12833.5], "above": 2.2, "look": [-1805.5, -12841.8], "look_above": 0, "fov": 65},

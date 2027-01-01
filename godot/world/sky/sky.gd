@@ -6,9 +6,9 @@ const LATITUDE := 48.2
 const DECLINATION := 6.0
 ## Share of sunlight left after one kilometre of haze is exp(-1000 * HAZE).
 const HAZE := 0.000022
-## Per Quality.Weather: clear, broken cloud, overcast.
-const COVER := [0.18, 0.5, 0.95]
-const SUNLIGHT := [1.0, 0.9, 0.32]
+## Per Quality.Weather: clear, scattered cloud, overcast.
+const COVER := [0.18, 0.36, 0.95]
+const SUNLIGHT := [1.0, 0.97, 0.32]
 ## Below 1 lets some light into shade, so forest interiors stay readable.
 ## Strength of the wind, 0..1, and where it blows to: inland from the Pacific, a little north.
 const WIND := [0.4, 0.5, 0.7]
@@ -20,8 +20,10 @@ const CLOUD_HEIGHT := 2000.0
 ## As in weather.gdshaderinc.
 const CLOUD_SCALE := 5.5e-5
 const SHADOW_OPACITY := [0.86, 0.82, 0.65]
-const AMBIENT := [2.2, 2.4, 2.8]
+const AMBIENT := [2.2, 2.3, 2.8]
 const SEA := 500.0
+## Light of a grey sky that reaches into a wood.
+const OVERCAST_GLOW := 0.8
 ## Picture of the gaps between crowns, see canopy_light.gdshaderinc: pixels, and metres it covers.
 const GAP_PIXELS := 256
 const GAP_TILE := 48.0
@@ -229,7 +231,8 @@ func set_time_of_day(hours: float) -> void:
 	_sun.light_energy = (0.7 if is_night else 2.2 * smoothstep(-0.05, 0.25, to_sun.y)) * SUNLIGHT[weather]
 	var scattered := _sun.light_color.srgb_to_linear() * _sun.light_energy
 	RenderingServer.global_shader_parameter_set("canopy_sun", Vector4(
-		scattered.r + 0.5 * grey * day, scattered.g + 0.5 * grey * day, scattered.b + 0.5 * grey * day, 0.0))
+		scattered.r + OVERCAST_GLOW * grey * day, scattered.g + OVERCAST_GLOW * grey * day,
+		scattered.b + OVERCAST_GLOW * grey * day, 1.0 if Quality.shadow_quality > 0 else 0.0))
 	# Beams between the trees, drawn with the shafts.
 	_beam_strength = (1.0 - grey) * smoothstep(0.03, 0.2, to_sun.y)
 	_sun.shadow_opacity = SHADOW_OPACITY[weather]

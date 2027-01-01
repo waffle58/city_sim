@@ -2,13 +2,37 @@
 
 State on 2027-01-01. What exists, costs and open points: [../FOLIAGE.md](../FOLIAGE.md). Nothing here is committed by this lane.
 
-## Last step: light through the canopy, plants off roads
+## Last step: user critiques on colour, bark and light (graphics2)
+Done and seen in stills (`captures/g2_b`, `g2_over`, `g2_high`; before: `g2_base` overcast, `g2_basec` clear):
+* Default weather is scattered cloud (`quality.gd`, `sky.gd` COVER). Settings files from before version 1 are moved to it once.
+* `in_wood(xz)` in `canopy_light.gdshaderinc` says how much wood light a place gets, from the globals `forest_cover` and `forest_area`. Terrain, trees, plants and `road_surface.gdshader` use it.
+* `species_tone()` in `foliage_common.gdshaderinc`: colour per kind for meshes and impostors. `canopy.gdshaderinc` repeats averages by hand, so change both. Hemlocks with tint over 0.7 are coloured as redcedar.
+* Trunks: root flare, foot on the slope, litter, moss; `tree_contact.gdshader` darkens the ground round trunks up to 90 m. Snag and alder bark toned down.
+* Less popping by design: every second impostor fades before `THIN_M`, far shadows go tree by tree.
+* Logged land is broken up in `terrain.gdshader` (open ground that is not coastal grass).
+
+| GPU ms | before | after |
+|---|---|---|
+| `forest_ground` | 9.98 clear, 9.10 overcast | 10.05 scattered |
+| `forest_sunward` | 10.28 clear, 8.87 overcast | 10.38 scattered, 9.16 overcast |
+| `forest_mid` | 5.82 clear | 5.89 scattered |
+| Low, `forest_ground` | 5.7 (older) | 6.1 |
+| High, `forest_ground` | 14.9 (older, overcast) | 16.0 scattered |
+
+Left, in order:
+1. **High is at 16.0 ms, limit 14**, although shadows now end at 1000 m (was 1400), use the low filter and trees reach 1.3 (was 1.5) in `quality.gd`. Before and after differ in weather, so what those cuts gained is unknown. Cost TAA, 4096 shadows and beams apart.
+2. **Roads in woods not seen.** The shader compiles, but no picture shows a player road in a wood. A test needs the tools, which do not load with `main.benchmark = true`.
+3. Popping not watched in movement. Shadows off, night and an old settings file not tried.
+4. Ferns look bright yellow-green beside the darker needles (`GLOW_LEAF`, `INSIDE_SUN_TREE` in `tree_mesh.gdshaderinc`).
+5. Clearcuts: straight edges, leftover clumps and stream buffers need the cover mask or `trees.rs`, not a shader.
+
+## Before that: light through the canopy, plants off roads
 * `world/sky/canopy_light.gdshaderinc`: one picture of round gaps (`canopy_gaps`, drawn by `sky.gd` at start), fixed in a plane at 560 m and swayed by the wind. Tree shadow casters leave out what lies on a beam (`sun_gap()`), so spots fall on ground, bark and leaves alike. Trees and terrain add scattered light (`canopy_glow()` times the global `canopy_sun`) and trade sky light for sun inside a wood (`INSIDE_SKY`, `INSIDE_SUN`).
 * `world/sky/god_rays.gdshader` marches the same gaps for beams between the boughs, only with the camera in a wood, under `Quality.god_rays`. `BEAM_AIR` is their strength.
 * The default weather is overcast: no spots or beams then, only the scattered light. Use `--weather=clear` in `bench.tscn`. New views: `forest_sunward`, `forest_floor`, `road_sand`, `road_open`, `road_wood`.
 * Grass stood on roads wherever the cover mask says sand: `meadow.gdshader` mixed dune grass in after clearing. It now clears last. Plants and dead wood test their whole reach (`plant_ground.gdshaderinc`, reach in INSTANCE_CUSTOM.w), not just their middle.
 
-Left: look at a player-built junction (its rounded corners are wider than the strips in `road_strips()`, `bridge/src/render/mod.rs`) and at undo; dapples watched in movement and at a low sun; Low and High timed again. Then `CRITIQUE.md` 5 to 8, High preset, popping, TAA on High, cloud shadows.
+Still open from then: a player-built junction (corners wider than the strips in `road_strips()`) and undo; dapples in movement and at a low sun.
 
 ## Before that: cost
 Vegetation in `forest_ground` went from 5.6 to 5.0 ms, by eye without a change in still pictures. Left, in order: High preset (14.9 ms), popping watched in movement (trees still dither between tiers; the shadow thinning at 120 and 250 m switches whole), forest interiors (done above).

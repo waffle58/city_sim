@@ -91,6 +91,31 @@ fn place(index: usize) -> (usize, usize) {
 }
 
 impl Hollow {
+    /// The hollow a spot lies in, searched from its lowest ground, so that the
+    /// levels and the water are the same wherever in it one asks.
+    pub fn around(terrain: &Terrain, spot: [f32; 2]) -> Self {
+        let first = Self::new(terrain, spot, None);
+        match first.bed() {
+            Some(bed) => Self::new(terrain, bed, None),
+            None => first,
+        }
+    }
+
+    /// The lowest ground under the spill level, if below the searched spot.
+    fn bed(&self) -> Option<[f32; 2]> {
+        let mut best = (self.ground_y - 0.01, None);
+        for (t, tile) in self.tiles.iter().enumerate() {
+            let Some(tile) = tile else { continue };
+            let (x, z) = (t % (SIDE / TILE) * TILE, t / (SIDE / TILE) * TILE);
+            for i in 0..TILE * TILE {
+                if tile.reached_at[i] < self.spill && tile.heights[i] < best.0 {
+                    best = (tile.heights[i], Some((z + i / TILE) * SIDE + x + i % TILE));
+                }
+            }
+        }
+        best.1.map(|index| self.texel(index))
+    }
+
     /// Searches as far as water at `level` gets, or until it runs off for `None`.
     pub fn new(terrain: &Terrain, seed: [f32; 2], level: Option<f32>) -> Self {
         let start = SIDE / 2 * SIDE + SIDE / 2;
@@ -662,6 +687,20 @@ mod tests {
         assert!(terrain.player_lake_at(40.0, 0.0).is_none());
         assert!(terrain.remove_lake(id) && !terrain.remove_lake(id));
         assert!(terrain.player_lake_at(5.0, 5.0).is_none());
+    }
+
+    #[test]
+    fn a_hollow_gives_the_same_lake_from_its_side_as_from_its_bed() {
+        let (mut terrain, rim) = with_pit();
+        dig(&mut terrain, 2, [506, 510], [506, 510], rim - 6.0);
+        let side = Hollow::around(&terrain, [10.0, 10.0]);
+        let bed = Hollow::around(&terrain, side.seed);
+        assert!((side.ground_y - (rim - 6.0)).abs() < 0.05);
+        assert_eq!(side.ground_y, bed.ground_y);
+        assert_eq!(side.max_level(), bed.max_level());
+        // Below the shelf that was clicked, only the deep end holds water.
+        let low = terrain.plan_lake(&side, rim - 4.5).unwrap();
+        assert_eq!(low.area_m2, terrain.plan_lake(&bed, rim - 4.5).unwrap().area_m2);
     }
 
     #[test]

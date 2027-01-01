@@ -11,22 +11,24 @@ const SETTINGS_PATH := "user://settings.cfg"
 const PRESET_NAMES := ["Low", "Medium", "High", "Custom"]
 const ANTIALIASING_NAMES := ["Off", "SMAA", "MSAA 2x", "MSAA 4x", "TAA", "FSR 2"]
 const SHADOW_NAMES := ["Off", "Low", "Medium", "High"]
-const WEATHER_NAMES := ["Clear", "Broken", "Overcast"]
+const WEATHER_NAMES := ["Clear", "Scattered", "Overcast"]
+## Raised when a default changes that older files should take over.
+const SETTINGS_VERSION := 1
 const WINDOW_NAMES := ["Windowed", "Maximised", "Fullscreen"]
 const WINDOW_MODES := [Window.MODE_WINDOWED, Window.MODE_MAXIMIZED, Window.MODE_FULLSCREEN]
 
 const PRESET_VALUES := {
 	Preset.LOW: {"render_scale": 0.67, "antialiasing": AntiAliasing.SMAA, "shadow_quality": 1, "tree_distance": 0.6, "god_rays": false},
 	Preset.MEDIUM: {"render_scale": 1.0, "antialiasing": AntiAliasing.SMAA, "shadow_quality": 2, "tree_distance": 1.0, "god_rays": true},
-	Preset.HIGH: {"render_scale": 1.0, "antialiasing": AntiAliasing.TAA, "shadow_quality": 3, "tree_distance": 1.5, "god_rays": true},
+	Preset.HIGH: {"render_scale": 1.0, "antialiasing": AntiAliasing.TAA, "shadow_quality": 3, "tree_distance": 1.3, "god_rays": true},
 }
 const SHADOW_MAP_SIZES := [256, 2048, 2048, 4096]
-const SHADOW_DISTANCES := [0.0, 350.0, 700.0, 1400.0]
+const SHADOW_DISTANCES := [0.0, 350.0, 700.0, 1000.0]
 const SHADOW_FILTERS := [
 	RenderingServer.SHADOW_QUALITY_HARD,
 	RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
 	RenderingServer.SHADOW_QUALITY_SOFT_LOW,
-	RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM,
+	RenderingServer.SHADOW_QUALITY_SOFT_LOW,
 ]
 const STORED := [
 	"preset", "render_scale", "antialiasing", "shadow_quality", "tree_distance",
@@ -49,7 +51,7 @@ var ui_scale := 1.0
 var edge_scrolling := true
 var day_night_cycle := true
 var daylight_hour := 14.0
-var weather := 2
+var weather := 1
 ## Shafts of sunlight towards a low or half-hidden sun.
 var god_rays := true
 
@@ -87,6 +89,7 @@ func commit() -> void:
 		var file := ConfigFile.new()
 		for key: String in STORED:
 			file.set_value("settings", key, get(key))
+		file.set_value("settings", "version", SETTINGS_VERSION)
 		file.save(SETTINGS_PATH)
 	changed.emit()
 
@@ -136,6 +139,13 @@ func _load() -> void:
 		var value: Variant = file.get_value("settings", key, get(key))
 		if typeof(value) == typeof(get(key)):
 			set(key, value)
+	if file.get_value("settings", "version", 0) < 1:
+		# Overcast was the default before, not a choice.
+		weather = 1
+	# A file may be older than some of its preset's settings.
+	if PRESET_VALUES.has(preset):
+		for key: String in PRESET_VALUES[preset]:
+			set(key, PRESET_VALUES[preset][key])
 	shadow_quality = clampi(shadow_quality, 0, SHADOW_MAP_SIZES.size() - 1)
 	antialiasing = clampi(antialiasing, 0, ANTIALIASING_NAMES.size() - 1) as AntiAliasing
 	window_mode = clampi(window_mode, 0, WINDOW_MODES.size() - 1)

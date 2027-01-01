@@ -168,6 +168,15 @@ void fragment() {
 		vec3 soil = dot(picture, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.76);
 		picture = mix(picture, soil, 0.6 * (1.0 - smoothstep(0.05, 0.25, green)));
 		Ground open = layer(open_layer, at, dx, dy, EAST, NORTH, patches, picture, 0.7, near);
+		if (open_layer != COASTAL_GRASS) {
+			// Logged land is a litter of slash, stumps and brush, in streaks left by the yarding.
+			float brush = texture(noise_map, mat2(vec2(0.94, 0.34), vec2(-0.34, 0.94)) * at / vec2(41.0, 67.0)).r;
+			float debris = texture(noise_map, mat2(vec2(0.77, 0.64), vec2(-0.64, 0.77)) * at / vec2(13.0, 31.0)).r;
+			float far_off = 1.0 - 0.6 * near;
+			open.albedo *= mix(1.0, 0.26 + 1.14 * smoothstep(0.3, 0.68, debris), far_off);
+			float overgrown = smoothstep(0.47, 0.60, brush * 0.65 + small * 0.35);
+			open.albedo = mix(open.albedo, vec3(0.040, 0.056, 0.020) * (0.5 + debris), overgrown * 0.75 * far_off);
+		}
 		if (trees > 0.01) {
 			g = cover(open, g, trees);
 		} else {
@@ -187,10 +196,10 @@ void fragment() {
 		float surge = 0.5 + 0.5 * sin(TIME * 0.55 + tongue * 14.0);
 		float run = 0.04 + surge * 0.22 + (tongue - 0.5) * 0.5 + (scallop - 0.5) * 0.25;
 		float film = 1.0 - smoothstep(run - 0.05, run + 0.03, above_sea);
-		float soaked = 1.0 - smoothstep(0.5, 1.2, above_sea + (tongue - 0.5) * 0.7 + (scallop - 0.5) * 0.4);
-		float damp_sand = 1.0 - smoothstep(1.0, 2.2, above_sea + rough_edge * 0.8 + (scallop - 0.5) * 0.5);
-		beach.albedo *= mix(1.0, 0.72, damp_sand) * mix(1.0, 0.65, soaked) * mix(1.0, 0.92, film);
-		beach.roughness = mix(mix(beach.roughness, 0.5, soaked), 0.18, film);
+		float soaked = 1.0 - smoothstep(0.7, 1.7, above_sea + (tongue - 0.5) * 0.7 + (scallop - 0.5) * 0.4);
+		float damp_sand = 1.0 - smoothstep(1.3, 3.0, above_sea + rough_edge * 0.8 + (scallop - 0.5) * 0.5);
+		beach.albedo *= mix(1.0, 0.68, damp_sand) * mix(1.0, 0.58, soaked) * mix(1.0, 0.92, film);
+		beach.roughness = mix(mix(beach.roughness, 0.42, soaked), 0.18, film);
 		// Only just above the sea; below it the water draws its own foam.
 		float edge = (1.0 - smoothstep(0.0, 0.07, abs(above_sea - run))) * smoothstep(-0.05, 0.05, above_sea);
 		edge *= smoothstep(0.35, 0.65, texture(noise_map, at / 5.0).r * 0.5 + scallop * 0.5);
@@ -266,11 +275,11 @@ void fragment() {
 	// Crowns hide the sky that damp ground would otherwise mirror.
 	SPECULAR = mix(0.3, 0.06, trees * (1.0 - bank));
 	AO = g.ao;
-	float in_wood = trees * near;
-	if (in_wood > 0.01) {
-		EMISSION = ALBEDO * GLOW_GROUND * canopy_sun.rgb * canopy_glow(world) * in_wood * g.ao;
-		ALBEDO *= mix(1.0, INSIDE_SUN, in_wood);
-		AO *= mix(1.0, INSIDE_SKY, in_wood);
+	float wood = near > 0.01 ? in_wood(at) * near : 0.0;
+	if (wood > 0.01) {
+		EMISSION = ALBEDO * GLOW_GROUND * canopy_sun.rgb * canopy_glow(world) * wood * g.ao;
+		ALBEDO *= mix(1.0, INSIDE_SUN, wood);
+		AO *= mix(1.0, INSIDE_SKY, wood);
 	}
 	AO_LIGHT_AFFECT = 0.25;
 }

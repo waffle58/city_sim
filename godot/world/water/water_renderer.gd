@@ -23,6 +23,7 @@ var _camera: Camera3D
 var _bridge: Node
 var _sea_level := NAN
 var _underwater: MeshInstance3D
+var _looked_from := Vector3.INF
 var _sea: MeshInstance3D
 var _waiting: Array[Dictionary] = []
 var _render: RefCounted
@@ -90,6 +91,7 @@ func _add_underwater() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = UNDERWATER_SHADER
 	material.render_priority = 10
+	material.set_shader_parameter("foam_map", load(Library.FOAM))
 	_underwater.material_override = material
 	_underwater.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_underwater.extra_cull_margin = 16384.0
@@ -97,9 +99,13 @@ func _add_underwater() -> void:
 	add_child(_underwater)
 
 
-## Costs nothing until the camera is below the water and above its bed.
+## Costs nothing until the camera is below the water and above its bed. The player's camera stays above
+## the water; this is for scripted ones.
 func _look_underwater() -> void:
 	var at := _camera.global_position
+	if at == _looked_from:
+		return
+	_looked_from = at
 	var level := _sea_level
 	# The camera rig knows the lakes too, as the higher of water and ground.
 	if _camera.has_method("surface_height"):

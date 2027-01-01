@@ -4,8 +4,11 @@
 
 // Round gaps in the crowns: 0.5 at a gap's rim, more inside. Made by sky.gd, seamless over GAP_TILE metres.
 global uniform sampler2D canopy_gaps : filter_linear_mipmap, repeat_enable;
-// rgb: sunlight as scattered inside a wood.
+// rgb: sunlight as scattered inside a wood, w: 0 while nothing casts shadows, as no gap would show.
 global uniform vec4 canopy_sun;
+// Tree cover (red) of the whole map; xy: its corner, z: 1 / its size in metres.
+global uniform sampler2D forest_cover : filter_linear_mipmap, repeat_disable;
+global uniform highp vec4 forest_area;
 
 const float GAP_TILE = 48.0;
 // The gaps are fixed at this height, so spots creep over the ground as the sun moves.
@@ -30,6 +33,12 @@ bool sun_gap(vec2 place) {
 	return texture(canopy_gaps, gap.xy).r + gap.z > 0.5;
 }
 
+// How much the light of a wood holds at a place, 0..1. It carries on over roads and other narrow clearings,
+// so everything standing there is lit alike.
+float in_wood(vec2 at) {
+	return canopy_sun.w * smoothstep(0.3, 0.75, textureLod(forest_cover, (at - forest_area.xy) * forest_area.z, 1.0).r);
+}
+
 // Light scattered to a place inside a wood, 0..1: more near sunlit spots.
 float canopy_glow(vec3 world) {
 	vec2 place = gap_place(world, cloud_sun / 2000.0) / GAP_TILE;
@@ -38,7 +47,10 @@ float canopy_glow(vec3 world) {
 
 // Leaves pass green and some red on, bark and soil get what the leaves sent down.
 const vec3 GLOW_LEAF = vec3(0.72, 0.9, 0.2);
-const vec3 GLOW_GROUND = vec3(0.62, 0.62, 0.3);
+const vec3 GLOW_NEEDLE = vec3(0.34, 0.44, 0.2);
+const vec3 GLOW_GROUND = vec3(0.6, 0.6, 0.34);
 // Inside a wood the sky lights less and the sun's spots stand out more.
-const float INSIDE_SKY = 0.52;
-const float INSIDE_SUN = 2.1;
+const float INSIDE_SKY = 0.58;
+const float INSIDE_SUN = 1.8;
+// Crowns and bark are lit near enough to full already; more would wash them out.
+const float INSIDE_SUN_TREE = 1.25;

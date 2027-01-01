@@ -21,6 +21,7 @@ Canopy canopy_sample(vec2 world_xz, float layer) {
 	Canopy c;
 	// Gaps between crowns see little sky; the warm gain offsets the bluer light on flatter normals.
 	c.albedo = color.rgb * vec3(1.08, 1.02, 0.86) * mix(0.3, 0.98, surface.b);
+	c.albedo *= layer < 0.5 ? vec3(0.58, 0.69, 0.75) : (layer < 1.5 ? vec3(0.84, 0.86, 0.78) : TONES[4]);
 	c.normal = normalize(vec3(slope.x, sqrt(max(1.0 - dot(slope, slope), 0.04)), slope.y));
 	c.height = color.a;
 	c.open = surface.b;

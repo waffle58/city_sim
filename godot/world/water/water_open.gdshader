@@ -38,25 +38,26 @@ vec2 lake_current(vec2 at, float depth) {
 float surf_foam(vec2 at, float depth, float steep, float lace, float bubbles) {
 	float sets = broad_noise(at + TIME * 0.5, 700.0);
 	// Tongues and bays some tens of metres across, and a finer ragged edge.
-	float bend = (broad_noise(at, 420.0) - 0.5) * 0.55 + (broad_noise(at + TIME * 0.8, 110.0) - 0.5) * 0.22;
+	float bend = (broad_noise(at, 420.0) - 0.5) * 0.55 + (broad_noise(at + TIME * 0.8, 130.0) - 0.5) * 0.5;
 	float bent = max(depth + bend * smoothstep(0.0, 0.5, depth), 0.0);
 	float phase = bent / 0.8 + TIME * 0.11 + sets * 1.6;
 	float since = fract(phase);
 	// Each breaker has gaps that differ from the next one's.
-	float gaps = broad_noise(at + floor(phase) * vec2(137.0, 211.0), 520.0);
+	float gaps = broad_noise(at + floor(phase) * vec2(137.0, 211.0), 330.0);
 	float shoal = 1.0 - smoothstep(1.6, 2.8, depth);
 	float front = smoothstep(0.0, 0.14, since) * (1.0 - smoothstep(0.16, 0.42, since));
 	float trail = smoothstep(0.05, 0.3, since) * exp(-since * 2.8);
-	float strong = smoothstep(0.25, 0.75, gaps + shoal * 0.2);
+	// A breaker peels along the shore: full in places, spent or not yet broken in others.
+	float strong = smoothstep(0.32, 0.68, gaps + shoal * 0.12);
 	float torn = broad_noise(at - TIME * 0.6, 60.0);
 	float web = smoothstep(0.1, 0.6, lace + bubbles * 0.5);
 	float foam = front * strong * shoal * (0.35 + 0.4 * web + 0.25 * torn);
 	foam = max(foam, trail * strong * shoal * smoothstep(0.15, 0.6, lace * 0.6 + torn * 0.5) * 0.8);
 	// Swash at the very edge, and the white collar around rock.
 	float surge = 0.5 + 0.5 * sin(TIME * 0.55 + sets * 14.0);
-	float reach = mix(0.1 + 0.25 * surge, 0.9 + 1.5 * surge, steep);
+	float reach = mix(0.1 + 0.25 * surge, 2.6 + 2.8 * surge, steep);
 	float swash = 1.0 - smoothstep(reach * 0.2, reach + 0.3, bent);
-	swash *= mix(0.25 + 0.55 * smoothstep(0.1, 0.65, lace * 0.6 + torn * 0.5), 0.2 + 0.8 * web, steep);
+	swash *= mix(0.25 + 0.55 * smoothstep(0.1, 0.65, lace * 0.6 + torn * 0.5), (0.15 + 0.85 * web) * (0.45 + 0.8 * torn), steep);
 	return clamp(max(foam, swash), 0.0, 1.0);
 }
 
@@ -103,7 +104,7 @@ void fragment() {
 
 	float foam = 0.0;
 	vec2 lace_at = (at + slope * 1.5) / FOAM_TILE;
-	if (surf > 0.0 && depth < 4.0) {
+	if (surf > 0.0 && depth < 7.0) {
 		vec2 near_foam = foam_picture(lace_at + TIME * 0.01, near_shift, near_blend);
 		vec2 wide_foam = foam_picture(lace_at * 0.31 - TIME * 0.004, wide_shift, wide_blend);
 		vec3 bed = terrain_normal(at);

@@ -63,3 +63,8 @@ Role: `world-builder` (opus). Owns `godot/world/water/`, `crates/sim/src/lakes.r
 * Done: god rays (`world/sky/god_rays.gdshader`, `sky.gd`), off with `Quality.god_rays` (Low preset: off). No settings-menu toggle yet (UI lane). They need a clear or broken sky.
 * Check: `tools/dev.sh godot res://dev/tests/water_look.tscn`, pictures in `captures/water_look/`. Takes over 3 minutes.
 * Item 3 under "Not done" and the underwater part of item 6 are covered by the above.
+
+## Session: surf and underwater (graphics2)
+
+* Breakers now vary along the shore and the cliff collar is wider (`surf_foam()`); wet sand is darker and wider (`terrain.gdshader`). The cliff collar is still thin in `coast_cliffs`. Surf was not watched in movement.
+* `underwater.gdshader`: visible bed with caustics, uneven shafts, a surface from below, daylight from `canopy_sun`. New view `underwater` in `views.json`, 6.1 ms. Night not looked at.

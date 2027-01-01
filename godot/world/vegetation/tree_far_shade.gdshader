@@ -21,7 +21,8 @@ void vertex() {
 	origin.y = terrain_height(origin.xz);
 	vec2 fade = shadow_tier(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	// Far off a stand shades the ground just as well with half its trees, then a quarter.
-	float away = distance(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	// Each at its own distance, so no ring of shadows vanishes at once.
+	float away = distance(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz) * (0.8 + 0.4 * fract(sin(dot(origin.xz, vec2(39.35, 11.13))) * 24634.63));
 	bool spare = (INSTANCE_ID & (away > 250.0 ? 3 : (away > 120.0 ? 1 : 0))) != 0;
 	if (spare || fade.x <= 0.0 || fade.y <= 0.0) {
 		POSITION = vec4(0.0, 0.0, -10.0, 1.0);

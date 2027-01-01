@@ -26,6 +26,11 @@ varying flat vec4 v_cells;
 varying flat vec3 v_info; // layer, tint, tree height in metres
 varying flat vec2 v_yaw;
 varying flat float v_light;
+varying flat vec4 v_tone; // colour of the kind, 1 for needles
+varying float v_foot; // how close to the ground, seen from the side
+// Half of each chunk's trees, marked by a stand age below 0, fade out over this range.
+uniform vec2 thin_out = vec2(1.0e9, 1.1e9);
+const int IMPOSTOR_KIND[17] = {0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 1, 0, 5, 5};
 varying vec2 v_inside; // how deep inside a wood, light scattered there
 varying vec2 v_uv_a;
 varying vec2 v_uv_b;
@@ -48,6 +53,9 @@ void vertex() {
 	origin.y = TREE_GROUND_HEIGHT(origin.xz);
 #endif
 	v_fade = tier_fade(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	if (INSTANCE_CUSTOM.w < 0.0) {
+		v_fade.x = min(v_fade.x, 1.0 - clamp((distance(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz) - thin_out.x) / (thin_out.y - thin_out.x), 0.0, 1.0));
+	}
 	if (v_fade.x <= 0.0 || v_fade.y <= 0.0) {
 		POSITION = vec4(0.0, 0.0, -10.0, 1.0);
 	} else {
@@ -100,7 +108,11 @@ void vertex() {
 
 		vec3 world = centre + turn * (corner * scale);
 		// Only for a viewer in or near the wood; from afar the crowns' own shade is right.
-		v_inside.x = (1.0 - smoothstep(-0.2, 0.3, corner.y)) * (1.0 - smoothstep(120.0, 300.0, distance(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz)));
+		int kind = IMPOSTOR_KIND[int(IMPOSTOR_CARD.x + 0.5)];
+		float stand = smoothstep(0.35, 0.65, textureLod(cloud_noise, origin.xz / 4200.0, 0.0).r);
+		v_tone = kind < 5 ? vec4(species_tone(kind, INSTANCE_CUSTOM.x, stand), kind == 3 ? 0.0 : 1.0) : vec4(0.50, 0.46, 0.41, 1.0);
+		v_foot = (1.0 - toward.y) * (1.0 - (corner.y + 0.5) * height / 4.0);
+		v_inside.x = in_wood(origin.xz) * (1.0 - smoothstep(-0.2, 0.3, corner.y)) * (1.0 - smoothstep(120.0, 300.0, distance(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz)));
 		v_inside.y = v_inside.x * canopy_glow(world);
 		if (PROJECTION_MATRIX[3][3] > 0.5) {
 			// In the shadow map the card is moved back behind most of the crown, so only the lowest boughs of its own tree are shaded.
@@ -131,9 +143,11 @@ void fragment() {
 	if (color.a < 0.5) {
 		discard;
 	}
-	ALBEDO = tree_tint(color.rgb, v_info.y) * v_light;
-	EMISSION = ALBEDO * GLOW_LEAF * canopy_sun.rgb * v_inside.y;
-	ALBEDO *= mix(1.0, INSIDE_SUN, v_inside.x);
+	// The pictures hold bark as well, which keeps its colour; snags have no green.
+	float leafy = v_info.x > 14.5 ? 1.0 : smoothstep(-0.05, 0.12, (color.g - color.r) / max(color.g, 0.001));
+	ALBEDO = tree_tint(color.rgb, v_info.y) * mix(vec3(1.0), v_tone.rgb, leafy) * v_light * (1.0 - 0.5 * clamp(v_foot, 0.0, 1.0));
+	EMISSION = ALBEDO * mix(GLOW_LEAF, GLOW_NEEDLE, v_tone.a) * canopy_sun.rgb * v_inside.y;
+	ALBEDO *= mix(1.0, INSIDE_SUN_TREE, v_inside.x);
 	AO = mix(1.0, INSIDE_SKY, v_inside.x);
 	vec4 packed = textureLod(impostor_normal, at, lod);
 	vec3 normal = unpack_crown_normal(packed.rg);
@@ -149,5 +163,5 @@ void fragment() {
 void light() {
 	float facing = dot(NORMAL, LIGHT);
 	float open = smoothstep(0.34, 0.86, v_open + facing * 0.3);
-	DIFFUSE_LIGHT += foliage_diffuse(NORMAL, LIGHT, VIEW, 1.0) * open * ATTENUATION * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += needle_diffuse(NORMAL, LIGHT, VIEW, 1.0, v_tone.a) * open * ATTENUATION * LIGHT_COLOR / PI;
 }

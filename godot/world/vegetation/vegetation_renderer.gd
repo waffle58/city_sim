@@ -11,6 +11,7 @@ const NEAR_SHADER := preload("res://world/vegetation/tree_near.gdshader")
 const FAR_SHADER := preload("res://world/vegetation/tree_far.gdshader")
 const NEAR_SHADE_SHADER := preload("res://world/vegetation/tree_near_shade.gdshader")
 const FAR_SHADE_SHADER := preload("res://world/vegetation/tree_far_shade.gdshader")
+const CONTACT_SHADER := preload("res://world/vegetation/tree_contact.gdshader")
 
 const CHUNK_M := 256.0
 const CELL_M := 16.0
@@ -27,6 +28,8 @@ const THIN_M := 1400.0
 ## Farther off most trees are hidden or small, and corners cost more than they save.
 const OUTLINE_M := 60.0
 const IMPOSTOR_SHADOW_M := 500.0
+## Trees darken the ground round their feet up to here.
+const CONTACT_M := 90.0
 const MAX_REQUESTS := 8
 ## Camera travel and turn (cosine) before the mesh rings are refilled.
 const REFILL_M := 6.0
@@ -49,6 +52,7 @@ var _near: Array[MultiMeshInstance3D] = []
 var _mid: Array[MultiMeshInstance3D] = []
 ## Near trees cast their shadows through the reduced mesh, at a fifth of the cost.
 var _shade: Array[MultiMeshInstance3D] = []
+var _contact: MultiMeshInstance3D
 var _near_materials: Array[ShaderMaterial] = []
 var _far_material: ShaderMaterial
 ## Impostor cards stand in as shadow casters from where the meshes' own shadows end.
@@ -99,6 +103,11 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 	# The card's own box only fits one variant; take the widest.
 	_card.custom_aabb = AABB(Vector3(-0.45, 0, -0.45), Vector3(0.9, 1, 0.9))
 	_outline_card.custom_aabb = _card.custom_aabb
+	var contact := ShaderMaterial.new()
+	contact.shader = CONTACT_SHADER
+	contact.set_shader_parameter("reach", Vector2(CONTACT_M - 30.0, CONTACT_M))
+	_contact = _ring(_disc(), contact)
+	_contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_scatter = Scatter.new()
 	add_child(_scatter)
 	_scatter.setup(bridge, render, camera)
@@ -125,7 +134,11 @@ func _apply_quality() -> void:
 	var shade := SHADE_M * Quality.tree_distance
 	_fade(_near_materials[2], -2.0, -1.0, shade - 8.0, shade + 4.0)
 	_fade(_far_material, mid - 20.0, mid, far - 200.0, far)
-	_fade(_far_shade, shade - 8.0, shade + 4.0, far - 200.0, far)
+	# Chunks drop their shadows and their spare trees whole; all in them has gone by then.
+	var shade_end := minf(IMPOSTOR_SHADOW_M, maxf(Quality.shadow_distance, 200.0)) - CHUNK_M * 0.25
+	_fade(_far_shade, shade - 8.0, shade + 4.0, shade_end - 120.0, shade_end)
+	var thin := THIN_M * Quality.tree_distance - CHUNK_M * 0.25
+	_far_material.set_shader_parameter("thin_out", Vector2(thin - 300.0, thin))
 	var shadows := Quality.shadow_quality > 0
 	for ring in _near:
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -264,6 +277,7 @@ func _receive(chunk: Vector2i, species: Array) -> void:
 			if i % 2 == 0:
 				first.append_array(tree)
 			else:
+				tree[15] = -1.0
 				second.append_array(tree)
 	first.append_array(second)
 	var count := first.size() / STRIDE
@@ -284,6 +298,28 @@ func _receive(chunk: Vector2i, species: Array) -> void:
 	_tune(chunk, away)
 	if away < MID_M * Quality.tree_distance:
 		_dirty = true
+
+
+## A flat disc of radius 1, with a ring half-way out so that it bends with the ground.
+static func _disc() -> ArrayMesh:
+	const SIDES := 10
+	var points := PackedVector3Array([Vector3.ZERO])
+	var indices := PackedInt32Array()
+	for i in SIDES:
+		var out := Vector3(cos(TAU * i / SIDES), 0.0, sin(TAU * i / SIDES))
+		points.append_array([out * 0.5, out])
+		var a := 1 + i * 2
+		var b := 1 + (i + 1) % SIDES * 2
+		indices.append_array([0, a, b, a, a + 1, b + 1, a, b + 1, b])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	# Scaled by the tree like every ring; room for slopes.
+	mesh.custom_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
+	return mesh
 
 
 ## Mesh cell -> {height, trees: variant slot -> buffer}.
@@ -330,6 +366,7 @@ func _fill_rings(at: Vector3, toward: Vector3) -> void:
 	var near_buffers: Array[PackedFloat32Array] = []
 	var shade_buffers: Array[PackedFloat32Array] = []
 	var mid_buffers: Array[PackedFloat32Array] = []
+	var contacts := PackedFloat32Array()
 	near_buffers.resize(_variant_total)
 	shade_buffers.resize(_variant_total)
 	mid_buffers.resize(_variant_total)
@@ -354,8 +391,11 @@ func _fill_rings(at: Vector3, toward: Vector3) -> void:
 					shade_buffers[slot].append_array(trees[slot])
 				if is_near and seen:
 					near_buffers[slot].append_array(trees[slot])
+				if seen and away - half < CONTACT_M:
+					contacts.append_array(trees[slot])
 				if seen and away + half > near - 8.0:
 					mid_buffers[slot].append_array(trees[slot])
+	_set_ring(_contact, contacts)
 	for slot in _variant_total:
 		_set_ring(_shade[slot], shade_buffers[slot])
 		_set_ring(_near[slot], near_buffers[slot])

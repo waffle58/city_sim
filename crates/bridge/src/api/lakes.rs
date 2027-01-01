@@ -10,6 +10,7 @@ use crate::CityBridge;
 pub struct ProbedHollow {
     terrain_id: u64,
     revision: u32,
+    spot: [f32; 2],
     hollow: Hollow,
 }
 
@@ -34,13 +35,14 @@ impl CityBridge {
         let known = self.probed_hollow.as_ref().is_some_and(|probed| {
             probed.terrain_id == terrain_id
                 && probed.revision == revision
-                && probed.hollow.seed == [x, z]
+                && probed.spot == [x, z]
         });
         if !known {
             self.probed_hollow = Some(ProbedHollow {
                 terrain_id,
                 revision,
-                hollow: Hollow::new(terrain, [x, z], None),
+                spot: [x, z],
+                hollow: Hollow::around(terrain, [x, z]),
             });
         }
         self.probed_hollow.as_ref().map(|probed| &probed.hollow)

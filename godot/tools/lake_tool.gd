@@ -66,10 +66,16 @@ func press(point: Vector3, _event: InputEventMouseButton) -> void:
 			_look()
 		if not _plan.is_empty():
 			var level: float = _plan["surface_y"]
-			if bridge.create_lake(at.x, at.y, level) >= 0:
-				# Ids change when a lake is made again, so undo finds it by place.
-				manager.push_undo("lake", func() -> bool: return bridge.remove_lake(bridge.get_lake_at(at.x, at.y)),
-					func() -> bool: return bridge.create_lake(at.x, at.y, level) >= 0)
+			# A box, as redo gives the lake another id.
+			var made := [bridge.create_lake(at.x, at.y, level)]
+			if made[0] >= 0:
+				# A low lake may not cover the clicked point, so undo goes by id,
+				# and by place should another undo have made it again.
+				manager.push_undo("lake", func() -> bool:
+						return bridge.remove_lake(made[0]) or bridge.remove_lake(bridge.get_lake_at(at.x, at.y)),
+					func() -> bool:
+						made[0] = bridge.create_lake(at.x, at.y, level)
+						return made[0] >= 0)
 	_forget()
 	manager.refresh()
 

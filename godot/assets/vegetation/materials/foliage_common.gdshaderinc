@@ -32,6 +32,22 @@ vec3 tree_tint(vec3 albedo, float tint) {
 	return albedo * (1.0 + t * vec3(0.42, 0.24, -0.04));
 }
 
+// What the scans' greens are multiplied by, per kind: 0 spruce, 1 hemlock, 2 Douglas-fir, 3 alder, 4 young conifer.
+// Needles are darker and cooler than broad leaves, so the kinds tell apart by colour alone, at any distance.
+// `stand` 0..1 drifts over hundreds of metres. Hemlocks of a warm tint stand in for redcedar.
+const vec3 TONES[5] = {
+	vec3(0.56, 0.69, 0.84), vec3(0.64, 0.74, 0.72), vec3(0.50, 0.59, 0.60), vec3(1.04, 1.06, 0.84), vec3(0.72, 0.82, 0.76)};
+const vec3 CEDAR = vec3(0.72, 0.76, 0.54);
+
+bool is_cedar(int kind, float tint) {
+	return kind == 1 && tint > 0.7;
+}
+
+vec3 species_tone(int kind, float tint, float stand) {
+	vec3 tone = is_cedar(kind, tint) ? CEDAR : TONES[kind];
+	return tone * mix(vec3(0.84, 0.90, 1.04), vec3(1.16, 1.10, 0.92), stand);
+}
+
 // Crown occlusion is part of the albedo so meshes, impostors and canopy share it.
 float crown_shade(float ao) {
 	return mix(0.3, 1.0, ao);
@@ -39,10 +55,15 @@ float crown_shade(float ao) {
 
 // Wrapped diffuse plus light leaking through needles when looking towards the sun.
 // Multiply by ATTENUATION * LIGHT_COLOR / PI and add to DIFFUSE_LIGHT.
-vec3 foliage_diffuse(vec3 normal, vec3 light, vec3 view, float foliage) {
+// `needle` 1: dense needles let little light through.
+vec3 needle_diffuse(vec3 normal, vec3 light, vec3 view, float foliage, float needle) {
 	float facing = dot(normal, light);
 	float wrapped = clamp((facing + 0.3) / 1.3, 0.0, 1.0);
 	float through = clamp(-dot(light, view), 0.0, 1.0);
 	through *= through * (1.0 - wrapped * 0.5);
-	return mix(vec3(max(facing, 0.0)), vec3(wrapped) + through * vec3(0.42, 0.48, 0.16), foliage);
+	return mix(vec3(max(facing, 0.0)), vec3(wrapped) + through * mix(vec3(0.42, 0.48, 0.16), vec3(0.16, 0.19, 0.09), needle), foliage);
+}
+
+vec3 foliage_diffuse(vec3 normal, vec3 light, vec3 view, float foliage) {
+	return needle_diffuse(normal, light, view, foliage, 0.0);
 }

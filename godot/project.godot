@@ -74,6 +74,14 @@ canopy_sun={
 "type": "vec4",
 "value": Vector4(1, 1, 1, 0)
 }
+forest_cover={
+"type": "sampler2D",
+"value": ""
+}
+forest_area={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 terrain_height_map={
 "type": "sampler2DArray",
 "value": ""

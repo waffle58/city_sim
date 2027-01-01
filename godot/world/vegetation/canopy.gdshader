@@ -63,6 +63,9 @@ void fragment() {
 	Canopy c = canopy_sample(at, v_young > 0.5 ? 2.0 : (pick > 0.75 ? 1.0 : 0.0));
 	vec3 picture = texture(color_far, (at - color_far_area.xy) * color_far_area.z).rgb;
 	float bright = dot(picture, vec3(0.3, 0.6, 0.1)) / 0.045;
+	// As species_tone() does for single trees.
+	float stand = smoothstep(0.35, 0.65, texture(cloud_noise, at / 4200.0).r);
+	c.albedo *= mix(vec3(0.84, 0.90, 1.04), vec3(1.16, 1.10, 0.92), stand);
 	ALBEDO = c.albedo * 1.2 * clamp(mix(1.0, bright, 0.6), 0.7, 1.5) * v_light;
 	vec3 slope = terrain_normal(at);
 	NORMAL = normalize(mat3(VIEW_MATRIX) * vec3(slope.x + c.normal.x, slope.y * c.normal.y, slope.z + c.normal.z));
@@ -73,5 +76,5 @@ void fragment() {
 
 void light() {
 	float open = smoothstep(0.34, 1.0, v_open * 0.85 + dot(NORMAL, LIGHT) * 0.3);
-	DIFFUSE_LIGHT += foliage_diffuse(NORMAL, LIGHT, VIEW, 1.0) * open * ATTENUATION * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += needle_diffuse(NORMAL, LIGHT, VIEW, 1.0, 0.8) * open * ATTENUATION * LIGHT_COLOR / PI;
 }

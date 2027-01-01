@@ -29,6 +29,7 @@ Updated 2027-01-01.
 | Junction markings: stop lines, crosswalks, turn arrows | active | mechanics game-builder |
 | Legacy road aids: tangent curve handles, extension guides (9632938); Shift override, cubic ends, mid-road joins, crossing snaps untested | done | |
 | Economy and demand v1 (money, road cost and upkeep, R/C/I demand), then zoning and lots data, junction control and lane rules | later | roadmap order; figures box in UI binds to economy |
+| Water tool is more than lakes (user, 2027-01-01): players can hydroform a lot: draw and reroute rivers and creeks, ponds, canals, wetlands, dams, drain and fill, reshape shores; water follows the terrain. Includes the CRITIQUE.md user note on water as underground barrier and pooling | queued | world-builder (design, sim), UI agent for the module; next after the graphics hand-back |
 | Redo for road and terrain edits | active | UI agent, with the undo/redo bubble (tool_manager.gd) |
 | UI: drag-resize cross-section, live road preview, favourites/recent, settings-page registry, edge lines, median, debug paths, close X | queued | UI agent |
 | Terrain edits, roads, bulldozing update ground, trees, water; old saves open; overlays on new terrain | queued | game-builder, after editable scatter |

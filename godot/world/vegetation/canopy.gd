@@ -8,12 +8,17 @@ const SHARED := ["color_far", "color_far_area", "cover_mask", "cover_mask_area",
 ## Crowns stand this far above the ground the bridge culls by.
 const TALLEST_M := 65.0
 const NO_LIMIT := 1.0e9
+## With the camera at rest the skin is looked over this often.
+const REFRESH_S := 0.5
 
 var _bridge: Node
 var _render: RefCounted
 var _camera: Camera3D
 ## The skin lies below the ground up to this distance.
 var _from := 0.0
+var _age := INF
+var _seen_from := Transform3D()
+var _seen_fov := 0.0
 
 
 func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
@@ -42,11 +47,19 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 ## `far` is where the impostors end.
 func set_start(far: float) -> void:
 	_from = far - 500.0
+	_age = INF
 	if material_override != null:
 		material_override.set_shader_parameter("rise", Vector2(far - 500.0, far - 100.0))
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	# The nodes change with the view; now and then look for edited ground as well.
+	_age += delta
+	if _age < REFRESH_S and _camera.global_transform == _seen_from and _camera.fov == _seen_fov:
+		return
+	_age = 0.0
+	_seen_from = _camera.global_transform
+	_seen_fov = _camera.fov
 	var at := _camera.global_position
 	var above := maxf(at.y - _bridge.get_terrain_height(at.x, at.z), 0.0)
 	var planes := _camera.get_frustum()

@@ -1,6 +1,8 @@
 shader_type spatial;
 // Road surfaces for player-built roads: asphalt, concrete, verge and paint.
 render_mode skip_vertex_transform;
+#include "res://world/sky/weather.gdshaderinc"
+#include "res://world/sky/canopy_light.gdshaderinc"
 
 uniform vec3 base_color : source_color = vec3(0.1);
 uniform float base_roughness : hint_range(0.0, 1.0) = 0.9;
@@ -45,6 +47,15 @@ void fragment() {
 		float pixel = min(length(dFdx(world_position)), length(dFdy(world_position)));
 		float worn = smoothstep(0.05, 0.3, patchy + grain * 0.6);
 		color = mix(color, distant_color, max(worn * 0.55, smoothstep(0.05, 0.28, pixel)));
+	}
+	color *= cloud_light(ground);
+	// The light of the wood beside the road, as on the ground there.
+	float wood = in_wood(ground) * (1.0 - smoothstep(180.0, 600.0, away));
+	if (wood > 0.01) {
+		EMISSION = color * GLOW_GROUND * canopy_sun.rgb * canopy_glow(world_position) * wood;
+		color *= mix(1.0, INSIDE_SUN, wood);
+		AO = mix(1.0, INSIDE_SKY, wood);
+		AO_LIGHT_AFFECT = 0.25;
 	}
 	ALBEDO = color;
 	ROUGHNESS = clamp(base_roughness + patchy * 0.12, 0.0, 1.0);
