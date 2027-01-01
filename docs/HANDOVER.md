@@ -10,19 +10,22 @@
 ## Team (definitions in `.claude/agents/`)
 | Role | Agent type | Model / effort | Owns |
 |---|---|---|---|
-| Delegator (1) | main session | sonnet / medium | hands out steps, checks, commits, pushes |
-| World (1-2) | world-builder | opus | terrain, water, sky, vegetation shaders, Rust geometry |
-| Mechanics/roads (1) | game-builder | opus | `godot/tools`, `crates/sim`, `crates/bridge/src/api` |
-| UI (1) | game-builder | sonnet / medium, opus if multi-system | `godot/ui`, `godot/app` |
-| Chores, triage, audits, records | general-purpose | haiku / high (never low), under 100k | docs and small scripts |
+| Delegator (1) | main session | sonnet / medium | hands out steps, times and checks agents, commits, pushes |
+| World (1-2) | world-builder | opus / high | terrain, water, sky, vegetation shaders, Rust geometry |
+| Mechanics, UI (1-2) | game-builder | sonnet / medium; opus override for multi-system work | `godot/tools`, `godot/ui`, `godot/app`, `crates` |
+| Planning, design | planner | sonnet / medium | `docs/planning` |
+| Research | researcher | haiku / high | docs only |
+| Audits | auditor | haiku / high | read-only |
+| Records, chores | clerk | haiku / high | updates, board, handover |
 
-Less Sonnet overall: Opus for heavy work, Haiku for chores. Current models only.
+Balance: Haiku is nearly free, so give it the gathering and chores. Timers, flushing and pre-refresh rules are in
+[AGENT_GUIDE.md](AGENT_GUIDE.md).
 
 ## Standing rules from the user
 * Agents (delegator not counted): 4 is ideal, 5 the max; a 6th triggers an audit (normal or abnormal).
   With 3 or fewer, try to reach 4 by starting queued work or splitting a big task.
 * Agents check in and out: `tools/roster.sh in <name> "<task>"`, `out <name>`, `list` gives the active count.
-* Token and usage audits go to haiku (medium or high), including when an agent passes 20 minutes. Research is sonnet.
+* Token and usage audits go to haiku (medium or high), including when an agent passes 20 minutes. Research is haiku on high; sonnet if its findings are thin.
 * The 5-hour usage limit comes first. Commit and push often, via `overhaul-clean`, never `main`.
 * Agent questions go to the researcher: research first, infer the best choice; only impossible ones go to the user.
 * The researcher also critiques key images (few, small contact sheet). Terrain/water problems too big to fix in passing: call a world-builder.

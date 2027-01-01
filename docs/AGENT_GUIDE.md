@@ -10,7 +10,7 @@ Three agent types in `.claude/agents/`, which set model and effort. Use as few a
 |---|---|---|
 | world-builder | terrain, water, sky, lighting, vegetation and LOD shaders, frame time, Rust geometry and threading | opus, high |
 | game-builder | tools, UI, road types, simulation, tests, importing and packing, materials, icons, overlays | sonnet, medium |
-| researcher | fetching resources, research, catalogues, documents | haiku, low |
+| researcher | fetching resources, research, catalogues, documents | haiku, high |
 
 Choosing a level:
 
@@ -26,7 +26,7 @@ Running:
 * Phases end at a clean point as well, so work can wait there when the daily allowance runs low.
 * One reviewer per phase checks all lanes in one pass. Findings go back to the lane that owns the file.
 
-Questions: when an agent asks for information, the delegator passes it to the researcher (haiku). Research comes
+Questions: when an agent asks for information, the delegator passes it to the researcher (haiku, high). Research comes
 before token audits. The researcher looks it up, infers the best choice and says why, marking anything unverified.
 If it cannot be answered, the delegator takes it to the user.
 
@@ -41,6 +41,23 @@ its findings go to the delegator, who passes them to the agent owning the files.
 
 The delegator keeps [COVERAGE.md](COVERAGE.md) current, so every aspect is active, queued or planned, and continues
 to the next queued step on its own.
+
+## Timers, token checks and flushing
+
+* Strict timer: with every spawn the delegator starts a background `sleep 1200`, and restarts it after each check for as
+  long as any agent runs.
+* At expiry: `python tools/agent_context.py`. Any agent over 100k (Haiku: 90k) is told to flush: finish the current
+  step, write what is done and next, report.
+* Pre-refresh: before sending the flush, draft the replacement's brief, so a fresh agent starts as soon as the report
+  lands. Never resume a flushed agent. Start a new timer with it.
+* Every agent type follows this, including chores and audits. One task per brief.
+
+## Models (balance)
+
+Haiku on high effort is nearly free: use it for research gathering, audits, records and chores (agents `researcher`,
+`auditor`, `clerk`). Sonnet: single-system building and planning (`game-builder`, `planner`). Opus: rendering,
+multi-system work and hard design (`world-builder`). Never run Haiku on low effort. If Haiku findings come back thin, rerun
+that question on Sonnet.
 
 ## End protocol
 
