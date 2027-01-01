@@ -113,3 +113,5 @@ Open decisions for the user are listed in the roadmap and plan: ask before build
 Decide architecture in the order given in [planning/architecture_decisions.md](planning/architecture_decisions.md) before building.
 
 State of every aspect: [COVERAGE.md](COVERAGE.md).
+
+Before spawning any agent, read the per-role agent, model and task-size recommendations in [SESSION_AUDIT.md](SESSION_AUDIT.md).
