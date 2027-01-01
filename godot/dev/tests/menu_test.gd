@@ -9,6 +9,9 @@ func run() -> void:
 	var menu := get_tree().root.get_node("Menu")
 	set_window(Vector2i(1920, 1080))
 	await frames(4)
+	await shot("menu_title")
+	menu.show_new()
+	await frames(3)
 	await shot("menu_new")
 	check(menu._name_input.text.begins_with("Cape Flattery"), "preset name is filled in")
 
@@ -63,6 +66,6 @@ func run() -> void:
 	await shot("menu_settings")
 	for size: Vector2i in [Vector2i(1280, 720), Vector2i(2560, 1080)]:
 		set_window(size)
-		menu.show_new()
+		menu.show_title()
 		await frames(6)
 		await shot("menu_%dx%d" % [size.x, size.y])

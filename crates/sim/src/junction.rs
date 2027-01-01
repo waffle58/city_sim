@@ -1,5 +1,5 @@
 //! Shared at-grade junction and road-bend geometry.
-use crate::roads::{JunctionTriangle, Roads};
+use crate::roads::{JunctionTriangle, RoadProfile, Roads};
 use crate::terrain::Terrain;
 
 const CORNER_RADIUS: f32 = 3.0;
@@ -387,9 +387,9 @@ impl Roads {
             let side = |s: u8| {
                 let cs = profile.cross_section_on(s);
                 let w = if s == 0 {
-                    profile.left_carriageway_width()
+                    profile.carriageway_width_on(0)
                 } else {
-                    profile.right_carriageway_width()
+                    profile.carriageway_width_on(1)
                 };
                 (
                     w,
@@ -797,13 +797,12 @@ impl Roads {
                 return Vec::new();
             };
             let at_a = seg.a == node_id;
-            // Right-hand traffic: A->B uses geometric right lanes, B->A uses left.
-            let travel_a_to_b = if incoming { at_a } else { !at_a };
-            let side = if travel_a_to_b { 1 } else { 0 };
+            // Arriving at node A means driving B to A, and leaving it A to B.
+            let side = RoadProfile::travel_side(at_a != incoming);
             let count = p.lane_count_on(side);
             (0..count)
                 .map(|i| {
-                    let lane = if side == 0 { i } else { p.lane_count_on(0) + i };
+                    let lane = p.lane_index(side, i);
                     let d = if at_a { a.trim } else { seg.length - a.trim };
                     let q = self.lane_point(a.seg, lane, d);
                     (lane, [q[0], a.height, q[1]])
@@ -825,10 +824,11 @@ impl Roads {
                 if outs.is_empty() {
                     continue;
                 }
+                // `normal` points to the driver's right in the world (+z south).
                 let side = dot(to.dir, normal(heading));
                 let turn = if dot(to.dir, heading) > 0.5 && side.abs() < 0.5 {
                     Turn::Through
-                } else if side < 0.0 {
+                } else if side > 0.0 {
                     Turn::Right
                 } else {
                     Turn::Left

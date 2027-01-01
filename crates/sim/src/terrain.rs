@@ -7,6 +7,7 @@ use crate::{
     ground::{Ground, Window, paint_lake},
     lakes::PlayerLake,
     mapdata::MapData,
+    rivers::{PlayerRiver, PlayerRivers},
     HEIGHT_UNIT, TERRAIN_CELLS, TERRAIN_CELL_SIZE, TERRAIN_CHUNK_CELLS, TERRAIN_GROUND_LEVEL,
 };
 
@@ -62,6 +63,8 @@ fn tile_local(x: u32, y: u32) -> usize {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EditSource {
     PlayerBrush(u64),
+    /// The bed of one of the player's rivers.
+    River(u32),
     /// Only found in older saves; road grading is now derived, never recorded.
     RoadCarve(u32),
 }
@@ -105,6 +108,8 @@ pub struct TerrainSaveData {
     pub edits: Vec<TerrainEditBatch>,
     #[serde(default)]
     pub lakes: Vec<PlayerLake>,
+    #[serde(default)]
+    pub rivers: Vec<PlayerRiver>,
 }
 
 // ---------- Terrain ----------
@@ -124,6 +129,8 @@ pub struct Terrain {
     pub edits: Vec<TerrainEditBatch>,
     /// Water the player made. See `lakes.rs`.
     pub lakes: Vec<PlayerLake>,
+    /// Rivers the player drew. See `rivers.rs`.
+    pub rivers: Arc<PlayerRivers>,
     /// Bumped when any of `lakes` appears, changes or goes.
     pub lakes_revision: u32,
     /// `revision` when `lakes` last matched the ground.
@@ -157,6 +164,7 @@ impl Clone for Terrain {
             tiles: self.tiles.clone(),
             edits: self.edits.clone(),
             lakes: self.lakes.clone(),
+            rivers: Arc::clone(&self.rivers),
             lakes_revision: self.lakes_revision,
             lakes_seen_revision: self.lakes_seen_revision,
             revision: self.revision,
@@ -188,6 +196,7 @@ impl Terrain {
             tiles: Arc::default(),
             edits: Vec::new(),
             lakes: Vec::new(),
+            rivers: Arc::default(),
             lakes_revision: 0,
             lakes_seen_revision: None,
             revision: 0,
@@ -252,6 +261,7 @@ impl Terrain {
             tiles: Arc::clone(&self.tiles),
             edits: Vec::new(),
             lakes: self.lakes.clone(),
+            rivers: Arc::clone(&self.rivers),
             lakes_revision: self.lakes_revision,
             lakes_seen_revision: self.lakes_seen_revision,
             revision: self.revision,
@@ -361,6 +371,7 @@ impl Terrain {
             source: self.source.clone(),
             edits: self.edits.clone(),
             lakes: self.lakes.clone(),
+            rivers: self.rivers.list.clone(),
         }
     }
 
@@ -420,6 +431,16 @@ impl Terrain {
         terrain.edits = edits;
         terrain.remove_batches(|batch| matches!(batch.source, EditSource::RoadCarve(_)));
         terrain.lakes = data.lakes;
+        let is_whole = |river: &PlayerRiver| {
+            river.points.len() > 1
+                && river.open[0] <= river.open[1]
+                && (river.open[1] as usize) < river.points.len()
+        };
+        if !data.rivers.iter().all(is_whole) {
+            return Err("a saved river is damaged".to_string());
+        }
+        let revision = !data.rivers.is_empty() as u32;
+        terrain.rivers = Arc::new(PlayerRivers::new(data.rivers, revision));
         terrain.refresh_lakes();
         Ok(terrain)
     }
@@ -1000,6 +1021,7 @@ impl Terrain {
         for shape in self.lakes.iter().filter_map(|lake| lake.shape.as_ref()) {
             paint_lake(&shape.lake, &shape.bounds, window, control);
         }
+        self.rivers.paint(window, control);
     }
 
     pub fn has_edits(&self) -> bool {

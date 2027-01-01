@@ -13,6 +13,7 @@ mod ocean;
 mod pathfinding;
 pub mod profiling;
 mod random;
+pub mod rivers;
 mod roads;
 mod save;
 mod sim;

@@ -38,13 +38,13 @@ Recorded from the 2026-12-29 project analysis (`8861533`, `SAVE_VERSION = 20`, `
   - Legacy road width migration in both `crates/sim/src/save.rs:95-101` and `crates/sim/src/roads.rs:584-598`.
   - `_make_ring()` and `_make_segment_highlight()` duplicated in `godot/select_editor.gd` and `godot/destruction_editor.gd`.
 - **Dead / legacy code & unused assets**:
-  - `godot/sunfield_vector.gdshader.uid` (orphaned `.uid` with no `.gdshader`).
-  - `godot/sunfield_terrain.gdshader` + `.uid` (unused in `terrain.gd` / `main.tscn`).
+  - `godot/sunfield_vector.gdshader.uid` (orphaned `.uid` with no `.gdshader`). [Stale 2027-01-01: file no longer exists under godot/]
+  - `godot/sunfield_terrain.gdshader` + `.uid` (unused in `terrain.gd` / `main.tscn`). [Stale 2027-01-01: neither file exists under godot/; no references found]
   - Unreferenced SVGs under `godot/assets/road/materials/shared/detail_variation.svg` and `markings/masks/{crosswalk,lane_arrow,stop_line}.svg`.
   - Unused `road_editor.gd._find_snap_node()` and no-op `tangent_snap_enabled` (`Alt+H`).
   - `cubes.gd._build_sites()` discards `site.kind` (float 13 of stride-13 buffer).
   - `shadow_test_tool.gd` still pushes debug casters to the stopped `SunField` worker; lacks `uid` in `main.tscn`.
-  - `README.txt` (8-byte placeholder: `"City Sim"`).
+  - `README.txt` (8-byte placeholder: `"City Sim"`). [Stale 2027-01-01: godot/README.txt does not exist]
   - `select_editor.gd:179` unnecessary iteration over `_hover_seg_mi.get_children()`.
   - `main.tscn` sets `Camera3D.fov = 55.0` and `DirectionalLight3D` transform, both immediately overwritten at runtime.
   - Duplicate entries in `crates/sim/src/names.rs` (intentional per `roadmap.md`).

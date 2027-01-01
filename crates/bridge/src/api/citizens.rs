@@ -339,16 +339,16 @@ impl CityBridge {
             // Only one-way roads receive direction arrows. Keep arrows outside
             // the trimmed junction footprint as well.
             let arrow_side = match profile.effective_direction() {
-                RoadDirection::OneWayAToB => Some((1u8, 1.0f32)),
-                RoadDirection::OneWayBToA => Some((0u8, -1.0f32)),
+                RoadDirection::OneWayAToB => Some((sim::RoadProfile::travel_side(true), 1.0f32)),
+                RoadDirection::OneWayBToA => Some((sim::RoadProfile::travel_side(false), -1.0f32)),
                 RoadDirection::TwoWay => None,
             };
             if let Some((side, direction_sign)) = arrow_side {
                 if profile.lane_count_on(side) > 0 {
                     let lateral = if side == 0 {
-                        profile.left_carriageway_width() * 0.5
+                        profile.carriageway_width_on(0) * 0.5
                     } else {
-                        -profile.right_carriageway_width() * 0.5
+                        -profile.carriageway_width_on(1) * 0.5
                     };
                     let mut d = (road_start + 10.0).max(10.0);
                     while d < road_end - 4.0 {

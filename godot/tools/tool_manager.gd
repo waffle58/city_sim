@@ -16,6 +16,7 @@ const TOOLS := {
 	"terrain": preload("res://tools/terrain_tool.gd"),
 	"bulldoze": preload("res://tools/bulldoze_tool.gd"),
 	"lake": preload("res://tools/lake_tool.gd"),
+	"river": preload("res://tools/river_tool.gd"),
 }
 const SHORTCUTS := {KEY_V: "select", KEY_R: "road", KEY_T: "terrain", KEY_B: "bulldoze"}
 const GroundOverlay := preload("res://world/overlays/ground_overlay.gd")

@@ -1,7 +1,7 @@
 extends Node3D
 ## Draws the sea, lakes and rivers. The map's water never changes while playing,
 ## so its meshes are uploaded once, a few per frame. Lakes the player makes are
-## drawn again whenever one of them changes.
+## drawn again whenever one of them changes, and so are the player's rivers.
 
 const Library := preload("res://assets/water/library.gd")
 const OPEN_SHADER := preload("res://world/water/water_open.gdshader")
@@ -30,6 +30,9 @@ var _render: RefCounted
 var _lake_material: ShaderMaterial
 var _player_lakes: Array[MeshInstance3D] = []
 var _player_lakes_revision := 0
+var _river_material: ShaderMaterial
+var _player_rivers: Array[MeshInstance3D] = []
+var _player_rivers_revision := 0
 
 
 func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
@@ -48,6 +51,7 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 	river.set_shader_parameter("shallow_color", Color(0.33, 0.37, 0.30))
 	river.set_shader_parameter("murk", 1.3)
 
+	_river_material = river
 	_add_underwater()
 	var sea_level: float = render.get_sea_level()
 	_sea_level = sea_level
@@ -75,6 +79,8 @@ func _process(_delta: float) -> void:
 		_add_surface(_waiting.pop_back())
 	if _render.get_player_lakes_revision() != _player_lakes_revision:
 		_rebuild_player_lakes()
+	if _render.get_player_rivers_revision() != _player_rivers_revision:
+		_rebuild_player_rivers()
 	_look_underwater()
 	if _sea != null:
 		var at := _camera.global_position
@@ -135,6 +141,16 @@ func _rebuild_player_lakes() -> void:
 	_player_lakes.clear()
 	for data: Dictionary in _render.get_player_lakes():
 		_player_lakes.append(_add_surface({"data": data, "material": _lake_with_ports(data["ports"]), "distance": 0.0}))
+
+
+func _rebuild_player_rivers() -> void:
+	_player_rivers_revision = _render.get_player_rivers_revision()
+	for instance in _player_rivers:
+		instance.queue_free()
+	_player_rivers.clear()
+	for data: Dictionary in _render.get_player_rivers():
+		_player_rivers.append(_add_surface({"data": data, "material": _river_material,
+			"distance": STREAM_DISTANCE if data["is_stream"] else RIVER_DISTANCE}))
 
 
 ## The lake material, with the currents of the rivers that meet this lake.

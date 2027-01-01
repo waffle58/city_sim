@@ -8,7 +8,9 @@ use std::fs;
 use std::path::Path;
 
 /// 24 stores terrain edits with fractional heights.
-const SAVE_VERSION: u32 = 24;
+/// 25 adds the player's rivers: `rivers` in terrain/data.json and terrain edits
+/// with the source `River`. Older saves have neither and load as they are.
+const SAVE_VERSION: u32 = 25;
 // Version: 0.04-25-TerrainOverhaul-PreAlpha
 const CITIZENS_PER_SHARD: usize = 10_000;
 const MAP_FILE: &str = "terrain/map.bin";
@@ -568,6 +570,43 @@ mod road_width_migration_tests {
 
         migrate_legacy_road_widths(&mut roads, 19);
         assert!((roads.profiles[0].width - current_width).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rivers_round_trip_and_saves_without_them_still_load() {
+        let path = std::env::temp_dir().join(format!("city_sim_save_rivers_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&path);
+        let path_string = path.to_str().unwrap();
+        let mut sim = Sim::new(7);
+        let bed = |sim: &Sim| sim.terrain.height_at_world(0.0, 300.0);
+        let dry = bed(&sim);
+        let plan = (sim.terrain).plan_river(&[[-200.0, 300.0], [200.0, 300.0]], 10.0, 2.0);
+        let id = sim.terrain.create_river(plan.unwrap(), None);
+        let dug = bed(&sim);
+        assert!(dug < dry - 1.5);
+        sim.save(path_string).unwrap();
+
+        let mut loaded = Sim::load(path_string).unwrap();
+        assert!((bed(&loaded) - dug).abs() < 1e-3);
+        assert!(loaded.terrain.water_flow(0.0, 300.0).is_some());
+        assert!(loaded.terrain.remove_river(id).is_some());
+        assert!((bed(&loaded) - dry).abs() < 1e-3);
+
+        // What an older game wrote: no rivers, and an older number.
+        loaded.save(path_string).unwrap();
+        let data_path = path.join("terrain/data.json");
+        let mut data: serde_json::Value = read_json(&data_path).unwrap();
+        data.as_object_mut().unwrap().remove("rivers").unwrap();
+        write_json(&data_path, &data).unwrap();
+        let meta_path = path.join("meta.json");
+        let mut meta: serde_json::Value = read_json(&meta_path).unwrap();
+        for version in 21..=24 {
+            meta["version"] = serde_json::Value::from(version);
+            write_json(&meta_path, &meta).unwrap();
+            let old = Sim::load(path_string).expect("older saves load");
+            assert!(old.terrain.rivers.list.is_empty());
+        }
+        fs::remove_dir_all(path).unwrap();
     }
 
     #[test]

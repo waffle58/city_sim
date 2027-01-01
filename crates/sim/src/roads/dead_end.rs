@@ -3,7 +3,7 @@
 
 use std::f32::consts::PI;
 
-use super::Roads;
+use super::{RoadProfile, Roads};
 use crate::junction::{LaneConnection, Turn};
 use crate::terrain::Terrain;
 
@@ -86,8 +86,7 @@ impl Roads {
         else {
             return Vec::new();
         };
-        // Right-hand traffic: A->B travel uses side 1.
-        let incoming: u8 = if end.distance > 0.0 { 1 } else { 0 };
+        let incoming = RoadProfile::travel_side(end.distance > 0.0);
         let outgoing = 1 - incoming;
         let (in_count, out_count) = (
             profile.lane_count_on(incoming),
@@ -99,21 +98,14 @@ impl Roads {
         let width = profile.lane_width();
         let lateral =
             |side: u8, lane: u8| (lane as f32 + 0.5) * width * if side == 0 { 1.0 } else { -1.0 };
-        let global = |side: u8, lane: u8| {
-            if side == 0 {
-                lane
-            } else {
-                profile.lane_count_on(0) + lane
-            }
-        };
         (0..in_count)
             .map(|lane| {
                 let exit = lane.min(out_count - 1);
                 LaneConnection {
                     from_segment: end.segment_id,
-                    from_lane: global(incoming, lane),
+                    from_lane: profile.lane_index(incoming, lane),
                     to_segment: end.segment_id,
-                    to_lane: global(outgoing, exit),
+                    to_lane: profile.lane_index(outgoing, exit),
                     turn: Turn::UTurn,
                     points: end.arc(lateral(incoming, lane), lateral(outgoing, exit)),
                 }

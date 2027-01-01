@@ -94,7 +94,7 @@ Keep horizontal alignment, vertical profile, graph topology, lane/cross-section 
 - Preserve the runtime 0.05 m shared-node consistency guard; do not weaken production validation.
 
 ### PR 7 (113): `0.04-7-113-PreAlpha` — Propagate approach grades into junction surfaces
-**Status: current corrective change.**
+**Status: current corrective change.** [Stale 2027-01-01: PR #113 merged and recorded as the grade-propagation baseline in the release log, line 35]
 
 - Derive each approach's outward vertical grade from its endpoint elevations and segment length.
 - Extrapolate that grade from the shared node to junction boundary vertices using their longitudinal projection along the approach.

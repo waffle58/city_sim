@@ -518,8 +518,8 @@ impl CityBridge {
                 "lanes",
                 (profile.lane_count_on(0) + profile.lane_count_on(1)) as i32,
             );
-            item.set("left_lanes", profile.lane_count_on(0) as i32);
-            item.set("right_lanes", profile.lane_count_on(1) as i32);
+            item.set("left_lanes", profile.lane_count_on(1) as i32);
+            item.set("right_lanes", profile.lane_count_on(0) as i32);
             item.set(
                 "direction",
                 match profile.effective_direction() {
@@ -532,10 +532,10 @@ impl CityBridge {
             item.set("surface", profile.surface.clone());
             item.set("sidewalk_width", profile.sidewalk_width);
             item.set("shoulder_width", profile.shoulder_width);
-            item.set("left_sidewalk_width", profile.sidewalk_width_on(0));
-            item.set("right_sidewalk_width", profile.sidewalk_width_on(1));
-            item.set("left_shoulder_width", profile.shoulder_width_on(0));
-            item.set("right_shoulder_width", profile.shoulder_width_on(1));
+            item.set("left_sidewalk_width", profile.sidewalk_width_on(1));
+            item.set("right_sidewalk_width", profile.sidewalk_width_on(0));
+            item.set("left_shoulder_width", profile.shoulder_width_on(1));
+            item.set("right_shoulder_width", profile.shoulder_width_on(0));
             item.set("median_width", profile.median_width);
             item.set("terrain_blend_width", profile.terrain_blend_width);
             item.set("terrain_offset", profile.terrain_offset);

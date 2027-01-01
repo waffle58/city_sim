@@ -3,5 +3,6 @@
 mod citizens;
 mod road_meshes;
 pub mod lakes;
+mod rivers;
 mod roads;
 mod terrain;

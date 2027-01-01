@@ -67,6 +67,9 @@ fn stale_spatial_revision() -> Cell<u32> {
     Cell::new(u32::MAX)
 }
 
+const TRAVEL_SIDE_A_TO_B: u8 = 0;
+const TRAVEL_SIDE_B_TO_A: u8 = 1;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RoadDirection {
     #[default]
@@ -86,7 +89,8 @@ pub struct RoadProfile {
     pub width: f32,
     /// Legacy total lane count. New profiles use per-direction counts below.
     pub lanes: u8,
-    /// Lanes on the geometric left/right when looking from segment A to B.
+    /// Lanes on the left/right of a driver heading from A to B. Traffic keeps
+    /// right, so the right lanes lead to B and the left lanes lead to A.
     #[serde(default)]
     pub left_lanes: Option<u8>,
     #[serde(default)]
@@ -134,7 +138,9 @@ pub struct RoadProfile {
 }
 
 /// Signed lateral boundaries for one side of a road, measured from the baked
-/// centerline along its left normal. Side 0 is geometric left; side 1 is right.
+/// centerline along the normal (-z, x) of the A-to-B tangent. In the world (+x
+/// east, +z south) that normal points to the right: side 0, positive, is the
+/// profile's right and carries A-to-B traffic; side 1, negative, is its left.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RoadSideCrossSection {
     pub side: u8,
@@ -200,12 +206,12 @@ impl RoadProfile {
             return Err("road profile must have between 1 and 32 total lanes".into());
         }
         if self.direction == RoadDirection::OneWayAToB
-            && (self.lane_count_on(0) != 0 || self.lane_count_on(1) == 0)
+            && (self.lane_count_on(0) == 0 || self.lane_count_on(1) != 0)
         {
             return Err("A-to-B one-way profiles require lanes only on the right side".into());
         }
         if self.direction == RoadDirection::OneWayBToA
-            && (self.lane_count_on(1) != 0 || self.lane_count_on(0) == 0)
+            && (self.lane_count_on(1) == 0 || self.lane_count_on(0) != 0)
         {
             return Err("B-to-A one-way profiles require lanes only on the left side".into());
         }
@@ -286,27 +292,27 @@ impl RoadProfile {
     /// interpreted from the legacy total lane count and direction.
     pub fn lane_count_on(&self, side: u8) -> u8 {
         let explicit = if side == 0 {
-            self.left_lanes
-        } else {
             self.right_lanes
+        } else {
+            self.left_lanes
         };
         explicit.unwrap_or_else(|| match self.direction {
             RoadDirection::TwoWay => {
                 if side == 0 {
-                    self.lanes / 2
-                } else {
                     self.lanes - self.lanes / 2
+                } else {
+                    self.lanes / 2
                 }
             }
             RoadDirection::OneWayAToB => {
-                if side == 1 {
+                if side == TRAVEL_SIDE_A_TO_B {
                     self.lanes
                 } else {
                     0
                 }
             }
             RoadDirection::OneWayBToA => {
-                if side == 0 {
+                if side == TRAVEL_SIDE_B_TO_A {
                     self.lanes
                 } else {
                     0
@@ -320,32 +326,48 @@ impl RoadProfile {
             return self.direction;
         }
         match (self.lane_count_on(0), self.lane_count_on(1)) {
-            (0, right) if right > 0 => RoadDirection::OneWayAToB,
-            (left, 0) if left > 0 => RoadDirection::OneWayBToA,
+            (0, back) if back > 0 => RoadDirection::OneWayBToA,
+            (ahead, 0) if ahead > 0 => RoadDirection::OneWayAToB,
             _ => RoadDirection::TwoWay,
         }
     }
 
-    pub fn left_carriageway_width(&self) -> f32 {
-        self.lane_width() * self.lane_count_on(0) as f32
+    /// Side whose lanes drive in this direction, under right-hand traffic.
+    pub fn travel_side(a_to_b: bool) -> u8 {
+        if a_to_b {
+            TRAVEL_SIDE_A_TO_B
+        } else {
+            TRAVEL_SIDE_B_TO_A
+        }
     }
-    pub fn right_carriageway_width(&self) -> f32 {
-        self.lane_width() * self.lane_count_on(1) as f32
+
+    /// Index across the whole road (side 0 first) of a lane counted from the
+    /// centerline on one side.
+    pub fn lane_index(&self, side: u8, lane: u8) -> u8 {
+        if side == 0 {
+            lane
+        } else {
+            self.lane_count_on(0) + lane
+        }
+    }
+
+    pub fn carriageway_width_on(&self, side: u8) -> f32 {
+        self.lane_width() * self.lane_count_on(side) as f32
     }
 
     pub fn sidewalk_width_on(&self, side: u8) -> f32 {
         if side == 0 {
-            self.left_sidewalk_width.unwrap_or(self.sidewalk_width)
-        } else {
             self.right_sidewalk_width.unwrap_or(self.sidewalk_width)
+        } else {
+            self.left_sidewalk_width.unwrap_or(self.sidewalk_width)
         }
     }
 
     pub fn shoulder_width_on(&self, side: u8) -> f32 {
         if side == 0 {
-            self.left_shoulder_width.unwrap_or(self.shoulder_width)
-        } else {
             self.right_shoulder_width.unwrap_or(self.shoulder_width)
+        } else {
+            self.left_shoulder_width.unwrap_or(self.shoulder_width)
         }
     }
 
@@ -354,9 +376,9 @@ impl RoadProfile {
         let side = side.min(1);
         let sign = if side == 0 { 1.0 } else { -1.0 };
         let carriageway_edge = if side == 0 {
-            self.left_carriageway_width()
+            self.carriageway_width_on(0)
         } else {
-            -self.right_carriageway_width()
+            -self.carriageway_width_on(1)
         };
         let shoulder_inner = carriageway_edge;
         let shoulder_outer = shoulder_inner + sign * self.shoulder_width_on(side);
@@ -2025,8 +2047,10 @@ impl Roads {
         let profile = self
             .get_profile(seg.profile_id)
             .expect("validated road profile");
-        if going_a_to_b {
-            profile.lane_count_on(0)
+        let side = RoadProfile::travel_side(going_a_to_b);
+        // A lane that exists, even when asked against a one-way road.
+        if profile.lane_count_on(side) > 0 {
+            profile.lane_index(side, 0)
         } else {
             0
         }
@@ -2072,9 +2096,9 @@ impl Roads {
         let left = [-tangent[1], tangent[0]];
         let side = side.min(1);
         let carriageway_edge = if side == 0 {
-            rt.left_carriageway_width()
+            rt.carriageway_width_on(0)
         } else {
-            -rt.right_carriageway_width()
+            -rt.carriageway_width_on(1)
         };
         let shoulder = rt.shoulder_width_on(side);
         let sidewalk = rt.sidewalk_width_on(side);
@@ -2087,11 +2111,7 @@ impl Roads {
     }
 
     pub fn sidewalk_side_for_direction(&self, going_a_to_b: bool) -> u8 {
-        if going_a_to_b {
-            1
-        } else {
-            0
-        }
+        RoadProfile::travel_side(going_a_to_b)
     }
 
     /// Prefer the US right-hand-traffic sidewalk for the travel direction,

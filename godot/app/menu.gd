@@ -1,10 +1,12 @@
 extends Control
-## Title screen: start a city on Cape Flattery, a flat plain or a heightmap,
-## open or delete a saved one, and change settings.
+## Front end over the map of Cape Flattery: the title screen, and separate screens
+## to create a city, load or delete one, and change settings.
 
 const Kit := preload("res://ui/ui_kit.gd")
 const Session := preload("res://app/session.gd")
-const Backdrop := preload("res://ui/backdrop.gd")
+const MAP := preload("res://ui/images/cape_flattery_map.webp")
+## The part of the title map holding the cape, for the preview on the new city screen.
+const MAP_PREVIEW := Rect2(840, 0, 1440, 1440)
 const SettingsPanel := preload("res://ui/settings_panel.gd")
 const HeightmapForm := preload("res://ui/heightmap_form.gd")
 const GAME_SCENE := "res://app/main.tscn"
@@ -20,131 +22,164 @@ var importer := MapImporter.new()
 var page_title: Label
 var page: VBoxContainer
 var status: Label
-var nav: VBoxContainer
 
 var _terrain := 0
 var _name_input: LineEdit
 var _playable: SpinBox
 var _heightmap: Control
 var _selected_save := ""
-var _side_space: Control
-
+var _screen: MarginContainer
+var _preview: VBoxContainer
+var _shade: ColorRect
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	Quality.apply_window()
-	_build()
-	show_new()
+	var map := TextureRect.new()
+	map.texture = MAP
+	map.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	map.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	map.mouse_filter = MOUSE_FILTER_IGNORE
+	map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(map)
+	# The map is the title screen's picture; the other screens push it back.
+	_shade = ColorRect.new()
+	_shade.color = Color(0.04, 0.08, 0.12, 0.6)
+	_shade.mouse_filter = MOUSE_FILTER_IGNORE
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_shade)
+	_screen = Kit.margin(Control.new(), 48)
+	_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_screen)
+	show_title()
 
 
-func _build() -> void:
-	add_child(Backdrop.new())
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 56)
-	var frame := Kit.margin(columns, 64)
-	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(frame)
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		show_title()
 
-	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = 250
-	left.add_theme_constant_override("separation", 12)
-	columns.add_child(left)
-	var title := Kit.label("City Sim", "Title")
-	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.35))
-	title.add_theme_constant_override("shadow_offset_y", 2)
-	left.add_child(title)
-	nav = VBoxContainer.new()
-	nav.add_theme_constant_override("separation", 8)
-	left.add_child(nav)
-	for entry: Array in [["New city", show_new], ["Load city", show_load], ["Settings", show_settings]]:
-		var item := Kit.button(entry[0], entry[1])
-		item.toggle_mode = true
-		item.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		item.custom_minimum_size.y = 46
-		nav.add_child(item)
-	var gap := Control.new()
-	gap.size_flags_vertical = SIZE_EXPAND_FILL
-	left.add_child(gap)
-	left.add_child(Kit.button("Quit", get_tree().quit))
 
-	var panel := PanelContainer.new()
-	panel.size_flags_horizontal = SIZE_EXPAND_FILL
-	panel.size_flags_stretch_ratio = 4.0
-	columns.add_child(panel)
-	# Keeps lines readable on very wide screens.
-	_side_space = Control.new()
-	_side_space.size_flags_horizontal = SIZE_EXPAND_FILL
-	columns.add_child(_side_space)
-	resized.connect(_fit_width)
-	_fit_width()
-	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 14)
-	panel.add_child(Kit.margin(body, 14))
-	page_title = Kit.label("", "Heading")
-	body.add_child(page_title)
-	page = VBoxContainer.new()
-	page.size_flags_vertical = SIZE_EXPAND_FILL
-	page.add_theme_constant_override("separation", 12)
-	body.add_child(page)
+func _clear_screen() -> void:
+	for child in _screen.get_children():
+		_screen.remove_child(child)
+		child.queue_free()
+	page_title = null
+	_shade.show()
 	status = Kit.wrapped("")
 	status.add_theme_color_override("font_color", Color(1.0, 0.78, 0.45))
+
+
+## A frosted panel holding a column.
+func _panel(into: Control, width: float) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.x = width
+	Kit.glass(panel)
+	into.add_child(panel)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 12)
+	panel.add_child(Kit.margin(body, 12))
+	return body
+
+
+## A panel headed by Back and the screen's name; content goes into `page`.
+func _headed_panel(into: Control, width: float, title: String) -> void:
+	var body := _panel(into, width)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	body.add_child(head)
+	head.add_child(Kit.button("Back", show_title))
+	page_title = Kit.label(title, "Heading")
+	head.add_child(page_title)
+	page = VBoxContainer.new()
+	page.size_flags_vertical = SIZE_EXPAND_FILL
+	page.add_theme_constant_override("separation", 10)
+	body.add_child(page)
 	body.add_child(status)
 
 
-func _fit_width() -> void:
-	_side_space.visible = size.x > 1700.0
+func show_title() -> void:
+	_clear_screen()
+	_shade.hide()
+	var root := Control.new()
+	root.mouse_filter = MOUSE_FILTER_IGNORE
+	_screen.add_child(root)
+	var column := VBoxContainer.new()
+	column.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.offset_left = 48
+	column.offset_right = 348
+	root.add_child(column)
+	page = _panel(column, 300)
+	var title := Kit.label("City Sim", "Title")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	page.add_child(title)
+	for entry: Array in [["New city", show_new, "PrimaryButton"], ["Load city", show_load, ""],
+			["Settings", show_settings, ""], ["Quit", get_tree().quit, ""]]:
+		var item := Kit.button(entry[0], entry[1], entry[2])
+		item.custom_minimum_size.y = 42
+		page.add_child(item)
+	var credit := Kit.label("Map data: USGS, NOAA, ESA WorldCover (CC BY 4.0)", "Caption")
+	credit.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	credit.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	credit.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	credit.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	root.add_child(credit)
 
 
-func _open_page(index: int, title: String) -> void:
-	for item in nav.get_child_count():
-		(nav.get_child(item) as Button).set_pressed_no_signal(item == index)
-	page_title.text = title
-	status.text = ""
-	for child in page.get_children():
-		page.remove_child(child)
-		child.queue_free()
-
-
+## World creation: choices on the left, what will be built on the right.
 func show_new() -> void:
-	_open_page(0, "New city")
-	var cards := HBoxContainer.new()
+	_clear_screen()
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 24)
+	_screen.add_child(columns)
+	_headed_panel(columns, 420, "New city")
+	var cards := VBoxContainer.new()
+	cards.add_theme_constant_override("separation", 6)
 	page.add_child(cards)
 	for index in TERRAIN_CHOICES.size():
 		cards.add_child(_terrain_card(index))
 	_name_input = LineEdit.new()
 	_name_input.max_length = 48
 	_name_input.placeholder_text = "City name"
-	page.add_child(Kit.row("Name", _name_input))
+	page.add_child(Kit.row("Name", _name_input, 110))
 	_playable = Kit.spin(1.0, 40.0, 1.0, 20.0, " km")
 	_heightmap = null
 	if _terrain == 0:
 		_name_input.text = _free_name("Cape Flattery")
 	else:
-		page.add_child(Kit.row("Buildable width", _playable))
+		page.add_child(Kit.row("Buildable width", _playable, 110))
+	var gap := Control.new()
+	gap.size_flags_vertical = SIZE_EXPAND_FILL
+	page.add_child(gap)
+	var create := Kit.button("Create city", create_city, "PrimaryButton")
+	create.custom_minimum_size.y = 46
+	page.add_child(create)
+
+	if _terrain == 1:
+		return
+	_preview = _panel(columns, 0)
+	_preview.get_parent().get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
 	if _terrain == 2:
 		_heightmap = HeightmapForm.new()
 		_heightmap.size_flags_vertical = SIZE_EXPAND_FILL
 		_heightmap.setup(importer, _playable)
 		_heightmap.message.connect(func(text: String) -> void: status.text = text)
-		page.add_child(_heightmap)
-	elif _terrain == 0:
-		page.add_child(_map_picture())
-	else:
-		var gap := Control.new()
-		gap.size_flags_vertical = SIZE_EXPAND_FILL
-		page.add_child(gap)
-	var create := Kit.button("Create city", create_city, "PrimaryButton")
-	create.custom_minimum_size.y = 46
-	page.add_child(create)
+		_preview.add_child(_heightmap)
+		return
+	_preview.add_child(Kit.label("Cape Flattery, Washington", "Heading"))
+	_preview.add_child(_map_picture())
+	_preview.add_child(Kit.wrapped("40 km to build on  |  Pacific coast and the Strait of Juan de Fuca  |  Existing roads, rivers and lakes"))
 
 
 func _map_picture() -> Control:
+	var region := AtlasTexture.new()
+	region.atlas = MAP
+	region.region = MAP_PREVIEW
 	var picture := TextureRect.new()
-	picture.texture = preload("res://ui/images/cape_flattery.webp")
+	picture.texture = region
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.size_flags_vertical = SIZE_EXPAND_FILL
-	picture.clip_contents = true
 	return picture
 
 
@@ -153,7 +188,7 @@ func _terrain_card(index: int) -> Button:
 	card.toggle_mode = true
 	card.button_pressed = index == _terrain
 	card.theme_type_variation = "SaveRow"
-	card.custom_minimum_size.y = 132
+	card.custom_minimum_size.y = 84
 	card.size_flags_horizontal = SIZE_EXPAND_FILL
 	card.pressed.connect(func() -> void:
 		_terrain = index
@@ -165,61 +200,80 @@ func _terrain_card(index: int) -> Button:
 	if index == _terrain:
 		note.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))
 	text.add_child(note)
-	var inset := Kit.margin(text, 14)
+	var inset := Kit.margin(text, 10)
 	inset.mouse_filter = MOUSE_FILTER_IGNORE
 	inset.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	card.add_child(inset)
 	return card
 
 
+## Saved cities: the list on the left, the chosen one's details on the right.
 func show_load() -> void:
-	_open_page(1, "Load city")
+	_clear_screen()
 	_selected_save = ""
+	var centre := CenterContainer.new()
+	_screen.add_child(centre)
+	_headed_panel(centre, 860, "Load city")
+	page.custom_minimum_size.y = 460
 	var saves := list_saves()
 	if saves.is_empty():
-		page.add_child(Kit.wrapped("No saved cities yet. Start one under New city."))
+		page.add_child(Kit.wrapped("No saved cities yet. Go back and start a new one."))
 		return
+	var columns := HBoxContainer.new()
+	columns.size_flags_vertical = SIZE_EXPAND_FILL
+	columns.add_theme_constant_override("separation", 20)
+	page.add_child(columns)
 	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	page.add_child(scroll)
+	columns.add_child(scroll)
 	var rows := VBoxContainer.new()
 	rows.size_flags_horizontal = SIZE_EXPAND_FILL
 	rows.add_theme_constant_override("separation", 6)
 	scroll.add_child(rows)
+	var details := VBoxContainer.new()
+	details.custom_minimum_size.x = 300
+	details.add_theme_constant_override("separation", 10)
+	columns.add_child(details)
+	var chosen := Kit.wrapped("", "Heading")
+	var saved := Kit.wrapped("Choose a city. Double-click one to open it.")
+	details.add_child(chosen)
+	details.add_child(saved)
+	var gap := Control.new()
+	gap.size_flags_vertical = SIZE_EXPAND_FILL
+	details.add_child(gap)
+	var open := Kit.button("Open", func() -> void: _with_selection(open_save), "PrimaryButton")
+	open.custom_minimum_size.y = 46
+	details.add_child(open)
+	details.add_child(Kit.button("Delete", func() -> void: _with_selection(_confirm_delete), "DangerButton"))
 	var group := ButtonGroup.new()
 	for save: Dictionary in saves:
+		var when := Time.get_datetime_string_from_unix_time(
+			save["modified"] + Time.get_time_zone_from_system()["bias"] * 60, true).left(16)
 		var entry := Button.new()
 		entry.theme_type_variation = "SaveRow"
 		entry.toggle_mode = true
 		entry.button_group = group
 		entry.text = save["name"]
 		entry.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		entry.custom_minimum_size.y = 48
-		entry.pressed.connect(func() -> void: _selected_save = save["name"])
+		entry.clip_text = true
+		entry.custom_minimum_size.y = 42
+		entry.pressed.connect(func() -> void:
+			_selected_save = save["name"]
+			chosen.text = save["name"]
+			saved.text = "Last saved %s" % when)
 		entry.gui_input.connect(func(event: InputEvent) -> void:
 			if event is InputEventMouseButton and event.double_click:
 				open_save(save["name"]))
-		var when := Kit.label(Time.get_datetime_string_from_unix_time(
-			save["modified"] + Time.get_time_zone_from_system()["bias"] * 60, true).left(16), "Caption")
-		when.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-		when.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-		when.grow_vertical = Control.GROW_DIRECTION_BOTH
-		when.offset_right = -16
-		when.offset_left = -16
-		entry.add_child(when)
 		rows.add_child(entry)
-	var actions := HBoxContainer.new()
-	page.add_child(actions)
-	var open := Kit.button("Open", func() -> void: _with_selection(open_save), "PrimaryButton")
-	open.size_flags_horizontal = SIZE_EXPAND_FILL
-	open.custom_minimum_size.y = 46
-	actions.add_child(open)
-	actions.add_child(Kit.button("Delete", func() -> void: _with_selection(_confirm_delete), "DangerButton"))
 
 
 func show_settings() -> void:
-	_open_page(2, "Settings")
+	_clear_screen()
+	var centre := HBoxContainer.new()
+	centre.alignment = BoxContainer.ALIGNMENT_CENTER
+	_screen.add_child(centre)
+	_headed_panel(centre, 720, "Settings")
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

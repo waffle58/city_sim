@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 
 use sim::corridors::RIVER_OVERLAP_M;
 use sim::ground::Ground;
-use sim::mapdata::{MapData, MapLake, RiverPoint};
+use sim::mapdata::{MapData, MapLake, MapRiver, RiverPoint};
+use sim::rivers::PlayerRivers;
 
 use super::mesh::MeshData;
 
@@ -86,8 +87,9 @@ fn simplified(points: &[RiverPoint]) -> Vec<RiverPoint> {
     out
 }
 
-fn sections(ground: &Ground, index: usize) -> Vec<Section> {
-    let points = simplified(&ground.map().rivers[index].points);
+/// `source` and `mouth` are the surfaces of the water at the ends, if any.
+fn sections(points: &[RiverPoint], source: Option<f32>, mouth: Option<f32>) -> Vec<Section> {
+    let points = simplified(points);
     let last = points.len() - 1;
     let mut along = vec![0.0f32; points.len()];
     for i in 1..points.len() {
@@ -95,8 +97,6 @@ fn sections(ground: &Ground, index: usize) -> Vec<Section> {
         along[i] = along[i - 1] + (b.x - a.x).hypot(b.z - a.z);
     }
     let length = along[last];
-    let source = ground.receiving_water(index, &points[0]);
-    let mouth = ground.receiving_water(index, &points[last]);
     let join = JOIN_M.min(length * 0.4).max(0.1);
 
     let tangent = |i: usize| {
@@ -175,15 +175,32 @@ fn push_row(mesh: &mut MeshData, s: &Section, columns: &[f32]) {
     }
 }
 
-/// Ribbons cut into pieces of about a kilometre; neighbouring streams share a
-/// chunk so thousands of them stay cheap to draw.
+/// The map's own rivers.
 pub fn rivers(ground: &Ground) -> Vec<RiverChunk> {
+    let rivers = ground.map().rivers.iter().enumerate();
+    ribbons(rivers.filter(|(_, river)| !river.points.is_empty()).map(|(index, river)| {
+        let water = |p: Option<&RiverPoint>| ground.receiving_water(index, p?);
+        (river, [water(river.points.first()), water(river.points.last())])
+    }))
+}
+
+pub fn player_rivers(rivers: &PlayerRivers) -> Vec<RiverChunk> {
+    let pairs = rivers.courses.iter().zip(&rivers.list);
+    ribbons(pairs.map(|(course, river)| (course, [river.source, river.mouth])))
+}
+
+/// Ribbons cut into pieces of about a kilometre; neighbouring streams share a
+/// chunk so thousands of them stay cheap to draw. Each river comes with the
+/// surfaces of the water at its ends.
+fn ribbons<'a>(
+    rivers: impl Iterator<Item = (&'a MapRiver, [Option<f32>; 2])>,
+) -> Vec<RiverChunk> {
     let mut chunks: BTreeMap<(bool, i32, i32), RiverChunk> = BTreeMap::new();
-    for (index, river) in ground.map().rivers.iter().enumerate() {
+    for (river, [source, mouth]) in rivers {
         if river.points.len() < 2 {
             continue;
         }
-        let sections = sections(ground, index);
+        let sections = sections(&river.points, source, mouth);
         let widest = river.points.iter().map(|p| p.width).fold(0.0, f32::max);
         let columns: &[f32] = if widest < 6.0 { &NARROW } else { &WIDE };
         let cell = |s: &Section| {

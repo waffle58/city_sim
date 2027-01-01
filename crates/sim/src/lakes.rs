@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::flow::Port;
+use crate::flow::{balanced, Port};
 use crate::ground::Window;
 use crate::mapdata::MapLake;
 use crate::terrain::Terrain;
@@ -181,6 +181,7 @@ impl Hollow {
                 reached_from: [0; TILE * TILE],
             });
             terrain.fill_heights(&window, &mut tile.heights);
+            terrain.rivers.fill(&window, &mut tile.heights);
             tile
         });
         if tile.reached_at[local] == f32::INFINITY {
@@ -443,20 +444,20 @@ impl LakeShape {
     }
 
     fn with_ports(mut self, terrain: &Terrain, seed: [f32; 2]) -> Self {
+        let made = &terrain.rivers;
+        let mut rivers = made.index.crossings(&made.courses, &self.lake, self.bounds);
         if let Some(ground) = terrain.ground() {
-            let ports = |overflow| {
-                let (flow, map) = (ground.flow(), ground.map());
-                flow.ports(map, &self.lake, self.bounds, overflow)
-            };
-            let mut found = ports(self.spill);
-            let leaves = found.iter().any(|port| port.rate < 0.0);
-            if !found.is_empty() && !leaves {
-                // The way out lies further than the water itself reached.
-                let full = Hollow::new(terrain, seed, None);
-                found = ports(full.shape(self.lake.surface_y).and_then(|s| s.spill));
-            }
-            self.ports = found;
+            let of_map = &ground.map().rivers;
+            rivers.extend(ground.flow().crossings(of_map, &self.lake, self.bounds));
         }
+        let leaves = rivers.iter().any(|port| port.rate < 0.0);
+        let mut spill = self.spill;
+        if !rivers.is_empty() && !leaves {
+            // The way out lies further than the water itself reached.
+            let full = Hollow::new(terrain, seed, None);
+            spill = full.shape(self.lake.surface_y).and_then(|s| s.spill);
+        }
+        self.ports = balanced(rivers, spill);
         self
     }
 
@@ -586,7 +587,7 @@ impl Terrain {
         self.lakes_revision += 1;
     }
 
-    fn chunks_in(&self, [x0, z0, x1, z1]: [f32; 4]) -> Vec<usize> {
+    pub(crate) fn chunks_in(&self, [x0, z0, x1, z1]: [f32; 4]) -> Vec<usize> {
         let chunk_m = crate::TERRAIN_CHUNK_CELLS as f32 * self.cell_size;
         let along = |v: f32, axis: usize, count: u32| {
             (((v - self.origin[axis]) / chunk_m).floor().max(0.0) as u32).min(count - 1)

@@ -791,8 +791,8 @@ fn asymmetric_lane_sides_support_one_way_and_creation_direction() {
     profile.lanes = 3;
     profile.direction = RoadDirection::TwoWay;
     assert_eq!(profile.effective_direction(), RoadDirection::OneWayAToB);
-    assert_eq!(profile.lane_count_on(0), 0);
-    assert_eq!(profile.lane_count_on(1), 3);
+    assert_eq!(profile.lane_count_on(0), 3);
+    assert_eq!(profile.lane_count_on(1), 0);
     assert!((profile.lane_width() - 3.0).abs() < 1e-6);
     assert!(profile.validate().is_ok());
 
@@ -801,24 +801,24 @@ fn asymmetric_lane_sides_support_one_way_and_creation_direction() {
     let b = roads.add_node([20.0, 0.0]);
     let profile_id = roads.add_profile(profile).unwrap();
     let segment = roads.add_segment(a, b, profile_id).unwrap();
-    let first_right_lane = roads.lane_point_on_side(segment, 1, 0, 10.0);
-    assert!((first_right_lane[1] + 1.5).abs() < 1e-5);
+    let first_right_lane = roads.lane_point_on_side(segment, 0, 0, 10.0);
+    assert!((first_right_lane[1] - 1.5).abs() < 1e-5);
     assert_eq!(roads.default_lane(segment, true), 0);
-    assert_eq!(roads.sidewalk_side_for_segment(segment, true), 1);
+    assert_eq!(roads.sidewalk_side_for_segment(segment, true), 0);
 
     let mut one_sided_walk = roads.get_profile(profile_id).unwrap().clone();
     one_sided_walk.left_sidewalk_width = Some(0.0);
     one_sided_walk.right_sidewalk_width = Some(3.0);
     roads.update_profile(profile_id, one_sided_walk).unwrap();
-    assert_eq!(roads.sidewalk_side_for_segment(segment, false), 1);
+    assert_eq!(roads.sidewalk_side_for_segment(segment, false), 0);
 
     let mut flipped = roads.get_profile(profile_id).unwrap().clone();
     flipped.left_lanes = Some(3);
     flipped.right_lanes = Some(0);
     flipped.direction = RoadDirection::OneWayBToA;
     roads.update_profile(profile_id, flipped).unwrap();
-    let first_left_lane = roads.lane_point_on_side(segment, 0, 0, 10.0);
-    assert!((first_left_lane[1] - 1.5).abs() < 1e-5);
+    let first_left_lane = roads.lane_point_on_side(segment, 1, 0, 10.0);
+    assert!((first_left_lane[1] + 1.5).abs() < 1e-5);
     assert_eq!(
         roads.get_profile(profile_id).unwrap().effective_direction(),
         RoadDirection::OneWayBToA
@@ -836,16 +836,16 @@ fn ordered_cross_section_offsets_match_asymmetric_sides() {
     profile.left_lanes = Some(2);
     profile.right_lanes = Some(2);
     profile.lanes = 4;
-    let left = profile.cross_section_on(0);
-    let right = profile.cross_section_on(1);
-    assert!(left.shoulder_outer > left.shoulder_inner);
-    assert!(left.curb_outer > left.curb_inner);
-    assert!(left.sidewalk_outer > left.sidewalk_inner);
-    assert!(right.shoulder_outer < right.shoulder_inner);
-    assert!(right.curb_outer < right.curb_inner);
-    assert!(right.sidewalk_outer < right.sidewalk_inner);
-    assert!((left.sidewalk_outer - left.shoulder_outer - 2.0).abs() < 1e-5);
-    assert!((right.shoulder_outer - right.sidewalk_outer - 1.0).abs() < 1e-5);
+    let left = profile.cross_section_on(1);
+    let right = profile.cross_section_on(0);
+    assert!(left.shoulder_outer < left.shoulder_inner);
+    assert!(left.curb_outer < left.curb_inner);
+    assert!(left.sidewalk_outer < left.sidewalk_inner);
+    assert!(right.shoulder_outer > right.shoulder_inner);
+    assert!(right.curb_outer > right.curb_inner);
+    assert!(right.sidewalk_outer > right.sidewalk_inner);
+    assert!((left.shoulder_outer - left.sidewalk_outer - 2.0).abs() < 1e-5);
+    assert!((right.sidewalk_outer - right.shoulder_outer - 1.0).abs() < 1e-5);
 }
 
 #[test]
@@ -857,12 +857,12 @@ fn ordered_cross_section_handles_one_way_without_sidewalks() {
     profile.direction = RoadDirection::OneWayAToB;
     profile.left_sidewalk_width = Some(0.0);
     profile.right_sidewalk_width = Some(0.0);
-    let left = profile.cross_section_on(0);
-    let right = profile.cross_section_on(1);
+    let left = profile.cross_section_on(1);
+    let right = profile.cross_section_on(0);
     assert_eq!(left.sidewalk_inner, left.sidewalk_outer);
     assert_eq!(right.sidewalk_inner, right.sidewalk_outer);
     assert_eq!(left.carriageway_edge, 0.0);
-    assert!(right.carriageway_edge < 0.0);
+    assert!(right.carriageway_edge > 0.0);
 }
 
 #[test]
@@ -874,8 +874,8 @@ fn legacy_lane_counts_split_evenly_by_side() {
     assert_eq!(profile.lane_count_on(0), 2);
     assert_eq!(profile.lane_count_on(1), 2);
     profile.lanes = 3;
-    assert_eq!(profile.lane_count_on(0), 1);
-    assert_eq!(profile.lane_count_on(1), 2);
+    assert_eq!(profile.lane_count_on(0), 2);
+    assert_eq!(profile.lane_count_on(1), 1);
 }
 
 #[test]
@@ -1009,7 +1009,7 @@ fn junction_mouths_match_road_heights_and_lane_connectors_exist() {
         let trim = roads.junction_trim_distance(center, seg).unwrap();
         let height = roads.height_at_distance(seg, trim, &terrain);
         let (mid, tangent) = roads.centerline_at(seg, trim);
-        let half = roads.profiles[0].left_carriageway_width();
+        let half = roads.profiles[0].carriageway_width_on(0);
         let edge = [mid[0] - tangent[1] * half, mid[1] + tangent[0] * half];
         assert!(
             mesh.iter()
@@ -1187,5 +1187,135 @@ fn a_deep_cut_banks_back_without_a_wall() {
         let height = terrain.height_at(0.0, i as f32 * 4.0);
         assert!(height - previous < 3.5, "wall at {} m: {previous} to {height}", i * 4);
         previous = height;
+    }
+}
+
+// World convention: +x east, +z south, seen from above. A driver heading
+// (x, z) has (-z, x) on the right, so eastbound traffic keeps to +z.
+fn is_on_right(heading: [f32; 2], from_center: [f32; 2]) -> bool {
+    from_center[0] * -heading[1] + from_center[1] * heading[0] > 0.1
+}
+
+/// A crossing at the origin; `inward[i]` stores arm `i` from its far end.
+fn crossing_with(
+    profiles: &[RoadProfile; 4],
+    inward: [bool; 4],
+) -> (Roads, u32, Vec<(u32, [f32; 2])>) {
+    let mut roads = Roads::default();
+    let center = roads.add_node([0.0, 0.0]);
+    let mut arms = Vec::new();
+    for (i, dir) in [[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0]]
+        .into_iter()
+        .enumerate()
+    {
+        let mut profile = profiles[i].clone();
+        profile.name = format!("arm {i}");
+        let profile = roads.add_profile(profile).unwrap();
+        let far = roads.add_node([dir[0] * 60.0, dir[1] * 60.0]);
+        let (a, b) = if inward[i] { (far, center) } else { (center, far) };
+        arms.push((roads.add_segment(a, b, profile).unwrap(), dir));
+    }
+    roads.rebuild_adjacency();
+    (roads, center, arms)
+}
+
+fn with_lanes(back: u8, ahead: u8) -> RoadProfile {
+    let mut profile = RoadProfile::default_profiles().remove(1);
+    profile.left_lanes = Some(back);
+    profile.right_lanes = Some(ahead);
+    profile.lanes = back + ahead;
+    profile
+}
+
+#[test]
+fn lanes_and_sidewalks_keep_to_the_drivers_right() {
+    let mut roads = Roads::default();
+    let a = roads.add_node([0.0, 0.0]);
+    let b = roads.add_node([40.0, 0.0]);
+    let profile = roads.add_profile(with_lanes(1, 2)).unwrap();
+    let seg = roads.add_segment(a, b, profile).unwrap();
+    for (a_to_b, z) in [(true, 1.0), (false, -1.0)] {
+        let lane = roads.lane_point(seg, roads.default_lane(seg, a_to_b), 20.0);
+        assert!(lane[1] * z > 0.1, "a_to_b {a_to_b}: lane at {lane:?}");
+        let side = roads.sidewalk_side_for_segment(seg, a_to_b);
+        assert!(roads.sidewalk_point(seg, side, 20.0)[1] * z > 0.1);
+    }
+    // Two lanes ahead, one back: the wider half is on the A-to-B right.
+    let ahead = (0..3)
+        .filter(|&lane| roads.lane_point(seg, lane, 20.0)[1] > 0.0)
+        .count();
+    assert_eq!(ahead, 2);
+}
+
+#[test]
+fn junction_lane_connections_follow_right_hand_traffic() {
+    use crate::junction::Turn;
+    let terrain = Terrain::flat(64, 64, 4.0, 0);
+    let two_way = with_lanes(2, 2);
+    let uneven = with_lanes(1, 3);
+    let (ahead, back) = (with_lanes(0, 2), with_lanes(2, 0));
+    let cases = [
+        [&two_way, &two_way, &two_way, &two_way],
+        [&uneven, &two_way, &uneven, &uneven],
+        [&ahead, &back, &two_way, &uneven],
+        [&back, &ahead, &ahead, &back],
+    ];
+    for (case, profiles) in cases.into_iter().enumerate() {
+        for inward in [[true; 4], [false; 4], [true, false, false, true]] {
+            let (roads, center, arms) = crossing_with(&profiles.map(Clone::clone), inward);
+            let connections = roads.lane_connections(center, &terrain);
+            let far = |seg: u32| {
+                let s = roads.get_segment(seg).unwrap();
+                if s.a == center {
+                    s.b
+                } else {
+                    s.a
+                }
+            };
+            for &(from, from_dir) in &arms {
+                for &(to, to_dir) in arms.iter().filter(|arm| arm.0 != from) {
+                    let open = roads.can_traverse(from, far(from), center)
+                        && roads.can_traverse(to, center, far(to));
+                    let found: Vec<_> = connections
+                        .iter()
+                        .filter(|c| c.from_segment == from && c.to_segment == to)
+                        .collect();
+                    assert_eq!(!found.is_empty(), open, "case {case} {inward:?}");
+                    let heading = [-from_dir[0], -from_dir[1]];
+                    let turn = if to_dir == heading {
+                        Turn::Through
+                    } else if is_on_right(heading, to_dir) {
+                        Turn::Right
+                    } else {
+                        Turn::Left
+                    };
+                    for c in found {
+                        assert_eq!(c.turn, turn, "case {case} {inward:?}");
+                        let (start, end) = (c.points[0], c.points[c.points.len() - 1]);
+                        assert!(is_on_right(heading, [start[0], start[2]]));
+                        assert!(is_on_right(to_dir, [end[0], end[2]]));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn dead_end_turns_start_on_the_drivers_right() {
+    let terrain = Terrain::flat(64, 64, 4.0, 0);
+    let mut roads = Roads::default();
+    let a = roads.add_node([-30.0, 0.0]);
+    let b = roads.add_node([30.0, 0.0]);
+    let profile = roads.add_profile(with_lanes(1, 2)).unwrap();
+    roads.add_segment(a, b, profile).unwrap();
+    roads.rebuild_adjacency();
+    for (node, heading, lanes) in [(b, [1.0, 0.0], 2), (a, [-1.0, 0.0], 1)] {
+        let turns = roads.dead_end_lane_connections(node, &terrain);
+        assert_eq!(turns.len(), lanes);
+        for turn in turns {
+            assert!(is_on_right(heading, [0.0, turn.points[0][2]]));
+            assert!(!is_on_right(heading, [0.0, turn.points.last().unwrap()[2]]));
+        }
     }
 }

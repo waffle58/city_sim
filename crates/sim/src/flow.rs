@@ -52,8 +52,26 @@ pub fn inflow(ports: &[Port]) -> f32 {
     ports.iter().map(|port| port.rate.max(0.0)).sum()
 }
 
+/// Makes what leaves a lake equal to what arrives, over `overflow` if no river
+/// takes it away.
+pub(crate) fn balanced(mut ports: Vec<Port>, overflow: Option<[f32; 2]>) -> Vec<Port> {
+    let arriving = inflow(&ports);
+    let leaving: f32 = ports.iter().map(|port| (-port.rate).max(0.0)).sum();
+    if arriving > 0.0 && leaving > 0.0 {
+        for port in ports.iter_mut().filter(|port| port.rate < 0.0) {
+            port.rate *= arriving / leaving;
+        }
+    } else if let Some(at) = overflow.filter(|_| arriving > 0.0) {
+        ports.push(Port {
+            at,
+            rate: -arriving,
+        });
+    }
+    ports
+}
+
 /// Finds the rivers near a spot, and the ports of the map's own lakes.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct FlowIndex {
     /// Square of `CELL_M` -> (river, first point of a segment).
     cells: HashMap<[i32; 2], Vec<(u32, u32)>>,
@@ -66,9 +84,10 @@ fn cells_of([x0, z0, x1, z1]: [f32; 4]) -> impl Iterator<Item = [i32; 2]> {
 }
 
 impl FlowIndex {
-    pub fn new(map: &MapData, lake_bounds: &[[f32; 4]]) -> Self {
+    /// The rivers alone, without lakes.
+    pub fn of_rivers(rivers: &[MapRiver]) -> Self {
         let mut cells: HashMap<[i32; 2], Vec<(u32, u32)>> = HashMap::new();
-        for (r, river) in map.rivers.iter().enumerate() {
+        for (r, river) in rivers.iter().enumerate() {
             for (i, pair) in river.points.windows(2).enumerate() {
                 let (a, b) = (&pair[0], &pair[1]);
                 let reach = a.width.max(b.width) * 0.5;
@@ -79,10 +98,14 @@ impl FlowIndex {
                 }
             }
         }
-        let mut index = FlowIndex {
+        FlowIndex {
             cells,
             lake_ports: Vec::new(),
-        };
+        }
+    }
+
+    pub fn new(map: &MapData, lake_bounds: &[[f32; 4]]) -> Self {
+        let mut index = Self::of_rivers(&map.rivers);
         let lakes = map.lakes.iter().zip(lake_bounds);
         index.lake_ports = lakes
             .map(|(lake, bounds)| index.ports(map, lake, *bounds, None))
@@ -100,8 +123,18 @@ impl FlowIndex {
         &self,
         map: &MapData,
         lake: &MapLake,
-        [x0, z0, x1, z1]: [f32; 4],
+        bounds: [f32; 4],
         overflow: Option<[f32; 2]>,
+    ) -> Vec<Port> {
+        balanced(self.crossings(&map.rivers, lake, bounds), overflow)
+    }
+
+    /// Where the indexed rivers enter and leave a lake, each at its own rate.
+    pub(crate) fn crossings(
+        &self,
+        rivers: &[MapRiver],
+        lake: &MapLake,
+        [x0, z0, x1, z1]: [f32; 4],
     ) -> Vec<Port> {
         let around = cells_of([x0 - JOIN_M, z0 - JOIN_M, x1 + JOIN_M, z1 + JOIN_M]);
         let mut near: Vec<(u32, u32)> = around
@@ -113,7 +146,7 @@ impl FlowIndex {
         near.dedup();
         let mut ports = Vec::new();
         for (r, i) in near {
-            let points = &map.rivers[r as usize].points;
+            let points = &rivers[r as usize].points;
             let (a, b) = (&points[i as usize], &points[i as usize + 1]);
             let (dx, dz) = (b.x - a.x, b.z - a.z);
             let beyond = JOIN_M / dx.hypot(dz).max(1e-3);
@@ -136,18 +169,6 @@ impl FlowIndex {
                     rate,
                 });
             }
-        }
-        let arriving = inflow(&ports);
-        let leaving: f32 = ports.iter().map(|port| (-port.rate).max(0.0)).sum();
-        if arriving > 0.0 && leaving > 0.0 {
-            for port in ports.iter_mut().filter(|port| port.rate < 0.0) {
-                port.rate *= arriving / leaving;
-            }
-        } else if let Some(at) = overflow.filter(|_| arriving > 0.0) {
-            ports.push(Port {
-                at,
-                rate: -arriving,
-            });
         }
         ports
     }
@@ -234,6 +255,8 @@ impl Terrain {
             let kind = WaterKind::PlayerLake(id);
             found.push(drifting(kind, current, inflow(&shape.ports), surface_y));
         }
+        let made = &self.rivers;
+        found.extend(made.index.river_at(&made.courses, x, z));
         if let Some(ground) = self.ground() {
             let (map, index) = (ground.map(), ground.flow());
             if let Some(sea) = map.sea_level {

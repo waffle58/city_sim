@@ -2,6 +2,7 @@
 
 mod chunks;
 mod dead_end;
+mod junction_marks;
 mod markings;
 mod sidewalks;
 mod surface;
@@ -614,8 +615,20 @@ pub(crate) fn build_road_mesh_data(
         // chooses style and color for each marking family.
         // Markings share the same trimmed mouths as the road surface;
         // curved connectors fill the bend patch after all approaches are built.
-        let line_start = geometry_start;
-        let line_end = geometry_end;
+        // Lane lines stop short of the crosswalk and stop line.
+        let marks = junction_marks::plan(roads, seg, [start_trim, end_trim]);
+        let line_start = (geometry_start + marks.setback[0]).min(geometry_end);
+        let line_end = (geometry_end - marks.setback[1]).max(line_start);
+        junction_marks::append(
+            roads,
+            terrain,
+            seg,
+            &marks,
+            &mut marking_positions,
+            &mut marking_normals,
+            &mut marking_uvs,
+            &mut marking_indices,
+        );
         macro_rules! add_marking {
             ($start:expr, $end:expr, $style:expr, $color:expr, $offset:expr, $half:expr) => {{
                 if $color == "yellow" {

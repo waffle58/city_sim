@@ -5,6 +5,7 @@ extends RefCounted
 const RoadOptions := preload("res://ui/road_options.gd")
 const RoadTypeEditor := preload("res://ui/road_type_editor.gd")
 const LakeOptions := preload("res://ui/lake_options.gd")
+const RiverOptions := preload("res://ui/river_options.gd")
 const TerrainOptions := preload("res://ui/terrain_options.gd")
 const PhotoMode := preload("res://ui/photo/photo_mode.gd")
 ## Map views; each registers its own overlay.
@@ -27,6 +28,8 @@ static func register() -> void:
 		"options_panel": _terrain_options})
 	UiRegistry.add_tool("lake", {"icon": "lake", "title": "Lakes", "tooltip": "Lakes", "order": 30,
 		"options_panel": _lake_options})
+	UiRegistry.add_tool("river", {"icon": "flow", "title": "Rivers", "tooltip": "Rivers, creeks and canals", "order": 31,
+		"options_panel": _river_options})
 	UiRegistry.add_tool("bulldoze", {"icon": "bulldoze", "title": "Bulldoze", "tooltip": "Bulldoze  (B)", "order": 90,
 		"group": "clear"})
 	UiRegistry.add_stat("population", {"icon": "people", "title": "Population", "order": 0,
@@ -82,6 +85,12 @@ static func _road_options(city: Node, ui: CanvasLayer) -> Control:
 static func _lake_options(city: Node, _ui: CanvasLayer) -> Control:
 	var panel := LakeOptions.new()
 	panel.setup(city.tools.tools["lake"])
+	return panel
+
+
+static func _river_options(city: Node, _ui: CanvasLayer) -> Control:
+	var panel := RiverOptions.new()
+	panel.setup(city.tools.tools["river"])
 	return panel
 
 

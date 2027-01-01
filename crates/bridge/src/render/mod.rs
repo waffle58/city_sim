@@ -55,6 +55,7 @@ pub struct WorldRender {
     terrain_revision: u32,
     roads_revision: u32,
     lakes_revision: u32,
+    rivers_revision: u32,
     painted: HashMap<u32, PaintedRoad>,
     /// Changed world areas not yet handed to Godot.
     dirty: Vec<Rect>,
@@ -73,6 +74,7 @@ impl WorldRender {
             terrain_revision: 0,
             roads_revision: 0,
             lakes_revision: 0,
+            rivers_revision: 0,
             painted: HashMap::new(),
             dirty: Vec::new(),
             bounds: Default::default(),
@@ -131,6 +133,7 @@ impl WorldRender {
         (self.terrain_id, self.terrain_revision) = (sim.terrain.instance_id(), terrain.revision);
         self.roads_revision = sim.roads.geometry_revision;
         self.lakes_revision = terrain.lakes_revision;
+        self.rivers_revision = terrain.rivers.revision;
         drop(bridge);
 
         if is_new {
@@ -148,6 +151,13 @@ impl WorldRender {
         );
         self.dirty.extend(dirty);
     }
+}
+
+fn describe_river(chunk: &water::RiverChunk) -> VarDictionary {
+    let mut out = chunk.mesh.to_dictionary();
+    out.set("is_stream", chunk.is_stream);
+    out.set("max_width", chunk.max_width);
+    out
 }
 
 /// x, z and rate in m3/s (negative for outlets) of each port in turn.
@@ -383,16 +393,25 @@ impl WorldRender {
         let Some(world) = self.workers.world() else {
             return Array::new();
         };
-        world
-            .rivers()
-            .iter()
-            .map(|chunk| {
-                let mut out = chunk.mesh.to_dictionary();
-                out.set("is_stream", chunk.is_stream);
-                out.set("max_width", chunk.max_width);
-                out
-            })
-            .collect()
+        world.rivers().iter().map(describe_river).collect()
+    }
+
+    /// Changes whenever `get_player_rivers` does.
+    #[func]
+    fn get_player_rivers_revision(&mut self) -> i64 {
+        self.sync();
+        self.rivers_revision as i64
+    }
+
+    /// Like `get_river_chunks`, for the rivers the player drew.
+    #[func]
+    fn get_player_rivers(&mut self) -> Array<VarDictionary> {
+        self.sync();
+        let Some(world) = self.workers.world() else {
+            return Array::new();
+        };
+        let chunks = water::player_rivers(&world.terrain.rivers);
+        chunks.iter().map(describe_river).collect()
     }
 
     #[func]
