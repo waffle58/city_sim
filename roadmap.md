@@ -25,8 +25,8 @@ Ordered by what unlocks the most.
 2. **Intersections.** Finish junction shapes, lane markings, crossings and stop lines. Roads are what players look at most.
 3. **Road types as ordered strips.** Drive, bus, bike, parking, tram, median, planting and sidewalk in any order, each side on its own, shareable as a small file. This is where we go past other city builders.
 4. **Zoning and lots.** Lots along road edges, with slope and water limits shown through the slope overlay.
-5. **Buildings.** One small coastal town set first (houses, shops, harbour sheds), with the same detail-level rules as trees. Nothing ships without a far version.
-6. **Vehicles and traffic.** Lane following, then junction rules, then queues. Draw cost is budgeted before the first car is added.
+5. **Buildings.** One small coastal town set first (houses, shops, harbour sheds), with the same detail-level rules as trees. Nothing ships without a far version. Presets saved like road profiles, editable by the player ([research](docs/research/buildings.md)).
+6. **Vehicles and traffic.** Lane following, then junction rules, then queues. Draw cost is budgeted before the first car is added. Debranded analogs, one matching model pipeline for vehicles and civilians ([research](docs/research/vehicles_and_civs.md)).
 7. **Services and economy.** Power, water, jobs and money, each with its own map overlay.
 
 ## Later

@@ -10,6 +10,8 @@
     "clearcut_ground":   {"at": [6110, 7260], "above": 1.7, "look": [6140, 7235], "look_above": 0.6, "fov": 60},
     "meadow_ground":     {"at": [-1900, -9750], "above": 1.7, "look": [-1870, -9775], "look_above": 0.6, "fov": 60},
     "forest_ground":     {"at": [-2413, 11630], "above": 2, "look": [-2370, 11600], "look_above": 5, "fov": 65},
+    "forest_sunward":    {"at": [-2370, 11600], "above": 2, "look": [-2395, 11645], "look_above": 5, "fov": 65},
+    "forest_floor":      {"at": [-2400, 11621], "above": 3, "look": [-2394, 11626], "look_above": 0, "fov": 65},
     "forest_mid":        {"at": [-2413, 11900], "above": 140, "look": [-1900, 11350], "look_above": 0, "fov": 50},
     "ridge_oblique":     {"at": [300, -7400], "above": 420, "look": [3200, -4600], "look_above": 0, "fov": 50},
     "city_scale_1500m":  {"at": [13600, -2400], "above": 1500, "look": [13600, -3900], "look_above": 0, "fov": 50},

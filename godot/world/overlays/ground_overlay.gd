@@ -28,6 +28,12 @@ func show_contours(on: bool, step_m: float = 5.0) -> void:
 	_set_aid("contour_strength", 1.0 if on else 0.0)
 
 
+func show_topography(on: bool, sea_level: float) -> void:
+	_material.set_shader_parameter("base_height", sea_level)
+	_set_aid("topography_strength", 1.0 if on else 0.0)
+	_set_aid("topography_lines", 1.0 if on else 0.0)
+
+
 func show_slope(on: bool) -> void:
 	_set_aid("slope_strength", 1.0 if on else 0.0)
 

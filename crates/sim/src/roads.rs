@@ -831,6 +831,23 @@ fn curve_derivative(pa: [f32; 2], pb: [f32; 2], curve: &Option<CurveType>, t: f3
 
 /// Split a curve at normalized parameter t using de Casteljau subdivision.
 /// The two returned curves reproduce the original geometry on [0,t] and [t,1].
+/// Rise between two roads at which they cross without joining.
+pub const GRADE_SEPARATION_M: f32 = 4.5;
+
+/// (second half, first half) of a segment cut at fraction `t`.
+fn split_heights(elevation: ElevationMode, t: f32) -> (ElevationMode, ElevationMode) {
+    match elevation {
+        ElevationMode::Follow => (elevation, elevation),
+        ElevationMode::Fixed { a, b } => {
+            let mid = a + (b - a) * t;
+            (
+                ElevationMode::Fixed { a: mid, b },
+                ElevationMode::Fixed { a, b: mid },
+            )
+        }
+    }
+}
+
 fn split_curve(
     pa: [f32; 2],
     pb: [f32; 2],
@@ -2461,9 +2478,15 @@ impl Roads {
             return false;
         }
         let end = second.b;
+        let second_elevation = second.elevation;
         if let Some(first) = self.get_segment_mut(record.seg) {
             first.b = end;
             first.curve = record.curve;
+            if let (ElevationMode::Fixed { a, .. }, ElevationMode::Fixed { b, .. }) =
+                (first.elevation, second_elevation)
+            {
+                first.elevation = ElevationMode::Fixed { a, b };
+            }
         }
         self.segments.retain(|segment| segment.id != record.new_seg);
         self.nodes.remove(node_idx);
@@ -2531,11 +2554,14 @@ impl Roads {
         let (curve_a, curve_b) = split_curve(pa, pb, &seg.curve, t);
         let old_b = seg.b;
         let old_profile_id = seg.profile_id;
-        let old_elevation = seg.elevation;
+        // Each half keeps its part of a fixed slope.
+        let (old_elevation, first_elevation) =
+            split_heights(seg.elevation, d / seg.length.max(1e-5));
 
         if let Some(seg_mut) = self.get_segment_mut(seg_id) {
             seg_mut.b = split_node;
             seg_mut.curve = curve_a;
+            seg_mut.elevation = first_elevation;
         }
 
         let new_seg_id = match curve_b {
@@ -2835,6 +2861,42 @@ impl Roads {
             .collect()
     }
 
+    fn passes_over(
+        &self,
+        terrain: &Terrain,
+        elevation: ElevationMode,
+        total: f32,
+        &(new_d, seg_id, existing_d, point): &(f32, u32, f32, [f32; 2]),
+    ) -> bool {
+        let new_height = match elevation {
+            ElevationMode::Follow => terrain.height_at_world(point[0], point[1]),
+            ElevationMode::Fixed { a, b } => a + (b - a) * (new_d / total.max(1e-5)),
+        };
+        let old_height = self.height_at_distance(seg_id, existing_d, terrain);
+        (new_height - old_height).abs() >= GRADE_SEPARATION_M
+    }
+
+    /// Where a proposed road would join others, leaving out those it passes over.
+    pub fn preview_crossings_over(
+        &self,
+        a: u32,
+        end_pos: [f32; 2],
+        curve: Option<CurveType>,
+        elevation: ElevationMode,
+        terrain: &Terrain,
+    ) -> Vec<[f32; 2]> {
+        let Some(start) = self.get_node(a) else {
+            return Vec::new();
+        };
+        let (samples, sample_dist, _, _) = bake_segment(start.pos, end_pos, &curve);
+        let total = sample_dist.last().copied().unwrap_or(0.0);
+        self.find_crossings(&samples, &sample_dist)
+            .into_iter()
+            .filter(|c| !self.passes_over(terrain, elevation, total, c))
+            .map(|crossing| crossing.3)
+            .collect()
+    }
+
     /// Stage auto-intersection edits on a clone. If any split or segment creation
     /// fails, the original graph remains untouched.
     pub fn add_segment_auto(
@@ -2845,8 +2907,23 @@ impl Roads {
         curve: Option<CurveType>,
         elevation: ElevationMode,
     ) -> Result<Vec<u32>, String> {
+        self.add_segment_auto_over(a, b, profile_id, curve, elevation, None)
+    }
+
+    /// Like `add_segment_auto`, but given the terrain it leaves roads far above
+    /// or below the new one unjoined.
+    pub fn add_segment_auto_over(
+        &mut self,
+        a: u32,
+        b: u32,
+        profile_id: u32,
+        curve: Option<CurveType>,
+        elevation: ElevationMode,
+        terrain: Option<&Terrain>,
+    ) -> Result<Vec<u32>, String> {
         let mut staged = self.clone();
-        let ids = staged.add_segment_auto_in_place(a, b, profile_id, curve, elevation)?;
+        let ids =
+            staged.add_segment_auto_in_place(a, b, profile_id, curve, elevation, terrain)?;
         *self = staged;
         Ok(ids)
     }
@@ -2858,6 +2935,7 @@ impl Roads {
         profile_id: u32,
         curve: Option<CurveType>,
         elevation: ElevationMode,
+        terrain: Option<&Terrain>,
     ) -> Result<Vec<u32>, String> {
         if a == b {
             return Err("segment endpoints must differ".into());
@@ -2879,7 +2957,22 @@ impl Roads {
             return Err("proposed road overlaps existing road geometry".into());
         }
 
-        let crossings = self.find_crossings(&samples, &sample_dist);
+        let total = sample_dist.last().copied().unwrap_or(0.0);
+        let mut crossings = self.find_crossings(&samples, &sample_dist);
+        if let Some(terrain) = terrain {
+            crossings.retain(|c| !self.passes_over(terrain, elevation, total, c));
+        }
+        // The part of a fixed slope between two distances along the new road.
+        let piece = |from: f32, to: f32| match elevation {
+            ElevationMode::Follow => elevation,
+            ElevationMode::Fixed { a, b } => {
+                let at = |d: f32| a + (b - a) * (d / total.max(1e-5)).clamp(0.0, 1.0);
+                ElevationMode::Fixed {
+                    a: at(from),
+                    b: at(to),
+                }
+            }
+        };
         if crossings.is_empty() {
             let id = self.add_full(a, b, profile_id, elevation, curve)?;
             return Ok(vec![id]);
@@ -2956,6 +3049,7 @@ impl Roads {
         let mut current_node = a;
         let mut current_curve = curve.clone();
         let mut current_start_t = 0.0f32;
+        let mut current_d = 0.0f32;
 
         for (new_d, waypoint_node) in &waypoints {
             let t_orig = arclength_to_param(&sample_dist, *new_d);
@@ -2971,16 +3065,18 @@ impl Roads {
                 current_node,
                 *waypoint_node,
                 profile_id,
-                elevation,
+                piece(current_d, *new_d),
                 left_curve,
             )?;
             seg_ids.push(seg_id);
             current_node = *waypoint_node;
             current_curve = right_curve;
             current_start_t = t_orig;
+            current_d = *new_d;
         }
 
-        let seg_id = self.add_full(current_node, b, profile_id, elevation, current_curve)?;
+        let last = piece(current_d, total);
+        let seg_id = self.add_full(current_node, b, profile_id, last, current_curve)?;
         seg_ids.push(seg_id);
 
         self.rebuild_adjacency();

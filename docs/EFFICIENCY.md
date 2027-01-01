@@ -51,3 +51,19 @@ Fixes:
 3. ae9fa691924237287: replace full-file Reads of the large UI and docs files with grep and sed line ranges.
 
 Re-check in a few minutes after fixes land.
+
+## Token audit 2027-01-01
+
+| Agent | First prompt | Model | Msgs | Cache read | Output | Last ctx | Min since write | Recommendation |
+|---|---|---|---|---|---|---|---|---|
+| agent-a0 | Project c:\Projects\city_sim. Read docs/ROADS.md (your lane: | claude-sonnet-5-6 | 11 | 587,445 | 10,350 | 72,503 | 23.6 | finished/idle |
+| agent-a0 | Project c:\Projects\city_sim. Read docs/ROADS.md (your lane: | claude-sonnet-5-6 | 21 | 1,779,085 | 25,406 | 117,139 | 1.5 | running: refresh via fresh agent (ctx over 100k) |
+| agent-a1 | Project c:\Projects\city_sim. Read docs/handover/foliage.md  | claude-opus-5-6 | 25 | 2,600,294 | 39,033 | 152,356 | 1.4 | running: refresh via fresh agent (ctx over 100k) |
+| agent-a2 | Project c:\Projects\city_sim. Read docs/handover/water.md an | claude-sonnet-5-6 | 33 | 2,566,888 | 21,645 | 105,506 | 7.2 | running: refresh via fresh agent (ctx over 100k) |
+| agent-a4 | Project c:\Projects\city_sim, a city builder (Godot 4 + Rust | claude-haiku-5-5 | 9 | 381,621 | 7,899 | 61,376 | 3.6 | running: let finish |
+| agent-a4 | Project c:\Projects\city_sim. Visual audit only: compare exi | claude-sonnet-5-6 | 5 | 191,506 | 3,059 | 51,081 | 7.4 | running: let finish |
+| agent-a7 | Project c:\Projects\city_sim: realistic city builder (Godot  | claude-sonnet-5-6 | 11 | 634,339 | 6,152 | 86,282 | 0.1 | running: let finish |
+| agent-a9 | Project c:\Projects\city_sim (city builder; road profiles ar | claude-sonnet-5-6 | 10 | 579,497 | 6,995 | 82,421 | 10.9 | finished/idle |
+| agent-ac | Token audit only. Agent transcripts are JSONL files (*.outpu | claude-haiku-5-5 | 10 | 434,257 | 7,826 | 54,220 | 0.0 | running: let finish |
+| agent-ae | Project c:\Projects\city_sim. You are the UI lane (godot/ui, | claude-sonnet-5-6 | 12 | 659,103 | 10,612 | 72,112 | 0.5 | running: let finish |
+| agent-ae | Project c:\Projects\city_sim. Follow-up to docs/research/veh | claude-haiku-5-5 | 5 | 190,316 | 3,358 | 52,329 | 2.8 | running: let finish |

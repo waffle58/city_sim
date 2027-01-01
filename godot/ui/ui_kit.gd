@@ -41,6 +41,14 @@ static func icon_button(icon_name: String, tooltip: String, size := 44.0) -> But
 	return out
 
 
+## Writes a short label under a toolbar icon.
+static func caption_button(out: Button, text: String) -> void:
+	out.text = text
+	out.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	out.custom_minimum_size = Vector2(72, 62)
+	out.add_theme_font_size_override("font_size", 12)
+
+
 static func icon_image(icon_name: String, size := 20.0) -> TextureRect:
 	var out := TextureRect.new()
 	out.texture = icon(icon_name)

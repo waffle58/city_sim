@@ -183,3 +183,6 @@ mod tests {
         assert_eq!(highway.sidewalk_width, 0.0);
     }
 }
+
+#[cfg(test)]
+mod map_tests;

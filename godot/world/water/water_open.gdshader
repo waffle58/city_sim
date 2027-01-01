@@ -32,25 +32,32 @@ vec2 lake_current(vec2 at, float depth) {
 	return flow / max(length(flow), 1.0);
 }
 
-// Breakers roll in along lines of equal depth, about 35 m apart on a beach.
+// Breakers roll in along lines of equal depth: about 40 m apart on a 1:50
+// beach, so two or three show at once. Noise bends and breaks them.
 // `steep` is 1 under cliffs, where swell bursts against the rock instead.
 float surf_foam(vec2 at, float depth, float steep, float lace, float bubbles) {
 	float sets = broad_noise(at + TIME * 0.5, 700.0);
-	float phase = depth / 0.95 + TIME * 0.11 + sets * 1.6;
+	// Tongues and bays some tens of metres across, and a finer ragged edge.
+	float bend = (broad_noise(at, 420.0) - 0.5) * 0.55 + (broad_noise(at + TIME * 0.8, 110.0) - 0.5) * 0.22;
+	float bent = max(depth + bend * smoothstep(0.0, 0.5, depth), 0.0);
+	float phase = bent / 0.8 + TIME * 0.11 + sets * 1.6;
 	float since = fract(phase);
 	// Each breaker has gaps that differ from the next one's.
-	float gaps = broad_noise(at + floor(phase) * vec2(137.0, 211.0), 900.0);
-	float shoal = 1.0 - smoothstep(1.5, 3.3, depth);
-	float front = smoothstep(0.0, 0.04, since) * (1.0 - smoothstep(0.1, 0.3, since));
-	float trail = smoothstep(0.0, 0.1, since) * exp(-since * 2.5);
-	float strong = smoothstep(0.3, 0.75, gaps + shoal * 0.25);
-	float foam = front * strong * shoal * (0.3 + 0.7 * smoothstep(0.1, 0.6, lace + bubbles * 0.5));
-	foam = max(foam, trail * (0.3 + 0.7 * strong) * shoal * smoothstep(0.15, 0.6, lace) * 0.7);
+	float gaps = broad_noise(at + floor(phase) * vec2(137.0, 211.0), 520.0);
+	float shoal = 1.0 - smoothstep(1.6, 2.8, depth);
+	float front = smoothstep(0.0, 0.14, since) * (1.0 - smoothstep(0.16, 0.42, since));
+	float trail = smoothstep(0.05, 0.3, since) * exp(-since * 2.8);
+	float strong = smoothstep(0.25, 0.75, gaps + shoal * 0.2);
+	float torn = broad_noise(at - TIME * 0.6, 60.0);
+	float web = smoothstep(0.1, 0.6, lace + bubbles * 0.5);
+	float foam = front * strong * shoal * (0.35 + 0.4 * web + 0.25 * torn);
+	foam = max(foam, trail * strong * shoal * smoothstep(0.15, 0.6, lace * 0.6 + torn * 0.5) * 0.8);
 	// Swash at the very edge, and the white collar around rock.
 	float surge = 0.5 + 0.5 * sin(TIME * 0.55 + sets * 14.0);
-	float reach = mix(0.2 + 0.35 * surge, 0.9 + 1.5 * surge, steep);
-	float swash = 1.0 - smoothstep(reach * 0.3, reach + 0.3, depth);
-	return clamp(max(foam, swash * (0.2 + 0.8 * smoothstep(0.1, 0.65, lace + bubbles * 0.35))), 0.0, 1.0);
+	float reach = mix(0.1 + 0.25 * surge, 0.9 + 1.5 * surge, steep);
+	float swash = 1.0 - smoothstep(reach * 0.2, reach + 0.3, bent);
+	swash *= mix(0.25 + 0.55 * smoothstep(0.1, 0.65, lace * 0.6 + torn * 0.5), 0.2 + 0.8 * web, steep);
+	return clamp(max(foam, swash), 0.0, 1.0);
 }
 
 void fragment() {
@@ -116,4 +123,14 @@ void fragment() {
 	ROUGHNESS = mix(mix(0.08, 0.2, smoothstep(50.0, 4000.0, away)) + 0.04 * breeze, 0.9, foam);
 	SPECULAR = 0.35 * presence;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);
+	if (CAMERA_POSITION_WORLD.y < world_position.y) {
+		// From below: a bright window overhead, the deep's own colour at a slant.
+		vec3 up_at = normalize(world_position - CAMERA_POSITION_WORLD);
+		float window = smoothstep(0.55, 0.75, up_at.y + (slope.x + slope.y) * 0.4);
+		ALBEDO = vec3(0.0);
+		EMISSION = mix(deep_color * 0.35, vec3(0.45, 0.62, 0.66), window);
+		ALPHA = 0.92;
+		SPECULAR = 0.0;
+		ROUGHNESS = 1.0;
+	}
 }

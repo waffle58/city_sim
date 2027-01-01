@@ -4,8 +4,10 @@ Code: `godot/world/vegetation/`. Asset origins: `godot/assets/vegetation/SOURCES
 
 ## Done
 * Trees: full mesh 0-32 m, reduced 32-100 m, impostors to 2.6 km (half thinned past 1.4 km). Times `Quality.tree_distance`. Mesh rings hold only cells in view.
-* Shadows: separate cheap casters. `tree_near_shade.gdshader` (reduced mesh), `tree_far_shade.gdshader` (one card in the atlas frame nearest the light, half the trees past 180 m), `ground_cover_shade.gdshader`. Cut-out test only, no dither; each tree changes tier whole.
-* Canopy, tier 3: `canopy.gd` + `canopy.gdshader`, a second skin on the terrain's grid raised to stand height, from the impostors' end to the horizon. It has its own shader, so `terrain.gdshader` and `nodes.rs` are untouched by it. Rivers, roads and clearings are cut out per pixel. Costs 0 to 0.3 ms.
+* Impostor cards in chunks within 60 m follow the tree's outline (`impostor_hulls.res`, `impostor_hull.gdshaderinc`); farther chunks use plain quads, as corners cost more than empty pixels there.
+* Fern, salal and needles shrink away one by one between 35% and 100% of their range, and the CPU leaves out the ones that are gone (`SHRINKING` in `scatter.gd`).
+* Shadows: separate cheap casters. `tree_near_shade.gdshader` (reduced mesh, to 24 m), `tree_far_shade.gdshader` (one card in the atlas frame nearest the light, half the trees past 120 m, a quarter past 250 m), `ground_cover_shade.gdshader`. Cut-out test only, no dither; each tree changes tier whole.
+* Canopy, tier 3: `canopy.gd` + `canopy.gdshader`, a second skin on the terrain's grid raised to stand height, from the impostors' end to the horizon. It has its own shader, so `terrain.gdshader` and `nodes.rs` are untouched by it. Rivers, roads and clearings are cut out per pixel. Terrain nodes that lie wholly before its start are dropped on the CPU. Costs up to 0.2 ms.
 * Meadow: `meadow.gd` + `meadow.gdshader`, grass (turf, meadow, tall, straw) and eight flowers, placed entirely in the vertex shader from the ground under them. Nothing to rebuild after an edit. Flowers: dandelion on worn edges and grassland, daisy, buttercup, seashore lupine by the coast; foxglove, fireweed, pearly everlasting in clearcuts.
 * Scatter: fern, salal, needle litter, logs, stumps, boulders, driftwood.
 * Ground rules shared by terrain and meadow: `world/terrain/terrain_cover.gdshaderinc`; `scatter.gd` `_floor()` repeats the forest part on the CPU.
@@ -15,18 +17,18 @@ Code: `godot/world/vegetation/`. Asset origins: `godot/assets/vegetation/SOURCES
 ## Measured (GPU, 1080p, medium)
 | View | Total | Note |
 |---|---|---|
-| `forest_ground` | 8.9 ms | 3.3 without vegetation, so 5.6 against a budget of 5.0. Was 15.2-17.5 |
-| `meadow_ground` | 6.8 ms | |
-| `forest_mid` | 5.5 ms | before the canopy was added |
+| `forest_ground` | 8.4 ms | 5.0 of it vegetation, on budget. Low 5.7, High 14.9 |
+| `meadow_ground` | 6.7 ms | Low 4.2, High 12.0 |
+| `forest_mid` | 5.7 ms | Low 3.8, High 9.6 |
 | `clearcut_mid` | 3.8 ms | |
 | `horizon_low` | 4.5 ms | |
-| Flight | 176 fps | worst frame 22 ms, none over 25 ms |
+| Flight | 156 fps | worst frame 23 ms, none over 25 ms. Was 176 fps before several lanes changed; not traced |
 
 ## Not done
 * Editable scatter and ground-cover paint (see the hand-over), trees cleared in the start area.
-* `forest_ground` still about 0.6 ms over.
+* High preset in `forest_ground` is 14.9 ms (65 fps), over the 14 ms aim; TAA, 4096 shadows to 1400 m and tree distance 1.5 are not costed apart.
 * Redcedar, shore lean of spruce, standing trees and log clumps in clearcuts.
-* Low and High presets, popping check, wind and cloud motion watched in movement, cloud shadows in clear and overcast weather, canopy at dusk and night.
+* Low and High looked at in pictures (only timed so far), popping check in movement, wind and cloud motion watched in movement, cloud shadows in clear and overcast weather, canopy at dusk and night.
 * Roads, buildings and water do not take cloud shadows yet; water does not read the shared wind.
 
 ## Known problems

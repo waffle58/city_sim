@@ -3,6 +3,7 @@ render_mode world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 #include "terrain_grid.gdshaderinc"
 #include "terrain_cover.gdshaderinc"
 #include "res://world/sky/weather.gdshaderinc"
+#include "res://world/sky/canopy_light.gdshaderinc"
 
 uniform sampler2DArray ground_surface : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray ground_detail : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -179,10 +180,21 @@ void fragment() {
 	float sand = max(smoothstep(0.2, 0.6, mask.a + rough_edge * 0.3), shore);
 	if (sand > 0.01) {
 		Ground beach = layer(SAND, at, dx, dy, EAST, NORTH, patches, picture, 0.0, near);
-		// Wet sand is the same sand, about half as bright, with a wavy upper edge.
-		float wet = 1.0 - smoothstep(0.4, 1.5, above_sea + rough_edge * 1.0);
-		beach.albedo *= mix(1.0, 0.5, wet);
-		beach.roughness = mix(beach.roughness, 0.45, wet);
+		// The last wave runs up the sand in tongues: it mirrors the sky behind
+		// a thin ragged line of foam. Above it the sand is soaked, then damp.
+		float tongue = texture(noise_map, at / 71.0).r;
+		float scallop = texture(noise_map, at.yx / 23.0 + 0.37).r;
+		float surge = 0.5 + 0.5 * sin(TIME * 0.55 + tongue * 14.0);
+		float run = 0.04 + surge * 0.22 + (tongue - 0.5) * 0.5 + (scallop - 0.5) * 0.25;
+		float film = 1.0 - smoothstep(run - 0.05, run + 0.03, above_sea);
+		float soaked = 1.0 - smoothstep(0.5, 1.2, above_sea + (tongue - 0.5) * 0.7 + (scallop - 0.5) * 0.4);
+		float damp_sand = 1.0 - smoothstep(1.0, 2.2, above_sea + rough_edge * 0.8 + (scallop - 0.5) * 0.5);
+		beach.albedo *= mix(1.0, 0.72, damp_sand) * mix(1.0, 0.65, soaked) * mix(1.0, 0.92, film);
+		beach.roughness = mix(mix(beach.roughness, 0.5, soaked), 0.18, film);
+		// Only just above the sea; below it the water draws its own foam.
+		float edge = (1.0 - smoothstep(0.0, 0.07, abs(above_sea - run))) * smoothstep(-0.05, 0.05, above_sea);
+		edge *= smoothstep(0.35, 0.65, texture(noise_map, at / 5.0).r * 0.5 + scallop * 0.5);
+		beach.albedo = mix(beach.albedo, vec3(0.62, 0.65, 0.65), edge * 0.8);
 		g = cover(g, beach, sand);
 	}
 	float bank = smoothstep(0.1, 0.8, control.g + rough_edge * 0.4 * step(0.01, control.g));
@@ -254,5 +266,11 @@ void fragment() {
 	// Crowns hide the sky that damp ground would otherwise mirror.
 	SPECULAR = mix(0.3, 0.06, trees * (1.0 - bank));
 	AO = g.ao;
+	float in_wood = trees * near;
+	if (in_wood > 0.01) {
+		EMISSION = ALBEDO * GLOW_GROUND * canopy_sun.rgb * canopy_glow(world) * in_wood * g.ao;
+		ALBEDO *= mix(1.0, INSIDE_SUN, in_wood);
+		AO *= mix(1.0, INSIDE_SKY, in_wood);
+	}
 	AO_LIGHT_AFFECT = 0.25;
 }

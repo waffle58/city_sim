@@ -1,40 +1,35 @@
-# Gap audit, 2027-01-01 (static: nothing built or run)
+# Gap audit, 2027-01-01 (second pass: code search and existing captures; nothing built or run)
 
 ## Exists now
-Map bake, terrain clipmap, first-pass water, sky and day/night, forest and meadow (in flux), menu (new, load, delete, heightmap),
-pause menu with save, road type editor, road/select/bulldoze/terrain tools with undo, contour and slope overlays, clock and speed,
-population stat, versioned save (v24: terrain edits, lakes, highways, start area). In progress, uncommitted: highway spawn, player lakes (sim only).
+Terrain, water, sky and weather, forest and meadow; menu, pause, autosave, quit prompt, saved clock; road types editor; road,
+select, bulldoze and terrain tools with undo; highways and start area in new cities; lane-level junctions and earthworks in the sim;
+debug paths in the developer overlay; painted markings. Uncommitted and in flight: lake tool, raised roads with piers or banks,
+underwater look, god rays, impostor hulls.
 
-## Due when active and queued work ends
-Default highways and start patch; lake tool; water flow; wind; bridges, elevated roads, tunnels; road tools; redo; remaining UI registries and
-road editor items; editable scatter; road rendering and CRITIQUE 1-3; terrain/road edits updating the world; 12-view pass; one code review.
-Roadmap "Next" (connected roads, intersections, zoning, buildings, traffic, economy) comes after.
+## Ranked tasks
+Lanes: world = world-builder (opus); UI = game-builder, `godot/ui` and `app` (sonnet); mechanics = game-builder, `tools`, `sim`, `bridge` (sonnet).
 
-## Gaps on no list
-"Now" = no collision with vegetation/terrain, water or roads/tools/crates work.
+| # | Task (why) | Lane | Model / effort |
+|---|---|---|---|
+| 1 | Run `tools/dev.sh test` on a quiet tree; fix `tool_cost_test` and the `layout_test` failures (handover/persistence-tests.md). Never completed | mechanics | sonnet / medium |
+| 2 | Junctions read as real: stop lines, crosswalks, turn arrows, rounded curb returns (none drawn; roadmap Next 2). Reuse `sim/src/junction.rs` and the legacy `pr-109-continuous-junction-geometry` and intersection branches on `sim_test` | mechanics | sonnet / medium; opus if geometry fails twice |
+| 3 | Rural road look: narrow shoulders, ditch or cut bank, worn asphalt, no sidewalk on rural types (CRITIQUE roads 1-3) | mechanics (world for ground blend) | sonnet / medium |
+| 4 | Finish raised roads: ramps and deck ends, draw and check map bridges, no clipping, save and undo test; then tunnels (terrain holes) | mechanics; world for holes | sonnet; opus for holes |
+| 5 | Redo for roads and terrain (absent; UI spec puts it in the toolbar) | mechanics + UI | sonnet / medium |
+| 6 | Visual check by eye of lake tool, underwater, god rays, raised road, trees off start patch | research | haiku / low |
+| 7 | Toolbar icons get labels; left-edge overlays button visible; road grade and water depth overlays (UI_DESIGN) | UI | sonnet / medium |
+| 8 | Road tools: slope smoothing, roundabout, lane and junction rules | mechanics then UI | sonnet / medium |
+| 9 | Editable scatter and ground-cover paint (player-editable rule) | world then UI | opus / high |
+| 10 | Rivers look like even ribbons: gravel bars, width and depth change; surf width at beach (VISUAL_TARGETS) | world | opus / medium |
+| 11 | Forest ground 0.6 ms over budget, dim interiors, popping and preset check; then the 12-view benchmark | world | opus / high |
+| 12 | Install Godot export templates (folder is empty; needs the owner's OK for the download), run `tools/dev.sh export`, check the library loads | UI | sonnet / low |
+| 13 | Add `godot/assets/roads/SOURCES.md` (every asset folder needs one) | mechanics | haiku |
+| 14 | Delete map tool debug scripts (`tools/mapbake` d*, t1-t4, tx, v*) after checking imports; run `validate.py` | research | haiku |
+| 15 | One code review | any | sonnet / medium |
+| 16 | Roadmap Next: zoning and lots, then buildings, vehicles, services | mechanics + UI | sonnet |
+| 17 | Audio (none; on no roadmap). Ask the owner first | UI | sonnet |
 
-| P | Gap | Owner | Files | Start |
-|---|---|---|---|---|
-| 1 | Quitting can lose work: no autosave, no unsaved-changes prompt on window close | sonnet | godot/app/main.gd, ui/pause_menu.gd | now |
-| 1 | Clock and day are not saved (`clock_hours`, `day` live only in main.gd) | sonnet | godot/app/main.gd, session.gd; or crates/sim/src/save.rs | now if Godot-side |
-| 1 | New city camera goes to road node 0, not `get_start_area()` (highway_test only reads the getter) | sonnet (roads agent) | godot/app/main.gd:127 | with start-area task |
-| 1 | No single command runs cargo tests and all godot/dev/tests; no CI; menu_test flaky | sonnet | tools/dev.sh, godot/dev/tests | now |
-| 1 | No save/load round-trip test through the app covering terrain edit, road, lake, highways, then undo | sonnet | godot/dev/tests (new) | after roads and lakes |
-| 2 | No export preset; .gdextension loads from `res://../target/release`, so an export cannot find the library | sonnet | city_sim.gdextension, godot/export_presets.cfg, tools/dev.sh | now (try the export when builds are free) |
-| 2 | README.txt is near empty: no build, run or test steps | haiku | README.txt | now |
-| 2 | Repo weight: godot/assets is 411 MB, no LFS; check large .res churn before pushing more history | haiku | .gitignore, godot/assets | now (report only) |
-| 2 | Debug scripts left in the map tool (d1-d3, t1-t4, tx, v1-v8) and an `eprintln!` in start.rs | haiku / roads agent | tools/mapbake; crates/sim/src/highways/start.rs:186 | mapbake now |
-| 3 | No audio of any kind (wind, water, UI); on no roadmap | sonnet | new godot/app module | now, after owner says yes |
-| 3 | Non-test unwraps and other BACKLOG debt have no scheduled pass | sonnet | crates/sim | after roads |
-
-## COVERAGE.md corrections (haiku or delegator, now)
-- Row 47: `tools/mapbake/validate.py` already exists; the open work is running it. Roadmap milestone 1 needs it to pass.
-- Rows 24, 46 (road rendering, CRITIQUE 1-3 "queued") duplicate active row 33.
-- Rows 43-45 disagree on who has foliage (opus, or sonnet game-builder).
-- Row 35 "create, remove, save": saved in terrain data, but crates/bridge/src/api has no lake call and there is no UI yet. Not usable by a player.
-- UI_DESIGN lists `add_settings_page` and per-feature `*_module.gd`; code has three registries and one modules.gd (row 25 covers only the former).
-- Roadmap milestone 1 "each tool has a passing scripted test" and 1b mouse-only: tests exist, not re-run here.
-- HANDOVER.md "Paused" and "Next" sections are stale; PROGRESS.md is a dead snapshot.
-
-## Suggested next worker
-One sonnet game-builder: autosave and quit prompt, persist clock, test runner, export preset (all outside active files).
+## Stale docs (delegator)
+* COVERAGE.md still shows autosave, lake work and default roads as active, and repeats road-rendering rows; ROADS.md "Left" lists camera framing, which is done.
+* PROGRESS.md is a dead snapshot. BUGS.md and PLANNED_FEATURES.md are superseded by BACKLOG.md.
+* `main` named in old instructions is `master` locally; legacy road work is on `master` and `sim_test/*` branches.

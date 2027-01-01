@@ -856,13 +856,34 @@ impl Sim {
         b: u32,
         profile_id: u32,
     ) -> Result<Vec<u32>, String> {
-        let ids = self.roads.add_segment_auto(
+        let ids = self.roads.add_segment_auto_over(
             a,
             b,
             profile_id,
             None,
-            crate::roads::ElevationMode::Follow,
+            crate::roads::ElevationMode::Follow, Some(&self.terrain),
         )?;
+        self.sync_roads_terrain();
+        Ok(ids)
+    }
+
+    /// A road at fixed heights (metres): a bridge or a raised road.
+    pub fn add_elevated_road(
+        &mut self,
+        a: u32,
+        b: u32,
+        profile_id: u32,
+        curve: Option<crate::roads::CurveType>,
+        heights: [f32; 2],
+    ) -> Result<Vec<u32>, String> {
+        let elevation = crate::roads::ElevationMode::Fixed {
+            a: heights[0],
+            b: heights[1],
+        };
+        let terrain = Some(&self.terrain);
+        let ids = self
+            .roads
+            .add_segment_auto_over(a, b, profile_id, curve, elevation, terrain)?;
         self.sync_roads_terrain();
         Ok(ids)
     }
@@ -875,12 +896,12 @@ impl Sim {
         ctrl_a: [f32; 2],
         ctrl_b: [f32; 2],
     ) -> Result<Vec<u32>, String> {
-        let ids = self.roads.add_segment_auto(
+        let ids = self.roads.add_segment_auto_over(
             a,
             b,
             profile_id,
             Some(crate::roads::CurveType::CubicBezier { ctrl_a, ctrl_b }),
-            crate::roads::ElevationMode::Follow,
+            crate::roads::ElevationMode::Follow, Some(&self.terrain),
         )?;
         self.sync_roads_terrain();
         Ok(ids)
@@ -893,12 +914,12 @@ impl Sim {
         profile_id: u32,
         ctrl: [f32; 2],
     ) -> Result<Vec<u32>, String> {
-        let ids = self.roads.add_segment_auto(
+        let ids = self.roads.add_segment_auto_over(
             a,
             b,
             profile_id,
             Some(crate::roads::CurveType::QuadraticBezier { ctrl }),
-            crate::roads::ElevationMode::Follow,
+            crate::roads::ElevationMode::Follow, Some(&self.terrain),
         )?;
         self.sync_roads_terrain();
         Ok(ids)
@@ -922,12 +943,12 @@ impl Sim {
             .pos;
         let curve = crate::roads::Roads::circular_arc_curve(start, end, through)
             .ok_or_else(|| "arc control point must form a non-degenerate circle".to_string())?;
-        let ids = self.roads.add_segment_auto(
+        let ids = self.roads.add_segment_auto_over(
             a,
             b,
             profile_id,
             Some(curve),
-            crate::roads::ElevationMode::Follow,
+            crate::roads::ElevationMode::Follow, Some(&self.terrain),
         )?;
         self.sync_roads_terrain();
         Ok(ids)

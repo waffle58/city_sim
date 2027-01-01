@@ -89,9 +89,13 @@ fn follow_roads_limit_grade_and_request_localized_terrain_cuts() {
         "the raised terrain under the road should be cut"
     );
 
-    roads.segments[0].elevation = ElevationMode::Fixed { a: 0.0, b: 0.0 };
+    // A deck above the ground leaves it alone; a fixed road below it cuts.
+    roads.segments[0].elevation = ElevationMode::Fixed { a: 20.0, b: 20.0 };
     grader.sync(&roads, &mut terrain);
     assert_eq!(terrain.raw_at(32, 32), 200.0);
+    roads.segments[0].elevation = ElevationMode::Fixed { a: 5.0, b: 5.0 };
+    grader.sync(&roads, &mut terrain);
+    assert!(requests_height(&terrain) < 100.0);
 }
 
 #[test]
@@ -1124,4 +1128,29 @@ fn aabb_query_finds_a_long_straight_road_with_no_sample_inside() {
     assert!(roads
         .segment_ids_in_aabb([0.0, -256.0], [256.0, 0.0])
         .is_empty());
+}
+
+#[test]
+fn raised_roads_pass_over_and_keep_their_slope_when_cut() {
+    let mut roads = Roads::default();
+    let terrain = Terrain::flat(64, 64, 10.0, 1000);
+    let ground = terrain.height_at_world(0.0, 0.0);
+    let [w, e, s, n] =
+        [[-100.0, 0.0], [100.0, 0.0], [0.0, -100.0], [0.0, 100.0]].map(|p| roads.add_node(p));
+    roads.add_segment(w, e, 0).unwrap();
+    let high = ElevationMode::Fixed {
+        a: ground + 8.0,
+        b: ground + 8.0,
+    };
+    let over = roads
+        .add_segment_auto_over(s, n, 0, None, high, Some(&terrain))
+        .unwrap();
+    assert_eq!(over.len(), 1, "a road 8 m up makes no junction");
+
+    let slope = ElevationMode::Fixed { a: 0.0, b: 10.0 };
+    roads.segments.last_mut().unwrap().elevation = slope;
+    let (_, second) = roads.split_segment(over[0], 50.0).unwrap();
+    let heights = [over[0], second].map(|id| roads.get_segment(id).unwrap().elevation);
+    assert!(matches!(heights[0], ElevationMode::Fixed { a, b } if a == 0.0 && (b - 2.5).abs() < 0.01));
+    assert!(matches!(heights[1], ElevationMode::Fixed { a, b } if b == 10.0 && (a - 2.5).abs() < 0.01));
 }

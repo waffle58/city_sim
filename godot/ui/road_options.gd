@@ -17,6 +17,7 @@ var _tool: Node3D
 var _mode_buttons: Array[Button] = []
 var _profile_cards := {}
 var _grid_size: OptionButton
+var _elevation: Label
 var _cards: HBoxContainer
 var _scroll: ScrollContainer
 var _delete: Button
@@ -61,6 +62,27 @@ func setup(tool: Node3D, editor: RoadTypeEditor) -> void:
 		GRID_SIZES.find(_tool.grid_size), func(index: int) -> void: _tool.set_option("grid_size", GRID_SIZES[index]))
 	_grid_size.tooltip_text = "Grid spacing"
 	snaps.add_child(_grid_size)
+
+	left.add_child(Kit.label("ELEVATION", "SectionLabel"))
+	var heights := HBoxContainer.new()
+	heights.add_theme_constant_override("separation", 8)
+	left.add_child(heights)
+	var lower := Button.new()
+	var raise := Button.new()
+	_elevation = Kit.label("")
+	_elevation.custom_minimum_size.x = 72
+	_elevation.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for entry: Array in [[lower, "-", "Lower the road", -1], [raise, "+", "Raise the road: embankment, then bridge", 1]]:
+		var button: Button = entry[0]
+		button.text = entry[1]
+		button.tooltip_text = entry[2]
+		button.custom_minimum_size = Vector2(42, 42)
+		button.focus_mode = FOCUS_NONE
+		var steps: int = entry[3]
+		button.pressed.connect(func() -> void: _tool.change_elevation(steps))
+	heights.add_child(lower)
+	heights.add_child(_elevation)
+	heights.add_child(raise)
 
 	columns.add_child(VSeparator.new())
 	var right := VBoxContainer.new()
@@ -170,5 +192,6 @@ func _refresh() -> void:
 		_mode_buttons[index].set_pressed_no_signal(index == _tool.mode)
 	for id: int in _profile_cards:
 		_profile_cards[id].set_pressed_no_signal(id == _tool.profile_id)
+	_elevation.text = "Ground" if _tool.elevation == 0.0 else "%d m" % int(_tool.elevation)
 	_grid_size.visible = _tool.snap_to_grid
 	_delete.disabled = _tool.profile_id < BUILT_IN_TYPES

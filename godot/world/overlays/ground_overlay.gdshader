@@ -1,7 +1,10 @@
 shader_type spatial;
-// Paints building aids onto whatever the depth buffer holds, so they always hug
-// the surface and need no geometry of their own. Drawn on one full-screen quad.
+// Paints building aids with no geometry of their own, on one full-screen quad.
+// Grid, brush and angle guide hug whatever the depth buffer holds. Height and
+// slope views follow the terrain heightmap alone, so plants never bend them.
 render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+
+#include "res://world/terrain/terrain_clipmap.gdshaderinc"
 
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 uniform float base_height = 500.0;
@@ -10,6 +13,10 @@ group_uniforms contours;
 uniform float contour_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float contour_step = 5.0;
 uniform vec3 contour_color : source_color = vec3(1.0, 0.95, 0.82);
+
+group_uniforms topography;
+uniform float topography_strength : hint_range(0.0, 1.0) = 0.0;
+uniform float topography_lines : hint_range(0.0, 1.0) = 0.0;
 
 group_uniforms slope;
 uniform float slope_strength : hint_range(0.0, 1.0) = 0.0;
@@ -61,6 +68,32 @@ vec4 over(vec4 below, vec3 color, float alpha) {
 	return vec4(a > 0.0 ? (color * alpha + below.rgb * below.a * (1.0 - alpha)) / a : color, a);
 }
 
+// Where the view ray meets the heightmap, searching on from `start`, the
+// nearest surface drawn (never behind the ground). w is 0 if it finds none.
+vec4 ground_hit(vec3 eye, vec3 direction, float start) {
+	float before = start * 0.995;
+	float t = before;
+	for (int i = 0; i < 40; i++) {
+		vec3 p = eye + direction * t;
+		float gap = p.y - terrain_height(p.xz);
+		if (gap <= 0.0) {
+			for (int j = 0; j < 10; j++) {
+				float middle = (before + t) * 0.5;
+				vec3 q = eye + direction * middle;
+				if (q.y > terrain_height(q.xz)) {
+					before = middle;
+				} else {
+					t = middle;
+				}
+			}
+			return vec4(eye + direction * t, 1.0);
+		}
+		before = t;
+		t += max(gap * 0.6, t * 0.002);
+	}
+	return vec4(eye + direction * t, 0.0);
+}
+
 void fragment() {
 	float depth = textureLod(depth_texture, SCREEN_UV, 0.0).r;
 	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
@@ -68,9 +101,13 @@ void fragment() {
 	// Relative to the camera first: world-scale floats are too coarse to differentiate.
 	vec3 relative = mat3(INV_VIEW_MATRIX) * view.xyz;
 	vec3 world = relative + CAMERA_POSITION_WORLD;
-	vec3 normal = normalize(cross(dFdx(relative), dFdy(relative)) + vec3(0.0, 1e-9, 0.0));
+	vec4 ground = vec4(world, 0.0);
+	if (max(slope_strength, max(contour_strength, topography_strength)) > 0.0) {
+		float range = length(relative);
+		ground = ground_hit(CAMERA_POSITION_WORLD, relative / range, range);
+	}
 	// fwidth() must run on every pixel, so the sky is dropped only after the lines.
-	float steepness = degrees(acos(clamp(abs(normal.y), 0.0, 1.0)));
+	float steepness = degrees(acos(clamp(terrain_normal(ground.xz).y, 0.0, 1.0)));
 
 	vec4 result = vec4(0.0);
 
@@ -79,12 +116,16 @@ void fragment() {
 	vec3 never = vec3(0.80, 0.18, 0.16);
 	vec3 slope_color = mix(easy, careful, smoothstep(slope_limits.x, slope_limits.y, steepness));
 	slope_color = mix(slope_color, never, smoothstep(slope_limits.y, slope_limits.z, steepness));
-	result = over(result, slope_color, 0.55 * slope_strength);
+	result = over(result, slope_color, 0.55 * slope_strength * ground.w);
 
-	float height = world.y - base_height;
+	float height = ground.y - base_height;
+	vec3 tint = mix(vec3(0.02, 0.22, 0.06), vec3(0.64, 0.48, 0.12), smoothstep(0.0, 150.0, height));
+	tint = mix(tint, vec3(0.26, 0.09, 0.04), smoothstep(150.0, 400.0, height));
+	tint = mix(tint, vec3(0.90), smoothstep(400.0, 800.0, height));
+	result = over(result, tint, 0.65 * topography_strength * step(0.0, height) * ground.w);
 	float minor = lines(height, contour_step, 1.2) * 0.45;
 	float major = lines(height, contour_step * 5.0, 2.2) * 0.9;
-	result = over(result, contour_color, max(minor, major) * contour_strength);
+	result = over(result, contour_color, max(minor, major) * max(contour_strength, topography_lines) * ground.w);
 
 	vec2 offset = world.xz - grid_origin;
 	float c = cos(grid_angle);

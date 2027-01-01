@@ -18,9 +18,14 @@ const STRIDE := 16
 ## Tier limits in metres at tree_distance 1.
 const NEAR_M := 32.0
 const MID_M := 100.0
+## Up to here shadows come from the reduced mesh, beyond from cards.
+const SHADE_M := 24.0
 const FAR_M := 2600.0
 ## Beyond this a chunk draws every second tree.
 const THIN_M := 1400.0
+## Chunks nearer than this use cards cut to the tree's outline: fewer empty pixels for more corners.
+## Farther off most trees are hidden or small, and corners cost more than they save.
+const OUTLINE_M := 60.0
 const IMPOSTOR_SHADOW_M := 500.0
 const MAX_REQUESTS := 8
 ## Camera travel and turn (cosine) before the mesh rings are refilled.
@@ -49,6 +54,7 @@ var _far_material: ShaderMaterial
 ## Impostor cards stand in as shadow casters from where the meshes' own shadows end.
 var _far_shade: ShaderMaterial
 var _card: ArrayMesh
+var _outline_card: ArrayMesh
 var _plan_at := Vector3.INF
 var _fill_at := Vector3.INF
 var _fill_toward := Vector3.ZERO
@@ -85,9 +91,14 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 		_variant_total += variants.size()
 	_far_material.set_shader_parameter("half_widths", half_widths)
 	_far_shade.set_shader_parameter("half_widths", half_widths)
-	_card = Library.impostor_mesh(0, 0)
+	var hulls: Texture2DArray = load(Library.IMPOSTOR_HULLS)
+	_far_material.set_shader_parameter("impostor_hulls", hulls)
+	_far_shade.set_shader_parameter("impostor_hulls", hulls)
+	_card = Library.impostor_hull_mesh(true)
+	_outline_card = Library.impostor_hull_mesh()
 	# The card's own box only fits one variant; take the widest.
 	_card.custom_aabb = AABB(Vector3(-0.45, 0, -0.45), Vector3(0.9, 1, 0.9))
+	_outline_card.custom_aabb = _card.custom_aabb
 	_scatter = Scatter.new()
 	add_child(_scatter)
 	_scatter.setup(bridge, render, camera)
@@ -111,9 +122,10 @@ func _apply_quality() -> void:
 	var far := FAR_M * Quality.tree_distance
 	_fade(_near_materials[0], -2.0, -1.0, near - 8.0, near + 4.0)
 	_fade(_near_materials[1], near - 8.0, near + 4.0, mid - 20.0, mid)
-	_fade(_near_materials[2], -2.0, -1.0, near - 8.0, near + 4.0)
+	var shade := SHADE_M * Quality.tree_distance
+	_fade(_near_materials[2], -2.0, -1.0, shade - 8.0, shade + 4.0)
 	_fade(_far_material, mid - 20.0, mid, far - 200.0, far)
-	_fade(_far_shade, near - 8.0, near + 4.0, far - 200.0, far)
+	_fade(_far_shade, shade - 8.0, shade + 4.0, far - 200.0, far)
 	var shadows := Quality.shadow_quality > 0
 	for ring in _near:
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -209,6 +221,9 @@ func _tune(chunk: Vector2i, away: float) -> void:
 	var node: MultiMeshInstance3D = data["node"]
 	if node == null:
 		return
+	var card := _outline_card if away < OUTLINE_M else _card
+	if node.multimesh.mesh != card:
+		node.multimesh.mesh = card
 	node.multimesh.visible_instance_count = data["count"] / 2 if away > THIN_M * Quality.tree_distance else -1
 	node.get_child(0).visible = away < minf(IMPOSTOR_SHADOW_M, Quality.shadow_distance)
 
@@ -309,6 +324,7 @@ func _fill_rings(at: Vector3, toward: Vector3) -> void:
 	_dirty = false
 	var near := NEAR_M * Quality.tree_distance
 	var mid := MID_M * Quality.tree_distance
+	var shade := SHADE_M * Quality.tree_distance
 	var half := CELL_M * 0.71 + REFILL_M
 	var planes := _camera.get_frustum()
 	var near_buffers: Array[PackedFloat32Array] = []
@@ -333,11 +349,11 @@ func _fill_rings(at: Vector3, toward: Vector3) -> void:
 				continue
 			var trees: Dictionary = cells[cell]["trees"]
 			for slot: int in trees:
-				if is_near:
-					# Trees out of view still cast shadows into it.
+				# Trees out of view still cast shadows into it.
+				if away - half < shade + 4.0:
 					shade_buffers[slot].append_array(trees[slot])
-					if seen:
-						near_buffers[slot].append_array(trees[slot])
+				if is_near and seen:
+					near_buffers[slot].append_array(trees[slot])
 				if seen and away + half > near - 8.0:
 					mid_buffers[slot].append_array(trees[slot])
 	for slot in _variant_total:

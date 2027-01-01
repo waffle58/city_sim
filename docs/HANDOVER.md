@@ -2,7 +2,7 @@
 
 ## Start here
 1. Start a session with `/model sonnet` and `/effort low`: the main session is the **delegator**.
-2. Read this file, then [COVERAGE.md](COVERAGE.md) (state of every aspect) and the notes in `docs/handover/`
+2. Read this file, then [COVERAGE.md](COVERAGE.md) (state of every aspect) and the notes in `docs/handover/` //Also skim other files like critique md and roads md to aid in delegation
    for the role you are about to fill. Read nothing else unless the step needs it.
 3. First check: `tools/dev.sh build`, then the run-all tests if listed as done under "Agent end states".
    Agents from this session cannot be resumed in a new one: use fresh agents pointed at their role notes.
@@ -14,12 +14,12 @@
 | World (1-2) | world-builder | opus / high | terrain, water, sky, vegetation shaders, Rust geometry |
 | UI (1) | game-builder | sonnet / medium | `godot/ui`, `godot/app` |
 | Mechanics/roads (1) | game-builder | sonnet / medium | `godot/tools`, `crates/sim`, `crates/bridge/src/api` |
-| Research, audits, critique | researcher | haiku / low | docs only |
+| Research, audits, critique | researcher | sonnet / low or medium | docs only |
 
 ## Standing rules from the user
 * With fewer than 4 agents running (delegator not counted), start queued work or split a big task, if worth the tokens.
-* Agent questions go to haiku: research first, infer the best choice; only impossible ones go to the user.
-* Haiku also critiques key images (few, small contact sheet). Terrain/water problems too big to fix in passing: call a world-builder.
+* Agent questions go to the researcher: research first, infer the best choice; only impossible ones go to the user.
+* The researcher also critiques key images (few, small contact sheet). Terrain/water problems too big to fix in passing: call a world-builder.
 * Agents cooperate where files meet (terrain/water, terrain/foliage colours, roads/UI, roads/water saves).
 * Godot only through `tools/dev.sh` (opens off-screen; `DEV_WINDOW=show` to watch). Never minimized: it stops drawing.
 * Road profiles are the signature feature: never lose capability. UI: modular city-builder toolbars, no key hints.

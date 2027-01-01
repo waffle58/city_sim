@@ -22,13 +22,15 @@ func run() -> void:
 		await frames(6)
 		var label := "%dx%d" % [size.x, size.y]
 		check(get_viewport().get_texture().get_image().get_size() == size, "window is " + label)
-		for tool_name: String in ["road", "terrain"]:
+		for tool_name: String in ["road", "terrain", "lake"]:
 			main.tools.use(tool_name)
 			await frames(4)
 			_check_inside(label + " " + tool_name)
 			if size.y != 1080:
 				await shot("layout_%s_%s" % [label, tool_name])
 		await _check_editor(label)
+		if size.y == 720:
+			await _check_views()
 		await _check_overlays(label)
 		main.ui.pause_menu.open()
 		main.ui.pause_menu._show_settings(true)
@@ -56,6 +58,23 @@ func run() -> void:
 		await seconds(0.3)
 		await shot("roads_" + view)
 	TestWorlds.remove(Session.save_path)
+
+
+## Each map view alone, over the built roads.
+func _check_views() -> void:
+	main.tools.use("select")
+	var menu: Control = main.ui._overlays
+	await click(center_of(menu._toggle))
+	await frames(3)
+	for id: String in ["topography", "slope", "road_grade", "wind", "water_flow", "water_depth"]:
+		await click(center_of(menu._buttons[id]))
+		await seconds(0.5)
+		check(menu._active.keys() == [id], "view %s shows alone" % id)
+		_check_inside("view " + id)
+		await shot("view_" + id)
+		await click(center_of(menu._buttons[id]))
+	await click(center_of(menu._toggle))
+	check(main.world.get_node_or_null("WindArrows") == null, "views clean up")
 
 
 ## Statistics sit top right; the overlay list opens from the left edge.

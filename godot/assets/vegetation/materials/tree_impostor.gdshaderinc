@@ -2,9 +2,14 @@
 // Define TREE_GROUND_HEIGHT(world_xz) before including to seat trees on the live terrain.
 // Draws the quads made by VegetationLibrary.impostor_mesh(): VERTEX.xy is a corner in -1..1,
 // UV2 = (atlas layer, half width of a frame as a fraction of tree height).
+// Define IMPOSTOR_HULL for the cards of impostor_hull_mesh(), and then IMPOSTOR_CARD as well.
 #include "foliage_common.gdshaderinc"
 #include "impostor_frames.gdshaderinc"
+#ifdef IMPOSTOR_HULL
+#include "impostor_hull.gdshaderinc"
+#endif
 #include "res://world/sky/weather.gdshaderinc"
+#include "res://world/sky/canopy_light.gdshaderinc"
 
 // (atlas layer, half width); a renderer may take them from elsewhere to batch variants.
 #ifndef IMPOSTOR_CARD
@@ -21,6 +26,7 @@ varying flat vec4 v_cells;
 varying flat vec3 v_info; // layer, tint, tree height in metres
 varying flat vec2 v_yaw;
 varying flat float v_light;
+varying vec2 v_inside; // how deep inside a wood, light scattered there
 varying vec2 v_uv_a;
 varying vec2 v_uv_b;
 
@@ -66,7 +72,6 @@ void vertex() {
 		frame_axes(toward, right, up);
 		float half_width = IMPOSTOR_CARD.y;
 		float reach = 0.5 * length(toward.xz) + half_width * toward.y;
-		vec3 corner = right * VERTEX.x * half_width + up * VERTEX.y * reach;
 
 		vec2 grid = direction_to_grid(toward);
 		vec2 cell = min(floor(grid), vec2(FRAME_GRID - 2.0));
@@ -82,12 +87,21 @@ void vertex() {
 		float w_second = weight[second] - weight[least];
 		v_share_b = smoothstep(0.3, 0.7, w_second / max(w_first + w_second, 1.0e-4));
 		v_cells = vec4(cells[first], cells[second]);
+		float side = half_width;
+#ifdef IMPOSTOR_HULL
+		// Wide enough for both frames, with room for the turn between them.
+		side *= min(max(hull_width(cells[first], IMPOSTOR_CARD.x, UV2), hull_width(cells[second], IMPOSTOR_CARD.x, UV2)) + 0.03, 1.0);
+#endif
+		vec3 corner = right * VERTEX.x * side + up * VERTEX.y * reach;
 		v_uv_a = frame_position(cells[first], eye, corner, half_width);
 		v_uv_b = frame_position(cells[second], eye, corner, half_width);
 		v_light = cloud_light(origin.xz);
 		v_info = vec3(IMPOSTOR_CARD.x, INSTANCE_CUSTOM.x, height);
 
 		vec3 world = centre + turn * (corner * scale);
+		// Only for a viewer in or near the wood; from afar the crowns' own shade is right.
+		v_inside.x = (1.0 - smoothstep(-0.2, 0.3, corner.y)) * (1.0 - smoothstep(120.0, 300.0, distance(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz)));
+		v_inside.y = v_inside.x * canopy_glow(world);
 		if (PROJECTION_MATRIX[3][3] > 0.5) {
 			// In the shadow map the card is moved back behind most of the crown, so only the lowest boughs of its own tree are shaded.
 			world -= INV_VIEW_MATRIX[2].xyz * height * (0.25 * abs(INV_VIEW_MATRIX[2].y) + half_width * 0.6);
@@ -118,6 +132,9 @@ void fragment() {
 		discard;
 	}
 	ALBEDO = tree_tint(color.rgb, v_info.y) * v_light;
+	EMISSION = ALBEDO * GLOW_LEAF * canopy_sun.rgb * v_inside.y;
+	ALBEDO *= mix(1.0, INSIDE_SUN, v_inside.x);
+	AO = mix(1.0, INSIDE_SKY, v_inside.x);
 	vec4 packed = textureLod(impostor_normal, at, lod);
 	vec3 normal = unpack_crown_normal(packed.rg);
 	normal = vec3(v_yaw.x * normal.x - v_yaw.y * normal.z, normal.y, v_yaw.y * normal.x + v_yaw.x * normal.z);

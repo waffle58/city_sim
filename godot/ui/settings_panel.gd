@@ -42,6 +42,7 @@ func _rebuild() -> void:
 	add_child(_choice("Anti-aliasing", "antialiasing", Q.ANTIALIASING_NAMES))
 	add_child(_choice("Shadows", "shadow_quality", Q.SHADOW_NAMES))
 	add_child(_slider("Tree distance", "tree_distance", 0.4, 2.0, 0.05, _percent))
+	add_child(_toggle("Sun shafts (god rays)", "god_rays"))
 	add_child(HSeparator.new())
 	add_child(Kit.label("DISPLAY AND CONTROLS", "SectionLabel"))
 	add_child(_choice("Window", "window_mode", Q.WINDOW_NAMES, true))

@@ -163,6 +163,7 @@ func _build_bottom() -> void:
 	row.add_child(_toolbar)
 	row.add_child(VSeparator.new())
 	_undo_button = Kit.icon_button("undo", "Undo  (Ctrl+Z)", 52)
+	Kit.caption_button(_undo_button, "Undo")
 	_undo_button.pressed.connect(tools.undo)
 	row.add_child(_undo_button)
 
@@ -180,6 +181,7 @@ func _build_registered() -> void:
 		var info: Dictionary = UiRegistry.tools[id]
 		var button := Kit.icon_button(info["icon"], info.get("tooltip", info["title"]), 52)
 		button.toggle_mode = true
+		Kit.caption_button(button, info["title"].get_slice(" ", 0))
 		button.pressed.connect(func() -> void:
 			tools.use(id)
 			_on_tool_changed(id))
@@ -297,6 +299,8 @@ func _process(delta: float) -> void:
 			_stat_labels[id].text = UiRegistry.stats[id]["value"].call(main)
 	if _readout.visible:
 		var limit := _root.size - _readout.size - Vector2(8, 8)
+		# The readout belongs to the ground, not to a button under the pointer.
+		_readout.modulate.a = 0.0 if get_viewport().gui_get_hovered_control() != null else 1.0
 		_readout.position = (tools.pointer + Vector2(22, 18)).clamp(Vector2(8, 8), limit)
 
 

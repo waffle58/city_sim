@@ -12,6 +12,8 @@ const NO_LIMIT := 1.0e9
 var _bridge: Node
 var _render: RefCounted
 var _camera: Camera3D
+## The skin lies below the ground up to this distance.
+var _from := 0.0
 
 
 func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
@@ -39,6 +41,7 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 
 ## `far` is where the impostors end.
 func set_start(far: float) -> void:
+	_from = far - 500.0
 	if material_override != null:
 		material_override.set_shader_parameter("rise", Vector2(far - 500.0, far - 100.0))
 
@@ -49,10 +52,27 @@ func _process(_delta: float) -> void:
 	var planes := _camera.get_frustum()
 	for i in planes.size():
 		planes[i].d += TALLEST_M
-	var nodes: PackedFloat32Array = _render.get_terrain_nodes(at, above, planes, NO_LIMIT)
+	var all: PackedFloat32Array = _render.get_terrain_nodes(at, above, planes, NO_LIMIT)
+	var nodes := PackedFloat32Array()
+	for first in range(0, all.size(), 12):
+		if not _is_sunk(all[first + 3], all[first + 11], all[first] * Ground.QUADS, at):
+			nodes.append_array(all.slice(first, first + 12))
 	var count := nodes.size() / 12
+	visible = count > 0
+	if count == 0:
+		return
 	if count > multimesh.instance_count:
 		multimesh.instance_count = count + 128
 	nodes.resize(multimesh.instance_count * 12)
 	multimesh.buffer = nodes
 	multimesh.visible_instance_count = count
+
+
+## Whether all of a node is so near that its skin stays below the ground.
+func _is_sunk(x: float, z: float, size: float, at: Vector3) -> bool:
+	var away := Vector2(maxf(absf(x - at.x), absf(x + size - at.x)), maxf(absf(z - at.z), absf(z + size - at.z))).length()
+	if away >= _from:
+		return false
+	# Room for slopes of about 45 degrees from the middle to a corner.
+	var drop := absf(_bridge.get_terrain_height(x + size * 0.5, z + size * 0.5) - at.y) + size * 0.75
+	return Vector2(away, drop).length() < _from

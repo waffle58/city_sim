@@ -15,6 +15,9 @@ use markings::*;
 use sidewalks::*;
 use surface::*;
 
+/// Largest height a terrain blend face may span, metres.
+const MAX_BLEND_DROP: f32 = 1.5;
+
 #[derive(Default)]
 pub(crate) struct RoadMeshData {
     asphalt_positions: Vec<Vector3>,
@@ -1086,6 +1089,18 @@ pub(crate) fn build_road_mesh_data(
         &yellow_marking_uvs,
         &yellow_marking_indices,
     );
+    // A blend strip under a raised road would hang as a wall in front of its
+    // bank or piers (drawn by road_structures.gd), so leave those faces out.
+    terrain_blend_indices = terrain_blend_indices
+        .chunks_exact(3)
+        .filter(|triangle| {
+            let y = |i: usize| terrain_blend_positions[triangle[i] as usize].y;
+            let (a, b, c) = (y(0), y(1), y(2));
+            a.max(b).max(c) - a.min(b).min(c) <= MAX_BLEND_DROP
+        })
+        .flatten()
+        .copied()
+        .collect();
     RoadMeshData {
         asphalt_positions,
         asphalt_normals,

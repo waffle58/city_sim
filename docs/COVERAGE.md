@@ -53,7 +53,16 @@ Updated 2027-01-01.
 | Code review, one pass | queued | after the 12-view check |
 | BUGS.md and PLANNED_FEATURES.md predate the overhaul: drop stale items, keep live ones | queued | researcher after UI and mechanics report |
 | Agent token audit (docs/EFFICIENCY.md) | active, then repeated | researcher (haiku) after each batch of agent reports |
+| Light through the canopy (user, 2027-01-01). Priority: ground, bark and forest interior lit as if through a tree (dappled sun, leaf transmission, scattered bounce). Lesser: god rays leaking through branches. Branches are mostly flat planes, so faking is fine | queued | next foliage or graphics world-builder, once the running foliage and water steps report; same budget |
+| Camera (photo) tool with a graphics mode for realism that would be unplayable in game: darker nights and similar | queued | graphics agent (look) with UI agent (tool and panel), cooperatively; after canopy light |
+| Water follow-ups: settings toggle for `Quality.god_rays`; underwater view unreachable (camera stays 3 m above water), wants the camera tool; surf motion unchecked | queued | UI agent after its current step; camera tool |
+| Bug (user, 2027-01-01): contour and topography overlays react to grass and trees; should follow terrain only | active | UI agent |
+| Bug (user, 2027-01-01): grass and plants stick out of roads | active | graphics agent |
+| Roads (user, 2027-01-01): road creation must prevent terrain clipping; no clipping on default roads; highways and default spawned roads connect to the map edge; if the area lacks large infrastructure, one or two fake but realistic highways are allowed | queued | game-builder (mechanics), sonnet medium, when the road look step reports |
+| Planning map (user): drawable topo sheet in docs/planning/ for agreeing roads and start area; marks read back to game x/z | active | sonnet low |
 | Redo for road edits; terrain redo | queued | game-builder (mechanics), next step after road rendering |
+| Vehicle and civilian models, one consistent pipeline, debranded analogs; lane-graph routing with per-lane costs, `pathfinding` crate, avoid `raasta` (GPL) | later: research first pass in research/vehicles_and_civs.md | Traffic step in roadmap.md. Kenney CC0 is placeholder only (stylised, not realistic; delegator's view); licences unverified |
+| Buildings: preset catalogue saved like road profiles, player editing by a small split-grammar, CC0 textures | later: research first pass in research/buildings.md | Zoning and buildings steps in roadmap.md; named-building sources unresolved |
 | Reference research | later | researcher, only when an agent needs an answer |
 
 ## After the overhaul (roadmap.md, in order)

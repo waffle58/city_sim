@@ -10,6 +10,8 @@ const SPECIES := TREE_TABLE.SPECIES
 const ROOT := "res://assets/vegetation/"
 
 const TREE_MATERIAL := ROOT + "materials/tree_mesh.tres"
+## Outline of every impostor frame, from dev/bake/bake_hulls.gd; read by materials/impostor_hull.gdshaderinc.
+const IMPOSTOR_HULLS := ROOT + "impostor_hulls.res"
 const IMPOSTOR_MATERIAL := ROOT + "materials/tree_impostor.tres"
 
 
@@ -39,6 +41,31 @@ static func impostor_mesh(species: int, variant: int) -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var r: float = info["bounds_radius"]
 	mesh.custom_aabb = AABB(Vector3(-r, 0, -r), Vector3(2 * r, 1, 2 * r))
+	return mesh
+
+
+## Card that follows the outline of the tree (materials/impostor_hull.gdshaderinc) instead of filling the
+## frame: eight rows of two corners. VERTEX.xy as in impostor_mesh(), UV2 = (row, 0).
+## `plain` gives the two-triangle card for the same shaders, UV2.y = 1.
+static func impostor_hull_mesh(plain := false) -> ArrayMesh:
+	var last := 1 if plain else 7
+	var vertices := PackedVector3Array()
+	var rows := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for row in last + 1:
+		var y := row * 2.0 / last - 1.0
+		vertices.append_array([Vector3(-1, y, 0), Vector3(1, y, 0)])
+		rows.append_array([Vector2(row, int(plain)), Vector2(row, int(plain))])
+		if row > 0:
+			var at := row * 2
+			indices.append_array([at - 2, at + 1, at - 1, at - 2, at, at + 1])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_TEX_UV2] = rows
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
 
 

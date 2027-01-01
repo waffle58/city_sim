@@ -171,6 +171,20 @@ fn merged(rects: Vec<Rect>) -> Vec<Rect> {
     out
 }
 
+/// Tree instances (16 floats, ground position at 3 and 11) clear of the starting
+/// patch `[x, z, radius]`.
+fn outside(trees: &[f32], patch: Option<[f32; 3]>) -> Vec<f32> {
+    let Some([x, z, radius]) = patch else {
+        return trees.to_vec();
+    };
+    trees
+        .chunks_exact(16)
+        .filter(|tree| (tree[3] - x).hypot(tree[11] - z) > radius)
+        .flatten()
+        .copied()
+        .collect()
+}
+
 fn painted_roads(roads: &Roads) -> HashMap<u32, PaintedRoad> {
     roads
         .segments
@@ -320,9 +334,14 @@ impl WorldRender {
         let Some((chunk, trees)) = self.workers.take_trees() else {
             return out;
         };
+        let start = self
+            .bridge
+            .is_instance_valid()
+            .then(|| self.bridge.bind().sim.as_ref().and_then(|sim| sim.roads.start_area))
+            .flatten();
         let species: Array<PackedFloat32Array> = trees
             .iter()
-            .map(|buffer| PackedFloat32Array::from(buffer.as_slice()))
+            .map(|buffer| PackedFloat32Array::from(outside(buffer, start).as_slice()))
             .collect();
         out.set("chunk", Vector2i::new(chunk[0], chunk[1]));
         out.set("species", &species);
@@ -457,5 +476,18 @@ impl WorldRender {
             .iter()
             .map(|r| Rect2::from_position_end(Vector2::new(r[0], r[1]), Vector2::new(r[2], r[3])))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod start_patch_tests {
+    #[test]
+    fn trees_on_the_starting_patch_are_dropped() {
+        let mut trees = [0.0; 32];
+        (trees[3], trees[11]) = (5.0, 5.0);
+        (trees[16 + 3], trees[16 + 11]) = (80.0, 0.0);
+        let kept = super::outside(&trees, Some([0.0, 0.0, 40.0]));
+        assert_eq!(kept, trees[16..].to_vec());
+        assert_eq!(super::outside(&trees, None).len(), 32);
     }
 }

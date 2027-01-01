@@ -13,6 +13,10 @@ const LENGTH_STEP := 5.0
 const GUIDE_REACH := 400.0
 const MIN_LENGTH := 6.0
 const STEEP_GRADE := 0.12
+const ELEVATION_STEP := 2.0
+const MAX_ELEVATION := 40.0
+## Ground this far above a raised deck would poke through it.
+const CLIP_TOLERANCE := 0.6
 const GRADE_WINDOW := 20.0
 
 const GOOD := Color(0.30, 0.68, 0.92, 0.55)
@@ -29,6 +33,10 @@ var snap_to_roads := true
 var snap_to_angles := true
 var snap_to_grid := false
 var grid_size := 10.0
+## Height of new road ends above the ground, in metres. Zero follows the land.
+var elevation := 0.0
+## Deck height at the start node.
+var _start_height := 0.0
 
 ## Start node of the road being drawn, or -1 before the first click.
 var start_node := -1
@@ -86,6 +94,11 @@ func set_profile(id: int) -> void:
 	options_changed.emit()
 
 
+## Raises or lowers the road ends still to be placed.
+func change_elevation(steps: int) -> void:
+	set_option("elevation", clampf(elevation + steps * ELEVATION_STEP, 0.0, MAX_ELEVATION))
+
+
 func set_option(option: String, value: Variant) -> void:
 	set(option, value)
 	manager.refresh()
@@ -110,6 +123,9 @@ func hint() -> String:
 func key(event: InputEventKey) -> bool:
 	if event.physical_keycode == KEY_TAB:
 		set_mode(((mode + 1) % Mode.size()) as Mode)
+		return true
+	if event.physical_keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
+		change_elevation(1 if event.physical_keycode == KEY_PAGEUP else -1)
 		return true
 	return false
 
@@ -159,6 +175,7 @@ func press(_point: Vector3, _event: InputEventMouseButton) -> void:
 			return
 		start_node = _node_for(_snap)
 		start = _cursor
+		_start_height = _end_height(_snap)
 		_gather_references()
 	elif bends.size() < _bends_needed():
 		if _cursor.distance_to(start) >= 1.0:
@@ -191,7 +208,11 @@ func _build() -> void:
 	var a: Vector2 = _plan["control_a"]
 	var b: Vector2 = _plan["control_b"]
 	var result: Dictionary
-	match _plan["kind"]:
+	var raised: bool = _plan["raised"]
+	var heights: Vector2 = _plan["heights"]
+	var end_height := heights.y
+	match -1 if raised else int(_plan["kind"]):
+		-1: result = bridge.add_elevated_road(start_node, end_node, profile_id, _plan["kind"], a, b, heights)
 		KIND_STRAIGHT: result = bridge.add_road_segment(start_node, end_node, true, profile_id)
 		KIND_QUADRATIC: result = bridge.add_road_segment_quadratic(start_node, end_node, a.x, a.y, true, profile_id)
 		KIND_CUBIC: result = bridge.add_road_segment_curved(start_node, end_node, a.x, a.y, b.x, b.y, true, profile_id)
@@ -208,6 +229,7 @@ func _build() -> void:
 	heading = _plan["end_direction"]
 	start_node = end_node
 	start = _cursor
+	_start_height = end_height
 	bends.clear()
 	_gather_references()
 
@@ -362,10 +384,18 @@ func _make_plan(end: Vector2) -> Dictionary:
 		"end_direction": (points[-1] - points[-2]).normalized() if points.size() > 1 else Vector2.ZERO,
 		"length": 0.0, "grade": 0.0, "crossings": PackedVector2Array(), "problem": "",
 	}
+	var heights := Vector2(_start_height, _end_height(_snap))
+	out["heights"] = heights
+	# Either end off the ground makes the whole section a fixed slope.
+	out["raised"] = elevation > 0.0 or absf(heights.x - _ground(start)) > 0.5 \
+		or absf(heights.y - _ground(end)) > 0.5
 	_measure(out)
 	if out["length"] >= MIN_LENGTH:
-		out["crossings"] = bridge.preview_road_intersections(
-			start_node, end.x, end.y, kind, a.x, a.y, b.x, b.y)
+		if out["raised"]:
+			out["crossings"] = bridge.preview_elevated_crossings(start_node, end, kind, a, b, heights)
+		else:
+			out["crossings"] = bridge.preview_road_intersections(
+				start_node, end.x, end.y, kind, a.x, a.y, b.x, b.y)
 	return out
 
 
@@ -387,6 +417,12 @@ func _sample(kind: int, end: Vector2, a: Vector2, b: Vector2) -> PackedVector2Ar
 func _measure(plan: Dictionary) -> void:
 	var points: PackedVector2Array = plan["points"]
 	var bounds: Rect2 = camera.bounds
+	var raised: bool = plan["raised"]
+	var heights: Vector2 = plan["heights"]
+	var total := 0.0
+	for index in range(1, points.size()):
+		total += points[index].distance_to(points[index - 1])
+	var half: float = profile().get("width", 9.5) * 0.5
 	var window_start := 0.0
 	var window_height: float = bridge.get_terrain_height(points[0].x, points[0].y)
 	var length := 0.0
@@ -400,11 +436,44 @@ func _measure(plan: Dictionary) -> void:
 			window_height = height
 		if not bounds.has_point(points[index]):
 			plan["problem"] = "Outside the buildable area"
-		elif plan["problem"] == "" and _blocked_by_water(points[index]):
-			plan["problem"] = "Roads cannot cross open water"
+		elif plan["problem"] == "" and not raised and _blocked_by_water(points[index]):
+			plan["problem"] = "Roads cannot cross open water: raise the road"
+		elif plan["problem"] == "" and raised:
+			var deck := lerpf(heights.x, heights.y, length / maxf(total, 0.01))
+			var side := (points[mini(index + 1, points.size() - 1)] - points[maxi(index - 1, 0)]).normalized().orthogonal() * half
+			for at: Vector2 in [points[index], points[index] + side, points[index] - side]:
+				if _ground(at) > deck + CLIP_TOLERANCE:
+					plan["problem"] = "The ground is in the way: raise the road"
+			if camera.surface_height(points[index].x, points[index].y) > deck - 1.5 and _blocked_by_water(points[index]):
+				plan["problem"] = "Too low over the water: raise the road"
 	plan["length"] = length
+	if raised:
+		plan["grade"] = absf(heights.y - heights.x) / maxf(length, 0.01)
 	if length < MIN_LENGTH:
 		plan["problem"] = "Too short"
+
+
+func _ground(at: Vector2) -> float:
+	return bridge.get_terrain_height(at.x, at.y)
+
+
+## Deck height where a road would end: joined roads keep theirs.
+func _end_height(snap: Dictionary) -> float:
+	match snap["kind"]:
+		"node": return bridge.get_road_node_height(snap["node"])
+		"road": return _ground(snap["pos"]) if elevation == 0.0 else maxf(_ground(snap["pos"]), _road_height(snap))
+	return _ground(snap["pos"]) + elevation
+
+
+func _road_height(snap: Dictionary) -> float:
+	var ends: Array = Array(bridge.get_road_segment_endpoints(snap["segment"]))
+	if ends.size() < 2:
+		return _ground(snap["pos"])
+	var nodes: Array = ends.map(func(at: Vector2) -> Dictionary: return bridge.pick_road_node(at.x, at.y, 0.5))
+	if nodes[0].is_empty() or nodes[1].is_empty():
+		return _ground(snap["pos"])
+	var t: float = snap["pos"].distance_to(ends[0]) / maxf(ends[0].distance_to(ends[1]), 0.01)
+	return lerpf(bridge.get_road_node_height(nodes[0]["id"]), bridge.get_road_node_height(nodes[1]["id"]), clampf(t, 0.0, 1.0))
 
 
 func _blocked_by_water(at: Vector2) -> bool:
@@ -451,6 +520,8 @@ func _draw_plan() -> void:
 	if _snap["kind"] == "angle" and bends.is_empty():
 		var turn := rad_to_deg(absf(_reference_directions[0].angle_to(_snap["direction"])))
 		text += "   %d°" % roundi(turn)
+	if _plan["raised"]:
+		text += "   %+.0f m" % (_plan["heights"].y - _ground(points[-1]))
 	if not crossings.is_empty():
 		text += "   %d junction%s" % [crossings.size(), "" if crossings.size() == 1 else "s"]
 	if bad:

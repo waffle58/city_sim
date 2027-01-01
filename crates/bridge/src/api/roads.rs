@@ -29,6 +29,143 @@ impl CityBridge {
     }
 
     /// Preview proposed auto-intersections without changing the graph.
+    /// Height of the deck at a node: a fixed road's own, else the ground.
+    #[func]
+    fn get_road_node_height(&self, node: i32) -> f32 {
+        let Some(sim) = &self.sim else {
+            return 0.0;
+        };
+        let Some(at) = sim.roads.get_node(node.max(0) as u32) else {
+            return 0.0;
+        };
+        sim.roads
+            .neighbors(at.id)
+            .iter()
+            .find_map(|&(_, id)| {
+                let segment = sim.roads.get_segment(id)?;
+                match segment.elevation {
+                    sim::ElevationMode::Fixed { a, b } => {
+                        Some(if segment.a == at.id { a } else { b })
+                    }
+                    sim::ElevationMode::Follow => None,
+                }
+            })
+            .unwrap_or_else(|| sim.terrain.height_at_world(at.pos[0], at.pos[1]))
+    }
+
+    /// Junctions a road at these end heights would make.
+    #[func]
+    fn preview_elevated_crossings(
+        &self,
+        start_node: i32,
+        end: Vector2,
+        curve_kind: i32,
+        ctrl_a: Vector2,
+        ctrl_b: Vector2,
+        heights: Vector2,
+    ) -> PackedVector2Array {
+        let Some(sim) = self.sim.as_ref().filter(|_| start_node >= 0) else {
+            return PackedVector2Array::new();
+        };
+        let elevation = sim::ElevationMode::Fixed {
+            a: heights.x,
+            b: heights.y,
+        };
+        sim.roads
+            .preview_crossings_over(
+                start_node as u32,
+                [end.x, end.y],
+                tool_curve(curve_kind, ctrl_a, ctrl_b),
+                elevation,
+                &sim.terrain,
+            )
+            .iter()
+            .map(|p| Vector2::new(p[0], p[1]))
+            .collect()
+    }
+
+    /// Curve kinds as in `preview_road_intersections` (0, 1, 2).
+    #[func]
+    fn add_elevated_road(
+        &mut self,
+        a: i32,
+        b: i32,
+        profile_id: i32,
+        curve_kind: i32,
+        ctrl_a: Vector2,
+        ctrl_b: Vector2,
+        heights: Vector2,
+    ) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        let Some(sim) = self.sim.as_mut().filter(|_| a >= 0 && b >= 0 && profile_id >= 0) else {
+            return out;
+        };
+        let curve = tool_curve(curve_kind, ctrl_a, ctrl_b);
+        let heights = [heights.x, heights.y];
+        match sim.add_elevated_road(a as u32, b as u32, profile_id as u32, curve, heights) {
+            Ok(ids) => {
+                out.set("count", ids.len() as i32);
+                out.set("last_id", *ids.last().unwrap_or(&0) as i32);
+            }
+            Err(e) => godot_warn!("add_elevated_road failed: {}", e),
+        }
+        out
+    }
+
+    /// Fixed-height road centrelines with their half widths, for the piers and
+    /// banks under them. Map bridges bring their own.
+    #[func]
+    fn get_elevated_spans(&self) -> Array<VarDictionary> {
+        let mut out = Array::new();
+        let Some(sim) = &self.sim else {
+            return out;
+        };
+        let bridges: Vec<&[f32; 3]> = sim
+            .terrain
+            .map()
+            .map(|map| {
+                map.roads
+                    .iter()
+                    .filter(|r| r.is_bridge)
+                    .flat_map(|r| r.points.iter())
+                    .collect()
+            })
+            .unwrap_or_default();
+        for segment in &sim.roads.segments {
+            let sim::ElevationMode::Fixed { .. } = segment.elevation else {
+                continue;
+            };
+            let Some(profile) = sim.roads.get_profile(segment.profile_id) else {
+                continue;
+            };
+            let middle = sim.roads.centerline_at(segment.id, segment.length * 0.5).0;
+            if bridges
+                .iter()
+                .any(|p| (p[0] - middle[0]).hypot(p[2] - middle[1]) < 12.0)
+            {
+                continue;
+            }
+            let count = (segment.length / 4.0).ceil().max(1.0) as usize;
+            let points: PackedVector3Array = (0..=count)
+                .map(|i| {
+                    let d = segment.length * i as f32 / count as f32;
+                    let at = sim.roads.centerline_at(segment.id, d).0;
+                    let y = sim.roads.height_at_distance(segment.id, d, &sim.terrain);
+                    Vector3::new(at[0], y, at[1])
+                })
+                .collect();
+            let outer = [0, 1]
+                .map(|side| profile.cross_section_on(side).sidewalk_outer.abs())
+                .into_iter()
+                .fold(profile.width * 0.5, f32::max);
+            let mut span = VarDictionary::new();
+            span.set("points", &points);
+            span.set("half_width", outer);
+            out.push(&span);
+        }
+        out
+    }
+
     /// The same Roads intersection query is used when the segment is committed.
     #[func]
     fn preview_road_intersections(
@@ -992,5 +1129,16 @@ impl CityBridge {
         out.set("positions", &PackedVector3Array::from(positions.as_slice()));
         out.set("indices", &PackedInt32Array::from(indices.as_slice()));
         out
+    }
+}
+
+fn tool_curve(kind: i32, a: Vector2, b: Vector2) -> Option<CurveType> {
+    match kind {
+        1 => Some(CurveType::CubicBezier {
+            ctrl_a: [a.x, a.y],
+            ctrl_b: [b.x, b.y],
+        }),
+        2 => Some(CurveType::QuadraticBezier { ctrl: [a.x, a.y] }),
+        _ => None,
     }
 }

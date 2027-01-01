@@ -55,3 +55,11 @@ Role: `world-builder` (opus). Owns `godot/world/water/`, `crates/sim/src/lakes.r
 * `cargo test -p sim --release -- lakes:: flow::`
 * `tools/dev.sh godot res://dev/tests/lake_test.tscn` prints `0 failures`; pictures in `captures/tests/lake_*.png`.
 * `tools/dev.sh godot res://dev/bench.tscn -- --label=water --views=coast_cliffs,beach_hobuck,hoko_river_close,ozette_lake --no-fly --time=14.0`
+
+## Session: beach, underwater, god rays
+
+* Done: 2-3 bent, lacy foam lines (`surf_foam()`); run-up film, ragged foam edge and soaked/damp sand band (`terrain.gdshader`, sand block).
+* Done: underwater view (`underwater.gdshader`, added by `water_renderer.gd`, surface from below in `water_open.gdshader`). The camera rig keeps the eye 3 m above water, so play never reaches it; only scripted cameras do.
+* Done: god rays (`world/sky/god_rays.gdshader`, `sky.gd`), off with `Quality.god_rays` (Low preset: off). No settings-menu toggle yet (UI lane). They need a clear or broken sky.
+* Check: `tools/dev.sh godot res://dev/tests/water_look.tscn`, pictures in `captures/water_look/`. Takes over 3 minutes.
+* Item 3 under "Not done" and the underwater part of item 6 are covered by the above.

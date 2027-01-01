@@ -22,12 +22,16 @@ func run() -> void:
 	var road: Node3D = tools.tools["road"]
 	var event := InputEventMouseButton.new()
 	_hover(road, spot + Vector2(-300, 0))
+	var before: int = main.bridge.get_road_segment_count()
 	road.press(_point(spot + Vector2(-300, 0)), event)
 	_time("600 m road preview", PREVIEW_LIMIT_MS, func(step: int) -> void: _hover(road, spot + Vector2(300, step * 7.0)))
 	_hover(road, spot + Vector2(300, 0))
 	_time("building a 600 m road", EDIT_LIMIT_MS, func(_step: int) -> void: road.press(_point(spot + Vector2(300, 0)), event), 1)
 	road.cancel()
-	check(main.bridge.get_road_segment_count() == 1, "road is built on real terrain")
+	check(main.bridge.get_road_segment_count() > before, "road is built on real terrain")
+	tools.use("lake")
+	var lake: Node3D = tools.tools["lake"]
+	_time("lake hover on dry ground", PREVIEW_LIMIT_MS, func(step: int) -> void: _hover(lake, spot + Vector2(step * 7.0, 250)))
 	tools.use("select")
 	var select: Node3D = tools.tools["select"]
 	select.selection = [{"kind": "node", "id": int(main.bridge.pick_road_node(spot.x + 300, spot.y, 40.0)["id"])}] as Array[Dictionary]
@@ -42,7 +46,26 @@ func run() -> void:
 		terrain._process(0.05))
 	_time("finishing the stroke", EDIT_LIMIT_MS, func(_step: int) -> void: terrain.release(), 1)
 	_time("undoing the stroke", EDIT_LIMIT_MS, func(_step: int) -> void: tools.undo(), 1)
+	_lake_round_trip(tools, spot + Vector2(0, -300), event)
 	TestWorlds.remove(Session.save_path)
+
+
+func _lake_round_trip(tools: Node3D, at: Vector2, event: InputEventMouseButton) -> void:
+	var bridge: Node = main.bridge
+	bridge.begin_terrain_stroke(901)
+	for i in 6:
+		bridge.apply_terrain_brush_sweep(901, at.x - 60, at.y, at.x + 60, at.y, 70.0, 1.5, 1, 0.0)
+	bridge.finish_terrain_stroke(901)
+	tools.use("lake")
+	var lake: Node3D = tools.tools["lake"]
+	_time("filling a pit", EDIT_LIMIT_MS * 10.0, func(_step: int) -> void: lake.press(_point(at), event), 1)
+	check(bridge.get_lake_at(at.x, at.y) >= 0, "the lake tool makes a lake")
+	lake.press(_point(at), event)
+	check(bridge.get_lake_at(at.x, at.y) < 0, "a second click removes it")
+	tools.undo()
+	check(bridge.get_lake_at(at.x, at.y) >= 0, "undo brings it back")
+	tools.undo()
+	check(bridge.get_lake_at(at.x, at.y) < 0, "undo takes the new lake away")
 
 
 func _point(at: Vector2) -> Vector3:

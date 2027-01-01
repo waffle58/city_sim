@@ -2,6 +2,13 @@
 
 State on 2027-01-01. What exists, costs and open points: [../FOLIAGE.md](../FOLIAGE.md). Nothing here is committed by this lane.
 
+## Last step: cost
+Vegetation in `forest_ground` went from 5.6 to 5.0 ms, by eye without a change in still pictures. Left, in order: High preset (14.9 ms), popping watched in movement (trees still dither between tiers; the shadow thinning at 120 and 250 m switches whole), dim forest interiors.
+
+`dev/foliage_cost.tscn` takes the arguments of `bench.tscn` and prints what each part costs when hidden, with its triangles. Parts cover each other, so they do not add up to the whole.
+
+Learned: terrain sampling in the tree vertex shaders costs nothing measurable. Triangles cost about 1.5 ms per million for impostors. Near tree meshes cost nothing net, as they hide what is behind them.
+
 ## Next step: editable scatter
 Nothing is written yet and no bridge calls are agreed with the mechanics lane. Proposal, per ARCHITECTURE.md "Editable vegetation and scatter":
 
@@ -23,6 +30,7 @@ Mechanics owns `crates/sim`, `bridge/src/api` and the tools. Send it one short m
 ## Pitfalls
 * `_set_ring()` and `_upload()` pad the array they are given. Passing one array twice drew 1,000 empty instances per cascade, which was much of the old overrun.
 * Shadow cost is mostly pixels (layers of cut-out in 2048 px cascades), so keep casters to one texture sample.
+* After baking impostors run `dev/bake/bake_hulls.gd`, or cards cut off boughs. `SHRINK_FROM` is in both `scatter.gd` and `tree_mesh.gdshaderinc`.
 * A headless run has no texture data: bake with a window (`edit_layer.gd`, `pack_textures.gd`).
 * `ground.py` still writes the plain forest floor scans. After running it, run `forest_floor.py` again and put its means into `ground_table.gd` (and the needle colour in `scatter.gd`).
 * Single `forest_ground` runs differ by about 0.3 ms. Other agents' edits to sky and roads move the total, so measure with and without vegetation in the same session.
@@ -32,4 +40,4 @@ Mechanics owns `crates/sim`, `bridge/src/api` and the tools. Send it one short m
 * `tools/dev.sh godot res://dev/bench.tscn -- --label=x --views=forest_ground,meadow_ground,clearcut_ground,forest_mid,horizon_low --no-fly --seconds=2`. `clearcut_ground` and `meadow_ground` are new views.
 * Add `--gpu-profile` before the scene for depth, shadow and opaque pass times.
 * `tools/dev.sh godot res://dev/tests/terrain_test.tscn` after touching the terrain or the grid.
-* Last pictures: `captures/foliage_0101/`.
+* Last pictures: `captures/fol_last/`, before: `captures/fol_base/`.

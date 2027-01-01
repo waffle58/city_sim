@@ -16,9 +16,9 @@ const WINDOW_NAMES := ["Windowed", "Maximised", "Fullscreen"]
 const WINDOW_MODES := [Window.MODE_WINDOWED, Window.MODE_MAXIMIZED, Window.MODE_FULLSCREEN]
 
 const PRESET_VALUES := {
-	Preset.LOW: {"render_scale": 0.67, "antialiasing": AntiAliasing.SMAA, "shadow_quality": 1, "tree_distance": 0.6},
-	Preset.MEDIUM: {"render_scale": 1.0, "antialiasing": AntiAliasing.SMAA, "shadow_quality": 2, "tree_distance": 1.0},
-	Preset.HIGH: {"render_scale": 1.0, "antialiasing": AntiAliasing.TAA, "shadow_quality": 3, "tree_distance": 1.5},
+	Preset.LOW: {"render_scale": 0.67, "antialiasing": AntiAliasing.SMAA, "shadow_quality": 1, "tree_distance": 0.6, "god_rays": false},
+	Preset.MEDIUM: {"render_scale": 1.0, "antialiasing": AntiAliasing.SMAA, "shadow_quality": 2, "tree_distance": 1.0, "god_rays": true},
+	Preset.HIGH: {"render_scale": 1.0, "antialiasing": AntiAliasing.TAA, "shadow_quality": 3, "tree_distance": 1.5, "god_rays": true},
 }
 const SHADOW_MAP_SIZES := [256, 2048, 2048, 4096]
 const SHADOW_DISTANCES := [0.0, 350.0, 700.0, 1400.0]
@@ -31,7 +31,7 @@ const SHADOW_FILTERS := [
 const STORED := [
 	"preset", "render_scale", "antialiasing", "shadow_quality", "tree_distance",
 	"vsync", "window_mode", "ui_scale", "edge_scrolling", "day_night_cycle", "daylight_hour",
-	"weather",
+	"weather", "god_rays",
 ]
 
 var preset := Preset.MEDIUM
@@ -50,6 +50,8 @@ var edge_scrolling := true
 var day_night_cycle := true
 var daylight_hour := 14.0
 var weather := 2
+## Shafts of sunlight towards a low or half-hidden sun.
+var god_rays := true
 
 ## Benchmarks and tests switch this off so they never touch the player's file.
 var persistent := true

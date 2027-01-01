@@ -15,6 +15,7 @@ const RENDERERS := {
 	"terrain": ["res://world/terrain/terrain_renderer.gd", "Shaping the land"],
 	"water": ["res://world/water/water_renderer.gd", "Filling rivers and lakes"],
 	"roads": ["res://world/roads/road_renderer.gd", "Laying roads"],
+	"road_structures": ["res://world/roads/road_structures.gd", "Raising bridges"],
 	"vegetation": ["res://world/vegetation/vegetation_renderer.gd", "Growing the forest"],
 }
 const SPEEDS := [1.0, 2.0, 4.0]

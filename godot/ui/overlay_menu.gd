@@ -18,7 +18,8 @@ func setup(city: Node) -> void:
 	position = Vector2(10, 10)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	add_theme_constant_override("separation", 6)
-	_toggle = Kit.icon_button("overlays", "Map overlays", 44)
+	_toggle = Kit.icon_button("overlays", "Map views", 44)
+	Kit.caption_button(_toggle, "Views")
 	_toggle.toggle_mode = true
 	_toggle.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	_toggle.toggled.connect(func(on: bool) -> void:

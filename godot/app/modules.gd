@@ -4,7 +4,18 @@ extends RefCounted
 
 const RoadOptions := preload("res://ui/road_options.gd")
 const RoadTypeEditor := preload("res://ui/road_type_editor.gd")
+const LakeOptions := preload("res://ui/lake_options.gd")
 const TerrainOptions := preload("res://ui/terrain_options.gd")
+## Map views; each registers its own overlay.
+const VIEWS: Array[Script] = [
+	preload("res://ui/views/topography_view.gd"),
+	preload("res://ui/views/contours_view.gd"),
+	preload("res://ui/views/slope_view.gd"),
+	preload("res://ui/views/wind_view.gd"),
+	preload("res://ui/views/water_flow_view.gd"),
+	preload("res://ui/views/road_grade_view.gd"),
+	preload("res://ui/views/water_depth_view.gd"),
+]
 
 
 static func register() -> void:
@@ -13,17 +24,14 @@ static func register() -> void:
 		"options_panel": _road_options})
 	UiRegistry.add_tool("terrain", {"icon": "terrain", "title": "Terrain", "tooltip": "Terrain  (T)", "order": 20,
 		"options_panel": _terrain_options})
+	UiRegistry.add_tool("lake", {"icon": "lake", "title": "Lakes", "tooltip": "Lakes", "order": 30,
+		"options_panel": _lake_options})
 	UiRegistry.add_tool("bulldoze", {"icon": "bulldoze", "title": "Bulldoze", "tooltip": "Bulldoze  (B)", "order": 90})
 	UiRegistry.add_stat("population", {"icon": "people", "title": "Population", "order": 0,
 		"value": func(city: Node) -> String: return str(city.bridge.get_civ_count())})
 
-	UiRegistry.add_overlay("contours", {"icon": "contours", "title": "Contours", "order": 0, "combines": true,
-		"legend": [[Color(1.0, 0.95, 0.82), "Height lines every 5 m"]],
-		"set_active": func(city: Node, on: bool) -> void: city.tools.aids.show_contours(on)})
-	UiRegistry.add_overlay("slope", {"icon": "slope", "title": "Slope", "order": 10, "combines": false,
-		"legend": [[Color(0.25, 0.70, 0.35), "Easy, under 6 degrees"], [Color(0.93, 0.74, 0.20), "Difficult, 14 degrees"],
-			[Color(0.80, 0.18, 0.16), "Too steep, over 26 degrees"]],
-		"set_active": func(city: Node, on: bool) -> void: city.tools.aids.show_slope(on)})
+	for view: Script in VIEWS:
+		view.register()
 
 
 static func _road_options(city: Node, ui: CanvasLayer) -> Control:
@@ -32,6 +40,12 @@ static func _road_options(city: Node, ui: CanvasLayer) -> Control:
 	editor.setup(city.tools.tools["road"])
 	var panel := RoadOptions.new()
 	panel.setup(city.tools.tools["road"], editor)
+	return panel
+
+
+static func _lake_options(city: Node, _ui: CanvasLayer) -> Control:
+	var panel := LakeOptions.new()
+	panel.setup(city.tools.tools["lake"])
 	return panel
 
 

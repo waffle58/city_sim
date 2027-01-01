@@ -13,6 +13,10 @@ const BUDGET_USEC := 3000
 const REFILL_M := 6.0
 ## Kinds drawn no further than this are small.
 const SMALL_M := 110.0
+## Kinds that thin out and shrink towards the end of their range; the share of it where that begins,
+## as SHRINK_FROM in tree_mesh.gdshaderinc. The others dissolve.
+const SHRINKING := ["sword_fern", "salal", "needles"]
+const SHRINK_FROM := 0.35
 ## Share of a kind's range drawn with the full mesh.
 const NEAR_SHARE := 0.22
 
@@ -123,11 +127,15 @@ func apply_quality() -> void:
 		var info: Dictionary = _kinds[pair["type"]]
 		var end: float = info["draw_distance_m"] * Quality.tree_distance
 		var turn := end * NEAR_SHARE
+		var shrinks: bool = info["name"] in SHRINKING
+		var gone := 1.0e9 if shrinks else end
+		for lod: String in ["near", "far"]:
+			pair[lod].material_override.set_shader_parameter("shrink_end", end if shrinks else 0.0)
 		if pair["single"]:
-			_fade(pair["near"], -2.0, -1.0, end * 0.8, end)
+			_fade(pair["near"], -2.0, -1.0, gone * 0.8, gone)
 		else:
 			_fade(pair["near"], -2.0, -1.0, turn - 4.0, turn + 4.0)
-		_fade(pair["far"], turn - 4.0, turn + 4.0, end * 0.8, end)
+		_fade(pair["far"], turn - 4.0, turn + 4.0, gone * 0.8, gone)
 		if pair["shade"] != null:
 			_fade(pair["shade"], -2.0, -1.0, turn - 4.0, turn + 4.0)
 		pair["near"].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -268,7 +276,38 @@ func _place(cell: Vector2i, layer: Dictionary) -> Array[PackedFloat32Array]:
 				basis.x.y, basis.y.y, basis.z.y, ground,
 				basis.x.z, basis.y.z, basis.z.z, point.y,
 				tint, random.randf(), info["height_m"] * scale, 0.0]))
+		if info["name"] in SHRINKING:
+			for at in range(slot, first):
+				out[at] = _by_phase(out[at])
 	return out
+
+
+## The instances in the order in which they go with distance, last to go first.
+func _by_phase(buffer: PackedFloat32Array) -> PackedFloat32Array:
+	var order: Array[Vector2] = []
+	for i in buffer.size() / STRIDE:
+		order.append(Vector2(buffer[i * STRIDE + 13], i))
+	order.sort()
+	var sorted := PackedFloat32Array()
+	for entry in order:
+		sorted.append_array(buffer.slice(int(entry.y) * STRIDE, int(entry.y) * STRIDE + STRIDE))
+	return sorted
+
+
+## The part of a cell's sorted instances that may be seen from `away` metres.
+func _remaining(buffer: PackedFloat32Array, away: float, end: float) -> PackedFloat32Array:
+	var latest := (1.0 - away / end) / (1.0 - SHRINK_FROM)
+	if latest >= 1.0:
+		return buffer
+	var low := 0
+	var high := buffer.size() / STRIDE
+	while low < high:
+		var middle := (low + high) / 2
+		if buffer[middle * STRIDE + 13] <= latest:
+			low = middle + 1
+		else:
+			high = middle
+	return buffer.slice(0, low * STRIDE)
 
 
 func _fill(at: Vector3) -> void:
@@ -296,6 +335,7 @@ func _fill(at: Vector3) -> void:
 		var half := size * 0.71 + REFILL_M
 		var end: float = info["draw_distance_m"] * Quality.tree_distance
 		var turn := end * NEAR_SHARE + 4.0
+		var shrinks: bool = info["name"] in SHRINKING
 		var near := PackedFloat32Array()
 		var shade := PackedFloat32Array()
 		var far := PackedFloat32Array()
@@ -303,6 +343,8 @@ func _fill(at: Vector3) -> void:
 		for cell: Vector2i in cells:
 			var away: float = cells[cell]
 			var buffer: PackedFloat32Array = layer["cells"][cell][slot]
+			if shrinks:
+				buffer = _remaining(buffer, away - half, end)
 			if away - half < turn:
 				shade.append_array(buffer)
 			if away - half < (end if pair["single"] else turn):

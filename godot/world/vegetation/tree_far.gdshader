@@ -7,4 +7,5 @@ render_mode cull_disabled, specular_disabled, skip_vertex_transform;
 #define TREE_GROUND_HEIGHT(p) terrain_height(p)
 uniform float half_widths[17];
 #define IMPOSTOR_CARD vec2(INSTANCE_CUSTOM.y, half_widths[int(INSTANCE_CUSTOM.y + 0.5)])
+#define IMPOSTOR_HULL
 #include "res://assets/vegetation/materials/tree_impostor.gdshaderinc"

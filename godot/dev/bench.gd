@@ -1,6 +1,6 @@
 extends Node
 ## Benchmark and screenshot run. See "Godot layout" in docs/ARCHITECTURE.md.
-## User arguments: --label=name  --views=a,b  --no-fly  --time=14.0  --seconds=3  --preset=low|medium|high
+## User arguments: --label=name  --views=a,b  --no-fly  --time=14.0  --seconds=3  --preset=low|medium|high  --weather=clear|broken|overcast
 
 const Main := preload("res://app/main.tscn")
 const Session := preload("res://app/session.gd")
@@ -12,7 +12,7 @@ const FLY_WARM_UP := 5.0
 
 var main: Node3D
 var camera: Camera3D
-var options := {"label": "bench", "views": "", "time": "14.0", "seconds": "3", "preset": "medium"}
+var options := {"label": "bench", "views": "", "time": "14.0", "seconds": "3", "preset": "medium", "weather": ""}
 var fly := true
 var output := ""
 var stats := {}
@@ -59,6 +59,8 @@ func _run() -> void:
 
 	Quality.persistent = false
 	Quality.use_preset(["low", "medium", "high"].find(options["preset"].to_lower()) as Quality.Preset)
+	if options["weather"] != "":
+		Quality.weather = maxi(["clear", "broken", "overcast"].find(options["weather"]), 0)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	get_window().mode = Window.MODE_WINDOWED
 	get_window().borderless = true

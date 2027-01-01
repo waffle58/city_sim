@@ -4,8 +4,16 @@ Owns godot/ui, godot/app. Rules: docs/UI_DESIGN.md.
 Done: menus, toolbar, full road type editor, statistics strip, overlay menu, camera frames the start area
 (`main.gd` `_place_camera`, `bridge.get_start_area()`). menu, flow, layout tests passed at their last run.
 Registry: godot/ui/ui_registry.gd (autoload), godot/app/modules.gd, godot/ui/overlay_menu.gd. Add features as modules.
+Done 2027-01-01: toolbar, Undo and Views buttons have captions; map views are modules in godot/ui/views
+(topography, contours, slope, wind, water flow; arrows via arrow_field.gd); pointer readout hides over buttons.
+ground_overlay marches the terrain heightmap for contours, topography and slope, so plants do not bend them.
+layout_test covers the lake panel and each view.
 Open: redo (no terrain redo in bridge), drag-resize cross-section, live road preview, favourites/recent,
-settings-page registry, edge lines, median, views toolbar (topo, debug paths, wind, water flow),
-lake tool button, road-tool modules (slope smoothing, roundabout, lane rules) once mechanics provides calls.
+settings-page registry, edge lines, median, debug paths, close X on tool panels,
+road-tool modules (slope smoothing, roundabout, lane rules) once mechanics provides calls.
 Pitfalls: a failed build from another lane leaves a stale DLL (e.g. get_lake_surface errors): rebuild.
 menu_test failed two click checks once, then passed on reruns.
+Done later 2027-01-01: "Sun shafts" toggle (Quality.god_rays) in settings; road grade and water depth views
+(views/road_grade_view.gd, water_depth_view.gd), from the terrain heightmap. Road grade is drawn once on
+toggle (roads built while it is on need a re-toggle) and reads bridges and tunnels as ground grade.
+Water depth dots are not yet seen over water (the test world is dry). layout_test passed, no flaky clicks.

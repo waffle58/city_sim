@@ -1,5 +1,6 @@
 //! Cut-and-fill earthworks that fit the terrain to the roads: a level bed under
-//! each road, then even banks back to the natural ground.
+//! each road, then even banks back to the natural ground. Fixed-height roads
+//! (highways, decks) only cut: ground above them is lowered, never filled.
 //!
 //! Each segment's footprint is cached, so a road change only recomputes the
 //! segments whose design moved and the terrain chunks they cover.
@@ -42,6 +43,8 @@ impl Bed {
 #[derive(Clone, Copy)]
 struct Shape {
     bed: Option<Bed>,
+    /// Highest the ground may stand under a road that only cuts.
+    ceiling: f32,
     /// Allowed height range imposed by the banks.
     low: f32,
     high: f32,
@@ -51,6 +54,7 @@ impl Default for Shape {
     fn default() -> Self {
         Shape {
             bed: None,
+            ceiling: f32::INFINITY,
             low: f32::NEG_INFINITY,
             high: f32::INFINITY,
         }
@@ -68,6 +72,7 @@ impl Shape {
         if let Some(bed) = other.bed {
             self.add_bed(bed);
         }
+        self.ceiling = self.ceiling.min(other.ceiling);
         self.low = self.low.max(other.low);
         self.high = self.high.min(other.high);
     }
@@ -76,7 +81,7 @@ impl Shape {
     fn apply(&self, natural: f32) -> f32 {
         let units = |height: f32| (height / crate::HEIGHT_UNIT).clamp(0.0, u16::MAX as f32);
         if let Some(bed) = self.bed {
-            return units(bed.height);
+            return units(bed.height.min(self.ceiling));
         }
         let ground = natural * crate::HEIGHT_UNIT;
         let height = if self.low <= self.high {
@@ -84,6 +89,7 @@ impl Shape {
         } else {
             (self.low + self.high) * 0.5
         };
+        let height = height.min(self.ceiling);
         if (height - ground).abs() > 1e-4 {
             units(height)
         } else {
@@ -97,6 +103,18 @@ struct Design {
     stations: Vec<([f32; 2], f32)>,
     left_edge: f32,
     right_edge: f32,
+    cut_only: bool,
+}
+
+/// Lowers stations in a sag, where the terrain's triangles would otherwise
+/// span the dip and rise through the road.
+fn dip_under_sags(stations: &mut [([f32; 2], f32)]) {
+    let heights: Vec<f32> = stations.iter().map(|station| station.1).collect();
+    let last = heights.len() - 1;
+    for (i, station) in stations.iter_mut().enumerate() {
+        let around = heights[i.saturating_sub(2)] + heights[(i + 2).min(last)];
+        station.1 -= (around * 0.5 - heights[i]).max(0.0);
+    }
 }
 
 type Cells = Vec<((u32, u32), Shape)>;
@@ -200,12 +218,12 @@ impl RoadGrader {
 
 impl Roads {
     fn earthwork_design(&self, segment: &RoadSegment, terrain: &Terrain) -> Option<Design> {
-        if !matches!(segment.elevation, ElevationMode::Follow) || segment.length <= 0.0 {
+        if segment.length <= 0.0 {
             return None;
         }
         let profile = self.get_profile(segment.profile_id)?;
         let count = (segment.length / STATION_SPACING).ceil().max(1.0) as usize;
-        let stations = (0..=count)
+        let mut stations: Vec<_> = (0..=count)
             .map(|i| {
                 let distance = segment.length * i as f32 / count as f32;
                 (
@@ -214,7 +232,9 @@ impl Roads {
                 )
             })
             .collect();
+        dip_under_sags(&mut stations);
         Some(Design {
+            cut_only: matches!(segment.elevation, ElevationMode::Fixed { .. }),
             stations,
             left_edge: profile.cross_section_on(0).sidewalk_outer.max(0.0),
             right_edge: (-profile.cross_section_on(1).sidewalk_outer).max(0.0),
@@ -234,6 +254,7 @@ impl Design {
     /// natural ground within reach of it.
     fn signature(&self, terrain: &Terrain) -> u64 {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.cut_only.hash(&mut hasher);
         self.left_edge.to_bits().hash(&mut hasher);
         self.right_edge.to_bits().hash(&mut hasher);
         let (mut min, mut max) = ([f32::MAX; 2], [f32::MIN; 2]);
@@ -330,7 +351,9 @@ impl Design {
                     let outside = (distance - edge - shoulder).max(0.0);
                     let height = h0 + (h1 - h0) * t - ROAD_BED_CLEARANCE;
                     let shape = shapes.entry((x, y)).or_default();
-                    if outside <= 0.0 {
+                    if self.cut_only {
+                        shape.ceiling = shape.ceiling.min(height + outside * BANK_SLOPE);
+                    } else if outside <= 0.0 {
                         shape.add_bed(Bed {
                             capped,
                             distance,

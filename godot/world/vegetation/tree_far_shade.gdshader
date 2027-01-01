@@ -6,18 +6,23 @@ render_mode cull_disabled, unshaded, skip_vertex_transform;
 #include "res://world/terrain/terrain_clipmap.gdshaderinc"
 #include "res://assets/vegetation/materials/foliage_common.gdshaderinc"
 #include "res://assets/vegetation/materials/impostor_frames.gdshaderinc"
+#include "res://assets/vegetation/materials/impostor_hull.gdshaderinc"
+#include "res://world/sky/weather.gdshaderinc"
+#include "res://world/sky/canopy_light.gdshaderinc"
 
 uniform sampler2DArray impostor_albedo : source_color, filter_linear_mipmap, repeat_disable;
 uniform float half_widths[17];
 
 varying vec3 v_at;
+varying highp vec2 v_gap;
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	origin.y = terrain_height(origin.xz);
 	vec2 fade = shadow_tier(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
-	// Far off a stand shades the ground just as well with half its trees.
-	bool spare = (INSTANCE_ID & 1) == 1 && distance(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz) > 180.0;
+	// Far off a stand shades the ground just as well with half its trees, then a quarter.
+	float away = distance(origin, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	bool spare = (INSTANCE_ID & (away > 250.0 ? 3 : (away > 120.0 ? 1 : 0))) != 0;
 	if (spare || fade.x <= 0.0 || fade.y <= 0.0) {
 		POSITION = vec4(0.0, 0.0, -10.0, 1.0);
 	} else {
@@ -35,18 +40,20 @@ void vertex() {
 		vec3 up;
 		frame_axes(facing + vec3(0.0, 0.0, 1.0e-5), right, up);
 		float reach = min(0.5 * length(facing.xz) + half_width * facing.y, FRAME_HALF_HEIGHT);
-		vec3 corner = right * VERTEX.x * half_width + up * VERTEX.y * reach;
-		v_at = vec3((cell + vec2(VERTEX.x, -VERTEX.y * reach / FRAME_HALF_HEIGHT) * 0.496 + 0.5) / FRAME_GRID, INSTANCE_CUSTOM.y);
+		float side = VERTEX.x * hull_width(cell, INSTANCE_CUSTOM.y, UV2);
+		vec3 corner = right * side * half_width + up * VERTEX.y * reach;
+		v_at = vec3((cell + vec2(side, -VERTEX.y * reach / FRAME_HALF_HEIGHT) * 0.496 + 0.5) / FRAME_GRID, INSTANCE_CUSTOM.y);
 		vec3 world = origin + vec3(0.0, height * 0.5, 0.0) + turn * (corner * vec3(width, height, width));
 		// The card is moved back behind most of the crown, so only the lowest boughs of its own tree are shaded.
 		world -= light * height * (0.25 * abs(light.y) + half_width * 0.6);
+		v_gap = gap_place(world, light.xz / max(light.y, 0.05));
 		VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
 		POSITION = PROJECTION_MATRIX * vec4(VERTEX, 1.0);
 	}
 }
 
 void fragment() {
-	if (texture(impostor_albedo, v_at, 0.5).a < 0.5) {
+	if (texture(impostor_albedo, v_at, 0.5).a < 0.5 || sun_gap(v_gap)) {
 		discard;
 	}
 }

@@ -17,8 +17,12 @@ const RIVER_DISTANCE := 30000.0
 const UPLOADS_PER_FRAME := 24
 ## Rivers in and out of one lake that the shader can take.
 const MAX_PORTS := 8
+const UNDERWATER_SHADER := preload("res://world/water/underwater.gdshader")
 
 var _camera: Camera3D
+var _bridge: Node
+var _sea_level := NAN
+var _underwater: MeshInstance3D
 var _sea: MeshInstance3D
 var _waiting: Array[Dictionary] = []
 var _render: RefCounted
@@ -27,7 +31,8 @@ var _player_lakes: Array[MeshInstance3D] = []
 var _player_lakes_revision := 0
 
 
-func setup(_bridge: Node, render: RefCounted, camera: Camera3D) -> void:
+func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
+	_bridge = bridge
 	_camera = camera
 	_render = render
 	var open_sea := _material(OPEN_SHADER, 0)
@@ -42,7 +47,9 @@ func setup(_bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 	river.set_shader_parameter("shallow_color", Color(0.33, 0.37, 0.30))
 	river.set_shader_parameter("murk", 1.3)
 
+	_add_underwater()
 	var sea_level: float = render.get_sea_level()
+	_sea_level = sea_level
 	if not is_nan(sea_level):
 		_sea = MeshInstance3D.new()
 		_sea.name = "Sea"
@@ -67,10 +74,42 @@ func _process(_delta: float) -> void:
 		_add_surface(_waiting.pop_back())
 	if _render.get_player_lakes_revision() != _player_lakes_revision:
 		_rebuild_player_lakes()
+	_look_underwater()
 	if _sea != null:
 		var at := _camera.global_position
 		_sea.position.x = snappedf(at.x, SEA_SNAP)
 		_sea.position.z = snappedf(at.z, SEA_SNAP)
+
+
+func _add_underwater() -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.0, 2.0)
+	_underwater = MeshInstance3D.new()
+	_underwater.name = "Underwater"
+	_underwater.mesh = quad
+	var material := ShaderMaterial.new()
+	material.shader = UNDERWATER_SHADER
+	material.render_priority = 10
+	_underwater.material_override = material
+	_underwater.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_underwater.extra_cull_margin = 16384.0
+	_underwater.visible = false
+	add_child(_underwater)
+
+
+## Costs nothing until the camera is below the water and above its bed.
+func _look_underwater() -> void:
+	var at := _camera.global_position
+	var level := _sea_level
+	# The camera rig knows the lakes too, as the higher of water and ground.
+	if _camera.has_method("surface_height"):
+		level = _camera.surface_height(at.x, at.z)
+	var ground: float = _bridge.get_terrain_height(at.x, at.z)
+	_underwater.visible = at.y < level and level > ground + 0.01 and at.y > ground
+	if _underwater.visible:
+		_underwater.global_position = at
+		var material: ShaderMaterial = _underwater.material_override
+		material.set_shader_parameter("level", level)
 
 
 func _material(shader: Shader, priority: int) -> ShaderMaterial:

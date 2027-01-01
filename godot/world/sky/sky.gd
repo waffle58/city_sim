@@ -22,6 +22,11 @@ const CLOUD_SCALE := 5.5e-5
 const SHADOW_OPACITY := [0.86, 0.82, 0.65]
 const AMBIENT := [2.2, 2.4, 2.8]
 const SEA := 500.0
+## Picture of the gaps between crowns, see canopy_light.gdshaderinc: pixels, and metres it covers.
+const GAP_PIXELS := 256
+const GAP_TILE := 48.0
+const GAPS := 3600
+const Ground := preload("res://world/terrain/terrain_renderer.gd")
 const StreetLights := preload("res://world/sky/street_lights.gd")
 
 var _sun: DirectionalLight3D
@@ -31,9 +36,15 @@ var _lamps: Node3D
 var _camera: Camera3D
 var _hours := 14.0
 var _cloud_noise: ImageTexture
+var _canopy_gaps: ImageTexture
 ## Noise level where cloud begins, and the darkness of its shadow.
 var _clouds := Vector2(0.5, 0.0)
 var _blown := 0.0
+var _rays: MeshInstance3D
+var _ray_material: ShaderMaterial
+var _to_sun := Vector3.UP
+var _ray_strength := 0.0
+var _beam_strength := 0.0
 
 
 func setup(bridge: Node, _render: RefCounted, camera: Camera3D) -> void:
@@ -56,6 +67,8 @@ func setup(bridge: Node, _render: RefCounted, camera: Camera3D) -> void:
 	picture.generate_mipmaps()
 	_cloud_noise = ImageTexture.create_from_image(picture)
 	RenderingServer.global_shader_parameter_set("cloud_noise", _cloud_noise.get_rid())
+	_canopy_gaps = ImageTexture.create_from_image(_draw_gaps(picture))
+	RenderingServer.global_shader_parameter_set("canopy_gaps", _canopy_gaps.get_rid())
 	_sky = ShaderMaterial.new()
 	_sky.shader = preload("res://world/sky/sky.gdshader")
 	var sky := Sky.new()
@@ -87,12 +100,27 @@ func setup(bridge: Node, _render: RefCounted, camera: Camera3D) -> void:
 	add_child(_lamps)
 	_lamps.setup(bridge, camera)
 
+	_ray_material = ShaderMaterial.new()
+	_ray_material.shader = preload("res://world/sky/god_rays.gdshader")
+	_ray_material.render_priority = 5
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.0, 2.0)
+	_rays = MeshInstance3D.new()
+	_rays.name = "GodRays"
+	_rays.mesh = quad
+	_rays.material_override = _ray_material
+	_rays.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rays.extra_cull_margin = 16384.0
+	_rays.visible = false
+	add_child(_rays)
+
 	Quality.changed.connect(_apply_quality)
 	_apply_quality()
 
 
 func _process(delta: float) -> void:
 	_blow(delta)
+	_aim_rays()
 	# Low cameras get sharper shadows, high ones see them further.
 	var at := _camera.global_position
 	var height: float = at.y - _camera.surface_height(at.x, at.z)
@@ -100,6 +128,27 @@ func _process(delta: float) -> void:
 	var reach := clampf(height * 2.5, base * 0.65, base * 2.0)
 	if absf(reach - _sun.directional_shadow_max_distance) > reach * 0.1:
 		_sun.directional_shadow_max_distance = reach
+
+
+## Draws the shafts only while the sun can be on or near the screen.
+func _aim_rays() -> void:
+	var facing := (-_camera.global_basis.z).dot(_to_sun)
+	var shafts := _ray_strength if facing > 0.35 else 0.0
+	var at := _camera.global_position
+	# Crowns reach about 60 m; above them no beam is seen from inside.
+	var beams := _beam_strength if at.y - _camera.surface_height(at.x, at.z) < 50.0 else 0.0
+	_rays.visible = Quality.god_rays and maxf(shafts, beams) > 0.01
+	if not _rays.visible:
+		return
+	var screen := _camera.unproject_position(_camera.global_position + _to_sun * 1000.0)
+	_rays.global_position = _camera.global_position
+	_ray_material.set_shader_parameter("sun_uv", screen / _camera.get_viewport().get_visible_rect().size)
+	_ray_material.set_shader_parameter("strength", shafts * smoothstep(0.35, 0.65, facing))
+	_ray_material.set_shader_parameter("beams", beams)
+	_ray_material.set_shader_parameter("to_sun", _to_sun)
+	if Ground.shared != null:
+		for key: String in ["cover_mask", "cover_mask_area"]:
+			_ray_material.set_shader_parameter(key, Ground.shared.get_shader_parameter(key))
 
 
 ## Moves the wind and the clouds on. Everything outdoors reads them through weather.gdshaderinc.
@@ -114,6 +163,33 @@ func _blow(delta: float) -> void:
 
 func _exit_tree() -> void:
 	RenderingServer.global_shader_parameter_set("cloud_noise", RID())
+	RenderingServer.global_shader_parameter_set("canopy_gaps", RID())
+
+
+## Round spots, as the sun draws its own disc through any small hole, gathered where `clusters` is high.
+func _draw_gaps(clusters: Image) -> Image:
+	var random := RandomNumberGenerator.new()
+	random.seed = 7
+	var data := PackedByteArray()
+	data.resize(GAP_PIXELS * GAP_PIXELS)
+	var step := clusters.get_width() / GAP_PIXELS
+	for i in GAPS:
+		var at := Vector2(random.randf(), random.randf()) * GAP_PIXELS
+		if clusters.get_pixel(int(at.x) * step, int(at.y) * step).r < random.randf_range(0.42, 0.68):
+			continue
+		var radius := (0.17 + 0.33 * random.randf() + 0.7 * pow(random.randf(), 8.0)) * GAP_PIXELS / GAP_TILE
+		var reach := ceili(radius * 2.0)
+		for y in range(-reach, reach + 1):
+			for x in range(-reach, reach + 1):
+				var px := int(at.x) + x
+				var py := int(at.y) + y
+				var value := int(255.0 * (1.0 - 0.5 * Vector2(px - at.x, py - at.y).length() / radius))
+				var index := posmod(py, GAP_PIXELS) * GAP_PIXELS + posmod(px, GAP_PIXELS)
+				if value > data[index]:
+					data[index] = value
+	var image := Image.create_from_data(GAP_PIXELS, GAP_PIXELS, false, Image.FORMAT_L8, data)
+	image.generate_mipmaps()
+	return image
 
 
 func _apply_quality() -> void:
@@ -144,10 +220,18 @@ func set_time_of_day(hours: float) -> void:
 	var is_night := to_sun.y < -0.05
 	var toward := -to_sun if is_night else to_sun
 	toward.y = maxf(toward.y, 0.03)
+	_to_sun = to_sun
+	_ray_strength = (1.0 - grey) * smoothstep(-0.02, 0.08, to_sun.y) * (0.2 + 0.5 * low)
 	_sun.look_at_from_position(Vector3.ZERO, -toward)
 	var sunlight := Color(1.0, 0.95, 0.87).lerp(Color(1.0, 0.55, 0.28), low)
+	_ray_material.set_shader_parameter("colour", sunlight)
 	_sun.light_color = Color(0.55, 0.68, 1.0) if is_night else sunlight.lerp(Color(0.86, 0.9, 0.95), grey)
 	_sun.light_energy = (0.7 if is_night else 2.2 * smoothstep(-0.05, 0.25, to_sun.y)) * SUNLIGHT[weather]
+	var scattered := _sun.light_color.srgb_to_linear() * _sun.light_energy
+	RenderingServer.global_shader_parameter_set("canopy_sun", Vector4(
+		scattered.r + 0.5 * grey * day, scattered.g + 0.5 * grey * day, scattered.b + 0.5 * grey * day, 0.0))
+	# Beams between the trees, drawn with the shafts.
+	_beam_strength = (1.0 - grey) * smoothstep(0.03, 0.2, to_sun.y)
 	_sun.shadow_opacity = SHADOW_OPACITY[weather]
 
 	var horizon := Color(0.60, 0.71, 0.82).lerp(Color(0.88, 0.58, 0.40), low * 0.75)
