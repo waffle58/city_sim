@@ -7,7 +7,7 @@ Delegator, whenever an agent reports: check its result, update this table, start
 (within the team limits in AGENT_GUIDE.md), and leave no row without an owner or a trigger.
 On a new session, read this after HANDOVER.md.
 
-Updated 2027-01-01, first beta (`0.05-26-Overhaul-Beta`, commit 4e787c9).
+Updated 2027-01-01 at session close; shipped build is the first beta (`0.05-26-Overhaul-Beta`). `backups/` is now `BACKUP/backups/`.
 
 **Scope (user, 2027-01-01):** the whole roadmap is not needed yet. Buildings, vehicles, economy and the like stay
 "later"; the focus is the overhaul.
@@ -55,7 +55,7 @@ Plan in [roadmap.md](../roadmap.md) and [planning/next_update_plan.md](planning/
 | Release export: `target/export/CitySim.exe`, ship whole folder (about 790 MB); templates in target/export_templates | done | 4e787c9 |
 | Beta checks (user to confirm in a normal window): exe and dev run showed 33 fps about 4 s after a new city, off-screen, unexplained; editor's embedded Game view not tried; 300 m brush frame time not measured; planted trees not drawn past about 2.6 km; load-error screen, refusal messages, PgUp fix and .tmp recovery untested | queued | user, then game-builder or world-builder |
 | Views on High, RX 580, 1080p: no holes or seams seen; 73-205 fps, forest floor slowest; fly-through 120 fps average, p99 24.3 ms, worst 31.5 ms | done | beta; full 12-view set not rerun since |
-| Beta known gaps: no sound; no city rename or save as; no minimap or recentre; no key rebinding; saving runs on the main thread; one-Godot-at-a-time lock in tools/dev.sh not done | later | user to prioritise |
+| Beta known gaps: no sound; no city rename or save as; no minimap or recentre; no key rebinding; saving runs on the main thread | later | user to prioritise |
 | Code review, one pass | queued | reviewer, wave A of 0.06 |
 | BUGS.md and PLANNED_FEATURES.md stale items (live ones are in docs/BACKLOG.md) | queued | researcher |
 | Usage and token audit (EFFICIENCY.md) | queued | haiku: after agent reports, past 20 minutes, or on a 6th agent |

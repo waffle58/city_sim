@@ -1,4 +1,4 @@
-# Handover (beta, 2027-01-01)
+# Handover (session closed 2027-01-01, after the first beta)
 
 ## Start here
 1. Start a session with `/model sonnet` and `/effort medium`: the main session is the **delegator**.
@@ -42,9 +42,9 @@ Less Sonnet overall: Opus for heavy work, Haiku for chores. Current models only.
 
 ## Git
 * Work branch `overhaul` (local only; its history has files over GitHub's 100 MB limit, so do not push it).
-* `overhaul-clean` is pushed to remote `sim_test` (github.com/waffle58/city_sim, **public**). It omits `resourcetemp/`
-  and `mapssources/presets/cape_flattery.csmap` (236 MB, keep the local copy). To update it: temporary index, add all,
-  `git rm --cached` those two, `commit-tree` on top of `overhaul-clean`, push with
+* `overhaul-clean` is pushed to remote `sim_test` (github.com/waffle58/city_sim, **public**). It omits `BACKUP/`
+  (ignored) and `mapssources/presets/cape_flattery.csmap` (236 MB, keep the local copy). To update it: temporary index, add all,
+  `git rm --cached --ignore-unmatch` the map file, `commit-tree` on top of `overhaul-clean`, push with
   `-c http.version=HTTP/1.1 -c http.postBuffer=1048576000`. Agents never commit; the delegator does.
 * `main` is untouched.
 
@@ -56,13 +56,15 @@ Less Sonnet overall: Opus for heavy work, Haiku for chores. Current models only.
   The exe saves to `saves/` beside itself.
 * The `road_surface.gdshader` import error is stale editor cache, harmless.
 
-## Current state (beta, 2027-01-01, last code commit 4e787c9)
-* First beta of the overhaul: version `0.05-26-Overhaul-Beta` (save version 26). Entry in [UPDATES.md](../UPDATES.md).
-* Done in the beta: tree tool (single, brush, weighted species, right-click removes natural or planted trees, undo);
-  rivers, creeks and canals tool; junction markings; right-hand traffic fix; title, new, load and settings screens;
-  UI fits smaller windows; nine audit fixes (exit confirmation, undo/redo in Select, PgUp tilt, interrupted-save
-  recovery, load errors, larger captions, refusal reasons, bulldoze junctions/lakes/rivers, ground cover felled with trees).
-* Working tree is clean. No agents are recorded as running.
+## Current state (2027-01-01, session closed)
+* Shipped: first beta `0.05-26-Overhaul-Beta` (save version 26), entry in [UPDATES.md](../UPDATES.md). No game code has
+  changed since that build apart from a version comment. The user has played it: [FEEDBACK_beta.md](FEEDBACK_beta.md).
+* Next update planned, nothing of it built yet. No agents running, working tree clean.
+* Disk cleanup (the drive was 95-97 % full): build and test output, captures and old saves deleted; test worlds now
+  delete themselves. `resourcetemp/` and `backups/` are in `BACKUP/`, which the user copies elsewhere and flushes.
+  Older paths in documents that name them now live under `BACKUP/`.
+* `Play.cmd` opens the last export (rebuild it with `tools/dev.sh export`).
+* The editor may show old errors in `clipmap.rs`; the code compiles. Restart rust-analyzer.
 
 ## Terrain: done (agent's tests)
 Clipmap, culled grid, 12 ground materials with stochastic tiling, sun/sky/haze by hour. No cracks; 2.5-3.0 ms.
@@ -77,7 +79,7 @@ Open: far canopy (foliage), sun shafts, cloud shadows on ground, TAA motion vect
 * Known gaps: no sound; lakes and rivers cannot be edited after placing; no city rename or save as; no minimap or
   recentre; no key rebinding; saving runs on the main thread; tunnels, water underground or pooling, ponds, dams,
   shores and wetlands not done; roads drawn later ignore water.
-* Proposed one-Godot-at-a-time lock in `tools/dev.sh` not done.
+* `tools/dev.sh` already holds a one-run-at-a-time lock; a game started by `Play.cmd` is outside it.
 
 ## Keeping the main session cheap
 * Compact often; chat length is a large part of usage.
@@ -95,11 +97,12 @@ Open: far canopy (foliage), sun shafts, cloud shadows on ground, TAA motion vect
 | Autosave, exit, tests, export | [handover/persistence-tests.md](handover/persistence-tests.md) |
 
 ## Test results
-`tools/dev.sh test` passes in full (cargo tests, bridge build, every scene in `godot/dev/tests`). Log in `target/test.log`.
+At the beta, `tools/dev.sh test` passed in full (cargo tests, bridge build, every scene in `godot/dev/tests`). At session
+close only the bridge build and cargo tests were rerun: the user had the game open. Log in `target/test.log`.
 Pictures of the views and the performance figures are in [COVERAGE.md](COVERAGE.md) and the role notes.
 
 ## Next session
-The next update is **First City (0.06 to 0.09)**, 40 projects. Read, in order:
+The next update is **First City (0.06 to 0.09)**, 43 projects. Read, in order:
 1. [roadmap.md](../roadmap.md), section "Now": milestones, waves and open decisions.
 2. [planning/next_update_plan.md](planning/next_update_plan.md): each project with files, agent, how to verify.
 3. [FEEDBACK_beta.md](FEEDBACK_beta.md): the user's playtest notes. These come first.
