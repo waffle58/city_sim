@@ -2,6 +2,20 @@ extends RefCounted
 ## Small constructors shared by every panel, so spacing and styles stay consistent.
 
 
+const Glass := preload("res://ui/glass.gdshader")
+
+
+## Frosts a panel: blurred screen, dark tint and a soft lit edge. Use on the
+## outermost panel only; glass is never stacked.
+static func glass(panel: Control, radius := 14.0) -> void:
+	var material := ShaderMaterial.new()
+	material.shader = Glass
+	material.set_shader_parameter("radius", radius)
+	material.set_shader_parameter("size", panel.size)
+	panel.material = material
+	panel.resized.connect(func() -> void: material.set_shader_parameter("size", panel.size))
+
+
 static func label(text: String, variation := "") -> Label:
 	var out := Label.new()
 	out.text = text
@@ -19,7 +33,7 @@ static func button(text: String, action: Callable, variation := "") -> Button:
 	var out := Button.new()
 	out.text = text
 	out.theme_type_variation = variation
-	out.custom_minimum_size.y = 38
+	out.custom_minimum_size.y = 30
 	out.pressed.connect(action)
 	return out
 
@@ -28,7 +42,7 @@ static func icon(name: String) -> Texture2D:
 	return load("res://ui/icons/%s.svg" % name)
 
 
-static func icon_button(icon_name: String, tooltip: String, size := 44.0) -> Button:
+static func icon_button(icon_name: String, tooltip: String, size := 40.0) -> Button:
 	var out := Button.new()
 	out.icon = icon(icon_name)
 	out.tooltip_text = tooltip
@@ -45,8 +59,8 @@ static func icon_button(icon_name: String, tooltip: String, size := 44.0) -> But
 static func caption_button(out: Button, text: String) -> void:
 	out.text = text
 	out.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	out.custom_minimum_size = Vector2(72, 62)
-	out.add_theme_font_size_override("font_size", 12)
+	out.custom_minimum_size = Vector2(52, 44)
+	out.add_theme_font_size_override("font_size", 10)
 
 
 static func icon_image(icon_name: String, size := 20.0) -> TextureRect:

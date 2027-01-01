@@ -3,6 +3,7 @@ extends "res://tools/tool.gd"
 ## the finished road's end is the next road's start until the player cancels.
 
 const Overlay := preload("res://tools/overlay.gd")
+const RoadGuides := preload("res://tools/road_guides.gd")
 
 enum Mode { STRAIGHT, CURVE, CUBIC, FREEFORM }
 enum { KIND_STRAIGHT = 0, KIND_CUBIC = 1, KIND_QUADRATIC = 2 }
@@ -53,6 +54,9 @@ var _profiles := {}
 var _cursor := Vector2.ZERO
 var _snap := {}
 var _plan := {}
+var _aids: RoadGuides
+## Guide lines to draw for the cursor, snapped to or only nearby.
+var _near_rays: Array = []
 
 var _ghost: MeshInstance3D
 var _centre: MeshInstance3D
@@ -67,6 +71,7 @@ func _ready() -> void:
 	_guides = Overlay.instance(self, GUIDE, 2)
 	_markers = Overlay.instance(self, Color(1.0, 0.85, 0.3, 0.9), 3)
 	_dot = Overlay.instance(self, Color.WHITE, 4)
+	_aids = RoadGuides.new(bridge)
 	reload_profiles()
 
 
@@ -314,23 +319,58 @@ func _gather_references() -> void:
 		_reference_directions = [Vector2.RIGHT]
 
 
+## Alignment aids follow the angle switch; holding Shift places freely.
+func _aligning() -> bool:
+	return snap_to_angles and not Input.is_key_pressed(KEY_SHIFT)
+
+
 func _resolve(raw: Vector2) -> Dictionary:
 	var reach := clampf(manager.metres_per_pixel() * 14.0, 4.0, 40.0)
+	var capture := clampf(reach * 0.6, 3.0, 8.0)
 	var placing_bend := start_node >= 0 and bends.size() < _bends_needed()
+	var aligning := _aligning()
+	_near_rays = []
 	if snap_to_roads and not placing_bend:
 		var node: Dictionary = bridge.pick_road_node(raw.x, raw.y, reach * 1.3)
 		if not node.is_empty() and node["id"] != start_node:
 			return {"pos": Vector2(node["x"], node["y"]), "kind": "node", "node": node["id"]}
 		var road: Dictionary = bridge.closest_road_segment(raw.x, raw.y, reach)
 		if not road.is_empty():
+			# A guide crossing this road beats the nearest point on it.
+			var hit := _aids.road_hit(raw, capture, start_node) if aligning else {}
+			if not hit.is_empty() and (start_node < 0 or hit["pos"].distance_to(start) > MIN_LENGTH):
+				_near_rays = hit["rays"]
+				return hit
 			var on_road := Vector2(road["world_x"], road["world_y"])
 			if start_node < 0 or on_road.distance_to(start) > MIN_LENGTH:
 				return {"pos": on_road, "kind": "road", "segment": road["seg_id"], "along": road["d"]}
 	if snap_to_grid:
 		return {"pos": raw.snapped(Vector2(grid_size, grid_size)), "kind": "grid"}
-	if snap_to_angles and start_node >= 0:
+	var guide := _aids.find(raw, capture, capture * 2.0, start_node) if aligning else {}
+	if not guide.is_empty():
+		_near_rays = guide["rays"]
+	if aligning and placing_bend and bends.is_empty():
+		var held := RoadGuides.align_handle(start, raw, bridge.get_road_tangents_at_node(start_node))
+		if not held.is_empty():
+			return _hold_tangent(held, capture)
+	if not guide.is_empty() and guide["snaps"] and (start_node < 0 or guide["pos"].distance_to(start) > MIN_LENGTH):
+		return {"pos": guide["pos"], "kind": "guide"}
+	if snap_to_angles and start_node >= 0 and not Input.is_key_pressed(KEY_SHIFT):
 		return _snap_direction(raw, reach)
 	return {"pos": raw, "kind": ""}
+
+
+## A handle on the start road's tangent, slid to where a guide crosses it so the
+## curve can leave one road and meet another smoothly.
+func _hold_tangent(held: Dictionary, capture: float) -> Dictionary:
+	var pos: Vector2 = held["pos"]
+	var direction: Vector2 = held["direction"]
+	for ray: Dictionary in _near_rays:
+		var meet: Variant = Geometry2D.line_intersects_line(start, direction, ray["origin"], ray["direction"])
+		if meet != null and pos.distance_to(meet) <= capture * 2.0 and (meet - start).dot(direction) > 1.0:
+			pos = meet
+			break
+	return {"pos": pos, "kind": "tangent", "origin": start, "direction": direction}
 
 
 func _snap_direction(raw: Vector2, reach: float) -> Dictionary:
@@ -378,6 +418,23 @@ func _make_plan(end: Vector2) -> Dictionary:
 		if turn > deg_to_rad(1.0) and turn < deg_to_rad(80.0):
 			kind = KIND_QUADRATIC
 			a = start + heading * chord.length() * 0.5 / cos(turn)
+	# Arrive in line with the road being joined, unless only that is refused.
+	if _aligning() and _snap.get("kind", "") in ["node", "road"] and end.distance_to(start) >= MIN_LENGTH:
+		var directions := _aids.tangents(_snap)
+		var moved: Variant = null
+		if kind == KIND_QUADRATIC:
+			moved = RoadGuides.align_quadratic_end(start, a, end, directions)
+		elif kind == KIND_CUBIC:
+			moved = RoadGuides.align_cubic_end(b, end, directions)
+		if moved != null:
+			var aligned := _plan_with(kind, end, moved if kind == KIND_QUADRATIC else a, moved if kind == KIND_CUBIC else b)
+			if aligned["problem"] == "":
+				aligned["tangent"] = true
+				return aligned
+	return _plan_with(kind, end, a, b)
+
+
+func _plan_with(kind: int, end: Vector2, a: Vector2, b: Vector2) -> Dictionary:
 	var points := _sample(kind, end, a, b)
 	var out := {
 		"kind": kind, "control_a": a, "control_b": b, "points": points,
@@ -480,6 +537,7 @@ func _start_readout() -> String:
 	match _snap["kind"]:
 		"node": return "Join junction"
 		"road": return "Join road"
+		"guide": return "In line with road"
 	return ""
 
 
@@ -488,11 +546,16 @@ func _draw_cursor() -> void:
 	_dot.mesh = Overlay.disc(bridge, _cursor, pixel * 6.0)
 	Overlay.tint(_dot, Color(0.35, 0.95, 0.55, 0.95) if _snap["kind"] in ["node", "road"] else Color(1, 1, 1, 0.9))
 	_guides.mesh = null
-	if _snap["kind"] == "angle":
+	for ray: Dictionary in _near_rays:
+		var length := minf((_cursor - ray["origin"]).dot(ray["direction"]) + 30.0, RoadGuides.REACH)
+		_guides.mesh = Overlay.merge(_guides.mesh, Overlay.dashes(bridge, ray["origin"],
+			ray["origin"] + ray["direction"] * length, pixel * 1.6, 6.0))
+	if _snap["kind"] in ["angle", "tangent"]:
 		var origin: Vector2 = _snap["origin"]
 		var direction: Vector2 = _snap["direction"]
 		var reach := maxf(origin.distance_to(_cursor) * 1.5, 60.0)
-		_guides.mesh = Overlay.dashes(bridge, origin, origin + direction * minf(reach, GUIDE_REACH), pixel * 1.6, 6.0)
+		_guides.mesh = Overlay.merge(_guides.mesh, Overlay.dashes(bridge, origin,
+			origin + direction * minf(reach, GUIDE_REACH), pixel * 1.6, 6.0))
 	for index in bends.size():
 		var from := start if index == 0 else bends[index - 1]
 		_guides.mesh = Overlay.merge(_guides.mesh, Overlay.dashes(bridge, from, bends[index], pixel * 1.6, 4.0))
@@ -516,6 +579,10 @@ func _draw_plan() -> void:
 	if _snap["kind"] == "angle" and bends.is_empty():
 		var turn := rad_to_deg(absf(_reference_directions[0].angle_to(_snap["direction"])))
 		text += "   %d°" % roundi(turn)
+	if _snap["kind"] == "tangent" or _plan.has("tangent"):
+		text += "   tangent"
+	elif _snap["kind"] == "guide":
+		text += "   in line"
 	if _plan["raised"]:
 		text += "   %+.0f m" % (_plan["heights"].y - _ground(points[-1]))
 	if not crossings.is_empty():

@@ -9,14 +9,16 @@ var stats := {}
 var overlays := {}
 
 
-## info: icon, title, order, and optionally tooltip and options_panel, a
+## info: icon, title, order, and optionally tooltip, group (a rail divider
+## separates groups) and options_panel, a
 ## Callable(city, ui_root) returning the panel shown while the tool is active.
 func add_tool(id: String, info: Dictionary) -> void:
 	tools[id] = info
 	changed.emit()
 
 
-## info: icon, title, order, value: Callable(city) -> String.
+## info: icon, title, order, value: Callable(city) -> String, and optionally
+## trend: Callable(city) -> float, or widget: Callable(city) -> Control.
 func add_stat(id: String, info: Dictionary) -> void:
 	stats[id] = info
 	changed.emit()

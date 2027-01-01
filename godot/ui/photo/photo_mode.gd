@@ -35,7 +35,7 @@ var _before := {}
 
 
 static func register() -> void:
-	UiRegistry.add_tool("photo", {"icon": "camera", "title": "Photo", "tooltip": "Photo camera", "order": 95,
+	UiRegistry.add_tool("photo", {"group": "camera", "icon": "camera", "title": "Photo", "tooltip": "Photo camera", "order": 95,
 		"action": func(city: Node) -> void:
 			var mode: CanvasLayer = load("res://ui/photo/photo_mode.gd").new()
 			mode.name = "PhotoMode"

@@ -98,6 +98,46 @@ func _roads() -> void:
 	check(bridge.get_road_segment_count() == before.y, "too short is refused")
 	await key(KEY_ESCAPE)
 	check(counts() == before, "nothing is left behind: %s %s" % [before, counts()])
+	await _road_aids(road)
+
+
+## Guides run on from dead ends; curve handles hold the joined road's tangent.
+func _road_aids(road: Node3D) -> void:
+	road.set_mode(road.Mode.STRAIGHT)
+	var end: Dictionary = road._aids._dead_ends()[0]
+	var origin: Vector2 = end["origin"]
+	var direction: Vector2 = end["direction"]
+	var on_line := origin + direction * 40.0
+	var near := on_line + direction.orthogonal() * 2.0
+	await move_mouse(at(near.x, near.y))
+	check(road._snap["kind"] == "guide" and road._cursor.distance_to(on_line) < 0.5,
+		"cursor snaps to the guide: %s %s" % [road._snap["kind"], road._cursor])
+	await shot("tool_road_guide")
+	road.set_option("snap_to_angles", false)
+	await move_mouse(at(near.x, near.y))
+	check(road._snap["kind"] == "", "guides can be switched off: %s" % road._snap["kind"])
+	road.set_option("snap_to_angles", true)
+
+	road.set_mode(road.Mode.CURVE)
+	await click(at(origin.x, origin.y))
+	var handle := origin + direction.rotated(deg_to_rad(6.0)) * 40.0
+	await move_mouse(at(handle.x, handle.y))
+	check(road._snap["kind"] == "tangent" and absf(direction.angle_to(road._cursor - origin)) < 0.01,
+		"curve handle holds the tangent: %s" % road._snap["kind"])
+	await shot("tool_road_tangent")
+	handle = origin + direction.rotated(deg_to_rad(35.0)) * 40.0
+	await move_mouse(at(handle.x, handle.y))
+	check(road._snap["kind"] != "tangent", "a handle well off the tangent stays free")
+	await key(KEY_ESCAPE)
+	# A curve ending on that road end, its handle a little off line.
+	await click(at(origin.x - 90.0, origin.y + 40.0))
+	await click(at(origin.x - 60.0, origin.y + 6.0))
+	await move_mouse(at(origin.x, origin.y))
+	check(road._plan.has("tangent") and absf(road._plan["end_direction"].angle_to(-direction)) < 0.1,
+		"curve arrives in line: %s %s" % [road._plan.get("end_direction"), road._plan["problem"]])
+	await shot("tool_road_arrive")
+	await key(KEY_ESCAPE)
+	road.set_mode(road.Mode.STRAIGHT)
 
 
 func _road_types() -> void:
@@ -152,12 +192,17 @@ func _bulldoze() -> void:
 	check(bridge.get_road_segment_count() == before - 1, "bulldozer removes one road")
 	await key(KEY_Z, true)
 	check(bridge.get_road_segment_count() == before, "undo brings it back")
+	var overlay: Control = main.ui.dev_overlay
+	overlay._show_paths(true)
+	var paths: MeshInstance3D = overlay._paths
 	await key(KEY_V)
 	await click(at(0, 0))
 	await key(KEY_DELETE)
 	check(bridge.get_road_segment_count() == before - 1, "delete key removes the selected road")
 	await key(KEY_Z, true)
 	check(bridge.get_road_segment_count() == before, "undo brings the selection back")
+	check(overlay._paths != paths, "debug paths follow road edits")
+	overlay._show_paths(false)
 	await click(at(0, 0))
 	var revision: int = bridge.get_roads_revision()
 	tools.active.set_profile(1)

@@ -22,6 +22,7 @@ var show_contours := false
 var show_slope := false
 
 var _stroke := 0
+var _slices: Array[Array] = []
 var _stroking := false
 var _stroke_height := 0.0
 var _elapsed := 0.0
@@ -59,8 +60,8 @@ func _show_aids() -> void:
 
 func hint() -> String:
 	if mode == Mode.LEVEL:
-		return "Drag to level the ground  |  Ctrl-click to pick a height  |  [ and ] change the size"
-	return "Drag to %s the ground  |  [ and ] change the size" % MODE_NAMES[mode].to_lower()
+		return "Drag to level the ground  |  Ctrl-click to pick a height"
+	return "Drag to %s the ground" % MODE_NAMES[mode].to_lower()
 
 
 func key(event: InputEventKey) -> bool:
@@ -104,6 +105,7 @@ func press(point: Vector3, event: InputEventMouseButton) -> void:
 		manager.notice.emit("The ground cannot be changed right now")
 		return
 	_stroking = true
+	_slices.clear()
 	_stroke_height = point.y
 	_last = Vector2(point.x, point.z)
 	_elapsed = SLICE_SECONDS
@@ -114,7 +116,20 @@ func release() -> void:
 		return
 	_stroking = false
 	bridge.finish_terrain_stroke(_stroke)
-	manager.push_undo(MODE_NAMES[mode].to_lower() + " ground", bridge.undo_terrain_stroke.bind(_stroke))
+	# Redo paints the recorded slices again, under a new stroke.
+	var made := {"stroke": _stroke}
+	var slices := _slices.duplicate()
+	manager.push_undo(MODE_NAMES[mode].to_lower() + " ground",
+		func() -> bool: return bridge.undo_terrain_stroke(made["stroke"]),
+		func() -> bool:
+			_stroke += 1
+			if not bridge.begin_terrain_stroke(_stroke):
+				return false
+			for slice: Array in slices:
+				bridge.apply_terrain_brush_sweep.callv([_stroke] + slice)
+			bridge.finish_terrain_stroke(_stroke)
+			made["stroke"] = _stroke
+			return true)
 
 
 func _process(delta: float) -> void:
@@ -126,8 +141,10 @@ func _process(delta: float) -> void:
 	var slice := minf(_elapsed, 0.2)
 	_elapsed = 0.0
 	var at := Vector2(_point.x, _point.z)
-	bridge.apply_terrain_brush_sweep(_stroke, _last.x, _last.y, at.x, at.y, radius,
-		_slice_strength(slice), mode, level_height if mode == Mode.LEVEL else _stroke_height)
+	var args := [_last.x, _last.y, at.x, at.y, radius,
+		_slice_strength(slice), mode, level_height if mode == Mode.LEVEL else _stroke_height]
+	_slices.append(args)
+	bridge.apply_terrain_brush_sweep.callv([_stroke] + args)
 	_last = at
 
 

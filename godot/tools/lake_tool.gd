@@ -58,7 +58,8 @@ func press(point: Vector3, _event: InputEventMouseButton) -> void:
 	if lake >= 0:
 		var level: float = bridge.get_lake_surface(at.x, at.y)
 		if bridge.remove_lake(lake):
-			manager.push_undo("remove lake", func() -> bool: return bridge.create_lake(at.x, at.y, level) >= 0)
+			manager.push_undo("remove lake", func() -> bool: return bridge.create_lake(at.x, at.y, level) >= 0,
+				func() -> bool: return bridge.remove_lake(bridge.get_lake_at(at.x, at.y)))
 	else:
 		if _plan.is_empty() or at != _at:
 			_at = at
@@ -67,7 +68,8 @@ func press(point: Vector3, _event: InputEventMouseButton) -> void:
 			var level: float = _plan["surface_y"]
 			if bridge.create_lake(at.x, at.y, level) >= 0:
 				# Ids change when a lake is made again, so undo finds it by place.
-				manager.push_undo("lake", func() -> bool: return bridge.remove_lake(bridge.get_lake_at(at.x, at.y)))
+				manager.push_undo("lake", func() -> bool: return bridge.remove_lake(bridge.get_lake_at(at.x, at.y)),
+					func() -> bool: return bridge.create_lake(at.x, at.y, level) >= 0)
 	_forget()
 	manager.refresh()
 

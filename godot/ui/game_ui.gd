@@ -1,6 +1,6 @@
 extends CanvasLayer
-## In-game interface: status bar on top, tools at the bottom with the active
-## tool's options above them, an inspector on the right and the pause menu.
+## In-game interface: a slim tool rail on the left, the clock on top, the city's
+## figures top right, tool options at the bottom, an inspector on the right.
 
 const Kit := preload("res://ui/ui_kit.gd")
 const Inspector := preload("res://ui/inspector.gd")
@@ -8,6 +8,8 @@ const PauseMenu := preload("res://ui/pause_menu.gd")
 const DevOverlay := preload("res://ui/dev_overlay.gd")
 const Modules := preload("res://app/modules.gd")
 const OverlayMenu := preload("res://ui/overlay_menu.gd")
+## Width kept free for the tool rail.
+const RAIL_SPACE := 76.0
 
 var main: Node3D
 var tools: Node3D
@@ -19,12 +21,16 @@ var _stack: VBoxContainer
 ## Side panels kept between the top bar and the tool options.
 var _panels: Array[Control] = []
 var _tool_buttons := {}
+var _separators: Array[HSeparator] = []
 var _speed_buttons: Array[Button] = []
 var _undo_button: Button
+var _redo_button: Button
+var _bubble: PanelContainer
+var _rail: PanelContainer
 var _options: Dictionary = {}
 var _inspector: Control
 var _clock: Label
-var _toolbar: HBoxContainer
+var _toolbar: VBoxContainer
 var _stats: HBoxContainer
 var _stat_labels := {}
 var _overlays: Control
@@ -47,11 +53,11 @@ func setup(city: Node3D) -> void:
 	_build_top_bar()
 	_build_stats()
 	_build_bottom()
+	_build_rail()
+	_build_bubble()
 	_build_inspector()
 	_build_readout()
 	_build_notice()
-	_overlays = OverlayMenu.new()
-	_root.add_child(_overlays)
 	_overlays.setup(main)
 	_overlays.opened.connect(func() -> void:
 		for panel in _panels:
@@ -85,11 +91,9 @@ func _build_top_bar() -> void:
 	bar.offset_top = 10
 	_root.add_child(bar)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 10)
 	bar.add_child(row)
-	var menu := Kit.icon_button("menu", "Menu  (Esc)", 34)
-	menu.pressed.connect(func() -> void: pause_menu.open())
-	row.add_child(menu)
+	Kit.glass(bar)
 	var city := Kit.label(main.city_name(), "Value")
 	city.clip_text = true
 	city.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -108,7 +112,7 @@ func _build_top_bar() -> void:
 	speeds.add_theme_constant_override("separation", 2)
 	for step in 4:
 		var names := ["Pause  (Space)", "Normal speed  (1)", "Fast  (2)", "Fastest  (3)"]
-		var button := Kit.icon_button("pause" if step == 0 else "speed%d" % step, names[step], 34)
+		var button := Kit.icon_button("pause" if step == 0 else "speed%d" % step, names[step], 28)
 		button.toggle_mode = true
 		button.pressed.connect(func() -> void:
 			main.set_speed_step(step)
@@ -128,17 +132,20 @@ func _build_stats() -> void:
 	bar.offset_right = -10
 	_root.add_child(bar)
 	_stats = HBoxContainer.new()
-	_stats.add_theme_constant_override("separation", 14)
+	_stats.add_theme_constant_override("separation", 12)
 	bar.add_child(_stats)
+	Kit.glass(bar)
 
 
 func _build_bottom() -> void:
 	var stack := VBoxContainer.new()
 	_stack = stack
-	stack.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	stack.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	# Centred in the space right of the rail.
+	stack.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	stack.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	stack.offset_bottom = -12
+	stack.offset_left = RAIL_SPACE
+	stack.offset_right = -8
+	stack.offset_bottom = -10
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_theme_constant_override("separation", 8)
 	_root.add_child(stack)
@@ -151,21 +158,54 @@ func _build_bottom() -> void:
 	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_panel.add_child(_hint)
 	stack.add_child(hint_panel)
-	var bar := PanelContainer.new()
-	bar.theme_type_variation = "BarPanel"
-	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	stack.add_child(bar)
+	Kit.glass(hint_panel)
+
+
+## The tool rail: registered tools by group, then map views and the menu.
+func _build_rail() -> void:
+	_rail = PanelContainer.new()
+	_rail.theme_type_variation = "RailPanel"
+	_rail.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	_rail.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_rail.offset_left = 8
+	_root.add_child(_rail)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 2)
+	_rail.add_child(column)
+	_toolbar = VBoxContainer.new()
+	_toolbar.add_theme_constant_override("separation", 2)
+	column.add_child(_toolbar)
+	column.add_child(HSeparator.new())
+	_overlays = OverlayMenu.new()
+	column.add_child(_overlays.make_toggle())
+	_root.add_child(_overlays)
+	var menu := Kit.icon_button("menu", "Menu  (Esc)")
+	Kit.caption_button(menu, "Menu")
+	menu.pressed.connect(func() -> void: pause_menu.open())
+	column.add_child(menu)
+	Kit.glass(_rail)
+
+
+## Undo and redo float at the top while a tool is open. Without one, only the
+## shortcuts undo.
+func _build_bubble() -> void:
+	_bubble = PanelContainer.new()
+	_bubble.theme_type_variation = "BubblePanel"
+	_bubble.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_bubble.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_bubble.offset_top = 54
+	_bubble.visible = false
+	_root.add_child(_bubble)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	bar.add_child(row)
-	_toolbar = HBoxContainer.new()
-	_toolbar.add_theme_constant_override("separation", 6)
-	row.add_child(_toolbar)
-	row.add_child(VSeparator.new())
-	_undo_button = Kit.icon_button("undo", "Undo  (Ctrl+Z)", 52)
-	Kit.caption_button(_undo_button, "Undo")
+	row.add_theme_constant_override("separation", 2)
+	_bubble.add_child(row)
+	_undo_button = Kit.icon_button("undo", "Undo  (Ctrl+Z)", 28)
 	_undo_button.pressed.connect(tools.undo)
 	row.add_child(_undo_button)
+	_redo_button = Kit.icon_button("redo", "Redo  (Ctrl+Y)", 28)
+	_redo_button.pressed.connect(tools.redo)
+	row.add_child(_redo_button)
+	Kit.glass(_bubble)
 
 
 ## Toolbar, option panels and statistics, from whatever modules registered.
@@ -177,9 +217,16 @@ func _build_registered() -> void:
 	_stat_labels.clear()
 	_options.clear()
 	_panels.clear()
+	_separators.clear()
+	var group := ""
 	for id: String in UiRegistry.sorted(UiRegistry.tools):
 		var info: Dictionary = UiRegistry.tools[id]
-		var button := Kit.icon_button(info["icon"], info.get("tooltip", info["title"]), 52)
+		var wanted: String = info.get("group", "build")
+		if group != "" and wanted != group:
+			_separators.append(HSeparator.new())
+			_toolbar.add_child(_separators.back())
+		group = wanted
+		var button := Kit.icon_button(info["icon"], info.get("tooltip", info["title"]))
 		Kit.caption_button(button, info["title"].get_slice(" ", 0))
 		# An entry with an action runs it instead of selecting a tool.
 		if info.has("action"):
@@ -195,21 +242,27 @@ func _build_registered() -> void:
 			var panel: Control = info["options_panel"].call(main, self)
 			panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			_stack.add_child(panel)
-			# Between the hint and the toolbar.
-			_stack.move_child(panel, _stack.get_child_count() - 2)
+			# Below the hint.
+			_stack.move_child(panel, _stack.get_child_count() - 1)
+			if panel is PanelContainer:
+				Kit.glass(panel)
 			_options[id] = panel
 	for id: String in UiRegistry.sorted(UiRegistry.stats):
 		var info: Dictionary = UiRegistry.stats[id]
 		var box := HBoxContainer.new()
-		box.add_theme_constant_override("separation", 6)
+		box.add_theme_constant_override("separation", 5)
 		box.tooltip_text = info["title"]
-		box.add_child(Kit.icon_image(info["icon"]))
-		var label := Kit.label("")
-		label.custom_minimum_size.x = 48
-		box.add_child(label)
+		box.add_child(Kit.icon_image(info["icon"], 16.0))
+		# A statistic is a number with its change, or a widget of its own.
+		if info.has("widget"):
+			box.add_child(info["widget"].call(main))
+		else:
+			var label := Kit.label("")
+			label.custom_minimum_size.x = 28
+			box.add_child(label)
+			_stat_labels[id] = label
 		_stats.add_child(box)
-		_stat_labels[id] = label
-	_stats.get_parent().visible = not _stat_labels.is_empty()
+	_stats.get_parent().visible = _stats.get_child_count() > 0
 	_overlays.rebuild()
 	_stats_timer = 0.0
 	_on_tool_changed(tools.active_name)
@@ -219,6 +272,8 @@ func _build_registered() -> void:
 func add_panel(panel: Control) -> void:
 	_root.add_child(panel)
 	_panels.append(panel)
+	if panel is PanelContainer:
+		Kit.glass(panel)
 
 
 func _build_inspector() -> void:
@@ -229,6 +284,9 @@ func _build_inspector() -> void:
 	_inspector.offset_right = -14
 	_root.add_child(_inspector)
 	_inspector.setup(tools.tools["select"])
+	var framed: Control = _inspector
+	if framed is PanelContainer:
+		Kit.glass(framed)
 
 
 func _build_readout() -> void:
@@ -237,6 +295,7 @@ func _build_readout() -> void:
 	_readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_readout.visible = false
 	_root.add_child(_readout)
+	Kit.glass(_readout)
 	_readout_label = Kit.label("")
 	_readout.add_child(_readout_label)
 
@@ -247,9 +306,10 @@ func _build_notice() -> void:
 	_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_notice.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_notice.offset_top = 72
+	_notice.offset_top = 98
 	_notice.visible = false
 	_root.add_child(_notice)
+	Kit.glass(_notice)
 	_notice_label = Kit.label("")
 	_notice.add_child(_notice_label)
 
@@ -272,11 +332,15 @@ func _on_tool_changed(tool_name: String) -> void:
 		_tool_buttons[key].set_pressed_no_signal(key == tool_name)
 	for key: String in _options:
 		_options[key].visible = key == tool_name
+	_bubble.visible = tool_name != "select"
 
 
 func _on_undo_changed(label: String) -> void:
 	_undo_button.disabled = label == ""
 	_undo_button.tooltip_text = "Undo %s  (Ctrl+Z)" % label if label != "" else "Nothing to undo"
+	var forward: String = tools.redo_label()
+	_redo_button.disabled = forward == ""
+	_redo_button.tooltip_text = "Redo %s  (Ctrl+Y)" % forward if forward != "" else "Nothing to redo"
 
 
 func _on_readout(text: String, warning: bool) -> void:
@@ -290,17 +354,29 @@ func _process(delta: float) -> void:
 	if main == null or not visible:
 		return
 	_refresh_status()
-	# Side panels fill the left edge down to the tool options.
+	# The views list opens beside its button on the rail.
+	var beside := _rail.position.x + _rail.size.x + 8.0
+	var toggle: Control = _overlays._toggle
+	_overlays.reset_size()
+	_overlays.position = Vector2(beside, clampf(toggle.global_position.y + toggle.size.y - _overlays.size.y,
+		8.0, maxf(8.0, _root.size.y - _overlays.size.y - 8.0)))
+	# Side panels fill the left side down to the tool options.
 	for panel in _panels:
 		if panel.visible:
-			panel.position = Vector2(14, 64)
-			panel.size = Vector2(0, _stack.position.y - 72.0)
+			panel.position = Vector2(beside, 48)
+			panel.size = Vector2(0, _stack.position.y - 56.0)
 	# Statistics read cheap values about four times a second.
 	_stats_timer -= delta
 	if _stats_timer <= 0.0:
 		_stats_timer = 0.25
 		for id: String in _stat_labels:
-			_stat_labels[id].text = UiRegistry.stats[id]["value"].call(main)
+			var info: Dictionary = UiRegistry.stats[id]
+			var text: String = info["value"].call(main)
+			if info.has("trend"):
+				var change: float = info["trend"].call(main)
+				if change != 0.0:
+					text += "  %+d" % int(change)
+			_stat_labels[id].text = text
 	if _readout.visible:
 		var limit := _root.size - _readout.size - Vector2(8, 8)
 		# The readout belongs to the ground, not to a button under the pointer.

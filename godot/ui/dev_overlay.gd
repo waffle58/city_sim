@@ -9,6 +9,8 @@ var _main: Node3D
 var _numbers: Label
 var _graph: Control
 var _paths: MeshInstance3D
+## Roads revision the paths were built from.
+var _paths_revision := 0
 var _since_text := 0.0
 var _frame_began := 0
 ## Main-thread time from the start of a frame's scripts to the start of drawing.
@@ -61,6 +63,9 @@ func _on_visibility() -> void:
 
 
 func _process(delta: float) -> void:
+	# The lines stay on screen with the panel closed, so this runs first.
+	if _paths != null and _main.bridge.get_roads_revision() != _paths_revision:
+		_show_paths(true)
 	if not visible or _main == null:
 		return
 	_graph.push(delta * 1000.0)
@@ -93,6 +98,7 @@ func _show_paths(on: bool) -> void:
 		_paths = null
 	if not on:
 		return
+	_paths_revision = _main.bridge.get_roads_revision()
 	var data: Dictionary = _main.bridge.get_debug_paths_buffer()
 	var mesh := ArrayMesh.new()
 	var colors := {"lane_lines": Color(0.3, 0.8, 1.0), "sidewalk_lines": Color(0.5, 1.0, 0.5), "one_way_arrows": Color(1.0, 0.7, 0.3)}

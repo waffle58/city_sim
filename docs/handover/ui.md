@@ -27,3 +27,8 @@ Wanted from graphics (photo mode does not touch their files):
   moonlight and night sky, separate from street lamps, would give true dark nights.
 * It reads `sky._to_sun`: please keep it or give a `night_amount()` method.
 * Optional: cloud cover and wind values settable apart from the three weather presets.
+
+Redesign 2027-01-01 (docs/UI_DESIGN.md "Look"): left tool rail, glass panels, figures box, undo/redo bubble.
+Redo lives in tools/tool_manager.gd: road edits from a snapshot taken at undo; terrain repaints recorded
+slices; lakes pass their own redo. Another road graph change voids road redo. No Rust change needed.
+Replaces the notes above about a bottom toolbar and missing redo. Unmeasured: glass GPU cost.

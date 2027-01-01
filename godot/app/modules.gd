@@ -27,14 +27,47 @@ static func register() -> void:
 		"options_panel": _terrain_options})
 	UiRegistry.add_tool("lake", {"icon": "lake", "title": "Lakes", "tooltip": "Lakes", "order": 30,
 		"options_panel": _lake_options})
-	UiRegistry.add_tool("bulldoze", {"icon": "bulldoze", "title": "Bulldoze", "tooltip": "Bulldoze  (B)", "order": 90})
+	UiRegistry.add_tool("bulldoze", {"icon": "bulldoze", "title": "Bulldoze", "tooltip": "Bulldoze  (B)", "order": 90,
+		"group": "clear"})
 	UiRegistry.add_stat("population", {"icon": "people", "title": "Population", "order": 0,
-		"value": func(city: Node) -> String: return str(city.bridge.get_civ_count())})
+		"value": func(city: Node) -> String: return str(city.bridge.get_civ_count()),
+		"trend": _population_change})
+	# The simulation has no economy or demand yet: dashes, never made-up numbers.
+	UiRegistry.add_stat("money", {"icon": "money", "title": "Money: not simulated yet", "order": 1,
+		"value": func(_city: Node) -> String: return "-"})
+	UiRegistry.add_stat("demand", {"icon": "demand", "title": "Demand (homes, shops, industry): not simulated yet",
+		"order": 2, "widget": _demand_bars, "value": func(_city: Node) -> String: return "-"})
 
 	PhotoMode.register()
 
 	for view: Script in VIEWS:
 		view.register()
+
+
+## People gained or lost since the game day began.
+static var _day := -1
+static var _at_day_start := 0
+
+
+static func _population_change(city: Node) -> float:
+	var count: int = city.bridge.get_civ_count()
+	if city.day != _day or not city.has_meta("counted"):
+		city.set_meta("counted", true)
+		_day = city.day
+		_at_day_start = count
+	return float(count - _at_day_start)
+
+
+## Three empty demand bars, labelled so colour is not the only cue.
+static func _demand_bars(_city: Node) -> Control:
+	var out := HBoxContainer.new()
+	out.add_theme_constant_override("separation", 5)
+	for letter: String in ["R", "C", "I"]:
+		var label := Label.new()
+		label.text = letter + " -"
+		label.theme_type_variation = "Caption"
+		out.add_child(label)
+	return out
 
 
 static func _road_options(city: Node, ui: CanvasLayer) -> Control:

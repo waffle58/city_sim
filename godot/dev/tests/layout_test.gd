@@ -38,7 +38,9 @@ func run() -> void:
 		await frames(4)
 		_check_inside(label + " settings")
 		main.ui.pause_menu.close()
+	await _check_bubble()
 	var shown: int = main.ui._toolbar.get_child_count()
+	var figures: int = main.ui._stats.get_child_count()
 	UiRegistry.add_tool("dummy", {"icon": "plus", "title": "Dummy", "order": 50})
 	UiRegistry.add_stat("dummy_stat", {"icon": "clock", "title": "Dummy", "order": 9,
 		"value": func(_city: Node) -> String: return "7"})
@@ -48,7 +50,7 @@ func run() -> void:
 	UiRegistry.remove("dummy")
 	UiRegistry.remove("dummy_stat")
 	await frames(4)
-	check(main.ui._toolbar.get_child_count() == shown and main.ui._stats.get_child_count() == 1, "and disappear")
+	check(main.ui._toolbar.get_child_count() == shown and main.ui._stats.get_child_count() == figures, "and disappear")
 	set_window(Vector2i(1920, 1080))
 	main.tools.use("select")
 	main.ui.visible = false
@@ -59,6 +61,67 @@ func run() -> void:
 		await seconds(0.3)
 		await shot("roads_" + view)
 	TestWorlds.remove(Session.save_path)
+
+
+## Undo and redo: only while a tool is open, by mouse and by keys.
+func _check_bubble() -> void:
+	var bridge: Node = main.bridge
+	main.tools.use("select")
+	await frames(3)
+	check(not main.ui._bubble.visible, "no bubble with nothing open")
+	main.tools.use("road")
+	await frames(3)
+	check(main.ui._bubble.visible, "bubble shows with a tool open")
+	var before: int = bridge.get_road_segment_count()
+	main.tools.tools["select"].edit_roads("test road", func() -> void:
+		bridge.add_road_segment(bridge.add_road_node(-100, 150), bridge.add_road_node(100, 150), true, 1))
+	await frames(3)
+	var built: int = bridge.get_road_segment_count()
+	for round in 2:
+		await click(center_of(main.ui._undo_button))
+		await frames(3)
+		check(bridge.get_road_segment_count() == before, "undo button removes the road")
+		await click(center_of(main.ui._redo_button))
+		await frames(3)
+		check(bridge.get_road_segment_count() == built, "redo button brings it back")
+	main.tools.use("select")
+	await frames(2)
+	await _history_key(KEY_Z, false)
+	check(bridge.get_road_segment_count() == before, "Ctrl+Z undoes with no tool open")
+	await _history_key(KEY_Z, true)
+	check(bridge.get_road_segment_count() == built, "Ctrl+Shift+Z redoes")
+	await _history_key(KEY_Z, false)
+	await _history_key(KEY_Y, false)
+	check(bridge.get_road_segment_count() == built, "Ctrl+Y redoes")
+	await _history_key(KEY_Z, false)
+	# Terrain redo repaints the recorded stroke.
+	main.tools.use("terrain")
+	var brush: Node3D = main.tools.tools["terrain"]
+	var at := Vector3(150, bridge.get_terrain_height(150, 150), 150)
+	var flat: float = at.y
+	brush.hover(at)
+	brush.press(at, InputEventMouseButton.new())
+	await seconds(0.5)
+	brush.release()
+	var shaped: float = bridge.get_terrain_height(150, 150)
+	check(absf(shaped - flat) > 0.05, "the brush changes the ground")
+	main.tools.undo()
+	check(absf(bridge.get_terrain_height(150, 150) - flat) < 0.05, "terrain undo")
+	main.tools.redo()
+	check(absf(bridge.get_terrain_height(150, 150) - shaped) < 0.05, "terrain redo")
+	main.tools.undo()
+
+
+func _history_key(code: Key, shift: bool) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.ctrl_pressed = true
+		event.shift_pressed = shift
+		event.pressed = down
+		Input.parse_input_event(event)
+	await frames(3)
 
 
 ## The photo camera: by mouse, saves a picture, puts everything back.
@@ -111,7 +174,7 @@ func _check_views() -> void:
 	check(main.world.get_node_or_null("WindArrows") == null, "views clean up")
 
 
-## Statistics sit top right; the overlay list opens from the left edge.
+## Statistics sit top right; the overlay list opens beside the tool rail.
 func _check_overlays(label: String) -> void:
 	var stats: Rect2 = main.ui._stats.get_parent().get_global_rect()
 	check(stats.end.x > get_viewport().get_visible_rect().size.x - 30.0, label + " statistics are top right")

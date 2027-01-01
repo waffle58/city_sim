@@ -33,6 +33,9 @@ var pointer := Vector2(-1, -1)
 var aids: MeshInstance3D
 
 var _undo: Array[Dictionary] = []
+var _redo: Array[Dictionary] = []
+## Road graph revision after the last undo or redo; another edit voids redo.
+var _history_revision := -1
 var _right_press := Vector2.INF
 var _last_pick_key := []
 var _hint := ""
@@ -77,8 +80,11 @@ func cancel_all() -> void:
 			pass
 
 
-func push_undo(label: String, action: Callable) -> void:
-	_undo.append({"label": label, "action": action})
+## `redo` is needed only for edits outside the road graph; road edits are redone
+## from a snapshot taken when they are undone.
+func push_undo(label: String, action: Callable, redo_action := Callable()) -> void:
+	_forget_redo()
+	_undo.append({"label": label, "undo": action, "redo": redo_action})
 	if _undo.size() > UNDO_LIMIT:
 		_undo.pop_front()
 	undo_changed.emit(label)
@@ -90,12 +96,61 @@ func undo() -> void:
 		notice.emit("Nothing to undo")
 		return
 	var entry: Dictionary = _undo.pop_back()
-	if entry["action"].call():
-		notice.emit("Undid: " + entry["label"])
-	else:
-		notice.emit("Could not undo: " + entry["label"])
-	undo_changed.emit(_undo[-1]["label"] if not _undo.is_empty() else "")
+	_step(entry, "undo", "redo", _redo, "Undid: ", "Could not undo: ")
+
+
+func redo() -> void:
+	cancel_all()
+	if not _redo.is_empty() and _redo.back()["token"] >= 0 and bridge.get_roads_revision() != _history_revision:
+		_forget_redo()
+	if _redo.is_empty():
+		notice.emit("Nothing to redo")
+		undo_changed.emit(undo_label())
+		return
+	var entry: Dictionary = _redo.pop_back()
+	_step(entry, "redo", "undo", _undo, "Redid: ", "Could not redo: ")
+
+
+func undo_label() -> String:
+	return _undo.back()["label"] if not _undo.is_empty() else ""
+
+
+func redo_label() -> String:
+	return _redo.back()["label"] if not _redo.is_empty() else ""
+
+
+## Run one side of `entry` and put its reverse on `onto`.
+func _step(entry: Dictionary, now: String, back: String, onto: Array[Dictionary], done: String, failed: String) -> void:
+	var reverse: Callable = entry[back]
+	var token := -1
+	var revision: int = bridge.get_roads_revision()
+	if not reverse.is_valid():
+		token = bridge.snapshot_roads()
+	var ok: bool = entry[now].call()
+	var kept: bool = ok and (reverse.is_valid() or bridge.get_roads_revision() != revision)
+	if token >= 0:
+		if kept:
+			reverse = bridge.restore_roads.bind(token)
+		else:
+			bridge.drop_road_snapshot(token)
+	if kept:
+		var next := {"label": entry["label"], "token": token}
+		next[now] = entry[now] if token < 0 else Callable()
+		next[back] = reverse
+		onto.append(next)
+	elif now == "undo":
+		_forget_redo()
+	_history_revision = bridge.get_roads_revision()
+	notice.emit((done if ok else failed) + entry["label"])
+	undo_changed.emit(undo_label())
 	_last_pick_key = []
+
+
+func _forget_redo() -> void:
+	for entry: Dictionary in _redo:
+		if entry["token"] >= 0:
+			bridge.drop_road_snapshot(entry["token"])
+	_redo.clear()
 
 
 func show_readout(text: String, warning := false) -> void:
@@ -167,6 +222,9 @@ func _key(event: InputEventKey) -> bool:
 			escape_unused.emit()
 		return true
 	if event.ctrl_pressed:
+		if event.keycode == KEY_Y or (event.keycode == KEY_Z and event.shift_pressed):
+			redo()
+			return true
 		if event.keycode == KEY_Z:
 			undo()
 			return true

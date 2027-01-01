@@ -1,5 +1,5 @@
 extends VBoxContainer
-## Left-edge button opening the map overlays and the legends of those shown.
+## The map views list with the legends of those shown, opened from the rail.
 
 signal opened
 
@@ -13,26 +13,28 @@ var _buttons := {}
 var _active := {}
 
 
-func setup(city: Node) -> void:
-	_city = city
-	position = Vector2(10, 10)
-	mouse_filter = MOUSE_FILTER_IGNORE
-	add_theme_constant_override("separation", 6)
-	_toggle = Kit.icon_button("overlays", "Map views", 44)
+## The button for the tool rail; call before setup.
+func make_toggle() -> Button:
+	_toggle = Kit.icon_button("overlays", "Map views")
 	Kit.caption_button(_toggle, "Views")
 	_toggle.toggle_mode = true
-	_toggle.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	_toggle.toggled.connect(func(on: bool) -> void:
 		_list.visible = on
 		if on:
 			opened.emit())
-	add_child(_toggle)
+	return _toggle
+
+
+func setup(city: Node) -> void:
+	_city = city
+	mouse_filter = MOUSE_FILTER_IGNORE
 	_list = PanelContainer.new()
 	_list.theme_type_variation = "BarPanel"
 	_list.visible = false
 	add_child(_list)
+	Kit.glass(_list)
 	_rows = VBoxContainer.new()
-	_rows.custom_minimum_size.x = 230
+	_rows.custom_minimum_size.x = 190
 	_list.add_child(_rows)
 	# A tool sets its own ground aids; the chosen overlays go back on after it.
 	city.tools.tool_changed.connect(func(_name: String) -> void: _apply())

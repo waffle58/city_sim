@@ -11,7 +11,7 @@ const PRESET_NOTES := [
 	"Your own mix of the settings below.",
 ]
 
-const CONTROLS := "WASD or screen edges: move\nRight or middle drag: turn and tilt\nQ, E: turn    Page Up, Page Down: tilt\nWheel: zoom to the cursor\nV, R, T, B: tools    Ctrl+Z: undo\nSpace, 1 to 3: pause and speed\nCtrl+S: save    F3: developer panel"
+const CONTROLS := "WASD or screen edges: move\nRight or middle drag: turn and tilt\nQ, E: turn    Page Up, Page Down: tilt\nWheel: zoom to the cursor\nV, R, T, B: tools    Ctrl+Z: undo    Ctrl+Y: redo\nSpace, 1 to 3: pause and speed\nCtrl+S: save    F3: developer panel"
 
 var _rebuilding := false
 

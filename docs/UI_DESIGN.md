@@ -18,13 +18,23 @@ The model is a city builder's interface: toolbars, menus and statistics that are
 
 | Place | Contents |
 |---|---|
-| Bottom centre | Category toolbar: Select, Roads, Terrain, Nature, Zones, Services, Bulldoze, Undo and Redo. Only categories with something in them are shown |
-| Above the toolbar | The active tool's options: mode, snapping, sliders, then cards grouped in tabs |
-| Top centre | Menu, city name, date and time, speed |
-| Top right | Statistics strip: population, money, happiness, traffic as they come to exist. Each opens its details panel |
-| Left edge | Map overlays button, opening a list: contours, slope, land cover, water depth, road grade, traffic. One colour overlay at a time, with its legend; contours can combine with any |
+| Left edge, centred | Slim vertical tool rail (52 px buttons with a small caption): build tools, bulldoze, photo camera, map views, menu. Dividers separate groups. The views list opens beside it |
+| Top centre | City name, date and time, speed |
+| Top right | Small figures box: population with its change today, money, demand (R, C, I). Dashes until simulated |
+| Below the top bar | Undo and Redo bubble, shown only while a tool is open (anything but Select). Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z work at any time |
+| Bottom, right of the rail | The active tool's options: mode, snapping, sliders, then cards grouped in tabs |
+| Left, beside the rail | Side panels such as the road type editor |
 | Right edge | Inspector for the selected thing, with its actions |
 | At the pointer | Short readout while placing: length, angle, grade, height |
+
+## Look
+
+Decided 2027-01-01: calm, small, quiet.
+
+* Panels are frosted glass (`Kit.glass`, `ui/glass.gdshader`): blurred screen, dark tint of 0.74 (never below 0.65), soft lit rim, 14 px corners. Glass goes on the outermost panel only and is never stacked; buttons and cards on it are plain fills. Pause menu and popups stay solid.
+* One muted teal accent, slate surfaces, no saturated blue and no hard borders.
+* Body text 14 px, captions 10 to 12 px, rail icons 22 px.
+* No large counters. Icons are our own (`ui/icons/SOURCES.md`).
 
 Developer tools stay in the developer overlay, opened from Settings > Developer as well as by its shortcut.
 
@@ -33,15 +43,15 @@ Developer tools stay in the developer overlay, opened from Settings > Developer 
 `godot/ui/ui_registry.gd` (autoload `UiRegistry`) holds four lists. `game_ui.gd` only lays out what is registered and listens to `changed`.
 
 ```
-add_tool(id, {category, icon, title, tooltip, order, script, options_panel})
+add_tool(id, {icon, title, tooltip, order, group, options_panel, action})
 add_overlay(id, {icon, title, legend: [[Color, text], ..], set_active: Callable, combines: bool})
-add_stat(id, {icon, title, order, value: Callable -> String, trend: Callable -> float, details_panel})
+add_stat(id, {icon, title, order, value: Callable -> String, trend: Callable -> float, widget: Callable -> Control})
 add_settings_page(id, {title, order, panel})
 ```
 
 Each feature registers itself from its own `*_module.gd`, listed once in `godot/app/modules.gd`. Removing a line there removes the feature cleanly. A test registers a dummy tool, overlay and statistic and checks that they appear, work by mouse, and disappear.
 
-Statistics read cheap values about four times a second, never every frame. Nothing shows a made-up number: a statistic exists only when the simulation provides it.
+Statistics read cheap values about four times a second, never every frame. Nothing shows a made-up number: what the simulation does not provide shows a dash.
 
 ## Road types: the signature feature
 
