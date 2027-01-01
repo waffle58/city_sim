@@ -7,6 +7,8 @@ extends "res://dev/bench.gd"
 const SKY := Color(1.0, 0.0, 1.0)
 const FLY_FRAMES := 240
 
+var _sky_pixels := 0
+
 
 func _run() -> void:
 	var views: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://dev/views.json"))["views"]
@@ -35,6 +37,8 @@ func _run() -> void:
 	environment.adjustment_enabled = false
 	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	environment.tonemap_exposure = 1.0
+	# Light shafts are added over the whole picture and would tint the magenta.
+	Quality.change("god_rays", false)
 
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	get_window().size = Vector2i(1920, 1080)
@@ -65,6 +69,9 @@ func _run() -> void:
 		await get_tree().process_frame
 		if frame % 12 == 0:
 			total += await _holes("flight frame %d" % frame)
+	if _sky_pixels == 0:
+		print("terrain_test: FAILED, the sky never showed as magenta, so holes cannot be seen")
+		total += 1
 	print("terrain_test: ", "ok, no cracks" if total == 0 else "FAILED, %d hole pixels" % total)
 	get_tree().quit(0 if total == 0 else 1)
 
@@ -81,6 +88,8 @@ func _holes(label: String) -> int:
 		for y in image.get_height():
 			var at := (y * width + x) * 3
 			var is_sky := data[at] > 240 and data[at + 1] < 16 and data[at + 2] > 240
+			if is_sky:
+				_sky_pixels += 1
 			if is_sky and on_ground:
 				count += 1
 			on_ground = on_ground or not is_sky

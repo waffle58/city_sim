@@ -27,7 +27,7 @@ Code: `godot/world/vegetation/`. Asset origins: `godot/assets/vegetation/SOURCES
 | Flight | 156 fps | worst frame 23 ms, none over 25 ms. Was 176 fps before several lanes changed; not traced |
 
 ## Not done
-* Editable scatter and ground-cover paint (see the hand-over), trees cleared in the start area.
+* Editable scatter and ground-cover paint (see the hand-over). Trees are editable, see "Editable vegetation" in ARCHITECTURE.md; undergrowth stays where a wood was felled.
 * High preset in `forest_ground` is 13.4 ms (`forest_sunward` 13.5), under the 14 ms aim, since its shadow map went from 4096 to 2048. Parts at 16.0 ms: 4096 map 2.8, tree distance 1.3 over 1.0 2.3, TAA over SMAA 1.9, beams 1.0, low over very low shadow filter 0.2.
 * Redcedar, shore lean of spruce, standing trees and log clumps in clearcuts.
 * Low and High looked at in pictures (only timed so far), popping check in movement, wind and cloud motion watched in movement, cloud shadows in clear and overcast weather, canopy at dusk and night.

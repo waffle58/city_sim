@@ -151,7 +151,7 @@ func _build_bottom() -> void:
 	_root.add_child(stack)
 	_hint = Kit.label("", "Caption")
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
+	_hint.add_theme_color_override("font_color", Color.WHITE)
 	var hint_panel := PanelContainer.new()
 	hint_panel.theme_type_variation = "HintPanel"
 	hint_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -186,8 +186,7 @@ func _build_rail() -> void:
 	Kit.glass(_rail)
 
 
-## Undo and redo float at the top while a tool is open. Without one, only the
-## shortcuts undo.
+## Undo and redo float at the top while a tool is open or there is something to undo.
 func _build_bubble() -> void:
 	_bubble = PanelContainer.new()
 	_bubble.theme_type_variation = "BubblePanel"
@@ -332,7 +331,11 @@ func _on_tool_changed(tool_name: String) -> void:
 		_tool_buttons[key].set_pressed_no_signal(key == tool_name)
 	for key: String in _options:
 		_options[key].visible = key == tool_name
-	_bubble.visible = tool_name != "select"
+	_show_bubble()
+
+
+func _show_bubble() -> void:
+	_bubble.visible = tools.active_name != "select" or not _undo_button.disabled or not _redo_button.disabled
 
 
 func _on_undo_changed(label: String) -> void:
@@ -341,6 +344,7 @@ func _on_undo_changed(label: String) -> void:
 	var forward: String = tools.redo_label()
 	_redo_button.disabled = forward == ""
 	_redo_button.tooltip_text = "Redo %s  (Ctrl+Y)" % forward if forward != "" else "Nothing to redo"
+	_show_bubble()
 
 
 func _on_readout(text: String, warning: bool) -> void:

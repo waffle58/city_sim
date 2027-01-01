@@ -50,6 +50,8 @@ var _sky_hour := -1.0
 var _saved_state: Array = []
 var _played_unsaved := 0.0
 var _since_save := 0.0
+## Real time in milliseconds when the city was opened or last saved.
+var _saved_at := 0
 
 
 func _ready() -> void:
@@ -61,7 +63,7 @@ func _ready() -> void:
 	await loading.step("Reading the map", 0.05)
 	bridge.init_world(Session.save_path)
 	if bridge.get_loaded_path() != Session.save_path:
-		loading.fail("This city could not be opened.\n%s" % Session.save_path, exit_to_menu)
+		loading.fail("\"%s\" could not be opened:\n%s" % [city_name(), bridge.get_load_error()], exit_to_menu)
 		return
 	_load_clock()
 	await loading.step("Preparing the land", 0.25)
@@ -232,15 +234,22 @@ func has_unsaved_changes() -> bool:
 	return _played_unsaved >= PLAYED_UNSAVED_SECONDS or _state() != _saved_state
 
 
+## Minutes of real time since the city was opened or last saved.
+func minutes_since_save() -> int:
+	return int((Time.get_ticks_msec() - _saved_at) / 60000.0)
+
+
 ## What an edit changes; compared against the last save.
 func _state() -> Array:
 	var lakes := 0
 	if render != null and render.has_method("get_player_lakes_revision"):
 		lakes = render.get_player_lakes_revision()
-	return [bridge.get_roads_revision(), bridge.get_terrain_revision(), hash(bridge.get_road_profiles()), lakes]
+	return [bridge.get_roads_revision(), bridge.get_terrain_revision(), hash(bridge.get_road_profiles()), lakes,
+		bridge.get_forest_revision()]
 
 
 func _mark_saved() -> void:
+	_saved_at = Time.get_ticks_msec()
 	_saved_state = _state()
 	_played_unsaved = 0.0
 	_since_save = 0.0

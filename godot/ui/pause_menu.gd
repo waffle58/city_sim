@@ -10,6 +10,12 @@ var _speed_before := 1
 var _buttons: PanelContainer
 var _settings: PanelContainer
 var _quit: PanelContainer
+var _question: Label
+var _loss: Label
+var _save_first: Button
+var _drop: Button
+## Whether the question is about quitting the game, not returning to the menu.
+var _quits := false
 
 
 func setup(main: Node3D, ui: CanvasLayer) -> void:
@@ -40,7 +46,7 @@ func setup(main: Node3D, ui: CanvasLayer) -> void:
 	column.add_child(Kit.button("Settings", _show_settings.bind(true)))
 	column.add_child(HSeparator.new())
 	column.add_child(Kit.button("Save and exit to menu", _save_and_exit))
-	column.add_child(Kit.button("Exit without saving", _main.exit_to_menu, "DangerButton"))
+	column.add_child(Kit.button("Exit to menu", _leave.bind(false)))
 
 	_settings = PanelContainer.new()
 	center.add_child(_settings)
@@ -54,7 +60,7 @@ func setup(main: Node3D, ui: CanvasLayer) -> void:
 	page.add_child(scroll)
 	var settings := SettingsPanel.new()
 	settings.size_flags_horizontal = SIZE_EXPAND_FILL
-	scroll.add_child(settings)
+	scroll.add_child(Kit.beside_bar(settings))
 	page.add_child(Kit.button("Developer panel", func() -> void:
 		_ui.dev_overlay.visible = not _ui.dev_overlay.visible
 		close()))
@@ -65,10 +71,18 @@ func setup(main: Node3D, ui: CanvasLayer) -> void:
 	var ask := VBoxContainer.new()
 	ask.custom_minimum_size.x = 300
 	_quit.add_child(Kit.margin(ask, 12))
-	ask.add_child(Kit.label("Quit the game?", "Heading"))
-	ask.add_child(Kit.label("There are changes since the last save."))
-	ask.add_child(Kit.button("Save and quit", _save_and_quit, "PrimaryButton"))
-	ask.add_child(Kit.button("Quit without saving", get_tree().quit, "DangerButton"))
+	_question = Kit.label("", "Heading")
+	ask.add_child(_question)
+	_loss = Kit.wrapped("", "")
+	ask.add_child(_loss)
+	_save_first = Kit.button("", func() -> void:
+		if _quits:
+			_save_and_quit()
+		else:
+			_save_and_exit(), "PrimaryButton")
+	ask.add_child(_save_first)
+	_drop = Kit.button("", _go, "DangerButton")
+	ask.add_child(_drop)
 	ask.add_child(Kit.button("Cancel", _show_settings.bind(false)))
 	for panel: PanelContainer in [_buttons, _settings, _quit]:
 		Kit.glass(panel)
@@ -77,6 +91,34 @@ func setup(main: Node3D, ui: CanvasLayer) -> void:
 ## Shown when the window is closed with unsaved changes.
 func ask_quit() -> void:
 	open()
+	_ask(true)
+
+
+## To the menu or the desktop; asks first when that would lose something.
+func _leave(quits: bool) -> void:
+	if _main.has_unsaved_changes():
+		_ask(quits)
+	else:
+		_quits = quits
+		_go()
+
+
+func _go() -> void:
+	if _quits:
+		get_tree().quit()
+	else:
+		_main.exit_to_menu()
+
+
+func _ask(quits: bool) -> void:
+	_quits = quits
+	_question.text = "Quit the game?" if quits else "Exit to the menu?"
+	var minutes: int = _main.minutes_since_save()
+	var ago := "less than a minute ago" if minutes < 1 else ("1 minute ago" if minutes == 1 else "%d minutes ago" % minutes)
+	_loss.text = "The city was opened or last saved %s. Changes since then are lost unless you save now. Autosaves every %d minutes stay." % [
+		ago, roundi(_main.AUTOSAVE_SECONDS / 60.0)]
+	_save_first.text = "Save and quit" if quits else "Save and exit"
+	_drop.text = "Quit and lose those changes" if quits else "Exit and lose those changes"
 	_settings.visible = false
 	_buttons.visible = false
 	_quit.visible = true

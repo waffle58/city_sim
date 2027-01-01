@@ -8,9 +8,21 @@ Role: `world-builder` (opus). Owns `godot/world/water/`, `crates/sim/src/lakes.r
 * Player lakes: create, remove, preview, save and reload, refill after terrain edits, drain through a dug outlet, return on undo.
 * Flow data for all water: `get_water_flow(x, z)`. Rivers and lakes are drawn with the same formulas.
 
+## Rivers, creeks and canals tool (beta)
+
+* Tool: `godot/tools/river_tool.gd` (draw, remove, look for a river), options in `godot/ui/river_options.gd`
+  (ready sizes Creek 3 m, Stream 8 m, River 30 m, Wide 70 m; width and depth).
+* Sim: `crates/sim/src/rivers.rs`, bridge `crates/bridge/src/api/rivers.rs`. Rivers are saved in `terrain/data.json`
+  as `rivers` (save version 25); the dug bed is a terrain edit with the source `River`. Old saves have none.
+* Test: `tools/dev.sh godot res://dev/tests/river_test.tscn` (digs a dry route and checks what shows).
+* Limits: lakes and rivers cannot be edited after placing (remove and redo). Steep rivers look solid white, and banks
+  can show a hard foam edge. Roads drawn later ignore water.
+* Not done: ponds, dams, wetlands, shore reshaping, drain and fill, water underground or pooling in low ground.
+  Dams and real water movement have only data.
+
 ## Not done, in suggested order
 
-1. **Lake tool and its panel.** No UI calls the lake functions yet. Belongs to the tools lane; the calls are in `docs/ROADS.md` and `api/lakes.rs`.
+1. **Water tool rest.** The items in "Limits" and the list above. Lakes work through the lake tool (`api/lakes.rs`, `godot/tools/lake_tool.gd`, test `lake_test.tscn`).
 2. **Water flow view** (arrows or streaks, next to a wind view). `get_water_flow` gives all it needs.
 3. Beach: too few foam lines, hard sand edge (CRITIQUE.md item 2). Change `surf_foam()` in `water_open.gdshader`; the dark wet sand is in `terrain.gdshader`.
 4. River gravel bars and Ozette's three islands (CRITIQUE.md item 3). Both need ground above the water, so the map bake or height data, not the shader.

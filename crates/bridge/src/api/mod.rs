@@ -6,3 +6,4 @@ pub mod lakes;
 mod rivers;
 mod roads;
 mod terrain;
+mod trees;

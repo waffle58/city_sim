@@ -62,7 +62,9 @@ All transitions are dithered cross-fades. Ground height comes from `terrain_heig
 ## Editable vegetation and scatter
 
 * Ground cover (grass, forest floor, needles) follows the ground material under it. A paint tool can override the material in any area.
-* Trees, boulders, logs and other large scatter can be added, moved and destroyed with tools.
+* Trees can be planted and felled: `crates/sim/src/forest.rs`, calls in `crates/bridge/src/api/trees.rs`, tool `tree_tool.gd`. Natural trees stand on a fixed stem pattern (`forest::stems`), so a felled one is an empty stem, saved as tile and stem number in `forest/data.json`; **never change the pattern**. Brushed trees take stems of the same pattern, so holding the brush cannot stack them. A planted tree under a later road or lake is hidden, not deleted.
+* Felled ground counts as cleared in clipmap levels 2 and up, which cuts it out of the distant canopy. Planted trees do not show there beyond the impostors' range.
+* Boulders, logs and other large scatter: not editable yet.
 * Base placement is read once per chunk (deterministic, from the treemaps and rules) and cached. Saves store only changes, per chunk: removed instance ids, added or moved instances (type, position, yaw, scale), and sparse paint tiles. Ids must stay stable across sessions and map re-bakes of the same template.
 * Owners: foliage world-builder (placement, ids, rendering), mechanics game-builder (save format, tools, undo), UI (toolbar module). The two builders agree the bridge calls before writing them.
 
@@ -85,6 +87,8 @@ get_player_lakes() -> Array[Dictionary]                   # the same plus id, fo
 get_map_road_chunks() -> Array[Dictionary]                # paved roads in ROAD: {aabb, arrays} UV = (across metres, along metres), COLOR.r = class/8
 get_terrain_revision() -> int
 take_dirty_regions() -> Array[Rect2]                      # world rects changed since the last call
+take_dirty_trees() -> Array[Rect2]                        # the same where only trees were planted or felled
+find_tree(x, z, reach), pick_tree(eye, ground) -> Dictionary   # nearest tree, or the one in sight; for CityBridge.fell_tree
 ```
 
 Details the renderers rely on:

@@ -44,7 +44,8 @@ var _mask_origin := Vector2.ZERO
 var _mask_spacing := 1.0
 var _mask_side := 0
 var _mask_channels := 1
-## {cell, reach, types: PackedInt32Array, cells: {Vector2i: Array per mesh}}
+## {cell, reach, types: PackedInt32Array, cells: {Vector2i: Array per mesh},
+## cleared: {Vector2i: bytes, only where trees were felled}}
 var _layers: Array[Dictionary] = []
 ## One per mesh: {type, near, far}
 var _meshes: Array[Dictionary] = []
@@ -69,8 +70,8 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 		_mask_channels = _mask.size() / (_mask_side * _mask_side)
 	var source: ShaderMaterial = load(Library.UNDERGROWTH_MATERIAL)
 	_layers = [
-		{"cell": 16.0, "reach": 0.0, "types": PackedInt32Array(), "cells": {}},
-		{"cell": 32.0, "reach": 0.0, "types": PackedInt32Array(), "cells": {}},
+		{"cell": 16.0, "reach": 0.0, "types": PackedInt32Array(), "cells": {}, "cleared": {}},
+		{"cell": 32.0, "reach": 0.0, "types": PackedInt32Array(), "cells": {}, "cleared": {}},
 	]
 	var noise := FastNoiseLite.new()
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -163,6 +164,17 @@ func invalidate(region: Rect2) -> void:
 				_fill_at = Vector3.INF
 
 
+## Trees were planted or felled: only cells whose floor was cleared or grew over change.
+func trees_changed(region: Rect2) -> void:
+	for layer in _layers:
+		var size := int(layer["cell"])
+		for cell: Vector2i in layer["cells"].keys():
+			if region.grow(8.0).intersects(Rect2(Vector2(cell) * size, Vector2.ONE * size)) \
+					and _bridge.get_cleared_ground(cell.x * size, cell.y * size, size) != layer["cleared"].get(cell, PackedByteArray()):
+				layer["cells"].erase(cell)
+				_fill_at = Vector3.INF
+
+
 func _process(_delta: float) -> void:
 	var at := _camera.global_position
 	if at.distance_to(_fill_at) > REFILL_M:
@@ -225,6 +237,12 @@ func _place(cell: Vector2i, layer: Dictionary) -> Array[PackedFloat32Array]:
 	out.resize(_meshes.size())
 	var size: float = layer["cell"]
 	var low := Vector2(cell) * size
+	var cleared: PackedByteArray = _bridge.get_cleared_ground(cell.x * int(size), cell.y * int(size), int(size))
+	if cleared.is_empty():
+		layer["cleared"].erase(cell)
+	else:
+		layer["cleared"][cell] = cleared
+	var cleared_side := int(size) / 8 + 1
 	var random := RandomNumberGenerator.new()
 	var first := 0
 	for type in _kinds.size():
@@ -261,6 +279,9 @@ func _place(cell: Vector2i, layer: Dictionary) -> Array[PackedFloat32Array]:
 				density = rule["shore"]
 			else:
 				density = _density(rule, point)
+				if not cleared.is_empty():
+					var texel := Vector2i(((point - low) / 8.0).round()).clamp(Vector2i.ZERO, Vector2i.ONE * (cleared_side - 1))
+					density = minf(density, lerpf(density, rule["open"], cleared[texel.y * cleared_side + texel.x] / 255.0))
 			if keep >= density:
 				continue
 			var up := Vector3.UP

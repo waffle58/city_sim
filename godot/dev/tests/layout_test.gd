@@ -22,7 +22,7 @@ func run() -> void:
 		await frames(6)
 		var label := "%dx%d" % [size.x, size.y]
 		check(get_viewport().get_texture().get_image().get_size() == size, "window is " + label)
-		for tool_name: String in ["road", "terrain", "lake"]:
+		for tool_name: String in ["road", "terrain", "lake", "river", "trees"]:
 			main.tools.use(tool_name)
 			await frames(4)
 			_check_inside(label + " " + tool_name)
@@ -99,6 +99,8 @@ func _check_bubble() -> void:
 	var brush: Node3D = main.tools.tools["terrain"]
 	var at := Vector3(150, bridge.get_terrain_height(150, 150), 150)
 	var flat: float = at.y
+	# Off the undo button, which covers the ground.
+	await move_mouse(main.camera.unproject_position(at))
 	brush.hover(at)
 	brush.press(at, InputEventMouseButton.new())
 	await seconds(0.5)

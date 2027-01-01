@@ -68,6 +68,8 @@ pub struct Sim {
     pub next_site_id: u32,
     pub terrain: Terrain,
     pub roads: Roads,
+    /// Trees the player planted or felled.
+    pub forest: crate::forest::Forest,
     pub(crate) road_grader: RoadGrader,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -167,6 +169,7 @@ impl Sim {
             next_site_id: 0,
             terrain,
             roads: Roads::default(),
+            forest: Default::default(),
             road_grader: RoadGrader::default(),
             tunables,
         };

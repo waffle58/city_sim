@@ -200,13 +200,9 @@ func _look_for_river() -> void:
 
 
 func _remove() -> void:
-	var id := _doomed
-	var river: Dictionary = bridge.get_river(id)
-	if river.is_empty() or not bridge.remove_river(id):
+	if not remove_river(_doomed):
+		manager.notice.emit("There is no river of yours here. The map's own rivers stay")
 		return
-	manager.push_undo("remove river",
-		func() -> bool: return bridge.create_river(river["path"], river["width"], river["depth"], id) >= 0,
-		func() -> bool: return bridge.remove_river(id))
 	_clear()
 	manager.refresh()
 

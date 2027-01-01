@@ -2,6 +2,13 @@
 
 State on 2027-01-01. What exists, costs and open points: [../FOLIAGE.md](../FOLIAGE.md). Nothing here is committed by this lane.
 
+## Tree tool (beta, save version 26)
+* Tool `godot/tools/tree_tool.gd`, options `godot/ui/tree_options.gd`. Logic in `crates/sim/src/forest.rs` (`Forest`, `PlantedTree`, `TreeEdits`, `ForestData`, felled tiles).
+* Left press places one tree; holding paints a brush. Weighted species mix (`set_weight`). Right press removes natural or planted trees in the brush area. Undo covers it.
+* Saved in `forest/data.json` (planted and felled trees). Old saves load without it.
+* Not checked: planted trees are not drawn past about 2.6 km; frame time of a 300 m brush not measured.
+* Test: `tools/dev.sh godot res://dev/tests/tree_test.tscn`.
+
 ## Last step: High budget, road in the wood, ferns (graphics4)
 * High shadow map is 2048 (`quality.gd`): 16.09 to 13.36 ms in `forest_ground`, scattered cloud. No difference seen in stills among trunks.
 * Sword fern is a deeper green with the needles' glow (`FERN_TONE` in `tree_mesh.gdshaderinc`).

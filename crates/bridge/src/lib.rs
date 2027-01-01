@@ -28,6 +28,7 @@ pub struct CityBridge {
     paused: bool,
     speed: f64,
     loaded_path: Option<String>,
+    load_error: String,
     road_mesh_request_tx: std::sync::mpsc::SyncSender<RoadMeshJob>,
     road_mesh_result_rx: std::sync::mpsc::Receiver<RoadMeshResult>,
     road_mesh_requested_revision: u64,
@@ -61,6 +62,7 @@ impl INode for CityBridge {
             paused: false,
             speed: 1.0,
             loaded_path: None,
+            load_error: String::new(),
             road_mesh_request_tx,
             road_mesh_result_rx,
             road_mesh_requested_revision: u64::MAX,
@@ -120,8 +122,13 @@ impl CityBridge {
                 self.road_mesh_chunk_signatures.clear();
                 self.road_mesh_pending_result = None;
                 self.loaded_path = Some(path);
+                self.load_error.clear();
             }
-            Err(e) => godot_error!("bridge: load failed: {}", e),
+            Err(e) => {
+                // The player is shown the reason, so this is no engine error.
+                godot_print!("bridge: load failed: {}", e);
+                self.load_error = e.to_string();
+            }
         }
     }
 
@@ -199,6 +206,12 @@ impl CityBridge {
                 false
             }
         }
+    }
+
+    /// Why the last `init_world` failed, "" when it did not.
+    #[func]
+    fn get_load_error(&self) -> String {
+        self.load_error.clone()
     }
 
     #[func]

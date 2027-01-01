@@ -244,13 +244,20 @@ func _tune(chunk: Vector2i, away: float) -> void:
 func _take_edits() -> void:
 	for region: Rect2 in _render.take_dirty_regions():
 		_scatter.invalidate(region)
-		var low := Vector2i((region.position / CHUNK_M).floor())
-		var high := Vector2i((region.end / CHUNK_M).floor())
-		for chunk: Vector2i in _chunks.keys() + _requested.keys():
-			if chunk.x >= low.x and chunk.y >= low.y and chunk.x <= high.x and chunk.y <= high.y:
-				# The old trees stay until the new ones arrive.
-				_requested[chunk] = true
-				_render.request_trees(chunk, CHUNK_M)
+		_rebuild(region)
+	for region: Rect2 in _render.take_dirty_trees():
+		_scatter.trees_changed(region)
+		_rebuild(region)
+
+
+func _rebuild(region: Rect2) -> void:
+	var low := Vector2i((region.position / CHUNK_M).floor())
+	var high := Vector2i((region.end / CHUNK_M).floor())
+	for chunk: Vector2i in _chunks.keys() + _requested.keys():
+		if chunk.x >= low.x and chunk.y >= low.y and chunk.x <= high.x and chunk.y <= high.y:
+			# The old trees stay until the new ones arrive.
+			_requested[chunk] = true
+			_render.request_trees(chunk, CHUNK_M)
 
 
 func _variant(species: int, phase: float, height: float) -> int:

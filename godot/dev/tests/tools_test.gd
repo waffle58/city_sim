@@ -33,6 +33,12 @@ func run() -> void:
 	await _bulldoze()
 	await _terrain()
 	await _shell()
+	main._played_unsaved = 1000.0
+	main.ui.pause_menu.open()
+	main.ui.pause_menu._leave(false)
+	check(main.ui.pause_menu._quit.visible, "leaving with changes asks first")
+	await shot("pause_leave")
+	main.ui.pause_menu.close()
 	check(main.save_city(), "city saves")
 	TestWorlds.remove(Session.save_path)
 
@@ -214,6 +220,65 @@ func _bulldoze() -> void:
 	await click(at(0, 0))
 	await click(at(-20, -160))
 	check(bridge.get_road_segment_count() == before - 1, "empty ground removes nothing")
+	await key(KEY_Z, true)
+	await _bulldoze_others()
+
+
+func _bulldoze_others() -> void:
+	await key(KEY_R)
+	var road: Node3D = tools.tools["road"]
+	road.set_mode(road.Mode.STRAIGHT)
+	await click(at(0, 0))
+	await click(at(0, 90))
+	await click(at(0, 90), MOUSE_BUTTON_RIGHT)
+	await key(KEY_B)
+	var before: int = bridge.get_road_segment_count()
+	var buffer: PackedFloat32Array = bridge.get_road_nodes_buffer()
+	var stride: int = buffer.size() / bridge.get_road_node_count()
+	var junction := Vector2.INF
+	for i in range(0, buffer.size(), stride):
+		var spot := Vector2(buffer[i], buffer[i + 1])
+		var node: Dictionary = bridge.pick_road_node(spot.x, spot.y, 1.0)
+		if not node.is_empty() and bridge.get_road_tangents_at_node(node["id"]).size() > 2:
+			junction = spot
+	check(junction != Vector2.INF, "the city has a junction")
+	if junction != Vector2.INF:
+		await move_mouse(at(junction.x, junction.y))
+		await shot("tool_bulldoze_junction")
+		await click(at(junction.x, junction.y))
+		check(bridge.get_road_segment_count() <= before - 3, "a click on a junction removes its roads")
+		check(main.ui._bubble.visible, "undo can be clicked")
+		await key(KEY_V)
+		check(main.ui._bubble.visible, "also with the select tool")
+		main.ui._undo_button.pressed.emit()
+		check(bridge.get_road_segment_count() == before, "the undo button brings the junction back")
+		await key(KEY_B)
+	var river: int = bridge.create_river(PackedVector2Array([Vector2(-60, -150), Vector2(60, -150)]), 10.0, 2.0, -1)
+	check(river >= 0, "a river to remove")
+	await frames(3)
+	await move_mouse(at(0, -150))
+	await shot("tool_bulldoze_river")
+	await click(at(0, -150))
+	check(bridge.get_river(river).is_empty(), "bulldozer fills in a river")
+	await key(KEY_Z, true)
+	check(not bridge.get_river(river).is_empty(), "undo digs it again")
+	await key(KEY_Y, true)
+	check(bridge.get_river(river).is_empty(), "redo fills it in")
+	bridge.begin_terrain_stroke(9000)
+	for i in 6:
+		bridge.apply_terrain_brush_sweep(9000, 0.0, -150.0, 1.0, -150.0, 30.0, 1.5, 1, 0.0)
+	bridge.finish_terrain_stroke(9000)
+	var probe: Dictionary = bridge.probe_lake(0.0, -150.0)
+	check(probe["ok"] and bridge.create_lake(0.0, -150.0, probe["max_y"] - 0.5) >= 0, "a lake to remove")
+	await frames(3)
+	await move_mouse(at(0, -150))
+	await click(at(0, -150))
+	check(bridge.get_lake_at(0.0, -150.0) < 0, "bulldozer removes a lake")
+	await key(KEY_Z, true)
+	check(bridge.get_lake_at(0.0, -150.0) >= 0, "undo fills it again")
+	await key(KEY_Y, true)
+	bridge.undo_terrain_stroke(9000)
+	check(bridge.get_road_segment_count() == before, "the roads are as before")
 
 
 func _terrain() -> void:

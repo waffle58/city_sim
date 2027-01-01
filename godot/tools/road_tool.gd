@@ -125,6 +125,10 @@ func hint() -> String:
 	return "Click to build" + back
 
 
+func takes_page_keys() -> bool:
+	return true
+
+
 func key(event: InputEventKey) -> bool:
 	if event.physical_keycode == KEY_TAB:
 		set_mode(((mode + 1) % Mode.size()) as Mode)

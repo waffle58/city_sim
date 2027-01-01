@@ -17,6 +17,7 @@ const TOOLS := {
 	"bulldoze": preload("res://tools/bulldoze_tool.gd"),
 	"lake": preload("res://tools/lake_tool.gd"),
 	"river": preload("res://tools/river_tool.gd"),
+	"trees": preload("res://tools/tree_tool.gd"),
 }
 const SHORTCUTS := {KEY_V: "select", KEY_R: "road", KEY_T: "terrain", KEY_B: "bulldoze"}
 const GroundOverlay := preload("res://world/overlays/ground_overlay.gd")
@@ -41,6 +42,7 @@ var _right_press := Vector2.INF
 var _last_pick_key := []
 var _hint := ""
 var _dragging := false
+var _right_dragging := false
 
 
 func setup(city_bridge: Node, main_camera: Camera3D) -> void:
@@ -70,6 +72,7 @@ func use(tool_name: String) -> void:
 	active_name = tool_name
 	active = tools[tool_name]
 	active.activate()
+	camera.tilt_keys = not active.takes_page_keys()
 	_last_pick_key = []
 	tool_changed.emit(tool_name)
 
@@ -169,7 +172,7 @@ func _process(_delta: float) -> void:
 	if active.hint() != _hint:
 		_hint = active.hint()
 		hint_changed.emit(_hint)
-	var covered := not _dragging and get_viewport().gui_get_hovered_control() != null
+	var covered := not (_dragging or _right_dragging) and get_viewport().gui_get_hovered_control() != null
 	var key := [pointer, camera.global_transform, bridge.get_roads_revision(), bridge.get_terrain_revision(), covered]
 	if key == _last_pick_key:
 		return
@@ -188,6 +191,9 @@ func _input(event: InputEvent) -> void:
 	if _dragging and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		_dragging = false
 		active.release()
+	if _right_dragging and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed:
+		_right_dragging = false
+		active.release_right()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -202,7 +208,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				active.hover(point)
 				active.press(point, event)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			if event.pressed:
+			if event.pressed and active.takes_right():
+				# Handled here, so the camera does not turn.
+				get_viewport().set_input_as_handled()
+				get_viewport().gui_release_focus()
+				var point: Variant = camera.pick_ground(event.position)
+				if point != null and not _dragging:
+					_right_dragging = true
+					active.hover(point)
+					active.press_right(point)
+			elif active.takes_right():
+				pass
+			elif event.pressed:
 				_right_press = event.position
 			elif event.position.distance_to(_right_press) < CLICK_SLOP:
 				active.cancel()

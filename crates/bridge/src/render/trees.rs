@@ -1,14 +1,17 @@
 //! Deterministic forest: where trees stand, which species and how tall, one
 //! square chunk at a time.
 
-use std::sync::OnceLock;
+use std::collections::HashSet;
 
 use sim::corridors::Corridors;
+use sim::forest::{
+    BARE_COVER, CLEARED, PATTERN_M, PlantedTree, SHORE_M, TreeEdits, square_of, stem_place, stems,
+};
 use sim::ground::{Ground, Window};
 use sim::mapdata::STAND_HEIGHT_STEP_M;
 use sim::{Terrain, unit_random};
 
-pub const SPECIES: usize = 6;
+pub use sim::forest::SPECIES;
 const SPRUCE: usize = 0;
 const HEMLOCK: usize = 1;
 const FIR: usize = 2;
@@ -16,10 +19,6 @@ const ALDER: usize = 3;
 const YOUNG: usize = 4;
 const SNAG: usize = 5;
 
-/// Stems per hectare where the forest is densest.
-const MAX_STEMS_PER_HA: f32 = 300.0;
-/// The stem pattern repeats at this size; cover and clumping hide it.
-const PATTERN_M: f32 = 512.0;
 /// Farthest riverside ground that favours alder.
 const RIVERSIDE_M: f32 = 45.0;
 /// Resolution of the distance-to-coast field.
@@ -27,69 +26,6 @@ const COAST_CELL_M: f32 = 320.0;
 
 /// One MultiMesh buffer per species: 12 transform floats and 4 custom ones.
 pub type Chunk = [Vec<f32>; SPECIES];
-
-/// A candidate stem. Any subset with `rank` below a limit is evenly spread.
-struct Stem {
-    x: f32,
-    z: f32,
-    rank: f32,
-}
-
-/// Best-candidate sampling on a torus: every point goes where the gap is
-/// widest, so each prefix of the sequence is a blue-noise set of its own.
-fn stems() -> &'static [Stem] {
-    static STEMS: OnceLock<Vec<Stem>> = OnceLock::new();
-    STEMS.get_or_init(|| {
-        const GRID: i32 = 64;
-        let count = (PATTERN_M * PATTERN_M / 10_000.0 * MAX_STEMS_PER_HA) as usize;
-        let cell = PATTERN_M / GRID as f32;
-        let mut grid: Vec<Vec<[f32; 2]>> = vec![Vec::new(); (GRID * GRID) as usize];
-        let gap = |a: f32, b: f32| {
-            let d = (a - b).abs();
-            d.min(PATTERN_M - d)
-        };
-        let mut out = Vec::with_capacity(count);
-        for i in 0..count {
-            // Spacing of a perfect grid with this many points bounds the search.
-            let spacing = PATTERN_M / (i as f32 + 1.0).sqrt();
-            let reach = ((spacing * 1.1 / cell).ceil() as i32).min(GRID / 2);
-            let nearest = |p: [f32; 2]| {
-                let (cx, cz) = ((p[0] / cell) as i32, (p[1] / cell) as i32);
-                let mut best = f32::INFINITY;
-                for dz in -reach..=reach {
-                    for dx in -reach..=reach {
-                        let (x, z) = ((cx + dx).rem_euclid(GRID), (cz + dz).rem_euclid(GRID));
-                        for q in &grid[(z * GRID + x) as usize] {
-                            let (x, z) = (gap(p[0], q[0]), gap(p[1], q[1]));
-                            best = best.min(x * x + z * z);
-                        }
-                    }
-                }
-                best
-            };
-            let best = (0..24)
-                .map(|k| {
-                    let seed = (i * 24 + k) as u64;
-                    let p = [
-                        unit_random(seed, 0, 0x7EE5) * PATTERN_M,
-                        unit_random(seed, 1, 0x7EE5) * PATTERN_M,
-                    ];
-                    (nearest(p), p)
-                })
-                .max_by(|a, b| a.0.total_cmp(&b.0))
-                .expect("there are candidates")
-                .1;
-            let (cx, cz) = ((best[0] / cell) as i32, (best[1] / cell) as i32);
-            grid[(cz * GRID + cx) as usize].push(best);
-            out.push(Stem {
-                x: best[0],
-                z: best[1],
-                rank: (i as f32 + 0.5) / count as f32,
-            });
-        }
-        out
-    })
-}
 
 /// Distance to the open sea over the whole map.
 pub struct Coast {
@@ -206,7 +142,7 @@ fn smoothstep(low: f32, high: f32, v: f32) -> f32 {
 }
 
 /// What the ground offers a tree at one spot.
-struct Site {
+struct Habitat {
     height: f32,
     sea_distance: f32,
     riverside: f32,
@@ -218,7 +154,7 @@ struct Site {
     patch: f32,
 }
 
-impl Site {
+impl Habitat {
     fn species(&self, roll: f32, snag: f32) -> usize {
         let regrowth = 1.0 - smoothstep(9.0, 17.0, self.stand);
         if snag < 0.022 * smoothstep(25.0, 45.0, self.stand) + 0.004 * (1.0 - regrowth) {
@@ -253,33 +189,192 @@ impl Site {
     }
 }
 
+/// Which tree an instance is, so that it can be felled by itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TreeKey {
+    Natural { tile: [i32; 2], stem: u16 },
+    Planted { id: u32 },
+}
+
+pub struct Tree {
+    pub key: TreeKey,
+    species: usize,
+    /// Rank relative to the local density; lower ones stay when thinned.
+    rank: f32,
+    instance: [f32; 16],
+}
+
+impl Tree {
+    /// World x, y, z of its foot.
+    pub fn foot(&self) -> [f32; 3] {
+        [3, 7, 11].map(|i| self.instance[i])
+    }
+}
+
+/// Everything that decides where trees stand.
+pub struct Site<'a> {
+    pub terrain: &'a Terrain,
+    pub built_roads: &'a Corridors,
+    /// `None` on flat worlds, where nothing grows by itself.
+    pub coast: Option<&'a Coast>,
+    pub edits: &'a TreeEdits,
+    /// Starting patch `[x, z, radius]` the forest leaves open.
+    pub start: Option<[f32; 3]>,
+}
+
 /// Trees of the chunk covering `[chunk * size, (chunk + 1) * size)`.
-pub fn build(
-    terrain: &Terrain,
-    built_roads: &Corridors,
-    coast: &Coast,
-    chunk: [i32; 2],
-    size: f32,
-) -> Chunk {
+pub fn build(site: &Site, chunk: [i32; 2], size: f32) -> Chunk {
     sim::profile_scope!("RustWorker/tree_chunk");
-    let Some((ground, mask)) = terrain
-        .ground()
-        .and_then(|ground| Some((ground, ground.map().mask.as_ref()?)))
-    else {
-        return Chunk::default();
+    let mut trees = place(site, chunk, size);
+    // Rank relative to the local density thins every stand alike.
+    trees.sort_unstable_by(|a, b| a.rank.total_cmp(&b.rank));
+    let mut out = Chunk::default();
+    for tree in trees {
+        out[tree.species].extend(tree.instance);
+    }
+    out
+}
+
+/// The tree standing closest to a spot, at most `reach` metres away.
+pub fn nearest(site: &Site, at: [f32; 2], reach: f32) -> Option<Tree> {
+    const SIZE: f32 = 32.0;
+    let low = square_of(at.map(|v| v - reach), SIZE);
+    let high = square_of(at.map(|v| v + reach), SIZE);
+    let away = |tree: &Tree| (tree.instance[3] - at[0]).hypot(tree.instance[11] - at[1]);
+    (low[1]..=high[1])
+        .flat_map(|z| (low[0]..=high[0]).flat_map(move |x| place(site, [x, z], SIZE)))
+        .filter(|tree| away(tree) <= reach)
+        .min_by(|a, b| away(a).total_cmp(&away(b)))
+}
+
+/// The first tree a line of sight from `eye` to a spot on the ground passes
+/// through, crown or trunk.
+pub fn in_sight(site: &Site, eye: [f32; 3], ground: [f32; 3]) -> Option<Tree> {
+    const SIZE: f32 = 32.0;
+    /// Crowns further back than this from the spot are not looked at.
+    const BACK_M: f32 = 140.0;
+    const TALLEST_M: f32 = 80.0;
+    let line = [0, 1, 2].map(|i| ground[i] - eye[i]);
+    let level = line[0].hypot(line[2]);
+    if level < 1.0 || line[1] >= 0.0 {
+        return None;
+    }
+    // Where the line comes down to the height of the tallest trees.
+    let back = (TALLEST_M / -line[1]).min(BACK_M / level).min(1.0);
+    let top = [ground[0] - line[0] * back, ground[2] - line[2] * back];
+    let steps = (level * back / (SIZE * 0.25)).ceil().max(1.0) as usize;
+    let squares: HashSet<[i32; 2]> = (0..=steps)
+        .flat_map(|i| {
+            let t = i as f32 / steps as f32;
+            let at = [
+                top[0] + (ground[0] - top[0]) * t,
+                top[1] + (ground[2] - top[1]) * t,
+            ];
+            // Crowns reach over from the next square.
+            [[-6.0, -6.0], [6.0, -6.0], [-6.0, 6.0], [6.0, 6.0]]
+                .map(|d| square_of([at[0] + d[0], at[1] + d[1]], SIZE))
+        })
+        .collect();
+    let along = |tree: &Tree| {
+        let [x, y, z] = tree.foot();
+        let t = ((x - eye[0]) * line[0] + (z - eye[2]) * line[2]) / (level * level);
+        let aside = (eye[0] + line[0] * t - x).hypot(eye[2] + line[2] * t - z);
+        let share = (eye[1] + line[1] * t - y) / tree.instance[14];
+        let crown = 1.0 + 0.16 * tree.instance[14] * (1.0 - share);
+        ((-0.05..=1.0).contains(&share) && aside <= crown).then_some(t)
     };
+    squares
+        .into_iter()
+        .flat_map(|square| place(site, square, SIZE))
+        .filter_map(|tree| along(&tree).map(|t| (t, tree)))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, tree)| tree)
+}
+
+fn instance(at: [f32; 3], height: f32, width: f32, turn: f32, custom: [f32; 2], age: f32) -> [f32; 16] {
+    let (sin, cos) = (turn * std::f32::consts::TAU).sin_cos();
+    [
+        cos * width,
+        0.0,
+        sin * width,
+        at[0],
+        0.0,
+        height,
+        0.0,
+        at[1],
+        -sin * width,
+        0.0,
+        cos * width,
+        at[2],
+        custom[0],
+        custom[1],
+        height,
+        age.min(1.0),
+    ]
+}
+
+/// Surface of a chunk at the finest level.
+struct Floor {
+    window: Window,
+    heights: Vec<f32>,
+    control: Vec<[u8; 4]>,
+    shore: f32,
+}
+
+impl Floor {
+    fn new(site: &Site, window: Window) -> Self {
+        let mut heights = vec![0.0; window.len()];
+        site.terrain.fill_heights(&window, &mut heights);
+        let mut control = vec![[0; 4]; window.len()];
+        site.terrain.paint(&window, &mut control);
+        site.built_roads.paint(&window, &mut control);
+        let sea = site.terrain.map().and_then(|map| map.sea_level);
+        Floor {
+            window,
+            heights,
+            control,
+            shore: sea.unwrap_or(f32::NEG_INFINITY) + SHORE_M,
+        }
+    }
+
+    /// Height and grade of a spot, unless roads or water keep trees off it.
+    fn at(&self, x: f32, z: f32) -> Option<(f32, f32)> {
+        let cols = self.window.cols;
+        let (fx, fz) = (x * 0.5 - self.window.x as f32, z * 0.5 - self.window.z as f32);
+        let (tx, tz) = (fx.fract(), fz.fract());
+        let at = fz as usize * cols + fx as usize;
+        let (a, b) = (self.heights[at], self.heights[at + 1]);
+        let (c, d) = (self.heights[at + cols], self.heights[at + cols + 1]);
+        let y = (a + (b - a) * tx) * (1.0 - tz) + (c + (d - c) * tx) * tz;
+        let grade = ((b + d - a - c) * 0.25).hypot((c + d - a - b) * 0.25);
+        let nearest = at + tx.round() as usize + tz.round() as usize * cols;
+        (y >= self.shore && self.control[nearest][3] <= CLEARED).then_some((y, grade))
+    }
+}
+
+fn place(site: &Site, chunk: [i32; 2], size: f32) -> Vec<Tree> {
     let low = chunk.map(|c| c as f32 * size);
     let high = low.map(|v| v + size);
-    // Skip the work where nothing grows at all.
-    let probes = (size / mask.spacing).ceil().clamp(1.0, 64.0) as usize;
-    let any_cover = (0..=probes).any(|i| {
-        (0..=probes).any(|j| {
-            let at = |low: f32, k: usize| low + size * k as f32 / probes as f32;
-            mask.sample(at(low[0], i), at(low[1], j))[0] > 8.0
-        })
+    let inside = |x: f32, z: f32| x >= low[0] && x < high[0] && z >= low[1] && z < high[1];
+    let planted: Vec<&PlantedTree> = (site.edits)
+        .planted_near([low[0], low[1], high[0] - 0.01, high[1] - 0.01])
+        .filter(|tree| inside(tree.at[0], tree.at[1]))
+        .collect();
+    let grown = site.coast.and_then(|coast| {
+        let ground = site.terrain.ground()?;
+        let mask = ground.map().mask.as_ref()?;
+        // Skip the work where nothing grows at all.
+        let probes = (size / mask.spacing).ceil().clamp(1.0, 64.0) as usize;
+        let any_cover = (0..=probes).any(|i| {
+            (0..=probes).any(|j| {
+                let at = |low: f32, k: usize| low + size * k as f32 / probes as f32;
+                mask.sample(at(low[0], i), at(low[1], j))[0] > BARE_COVER
+            })
+        });
+        any_cover.then_some((coast, ground, mask))
     });
-    if !any_cover {
-        return Chunk::default();
+    if planted.is_empty() && grown.is_none() {
+        return Vec::new();
     }
 
     let window = |level: u32| {
@@ -294,30 +389,27 @@ pub fn build(
             rows: count,
         }
     };
-    let fine = window(0);
-    let mut heights = vec![0.0; fine.len()];
-    terrain.fill_heights(&fine, &mut heights);
-    let mut control = vec![[0; 4]; fine.len()];
-    terrain.paint(&fine, &mut control);
-    built_roads.paint(&fine, &mut control);
-    let rough = window(2);
-    let riverside = ground.corridors().river_influence(&rough, RIVERSIDE_M);
-    let shore = ground.map().sea_level.unwrap_or(f32::NEG_INFINITY) + 1.2;
-
-    let mut trees: [Vec<(f32, [f32; 16])>; SPECIES] = Default::default();
-    let tiles = |axis: usize| {
-        (low[axis] / PATTERN_M).floor() as i32..=((high[axis] - 0.01) / PATTERN_M).floor() as i32
-    };
-    for tile_z in tiles(1) {
-        for tile_x in tiles(0) {
+    let floor = Floor::new(site, window(0));
+    let mut trees = Vec::new();
+    if let Some((coast, ground, mask)) = grown {
+        let rough = window(2);
+        let riverside = ground.corridors().river_influence(&rough, RIVERSIDE_M);
+        let tiles = |axis: usize| {
+            (low[axis] / PATTERN_M).floor() as i32
+                ..=((high[axis] - 0.01) / PATTERN_M).floor() as i32
+        };
+        for tile in tiles(1).flat_map(|z| tiles(0).map(move |x| [x, z])) {
             for (index, stem) in stems().iter().enumerate() {
-                let x = tile_x as f32 * PATTERN_M + stem.x;
-                let z = tile_z as f32 * PATTERN_M + stem.z;
-                if x < low[0] || x >= high[0] || z < low[1] || z >= high[1] {
+                let [x, z] = stem_place(tile, stem);
+                if !inside(x, z) || site.edits.is_felled(tile, index as u16) {
+                    continue;
+                }
+                let in_start = |[sx, sz, radius]: [f32; 3]| (x - sx).hypot(z - sz) <= radius;
+                if site.start.is_some_and(in_start) {
                     continue;
                 }
                 let [cover, stand, rock, beach] = mask.sample(x, z);
-                if cover < 8.0 {
+                if cover < BARE_COVER {
                     continue;
                 }
                 let clump = noise(x, z, 70.0, 1) * 0.6 + noise(x, z, 23.0, 2) * 0.4;
@@ -338,27 +430,19 @@ pub fn build(
                 if stem.rank >= density {
                     continue;
                 }
-
-                let (fx, fz) = (x * 0.5 - fine.x as f32, z * 0.5 - fine.z as f32);
-                let (ix, iz) = (fx as usize, fz as usize);
-                let (tx, tz) = (fx.fract(), fz.fract());
-                let at = iz * fine.cols + ix;
-                let (a, b) = (heights[at], heights[at + 1]);
-                let (c, d) = (heights[at + fine.cols], heights[at + fine.cols + 1]);
-                let y = (a + (b - a) * tx) * (1.0 - tz) + (c + (d - c) * tx) * tz;
-                let grade = ((b + d - a - c) * 0.25).hypot((c + d - a - b) * 0.25);
-                let nearest = at + tx.round() as usize + tz.round() as usize * fine.cols;
-                if y < shore || control[nearest][3] > 90 || stem.rank >= density * steepness(grade)
-                {
+                let Some((y, grade)) = floor.at(x, z) else {
+                    continue;
+                };
+                if stem.rank >= density * steepness(grade) {
                     continue;
                 }
 
                 let seed = (index as u64) << 40
-                    | ((tile_x as u32 as u64 & 0xF_FFFF) << 20)
-                    | (tile_z as u32 as u64 & 0xF_FFFF);
+                    | ((tile[0] as u32 as u64 & 0xF_FFFF) << 20)
+                    | (tile[1] as u32 as u64 & 0xF_FFFF);
                 let roll = |event: u64| unit_random(seed, event, 0xF0E5);
                 let coarse = |v: f32, first: i32| (v / rough.texel()).round() as i32 - first;
-                let site = Site {
+                let habitat = Habitat {
                     height: y - sim::GROUND_LEVEL_M,
                     sea_distance: coast.distance(x, z),
                     riverside: riverside
@@ -369,40 +453,63 @@ pub fn build(
                         + noise(x, z, 190.0, 5) * 0.35
                         + noise(x, z, 60.0, 6) * 0.2,
                 };
-                let species = site.species(roll(0), roll(1));
-                let height = tree_height(species, &site, roll(2), roll(3));
+                let species = habitat.species(roll(0), roll(1));
+                let height = tree_height(species, &habitat, roll(2), roll(3));
                 let slimness = 0.9 + 0.2 * roll(4) + 0.12 * (1.0 - interior);
-                let width = height * slimness;
-                let (sin, cos) = (roll(5) * std::f32::consts::TAU).sin_cos();
-                trees[species].push((
-                    stem.rank / density,
-                    [
-                        cos * width,
-                        0.0,
-                        sin * width,
-                        x,
-                        0.0,
+                trees.push(Tree {
+                    key: TreeKey::Natural {
+                        tile,
+                        stem: index as u16,
+                    },
+                    species,
+                    rank: stem.rank / density,
+                    instance: instance(
+                        [x, y, z],
                         height,
-                        0.0,
-                        y,
-                        -sin * width,
-                        0.0,
-                        cos * width,
-                        z,
-                        roll(6),
-                        roll(7),
-                        height,
-                        (stand / 60.0).min(1.0),
-                    ],
-                ));
+                        height * slimness,
+                        roll(5),
+                        [roll(6), roll(7)],
+                        stand / 60.0,
+                    ),
+                });
             }
         }
     }
-    trees.map(|mut list| {
-        // Rank relative to the local density thins every stand alike.
-        list.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-        list.iter().flat_map(|(_, tree)| *tree).collect()
-    })
+    if planted.is_empty() {
+        return trees;
+    }
+    // A brushed tree waits while the forest's own tree holds its stem.
+    let held: HashSet<([i32; 2], u16)> = trees
+        .iter()
+        .filter_map(|tree| match tree.key {
+            TreeKey::Natural { tile, stem } => Some((tile, stem)),
+            TreeKey::Planted { .. } => None,
+        })
+        .collect();
+    for tree in planted {
+        let [x, z] = tree.at;
+        let tile = square_of(tree.at, PATTERN_M);
+        if tree.stem.is_some_and(|stem| held.contains(&(tile, stem))) {
+            continue;
+        }
+        let Some((y, _)) = floor.at(x, z) else {
+            continue;
+        };
+        trees.push(Tree {
+            key: TreeKey::Planted { id: tree.id },
+            species: tree.species as usize,
+            rank: tree.roll(2),
+            instance: instance(
+                [x, y, z],
+                tree.height,
+                tree.height * (0.9 + 0.25 * tree.roll(3)),
+                tree.roll(4),
+                [tree.roll(5), tree.roll(6)],
+                tree.height / 60.0,
+            ),
+        });
+    }
+    trees
 }
 
 /// Share of trees that hold on at a grade (rise over run).
@@ -410,7 +517,7 @@ fn steepness(grade: f32) -> f32 {
     1.0 - smoothstep(0.95, 1.6, grade)
 }
 
-fn tree_height(species: usize, site: &Site, roll: f32, rare: f32) -> f32 {
+fn tree_height(species: usize, site: &Habitat, roll: f32, rare: f32) -> f32 {
     let stand = site.stand * (0.5 + 0.5 * site.interior);
     // Mostly canopy trees, some suppressed below it and a few above.
     let share = if rare < 0.14 {
@@ -435,6 +542,7 @@ fn tree_height(species: usize, site: &Site, roll: f32, rare: f32) -> f32 {
 mod tests {
     use super::*;
     use crate::render::test_world;
+    use sim::forest::{Forest, Sweep};
 
     fn stems_of(chunk: &Chunk) -> Vec<&[f32]> {
         chunk
@@ -443,13 +551,109 @@ mod tests {
             .collect()
     }
 
+    fn site<'a>(terrain: &'a Terrain, coast: &'a Coast, edits: &'a TreeEdits) -> Site<'a> {
+        static ROADS: std::sync::OnceLock<Corridors> = std::sync::OnceLock::new();
+        Site {
+            terrain,
+            built_roads: ROADS.get_or_init(Corridors::default),
+            coast: Some(coast),
+            edits,
+            start: None,
+        }
+    }
+
+    #[test]
+    fn felled_trees_go_planted_ones_come_and_the_nearest_is_found() {
+        let (terrain, roads) = (test_world::terrain(), sim::Roads::default());
+        let coast = Coast::new(terrain.ground().unwrap());
+        let mut forest = Forest::default();
+        let spot = [-400.0, 380.0];
+        let brush = |radius: f32| Sweep { from: spot, to: spot, radius };
+        let within = |chunk: &Chunk| {
+            let near = |t: &&[f32]| (t[3] - spot[0]).hypot(t[11] - spot[1]) <= 40.0;
+            stems_of(chunk).into_iter().filter(near).count()
+        };
+        let chunk = |forest: &Forest| build(&site(&terrain, &coast, &forest.edits), [-2, 1], 256.0);
+        let before = chunk(&forest);
+        assert!(within(&before) > 40);
+        // Brushed trees fill gaps only.
+        assert!(forest.plant(&terrain, &roads, brush(40.0), 1.0, &[1.0; SPECIES]));
+        let filled = chunk(&forest);
+        assert!(within(&filled) > within(&before) && within(&filled) <= 152 + 12);
+
+        assert!(forest.fell(&terrain, brush(40.0)));
+        let cleared = chunk(&forest);
+        assert_eq!(within(&cleared), 0);
+        assert_eq!(stems_of(&cleared).len(), stems_of(&before).len() - within(&before));
+
+        assert!(forest.plant_one(&terrain, &roads, spot, &[0.0, 0.0, 0.0, 1.0, 0.0, 0.0]).is_ok());
+        let replanted = chunk(&forest);
+        assert_eq!(within(&replanted), 1);
+        assert_eq!(replanted[ALDER].len(), cleared[ALDER].len() + 16);
+        let found = nearest(&site(&terrain, &coast, &forest.edits), [-398.0, 381.0], 6.0).unwrap();
+        let TreeKey::Planted { id } = found.key else {
+            panic!("{:?}", found.key);
+        };
+        assert!(forest.fell_planted(id, spot));
+        assert!(nearest(&site(&terrain, &coast, &forest.edits), spot, 6.0).is_none());
+        // The forest's own trees are found the same way.
+        let found = nearest(&site(&terrain, &coast, &forest.edits), [-300.0, 300.0], 30.0).unwrap();
+        let TreeKey::Natural { tile, stem } = found.key else {
+            panic!("{:?}", found.key);
+        };
+        assert!(forest.fell_natural(tile, stem));
+        let next = nearest(&site(&terrain, &coast, &forest.edits), [-300.0, 300.0], 30.0).unwrap();
+        assert!(next.key != found.key);
+    }
+
+    #[test]
+    fn a_click_on_a_crown_picks_that_tree_and_not_the_ground_behind() {
+        let (flat, mut forest) = (Terrain::default_world(), Forest::default());
+        let roads = sim::Roads::default();
+        let coast = Coast::new(test_world::terrain().ground().unwrap());
+        for at in [[100.0, 100.0], [100.0, 75.0]] {
+            let spruce = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+            assert!(forest.plant_one(&flat, &roads, at, &spruce).is_ok());
+        }
+        let site = Site { coast: None, ..site(&flat, &coast, &forest.edits) };
+        let y = flat.height_at_world(100.0, 100.0);
+        // Looking north and down at 45 degrees, through 15 m up the first tree.
+        let (eye, ground) = ([100.0, y + 215.0, 300.0], [100.0, y, 85.0]);
+        assert_eq!(in_sight(&site, eye, ground).unwrap().foot()[2], 100.0);
+        assert!(in_sight(&site, [160.0, y + 215.0, 300.0], [160.0, y, 85.0]).is_none());
+        assert!(in_sight(&site, [f32::NAN; 3], ground).is_none());
+    }
+
+    #[test]
+    fn planted_trees_show_on_flat_worlds_and_on_the_starting_patch() {
+        let (flat, edits) = (Terrain::default_world(), TreeEdits::default());
+        let coast = Coast::new(test_world::terrain().ground().unwrap());
+        let mut forest = Forest::default();
+        let roads = sim::Roads::default();
+        assert!(forest.plant_one(&flat, &roads, [10.0, 10.0], &[1.0; SPECIES]).is_ok());
+        let on_flat = Site { coast: None, ..site(&flat, &coast, &forest.edits) };
+        assert_eq!(stems_of(&build(&on_flat, [0, 0], 256.0)).len(), 1);
+
+        let terrain = test_world::terrain();
+        let start = Some([-400.0, 380.0, 50.0]);
+        let clear = |tree: &&[f32]| (tree[3] + 400.0).hypot(tree[11] - 380.0) > 50.0;
+        let natural = Site { start, ..site(&terrain, &coast, &edits) };
+        let chunk = build(&natural, [-2, 1], 256.0);
+        assert!(!stems_of(&chunk).is_empty() && stems_of(&chunk).iter().all(clear));
+        assert!(forest.plant_one(&terrain, &roads, [-400.0, 380.0], &[1.0; SPECIES]).is_ok());
+        let planted = Site { start, ..site(&terrain, &coast, &forest.edits) };
+        let more = build(&planted, [-2, 1], 256.0);
+        assert_eq!(stems_of(&more).len(), stems_of(&chunk).len() + 1);
+    }
+
     #[test]
     fn chunks_are_deterministic_and_reach_forest_density() {
         let terrain = test_world::terrain();
         let coast = Coast::new(terrain.ground().unwrap());
-        let roads = Corridors::default();
-        let chunk = build(&terrain, &roads, &coast, [-2, 1], 256.0);
-        assert!(chunk == build(&terrain, &roads, &coast, [-2, 1], 256.0));
+        let edits = TreeEdits::default();
+        let site = site(&terrain, &coast, &edits);
+        let chunk = build(&site, [-2, 1], 256.0);
+        assert!(chunk == build(&site, [-2, 1], 256.0));
         let per_hectare = stems_of(&chunk).len() as f32 / 6.5536;
         assert!((120.0..=300.0).contains(&per_hectare), "{per_hectare}");
         for tree in stems_of(&chunk) {
@@ -463,10 +667,11 @@ mod tests {
         let terrain = test_world::terrain();
         let map = terrain.map().unwrap();
         let coast = Coast::new(terrain.ground().unwrap());
+        let edits = TreeEdits::default();
         let mut seen = 0;
         for z in -3..3 {
             for x in -3..3 {
-                let chunk = build(&terrain, &Corridors::default(), &coast, [x, z], 256.0);
+                let chunk = build(&site(&terrain, &coast, &edits), [x, z], 256.0);
                 for tree in stems_of(&chunk) {
                     let at = [tree[3], tree[11]];
                     seen += 1;
@@ -481,27 +686,5 @@ mod tests {
             }
         }
         assert!(seen > 2_000);
-    }
-
-    #[test]
-    fn any_prefix_is_an_even_thinning() {
-        // Distance to the nearest neighbour stays close to an even grid's.
-        for count in [200, 1_000, 4_000] {
-            let set = &stems()[..count];
-            let spacing = PATTERN_M / (count as f32).sqrt();
-            let mean = set
-                .iter()
-                .enumerate()
-                .map(|(i, a)| {
-                    set.iter()
-                        .enumerate()
-                        .filter(|(j, _)| *j != i)
-                        .map(|(_, b)| (a.x - b.x).hypot(a.z - b.z))
-                        .fold(f32::INFINITY, f32::min)
-                })
-                .sum::<f32>()
-                / count as f32;
-            assert!(mean > spacing * 0.65, "{count}: {mean} of {spacing}");
-        }
     }
 }

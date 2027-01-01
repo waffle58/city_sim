@@ -1,6 +1,7 @@
 pub mod corridors;
 mod detail;
 pub mod flow;
+pub mod forest;
 pub mod ground;
 pub mod highways;
 pub mod lakes;

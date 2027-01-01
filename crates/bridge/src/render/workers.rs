@@ -7,6 +7,7 @@ use std::thread::JoinHandle;
 
 use sim::Terrain;
 use sim::corridors::{Corridors, Strip};
+use sim::forest::TreeEdits;
 
 use super::clipmap::{self, LEVELS, Level, SIDE};
 use super::map_roads::{self, RoadChunk};
@@ -47,6 +48,9 @@ pub struct Statics {
 pub struct World {
     pub terrain: Terrain,
     pub built_roads: Arc<LazyRoads>,
+    pub trees: TreeEdits,
+    /// Starting patch `[x, z, radius]` without trees.
+    pub start: Option<[f32; 3]>,
     pub statics: Arc<Statics>,
 }
 
@@ -71,6 +75,17 @@ impl World {
         self.statics
             .roads
             .get_or_init(|| map_roads::chunks(&self.terrain))
+    }
+
+    /// What decides where trees stand.
+    pub fn tree_site(&self) -> trees::Site<'_> {
+        trees::Site {
+            terrain: &self.terrain,
+            built_roads: self.built_roads.get(),
+            coast: self.coast(),
+            edits: &self.trees,
+            start: self.start,
+        }
     }
 
     fn coast(&self) -> Option<&Coast> {
@@ -185,8 +200,9 @@ impl Workers {
     }
 
     /// Replaces the snapshot. `dirty` lists what changed; `None` means the
-    /// whole world did, and drops everything still queued.
-    pub fn publish(&self, world: World, dirty: Option<&[Rect]>) {
+    /// whole world did, and drops everything still queued. `felled` are areas
+    /// whose distant forest changed.
+    pub fn publish(&self, world: World, dirty: Option<&[Rect]>, felled: &[Rect]) {
         let mut state = lock(&self.shared.state);
         state.world = Some(Arc::new(world));
         match dirty {
@@ -195,7 +211,9 @@ impl Workers {
                     let touched = state.wanted.is_some_and(|corner| {
                         // Normals read one texel past the window.
                         let bounds = clipmap::window(level as u32, corner).grown(1).bounds();
-                        dirty.iter().any(|rect| overlaps(rect, &bounds))
+                        let far = level as u32 >= clipmap::FELLED_LEVEL;
+                        let felled = if far { felled } else { &[] };
+                        dirty.iter().chain(felled).any(|rect| overlaps(rect, &bounds))
                     });
                     state.stale |= touched;
                 }
@@ -299,16 +317,15 @@ fn run(shared: &Shared) {
                     .wanted
                     .expect("job has a window");
                 drop(state);
-                let built = clipmap::build(&world.terrain, world.built_roads.get(), level, corner)
-                    .wrapped();
+                let roads = world.built_roads.get();
+                let built =
+                    clipmap::build(&world.terrain, roads, &world.trees, level, corner).wrapped();
                 state = lock(&shared.state);
                 finish_level(&mut state, &world, built);
             }
             Job::Trees(chunk, size) => {
                 drop(state);
-                let built = world.coast().map_or_else(Chunk::default, |coast| {
-                    trees::build(&world.terrain, world.built_roads.get(), coast, chunk, size)
-                });
+                let built = trees::build(&world.tree_site(), chunk, size);
                 state = lock(&shared.state);
                 finish_trees(&mut state, &world, chunk, serial, built);
             }
@@ -377,6 +394,8 @@ mod tests {
         World {
             terrain,
             built_roads: Arc::new(LazyRoads::new(Vec::new())),
+            trees: TreeEdits::default(),
+            start: None,
             statics,
         }
     }
@@ -397,7 +416,7 @@ mod tests {
         let workers = Workers::new();
         let mut terrain = test_world::terrain();
         let statics = Arc::new(Statics::default());
-        workers.publish(world(terrain.snapshot(), Arc::clone(&statics)), None);
+        workers.publish(world(terrain.snapshot(), Arc::clone(&statics)), None, &[]);
         workers.recentre([0.0, 0.0], 0);
         let mut seen = [0; LEVELS as usize];
         for _ in 0..LEVELS {
@@ -415,9 +434,18 @@ mod tests {
             0.0,
         );
         let dirty = terrain.take_dirty_regions();
-        workers.publish(world(terrain.snapshot(), statics), Some(&dirty));
+        workers.publish(world(terrain.snapshot(), Arc::clone(&statics)), Some(&dirty), &[]);
         for _ in 1..LEVELS {
             assert!(wait_for(|| workers.take_level()).level > 0);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(workers.take_level().is_none());
+
+        // Felling reaches only the levels that show it.
+        let felled = [[-20.0, -20.0, 20.0, 20.0]];
+        workers.publish(world(terrain.snapshot(), statics), Some(&[]), &felled);
+        for _ in clipmap::FELLED_LEVEL..LEVELS {
+            assert!(wait_for(|| workers.take_level()).level >= clipmap::FELLED_LEVEL);
         }
         std::thread::sleep(Duration::from_millis(50));
         assert!(workers.take_level().is_none());
@@ -427,7 +455,7 @@ mod tests {
     fn repeated_tree_requests_give_one_current_answer() {
         let workers = Workers::new();
         let statics = Arc::new(Statics::default());
-        workers.publish(world(test_world::terrain(), statics), None);
+        workers.publish(world(test_world::terrain(), statics), None, &[]);
         for _ in 0..5 {
             workers.request_trees([-2, 1], 256.0);
         }

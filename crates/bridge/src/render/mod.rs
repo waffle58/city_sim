@@ -20,6 +20,7 @@ use sim::corridors::{Strip, StripKind};
 use sim::mapdata::Raster;
 
 use crate::CityBridge;
+use trees::TreeKey;
 use workers::{Statics, Workers, World};
 
 /// Times the builders outside Godot; used by `examples/render_timings.rs`.
@@ -27,7 +28,7 @@ pub mod bench {
     pub use super::clipmap::{LEVELS, build as clipmap_level, recentred};
     pub use super::map_roads::chunks as road_chunks;
     pub use super::mesh::MeshData;
-    pub use super::trees::{Coast, build as tree_chunk};
+    pub use super::trees::{Coast, Site, build as tree_chunk};
     pub use super::water::{lakes, rivers};
 }
 
@@ -56,9 +57,12 @@ pub struct WorldRender {
     roads_revision: u32,
     lakes_revision: u32,
     rivers_revision: u32,
+    forest_revision: u32,
     painted: HashMap<u32, PaintedRoad>,
     /// Changed world areas not yet handed to Godot.
     dirty: Vec<Rect>,
+    /// The same for trees planted or felled.
+    dirty_trees: Vec<Rect>,
     /// Height ranges of the terrain windows handed to Godot.
     bounds: [Option<clipmap::TileBounds>; clipmap::LEVELS as usize],
     /// Combines terrain and road revisions across worlds.
@@ -75,15 +79,17 @@ impl WorldRender {
             roads_revision: 0,
             lakes_revision: 0,
             rivers_revision: 0,
+            forest_revision: 0,
             painted: HashMap::new(),
             dirty: Vec::new(),
+            dirty_trees: Vec::new(),
             bounds: Default::default(),
             revision: 0,
         })
     }
 
     /// Hands the workers a new snapshot when the city's ground changed. Costs
-    /// three comparisons otherwise.
+    /// a few comparisons otherwise.
     fn sync(&mut self) {
         if !self.bridge.is_instance_valid() {
             return;
@@ -99,7 +105,9 @@ impl WorldRender {
         }
         let is_new = sim.terrain.instance_id() != self.terrain_id;
         let roads_changed = is_new || sim.roads.geometry_revision != self.roads_revision;
-        if !roads_changed && sim.terrain.revision == self.terrain_revision {
+        let ground_changed = roads_changed || sim.terrain.revision != self.terrain_revision;
+        let (trees, felled) = sim.forest.take_changes();
+        if !ground_changed && sim.forest.revision == self.forest_revision && felled.is_empty() {
             return;
         }
         let mut dirty = merged(sim.terrain.take_dirty_regions());
@@ -134,22 +142,32 @@ impl WorldRender {
         self.roads_revision = sim.roads.geometry_revision;
         self.lakes_revision = terrain.lakes_revision;
         self.rivers_revision = terrain.rivers.revision;
+        self.forest_revision = sim.forest.revision;
+        let (edits, start) = (sim.forest.edits.clone(), sim.roads.start_area);
         drop(bridge);
 
         if is_new {
             let half = sim::mapimport::WORLD_SIZE_M * 0.5;
             dirty = vec![[-half, -half, half, half]];
         }
-        self.revision += 1;
+        if ground_changed {
+            self.revision += 1;
+        }
         self.workers.publish(
             World {
                 terrain,
                 built_roads: strips,
+                trees: edits,
+                start,
                 statics,
             },
             (!is_new).then_some(dirty.as_slice()),
+            &felled,
         );
         self.dirty.extend(dirty);
+        if !is_new {
+            self.dirty_trees.extend(trees);
+        }
     }
 }
 
@@ -157,6 +175,22 @@ fn describe_river(chunk: &water::RiverChunk) -> VarDictionary {
     let mut out = chunk.mesh.to_dictionary();
     out.set("is_stream", chunk.is_stream);
     out.set("max_width", chunk.max_width);
+    out
+}
+
+fn describe_tree(tree: Option<trees::Tree>) -> VarDictionary {
+    let mut out = VarDictionary::new();
+    if let Some(tree) = tree {
+        let [x, y, z] = tree.foot();
+        let (planted, tile, stem) = match tree.key {
+            TreeKey::Planted { id } => (i64::from(id), [0, 0], 0),
+            TreeKey::Natural { tile, stem } => (-1, tile, i64::from(stem)),
+        };
+        out.set("at", Vector3::new(x, y, z));
+        out.set("planted", planted);
+        out.set("tile", Vector2i::new(tile[0], tile[1]));
+        out.set("stem", stem);
+    }
     out
 }
 
@@ -179,20 +213,6 @@ fn merged(rects: Vec<Rect>) -> Vec<Rect> {
         }
     }
     out
-}
-
-/// Tree instances (16 floats, ground position at 3 and 11) clear of the starting
-/// patch `[x, z, radius]`.
-fn outside(trees: &[f32], patch: Option<[f32; 3]>) -> Vec<f32> {
-    let Some([x, z, radius]) = patch else {
-        return trees.to_vec();
-    };
-    trees
-        .chunks_exact(16)
-        .filter(|tree| (tree[3] - x).hypot(tree[11] - z) > radius)
-        .flatten()
-        .copied()
-        .collect()
 }
 
 fn painted_roads(roads: &Roads) -> HashMap<u32, PaintedRoad> {
@@ -249,6 +269,12 @@ fn road_strips(roads: &Roads, painted: &HashMap<u32, PaintedRoad>) -> Vec<Strip>
         }
     }
     strips
+}
+
+fn rect_array(rects: Vec<Rect>) -> Array<Rect2> {
+    let corners = |r: &Rect| (Vector2::new(r[0], r[1]), Vector2::new(r[2], r[3]));
+    let rects = rects.iter().map(corners);
+    rects.map(|(low, high)| Rect2::from_position_end(low, high)).collect()
 }
 
 fn raster_dictionary(raster: &Raster) -> VarDictionary {
@@ -344,18 +370,47 @@ impl WorldRender {
         let Some((chunk, trees)) = self.workers.take_trees() else {
             return out;
         };
-        let start = self
-            .bridge
-            .is_instance_valid()
-            .then(|| self.bridge.bind().sim.as_ref().and_then(|sim| sim.roads.start_area))
-            .flatten();
         let species: Array<PackedFloat32Array> = trees
             .iter()
-            .map(|buffer| PackedFloat32Array::from(outside(buffer, start).as_slice()))
+            .map(|buffer| PackedFloat32Array::from(buffer.as_slice()))
             .collect();
         out.set("chunk", Vector2i::new(chunk[0], chunk[1]));
         out.set("species", &species);
         out
+    }
+
+    /// World rectangles (x, z) where trees were planted or felled since the last
+    /// call. The ground there is as it was.
+    #[func]
+    fn take_dirty_trees(&mut self) -> Array<Rect2> {
+        self.sync();
+        rect_array(std::mem::take(&mut self.dirty_trees))
+    }
+
+    /// The tree standing closest to a spot, {} when none is within `reach`
+    /// metres: {at: Vector3, planted: id or -1, tile: Vector2i, stem}. Pass it
+    /// to `CityBridge.fell_tree`.
+    #[func]
+    fn find_tree(&mut self, x: f32, z: f32, reach: f32) -> VarDictionary {
+        self.sync();
+        // Far-off and non-finite places hold no trees.
+        if !(x.abs() < 1.0e5 && z.abs() < 1.0e5 && reach.abs() <= 100.0) {
+            return VarDictionary::new();
+        }
+        let world = self.workers.world();
+        describe_tree(world.and_then(|world| trees::nearest(&world.tree_site(), [x, z], reach)))
+    }
+
+    /// Like `find_tree`, for the tree seen in front of a spot on the ground.
+    #[func]
+    fn pick_tree(&mut self, eye: Vector3, ground: Vector3) -> VarDictionary {
+        self.sync();
+        if !(eye.length() < 1.0e6 && ground.length() < 1.0e6) {
+            return VarDictionary::new();
+        }
+        let (eye, ground) = (eye.to_array(), ground.to_array());
+        let world = self.workers.world();
+        describe_tree(world.and_then(|world| trees::in_sight(&world.tree_site(), eye, ground)))
     }
 
     /// Map pictures: `COLR`, `COL1` or `MASK`; empty when the map has none.
@@ -491,22 +546,10 @@ impl WorldRender {
     #[func]
     fn take_dirty_regions(&mut self) -> Array<Rect2> {
         self.sync();
-        std::mem::take(&mut self.dirty)
-            .iter()
-            .map(|r| Rect2::from_position_end(Vector2::new(r[0], r[1]), Vector2::new(r[2], r[3])))
-            .collect()
+        rect_array(std::mem::take(&mut self.dirty))
     }
 }
 
 #[cfg(test)]
 mod start_patch_tests {
-    #[test]
-    fn trees_on_the_starting_patch_are_dropped() {
-        let mut trees = [0.0; 32];
-        (trees[3], trees[11]) = (5.0, 5.0);
-        (trees[16 + 3], trees[16 + 11]) = (80.0, 0.0);
-        let kept = super::outside(&trees, Some([0.0, 0.0, 40.0]));
-        assert_eq!(kept, trees[16..].to_vec());
-        assert_eq!(super::outside(&trees, None).len(), 32);
-    }
 }

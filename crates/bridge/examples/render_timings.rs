@@ -12,6 +12,7 @@ use std::time::Instant;
 use city_bridge::render::bench;
 use sim::Terrain;
 use sim::corridors::Corridors;
+use sim::forest::TreeEdits;
 use sim::mapdata::MapData;
 
 const DEFAULT_MAP: &str = "mapssources/presets/cape_flattery.csmap";
@@ -72,7 +73,7 @@ fn main() {
         Terrain::from_map(20_000, 2.0, Arc::new(map))
     });
     let ground = terrain.ground().expect("map terrain has ground");
-    let roads = Corridors::default();
+    let (roads, edits) = (Corridors::default(), TreeEdits::default());
     let center = [number(1).unwrap_or(0.0), number(2).unwrap_or(0.0)];
 
     for level in 0..bench::LEVELS {
@@ -81,7 +82,7 @@ fn main() {
         let mut built = None;
         for _ in 0..8 {
             let start = Instant::now();
-            built = Some(bench::clipmap_level(&terrain, &roads, level, corner));
+            built = Some(bench::clipmap_level(&terrain, &roads, &edits, level, corner));
             times.push(start.elapsed().as_secs_f64() * 1000.0);
         }
         percentiles(&format!("clipmap level {level} (512x512)"), times);
@@ -111,8 +112,15 @@ fn main() {
     }
 
     let coast = timed("coast distance", || bench::Coast::new(ground));
+    let site = bench::Site {
+        terrain: &terrain,
+        built_roads: &roads,
+        coast: Some(&coast),
+        edits: &edits,
+        start: None,
+    };
     timed("tree pattern and first chunk", || {
-        bench::tree_chunk(&terrain, &roads, &coast, [0, 0], 256.0)
+        bench::tree_chunk(&site, [0, 0], 256.0)
     });
     let middle = center.map(|v| (v / 256.0).floor() as i32);
     let (mut times, mut counts) = (Vec::new(), [0usize; 6]);
@@ -120,13 +128,7 @@ fn main() {
     for z in -8..8 {
         for x in -8..8 {
             let start = Instant::now();
-            let chunk = bench::tree_chunk(
-                &terrain,
-                &roads,
-                &coast,
-                [middle[0] + x, middle[1] + z],
-                256.0,
-            );
+            let chunk = bench::tree_chunk(&site, [middle[0] + x, middle[1] + z], 256.0);
             times.push(start.elapsed().as_secs_f64() * 1000.0);
             for (species, list) in chunk.iter().enumerate() {
                 counts[species] += list.len() / 16;

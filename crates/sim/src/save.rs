@@ -1,3 +1,4 @@
+use crate::forest::Forest;
 use crate::mapdata::MapData;
 use crate::roads::Roads;
 use crate::sim::{CivRoute, Sim};
@@ -10,8 +11,9 @@ use std::path::Path;
 /// 24 stores terrain edits with fractional heights.
 /// 25 adds the player's rivers: `rivers` in terrain/data.json and terrain edits
 /// with the source `River`. Older saves have neither and load as they are.
-const SAVE_VERSION: u32 = 25;
-// Version: 0.04-25-TerrainOverhaul-PreAlpha
+/// 26 adds forest/data.json, the trees the player planted or felled.
+const SAVE_VERSION: u32 = 26;
+// Version: 0.05-26-Overhaul-Beta
 const CITIZENS_PER_SHARD: usize = 10_000;
 const MAP_FILE: &str = "terrain/map.bin";
 
@@ -120,8 +122,21 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
 }
 
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> std::io::Result<T> {
-    let s = fs::read_to_string(path)?;
-    serde_json::from_str(&s).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+    let named = |kind, error: String| {
+        let file = path.file_name().unwrap_or_default().to_string_lossy();
+        let folder = path.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy();
+        std::io::Error::new(kind, format!("{folder}/{file}: {error}"))
+    };
+    let s = fs::read_to_string(path).map_err(|e| named(e.kind(), e.to_string()))?;
+    serde_json::from_str(&s).map_err(|e| named(std::io::ErrorKind::InvalidData, e.to_string()))
+}
+
+/// The folder next to a save with `suffix` after its whole name, which may
+/// itself contain dots.
+fn beside(path: &Path, suffix: &str) -> std::path::PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(suffix);
+    path.with_file_name(name)
 }
 
 fn migrate_legacy_road_widths(roads: &mut Roads, save_version: u32) {
@@ -252,7 +267,7 @@ fn load_shards(dir: &Path) -> std::io::Result<LoadedShards> {
 impl Sim {
     pub fn save(&self, dir: &str) -> std::io::Result<()> {
         let final_path = Path::new(dir);
-        let tmp_path = final_path.with_extension("tmp");
+        let tmp_path = beside(final_path, ".tmp");
 
         let _ = fs::remove_dir_all(&tmp_path);
         fs::create_dir_all(&tmp_path)?;
@@ -293,6 +308,9 @@ impl Sim {
         let terrain_dir = tmp_path.join("terrain");
         fs::create_dir_all(&terrain_dir)?;
         write_json(&terrain_dir.join("data.json"), &self.terrain.save_data())?;
+        let forest_dir = tmp_path.join("forest");
+        fs::create_dir_all(&forest_dir)?;
+        write_json(&forest_dir.join("data.json"), &self.forest.save_data())?;
         if let Some(map) = self.terrain.map() {
             // The map never changes, so later saves link it instead of
             // rewriting what can be well over 100 MB.
@@ -339,7 +357,7 @@ impl Sim {
         };
         write_json(&households_dir.join("data.json"), &household_shard)?;
 
-        let bak_path = final_path.with_extension("bak");
+        let bak_path = beside(final_path, ".bak");
         let _ = fs::remove_dir_all(&bak_path);
         if final_path.exists() {
             fs::rename(final_path, &bak_path)?;
@@ -359,10 +377,14 @@ impl Sim {
         if !(17..=SAVE_VERSION).contains(&meta.version) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
-                format!(
-                    "save version {} unsupported (expected {})",
-                    meta.version, SAVE_VERSION
-                ),
+                if meta.version > SAVE_VERSION {
+                    format!(
+                        "it was saved by a newer version of the game (format {}, this game reads up to {})",
+                        meta.version, SAVE_VERSION
+                    )
+                } else {
+                    format!("it is from a version of the game that is too old (format {})", meta.version)
+                },
             ));
         }
 
@@ -384,6 +406,12 @@ impl Sim {
                 .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?
         } else {
             Terrain::default_world()
+        };
+        let forest = if meta.version >= 26 {
+            Forest::from_save_data(read_json(&root.join("forest/data.json"))?)
+                .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?
+        } else {
+            Forest::default()
         };
         // Legacy saves stored carriageway-only width; current saves store the
         // full cross-section budget.
@@ -538,6 +566,7 @@ impl Sim {
             civ_route: vec![CivRoute::default(); n],
             terrain,
             roads,
+            forest,
             road_grader: Default::default(),
         };
         sim.sync_roads_terrain();
@@ -570,6 +599,21 @@ mod road_width_migration_tests {
 
         migrate_legacy_road_widths(&mut roads, 19);
         assert!((roads.profiles[0].width - current_width).abs() < 1e-6);
+    }
+
+    #[test]
+    fn saving_leaves_the_backup_of_a_similarly_named_city_alone() {
+        let root = std::env::temp_dir().join(format!("city_sim_save_names_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let other = root.join("St.bak");
+        fs::create_dir_all(&other).unwrap();
+        let path = root.join("St. Helens");
+        for _ in 0..2 {
+            Sim::new(7).save(path.to_str().unwrap()).unwrap();
+        }
+        assert!(other.exists() && path.join("meta.json").exists());
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -606,6 +650,38 @@ mod road_width_migration_tests {
             let old = Sim::load(path_string).expect("older saves load");
             assert!(old.terrain.rivers.list.is_empty());
         }
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn planted_and_felled_trees_round_trip_and_older_saves_have_none() {
+        let path = std::env::temp_dir().join(format!("city_sim_save_trees_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&path);
+        let path_string = path.to_str().unwrap();
+        let mut sim = Sim::new(7);
+        let Sim { forest, terrain, roads, .. } = &mut sim;
+        let brush = crate::forest::Sweep { from: [0.0, 100.0], to: [50.0, 100.0], radius: 30.0 };
+        assert!(forest.plant(terrain, roads, brush, 0.7, &[1.0; 6]));
+        assert!(forest.plant_one(terrain, roads, [0.0, 250.0], &[1.0; 6]).is_ok());
+        assert!(forest.fell_natural([-2, 3], 7800));
+        sim.save(path_string).unwrap();
+
+        let mut loaded = Sim::load(path_string).unwrap();
+        let text = |sim: &Sim| serde_json::to_string(&sim.forest.save_data()).unwrap();
+        assert_eq!(text(&loaded), text(&sim));
+        assert!(loaded.forest.edits.is_felled([-2, 3], 7800));
+        // Trees brushed before saving are still known to stand there.
+        let Sim { forest, terrain, roads, .. } = &mut loaded;
+        assert!(!forest.plant(terrain, roads, brush, 0.7, &[1.0; 6]));
+
+        fs::remove_dir_all(path.join("forest")).unwrap();
+        assert!(Sim::load(path_string).is_err());
+        let meta_path = path.join("meta.json");
+        let mut meta: serde_json::Value = read_json(&meta_path).unwrap();
+        meta["version"] = serde_json::Value::from(25);
+        write_json(&meta_path, &meta).unwrap();
+        let old = Sim::load(path_string).expect("version 25 saves load");
+        assert_eq!(old.forest.edits.planted_count(), 0);
         fs::remove_dir_all(path).unwrap();
     }
 

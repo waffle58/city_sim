@@ -176,7 +176,7 @@ func _build() -> void:
 	column.add_child(scroll)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
+	scroll.add_child(Kit.beside_bar(list))
 	_slider(list, "Field of view", 10.0, 110.0, 1.0, _city.camera.fov,
 		func(value: float) -> void: _city.camera.fov = value)
 	_slider(list, "Flying speed", 1.0, 200.0, 1.0, _fly.speed,

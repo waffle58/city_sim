@@ -4,6 +4,7 @@ use half::f16;
 use half::slice::HalfFloatSliceExt;
 use sim::Terrain;
 use sim::corridors::Corridors;
+use sim::forest::TreeEdits;
 use sim::ground::Window;
 
 pub const LEVELS: u32 = 9;
@@ -108,7 +109,17 @@ pub fn recentred(level: u32, camera: [f32; 2], current: Option<[i32; 2]>) -> Opt
     (!keep).then_some(ideal)
 }
 
-pub fn build(terrain: &Terrain, built_roads: &Corridors, level: u32, corner: [i32; 2]) -> Level {
+/// Felled forest counts as cleared from this level on: the distant forest is
+/// drawn from it. Nearer by the trees themselves are gone.
+pub const FELLED_LEVEL: u32 = 2;
+
+pub fn build(
+    terrain: &Terrain,
+    built_roads: &Corridors,
+    trees: &TreeEdits,
+    level: u32,
+    corner: [i32; 2],
+) -> Level {
     sim::profile_scope!("RustWorker/clipmap_level");
     let window = window(level, corner);
     let wide = window.grown(1);
@@ -138,6 +149,9 @@ pub fn build(terrain: &Terrain, built_roads: &Corridors, level: u32, corner: [i3
     let mut control = vec![[0; 4]; window.len()];
     terrain.paint(&window, &mut control);
     built_roads.paint(&window, &mut control);
+    if level >= FELLED_LEVEL {
+        trees.paint_cleared(&window, &mut control);
+    }
     Level {
         level,
         corner,
@@ -176,7 +190,7 @@ mod tests {
             .flat_map(|y| (500..530).map(move |x| (x, y, 10_000.0 + (x - 500) as f32 * 40.0)))
             .collect();
         terrain.apply_edit(sim::EditSource::PlayerBrush(1), &cells);
-        let level = build(&terrain, &Corridors::default(), 0, [-256, -256]);
+        let level = build(&terrain, &Corridors::default(), &TreeEdits::default(), 0, [-256, -256]);
         // Vertex (512, 512) is the world origin, 2 m up per 2 m east.
         let at = 256 * SIDE + 256;
         assert!((level.height[at] - 524.0).abs() < 1e-3);
@@ -189,8 +203,8 @@ mod tests {
     fn wrapped_texels_sit_at_their_lattice_position() {
         let terrain = crate::render::test_world::terrain();
         let corner = [-130, 46];
-        let plain = build(&terrain, &Corridors::default(), 1, corner);
-        let wrapped = build(&terrain, &Corridors::default(), 1, corner).wrapped();
+        let plain = build(&terrain, &Corridors::default(), &TreeEdits::default(), 1, corner);
+        let wrapped = build(&terrain, &Corridors::default(), &TreeEdits::default(), 1, corner).wrapped();
         for (i, j) in [(0, 0), (511, 511), (129, 500), (300, 3)] {
             let side = SIDE as i32;
             let x = (corner[0] + i).rem_euclid(side) as usize;

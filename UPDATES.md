@@ -1,3 +1,17 @@
+## 0.05-26-Overhaul-Beta — First beta of the overhaul (branch `overhaul`, local only)
+
+**Status: first beta; full `tools/dev.sh test` passes; release export built at `target/export/CitySim.exe`.**
+
+- Trees: tree tool with single placement, brush and weighted species mix. Right-click removes natural or planted trees. Undo works. Save version 26 (`forest/data.json`).
+- Water: rivers, creeks and canals tool (save version 25 holds the rivers). Lakes and rivers cannot be edited after placing.
+- Roads: junction markings (stop lines, crosswalks, turn arrows), right-hand traffic and lane direction fix, road cost fix.
+- UI: title, new city, load and settings screens; left tool rail; fits smaller windows; larger captions; refusal reasons shown.
+- Fixes: "Exit to menu" asks first when there are unsaved changes; undo and redo in Select; PgUp tilt; recovery after an interrupted save; load errors shown; bulldoze junctions, lakes and rivers; ground cover felled with trees.
+- Views on High, RX 580, 1080p: 73-205 fps, no holes or seams seen; fly-through 120 fps average, p99 24.3 ms.
+- Credits: OpenStreetMap (roads, river splines), USGS, NOAA, ESA WorldCover, Meta/WRI canopy height.
+- Export: ship the whole `target/export` folder (about 790 MB). Saves go to `saves/` beside the exe.
+- Open items and known gaps: [docs/HANDOVER.md](docs/HANDOVER.md).
+
 ## 0.04-25-TerrainOverhaul-PreAlpha — Terrain, water, roads and UI overhaul (branch `overhaul`)
 
 **Status: committed on the branch; not fully validated.**

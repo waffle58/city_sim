@@ -50,6 +50,11 @@ func run() -> void:
 	var names: Array = menu.list_saves().map(func(save: Dictionary) -> String: return save["name"])
 	check(names.has(city), "new city is listed")
 	await shot("menu_load")
+	# A save cut off between its renames leaves only these two.
+	var saved_at := Session.saves_root.path_join(city)
+	DirAccess.rename_absolute(saved_at, saved_at + ".bak")
+	names = menu.list_saves().map(func(save: Dictionary) -> String: return save["name"])
+	check(names.has(city), "an interrupted save is listed again")
 	menu._selected_save = city
 	menu._confirm_delete(city)
 	await frames(5)

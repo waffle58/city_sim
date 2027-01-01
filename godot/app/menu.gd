@@ -118,7 +118,7 @@ func show_title() -> void:
 		var item := Kit.button(entry[0], entry[1], entry[2])
 		item.custom_minimum_size.y = 42
 		page.add_child(item)
-	var credit := Kit.label("Map data: USGS, NOAA, ESA WorldCover, Meta/WRI canopy height (CC BY 4.0)", "Caption")
+	var credit := Kit.label("Map data: (c) OpenStreetMap contributors, USGS, NOAA, ESA WorldCover, Meta/WRI canopy height (CC BY 4.0)", "Caption")
 	credit.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	credit.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	credit.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -279,12 +279,31 @@ func show_settings() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var settings := SettingsPanel.new()
 	settings.size_flags_horizontal = SIZE_EXPAND_FILL
-	scroll.add_child(settings)
+	scroll.add_child(Kit.beside_bar(settings))
 	page.add_child(scroll)
+
+
+## Puts cities back whose save was cut off between its two last steps: moving the old
+## folder to .bak and the finished new one from .tmp into its place. The .bak stays until
+## the next save. A .tmp without a .bak was never finished.
+func recover_saves() -> void:
+	if not DirAccess.dir_exists_absolute(Session.saves_root):
+		return
+	for folder in DirAccess.get_directories_at(Session.saves_root):
+		var path := Session.saves_root.path_join(folder.trim_suffix(".bak"))
+		if not folder.ends_with(".bak") or DirAccess.dir_exists_absolute(path):
+			continue
+		for source: String in [path + ".tmp", path + ".bak"]:
+			# The households are written last.
+			if FileAccess.file_exists(source.path_join("meta.json")) \
+					and FileAccess.file_exists(source.path_join("households/data.json")) \
+					and DirAccess.rename_absolute(source, path) == OK:
+				break
 
 
 ## Saved cities, newest first.
 func list_saves() -> Array[Dictionary]:
+	recover_saves()
 	var out: Array[Dictionary] = []
 	if not DirAccess.dir_exists_absolute(Session.saves_root):
 		return out

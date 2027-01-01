@@ -297,10 +297,24 @@ impl Roads {
         // A ceiling `gap` metres to the side of a road at `low` clears `high`.
         let removes = |low: f32, high: f32, gap: f32, edge: f32| {
             let outside = (gap - edge - shoulder).max(0.0);
-            high - (low - ROAD_BED_CLEARANCE + outside * BANK_SLOPE) > UNDERCUT_TOLERANCE
+            outside <= MAX_BANK_WIDTH
+                && high - (low - ROAD_BED_CLEARANCE + outside * BANK_SLOPE) > UNDERCUT_TOLERANCE
         };
+        // No bank reaches past this box, so roads outside it cannot matter.
+        let widest = self.profiles.iter().map(half).fold(half(profile), f32::max);
+        let reach = widest + shoulder + MAX_BANK_WIDTH + STATION_SPACING;
+        let (mut min, mut max) = ([f32::MAX; 2], [f32::MIN; 2]);
+        for point in &line {
+            for axis in 0..2 {
+                min[axis] = min[axis].min(point[axis] - reach);
+                max[axis] = max[axis].max(point[axis] + reach);
+            }
+        }
 
-        self.segments.iter().any(|segment| {
+        self.segment_ids_in_aabb(min, max).into_iter().any(|id| {
+            let Some(segment) = self.get_segment(id) else {
+                return false;
+            };
             let cuts = matches!(segment.elevation, ElevationMode::Fixed { .. });
             // Only a fixed road cuts under others; a ground road can lose ground.
             if heights.is_none() && !cuts {
@@ -314,6 +328,9 @@ impl Roads {
             for i in 0..=count {
                 let distance = segment.length * i as f32 / count as f32;
                 let at = self.centerline_at(segment.id, distance).0;
+                if (0..2).any(|axis| at[axis] < min[axis] || at[axis] > max[axis]) {
+                    continue;
+                }
                 let (gap, along) = nearest(&line, at);
                 let theirs = self.height_at_distance(segment.id, distance, terrain);
                 let mine = new_height(along, line[(along * steps).round() as usize]);

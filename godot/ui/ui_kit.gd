@@ -126,6 +126,15 @@ static func options(items: Array, selected: int, on_change: Callable) -> OptionB
 	return out
 
 
+## Content for a ScrollContainer, kept clear of its scroll bar.
+static func beside_bar(content: Control) -> MarginContainer:
+	var out := MarginContainer.new()
+	out.add_theme_constant_override("margin_right", 14)
+	out.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	out.add_child(content)
+	return out
+
+
 static func margin(content: Control, amount: int) -> MarginContainer:
 	var out := MarginContainer.new()
 	for side in ["left", "top", "right", "bottom"]:

@@ -100,9 +100,15 @@ func press(point: Vector3, event: InputEventMouseButton) -> void:
 	if mode == Mode.LEVEL and event.ctrl_pressed:
 		set_option("level_height", point.y)
 		return
+	# The mouse button may have come up where the game could not see it.
+	release()
+	var area: Vector4 = bridge.get_terrain_extent()
+	if point.x + radius < area.x or point.z + radius < area.y or point.x - radius > area.z or point.z - radius > area.w:
+		manager.notice.emit("This is outside your city area, where the land cannot be changed")
+		return
 	_stroke += 1
 	if not bridge.begin_terrain_stroke(_stroke):
-		manager.notice.emit("The ground cannot be changed right now")
+		manager.notice.emit("The ground is still being changed by an earlier stroke. Save and reopen the city")
 		return
 	_stroking = true
 	_slices.clear()

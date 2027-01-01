@@ -17,6 +17,8 @@ var _at := Vector2.INF
 var _rest := 0.0
 ## The preview a click would create; empty when there is none.
 var _plan := {}
+## Why there is no plan.
+var _refusal := ""
 
 
 func _ready() -> void:
@@ -54,17 +56,14 @@ func hover(point: Variant) -> void:
 
 func press(point: Vector3, _event: InputEventMouseButton) -> void:
 	var at := Vector2(point.x, point.z)
-	var lake: int = bridge.get_lake_at(at.x, at.y)
-	if lake >= 0:
-		var level: float = bridge.get_lake_surface(at.x, at.y)
-		if bridge.remove_lake(lake):
-			manager.push_undo("remove lake", func() -> bool: return bridge.create_lake(at.x, at.y, level) >= 0,
-				func() -> bool: return bridge.remove_lake(bridge.get_lake_at(at.x, at.y)))
-	else:
+	if not remove_lake(at):
 		if _plan.is_empty() or at != _at:
 			_at = at
 			_look()
-		if not _plan.is_empty():
+		if _plan.is_empty():
+			# The readout with the reason goes with the click.
+			manager.notice.emit("No lake here: " + _refusal)
+		else:
 			var level: float = _plan["surface_y"]
 			# A box, as redo gives the lake another id.
 			var made := [bridge.create_lake(at.x, at.y, level)]
@@ -107,11 +106,13 @@ func _look() -> void:
 		return
 	var probe: Dictionary = bridge.probe_lake(_at.x, _at.y)
 	if not probe["ok"]:
-		manager.show_readout(probe["reason"], true)
+		_refusal = probe["reason"]
+		manager.show_readout(_refusal, true)
 		return
 	var preview: Dictionary = bridge.preview_lake(_at.x, _at.y, lerpf(probe["ground_y"], probe["max_y"], fill))
 	if not preview["ok"]:
-		manager.show_readout(preview["reason"], true)
+		_refusal = preview["reason"]
+		manager.show_readout(_refusal, true)
 		return
 	_plan = preview
 	var shore := PackedVector2Array()

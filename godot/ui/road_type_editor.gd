@@ -73,7 +73,7 @@ func setup(tool: Node3D) -> void:
 	var form := VBoxContainer.new()
 	form.size_flags_horizontal = SIZE_EXPAND_FILL
 	form.add_theme_constant_override("separation", 3)
-	scroll.add_child(form)
+	scroll.add_child(Kit.beside_bar(form))
 
 	_name = _text(form, "Name", "Name")
 	_category = _text(form, "Category", "Custom")

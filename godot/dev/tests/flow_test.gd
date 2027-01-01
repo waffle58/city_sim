@@ -23,6 +23,7 @@ func run() -> void:
 	get_tree().current_scene = menu
 	await frames(3)
 	set_window(Vector2i(1920, 1080))
+	menu.show_new()
 	menu._name_input.text = city
 	longest_gap = 0.0
 	menu.create_city()

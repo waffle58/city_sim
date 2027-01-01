@@ -126,9 +126,10 @@ func apply_window() -> void:
 
 
 ## The interface is laid out for 1080 lines; small windows shrink it less than
-## proportionally so text stays readable.
+## proportionally so text stays readable. A window narrower than 3:2, such as a
+## docked game view, counts by its width.
 func _apply_ui_scale() -> void:
-	var lines := float(get_window().size.y)
+	var lines := minf(get_window().size.y, get_window().size.x / 1.5)
 	get_window().content_scale_factor = maxf(lines / 1080.0, lerpf(1.0, lines / 1080.0, 0.45)) * ui_scale
 
 

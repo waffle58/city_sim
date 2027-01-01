@@ -27,6 +27,9 @@ var distance := 900.0
 var yaw := 0.0
 var pitch_offset := 0.0
 
+## Off while a tool uses Page Up and Page Down itself.
+var tilt_keys := true
+
 var _bridge: Node
 var _sea_level := -INF
 ## Square of LAKE_CELL metres -> lakes touching it, so a height query checks only a few.
@@ -192,7 +195,7 @@ func _read_held_keys(delta: float) -> void:
 		move.x = _axis(KEY_A, KEY_D) + _axis(KEY_LEFT, KEY_RIGHT)
 		move.y = _axis(KEY_W, KEY_S) + _axis(KEY_UP, KEY_DOWN)
 		turn = _axis(KEY_E, KEY_Q)
-		var tilt := _axis(KEY_PAGEDOWN, KEY_PAGEUP)
+		var tilt := _axis(KEY_PAGEDOWN, KEY_PAGEUP) if tilt_keys else 0.0
 		if tilt != 0.0:
 			_tilt(tilt * 45.0 * delta)
 	if move == Vector2.ZERO:
