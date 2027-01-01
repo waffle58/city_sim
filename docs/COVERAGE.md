@@ -14,7 +14,7 @@ Updated 2027-01-01, first beta (`0.05-26-Overhaul-Beta`, commit 4e787c9).
 
 ## Next update: 0.06, Roads and Water
 
-Plan and waves in [roadmap.md](../roadmap.md) (draft). Queued; starts when the user confirms scope and lists the beta oddities.
+Plan in [roadmap.md](../roadmap.md) and [planning/0.06_plan.md](planning/0.06_plan.md). Queued for the next session; playtest notes in [FEEDBACK_beta.md](FEEDBACK_beta.md).
 
 ## Overhaul
 

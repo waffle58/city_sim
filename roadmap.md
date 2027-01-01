@@ -7,48 +7,54 @@ Rewritten 2026-12-31 for the overhaul, updated 2027-01-01 after its beta. The pr
 
 A milestone is finished when its "done when" line is true on the baseline machine, shown by a benchmark run and by looking at the captures.
 
-## Now: 0.06, Roads and Water (draft, not yet confirmed by the user)
+## Now: 0.06, Roads and Water (proposed; owner decisions open)
 
-The overhaul shipped as `0.05-26-Overhaul-Beta` ([UPDATES.md](UPDATES.md)). This update makes that beta solid, then
-finishes shaping the land and building roads on it. Buildings, vehicles and the economy stay out, so that they start
-on a base that holds. Release name: `0.06-<save version>-RoadsAndWater-Beta`.
+The overhaul shipped as `0.05-26-Overhaul-Beta` ([UPDATES.md](UPDATES.md)). This update fixes what the
+[beta playtest](docs/FEEDBACK_beta.md) found, then brings water up to the bar of other city builders, then roads.
+Sound, buildings, vehicles and the economy stay out. Release name: `0.06-<save version>-RoadsAndWater-Beta`.
+Per step files, agents, repros and checks: [docs/planning/0.06_plan.md](docs/planning/0.06_plan.md).
 
-| # | Milestone | Done when |
-|---|---|---|
-| 0 | **Playtest fixes.** The user's beta oddities, the unverified beta checks (33 fps after a new city, fly-through hitches, editor Game view, refusal and load-error screens), one code review, and a one-Godot-at-a-time lock in `tools/dev.sh` | Every listed oddity is fixed or explained, review findings are closed, frame rate in a normal window is understood |
-| 1 | **Water that behaves.** No water underground or pooling in unconnected low ground; select and edit lakes and rivers; ponds, dams, drain and fill, shores; steep rivers and bank foam look right; roads see water drawn before or after them | Dig, dam, drain and reroute work by mouse, survive save and load, and undo |
-| 2 | **Roads and junctions.** Connected, editable map roads with outside connections; junction shapes and lane rules; roundabouts; slope smoothing; Rural Road preset; cross-section drag and live preview | A new city starts on editable roads that reach the map edge, and any two road types join cleanly |
-| 3 | **Tunnels and arched underpasses.** Cut a hole in the terrain surface (no voxels), lined interior and portals | A road passes under a hill or another road with no view of the underworld |
-| 4 | **Comforts.** City rename and save as, recentre and go-to, key rebinding, saving off the main thread, ground-cover painter | All reachable by mouse, with tests |
-| 5 | **Release.** Full test run, 12-view check, frame time, export, update log, handover | `tools/dev.sh test` passes, every view holds 60 fps on the RX 580, the exe runs a city |
+Milestones in order of owner impact. **Must** blocks the release.
 
-Open choices for the user: **sound** (none today; ambience and UI clicks could join milestone 4), and whether road types
-as ordered strips (item 3 below) belongs in this update.
+### 1. The beta works (must)
+- [ ] In the editor's Game view and in a window, every menu and panel is on screen.
+- [ ] The Wind view shows arrows; the water views pan with no frame over 16.7 ms.
+- [ ] Frame rate after a new city is 60 fps in a normal window, or the reason is written down and accepted.
+- [ ] Code review findings are closed.
 
-### How it is delegated
+### 2. Water that behaves like a city builder's (must)
+- [ ] A pit dug inland stays dry until a trench joins it to water.
+- [ ] A lake or drawn river can be selected, its level, course, width and depth changed, and removed, by mouse, with preview and undo.
+- [ ] Water visibly rises, drains and spills after a change instead of jumping.
+- [ ] Roads cannot be laid through a river unnoticed; steep rivers and banks no longer show solid white or hard foam.
+- [ ] Dams and one-click ponds work and survive save and load (should).
 
-The main session only delegates, checks, commits and pushes. Team limits: 4 agents is ideal, 5 the most.
+### 3. Roads
+- [ ] Rural Road is a preset in every city, any two presets join cleanly, and outside connections are marked (must).
+- [ ] A node can be turned into a sized roundabout (should).
+- [ ] A run of road can be smoothed to a grade limit (should).
 
-| Wave | Work | Agent, model / effort | Starts when |
+### 4. Tunnels and comforts
+- [ ] City rename, save as and recentre (should).
+- [ ] A road passes under a hill with no view into the underworld (should; may move to 0.07).
+- Cut first: key rebinding, ground-cover painter, background saving, wind speed field, shore brush, wetlands, grid and parallel roads.
+
+### Release (must)
+- [ ] `tools/dev.sh test` passes, every view holds 60 fps at 1080p on the RX 580, the exe and the editor both run a city, records updated.
+
+### Sessions and delegation
+
+| Session | Wave | Work | Agents |
 |---|---|---|---|
-| A | Turn the oddities into a bug list with repro and owner | triage, haiku / high | the user lists them |
-| A | `tools/dev.sh` Godot lock | chore, haiku / high | at once; before any parallel Godot work |
-| A | Code review of `main..overhaul`, roads and saves first | reviewer, opus | at once |
-| A | Oddity and review fixes, one batch per area | 1-2 builders, opus | triage done |
-| B | Water level and underground pooling, then ponds, dams, shores | world-builder, opus | wave A fixes in |
-| B | Lake and river select and edit, water panel | game-builder, opus | water level model settled |
-| B | Connected map roads, then junction shapes and lane rules | mechanics, opus | wave A fixes in |
-| B | Rural preset, cross-section drag, live preview | UI, sonnet / medium | with mechanics |
-| C | Tunnel hole in terrain, then tunnel mesh and placement | world-builder and game-builder, opus | junction work done |
-| C | Comforts, one step per agent | game-builder, sonnet / medium | any free slot |
-| Release | Checks and export, then records | builder, opus; clerk, haiku / high | all milestones met |
+| 1 | 1 | Editor view; overlays; frame rate; code review | 4: sonnet, opus x3 |
+| 1 | 2 | Dry low ground; lake editing; rural preset and roads seeing rivers | 3 opus, haiku for chores |
+| 2 | 3 | River editing; water response and looks; roundabouts | 3 opus |
+| 2 | 4 | Dams and ponds; slope smoothing; save as and recentre | 3: opus x2, sonnet |
+| 3 | 5 | Tunnels (if kept), release, records | opus, haiku |
 
-Rules for every wave:
-
-* One step per agent; hand back near 100k context, audit at 20 minutes, never resume a finished heavy agent.
-* Files that two agents need (`sim.rs`, `save.rs`, `terrain.rs`, `game_ui.gd`) have one owner at a time.
-* Only the delegator commits. A save-version bump is claimed by one agent at a time.
-* Each wave ends with the full test run, a commit and a push.
+The main session only delegates, checks, commits and pushes. 4 agents is ideal, 5 the most; one step per agent, handed back
+near 100k context. One Godot GPU run at a time; one owner at a time for `sim.rs`, `save.rs`, `terrain.rs`, `game_ui.gd`;
+one save-version claimer at a time. Each wave ends with the full test run, a commit and a push.
 
 ## Next: make it a city
 

@@ -99,11 +99,12 @@ Open: far canopy (foliage), sun shafts, cloud shadows on ground, TAA motion vect
 Pictures of the views and the performance figures are in [COVERAGE.md](COVERAGE.md) and the role notes.
 
 ## Next session
-The next update is **0.06, Roads and Water**: milestones, waves and owners are in [roadmap.md](../roadmap.md).
-It is a draft until the user confirms it.
+The next update is **0.06, Roads and Water**. Read, in order:
+1. [roadmap.md](../roadmap.md), section "Now: 0.06": milestones and waves.
+2. [planning/0.06_plan.md](planning/0.06_plan.md): each step with files, agent, how to verify, and repro steps for the oddities.
+3. [FEEDBACK_beta.md](FEEDBACK_beta.md): the user's playtest notes. These come first.
 
-1. Get the user's list of beta oddities (they said there are "plenty"; none are written down yet).
-2. Confirm scope, including sound and road types as ordered strips.
-3. Start wave A: triage, the `tools/dev.sh` Godot lock, code review, then fixes.
+The research behind it is in [research/next_update/INDEX.md](research/next_update/INDEX.md); many claims there are inferred.
+Open decisions for the user are listed in the roadmap and plan: ask before building what depends on them.
 
 State of every aspect: [COVERAGE.md](COVERAGE.md).
