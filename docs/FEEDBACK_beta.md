@@ -45,3 +45,28 @@ Note on scope: 3 is a quality bar, not a single bug.
   be wide enough not to bottleneck. Later ("overhaul #2") they end far out of view, with a spawn point there.
 * Housekeeping (user, same day): **reorganize the code, remove temporary and scrap code**, and back it up to git cloud
   before deleting where needed, to save local storage. Belongs to the foundation-repair stage.
+
+## Decisions and a new bug (user, same day)
+
+1. **Start area:** the proposed sheet looks great. Resources (not in the game yet; a map-plan matter) must be spread so a
+   player need not go miles for, say, fertile soil, but not everything handed over next to the start.
+2. **Water:** predictable, but a hazard if not cared for (think of when rain is added).
+3. **Highways:** whatever is most convenient and realistic, by real Washington State practice, not the cape specifically.
+4. **EQ means economic quotient.** Read the legacy files for it; if there is no definition, ask the user, who can find a
+   large one.
+5. **People:** all simulated individually but optimized (not every breath): needs, trips, leisure, EQ, shifts and the
+   like, saved in compact **columnar shards**.
+6. **Households:** couples can share a surname, with a small random share of other cases (such as differing surnames or
+   same-gender couples). Children and non-couple households (roommates) later. **Old saves do not matter**: the game is
+   only for the user and the assistant, no compatibility needed.
+7. **Water sources:** no infrastructure. Custom natural landforming; no single "spring" object look. Dams come later
+   (a city could spawn with one, or a new-game option for more or less); **far back burner**.
+
+**Bug:** god rays and through-canopy light are sometimes aggressive in flat areas. They seem tied to region, not to the
+presence of trees: some areas, even felled forest, still look as if sun bleeds through. Make rays there project from the
+sun, **directionally**. Add a **full dev tool** for weather (for now clouds and wind direction; wind should be
+**regional**), time of day and such. Ground and foliage lighting should be realistic, golden or not according to weather
+and time, with proper scattering and ambient light.
+* **EQ / sim document** (user): cannot be fetched; **derive it from the legacy code**. The old sim used efficient
+  Rust-side pathfinding, random curves, EQ, columnar save shards, a basic vertical slice of households, deaths and
+  growth, and names (`crates/sim/src/names.rs` holds many).

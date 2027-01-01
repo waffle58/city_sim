@@ -295,6 +295,10 @@ buses, more procedural variety, sharing one citizen or family as a small file.
 
 ## Questions only the owner can answer
 
+Answered 2027-01-01 ([feedback](../FEEDBACK_beta.md)): EQ is **economic** quotient, not emotional as read above (derived
+definition in [architecture decisions](architecture_decisions.md)); everyone is an individual; columnar shards; couples may
+share a surname; old saves need not load.
+
 1. **What is EQ to you?** We read it as emotional quotient; no document says. What should it change first?
 2. **Ids on screen:** plain `000000042`, or the old coded style? It was removed on purpose in November; was that speed or taste?
 3. **Shards:** is the value the readable folders, the speed, or both? Is shard = id range right, or did you picture map areas?

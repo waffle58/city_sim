@@ -1,8 +1,8 @@
-# Next update: First City (0.06 to 0.09), 40 projects
+# Next update: First City (0.06 to 0.09), 43 projects
 
 Compiled 2027-01-01. Replaces the 0.06 step plan. Sources: [owner feedback](../FEEDBACK_beta.md) (highest authority),
 [legacy city](legacy_city.md), [water design](water_design.md), [research pool](../research/next_update/INDEX.md),
-[COVERAGE](../COVERAGE.md), [BACKLOG](../BACKLOG.md). Tracks, milestones and waves: [roadmap.md](../../roadmap.md).
+[COVERAGE](../COVERAGE.md), [BACKLOG](../BACKLOG.md), [architecture decisions](architecture_decisions.md). Tracks, milestones and waves: [roadmap.md](../../roadmap.md).
 Nothing was built or run for this plan. Causes marked **guess** must be reproduced before fixing.
 
 ## Size of the overhaul
@@ -29,21 +29,23 @@ editor, (29) map views, (30) photo camera, (31) camera framing, (32) autosave an
 performance, (34) run-all tests, (35) release export, (36) planning sheets, (37) asset import, (38) research,
 (39) sources and credits, (40) repository mirror and records.
 
-## This update: A 13, W 7, M 6, B 8, C 6 = 40
+## This update: A 16, W 7, M 6, B 8, C 6 = 43
+
+40 to match the overhaul, plus A14-A16 added by the owner's light bug and weather tool.
 
 Sizes: **S** one agent under about 50k context; **M** one agent to about 100k; **L** two agents in turn.
 Priority: **must** (release blocks), **should**, **cut** (cut first). Model "opus" means opus / high unless said.
 
 ### Agreed names and save versions
 
-Current save version 26 (`crates/sim/src/save.rs:15`), loads 17 and up. One claimer per number, landing in this order;
-each loader gives defaults for older saves.
+Current save version 26 (`crates/sim/src/save.rs:15`), loads 17 and up. One claimer per number, landing in this order.
+**Old saves need no compatibility** (owner): no migration code; a loader may refuse older versions with a message.
 
 | Save | Claimed by | What it adds | Release tag when its wave passes |
 |---|---|---|---|
 | 27 | A10 | households, id-range shards, event switches | `0.06-27-Foundation-PreAlpha` |
 | 28 | M6 | prop and ground-cover edits, outside connections, medians | (with 29) |
-| 29 | W6 (springs W7 reuse it) | dams, springs, "dry unless reached" | `0.07-29-LandAndWater-PreAlpha` |
+| 29 | W6 (W7 reuses it) | headwater mask, basin inflow and capacity, "dry unless reached" | `0.07-29-LandAndWater-PreAlpha` |
 | 30 | B1 (B2-B8 reuse it; fields optional) | lots, buildings, homes, jobs, money, vehicles | `0.08-30-Trunk-PreAlpha` |
 | 31 | C4 | tunnel holes; C2 service buildings | `0.09-31-FirstCity-Beta` (the release) |
 
@@ -54,10 +56,10 @@ If a claimer is cut, its number is skipped, not reused.
 Main session only delegates, checks, commits and pushes. 4 agents ideal, 5 most. One step per agent, hand back near 100k.
 Opus for multi-system work, haiku (medium or high) for chores, little sonnet. One Godot GPU run at a time
 (`tools/dev.sh` lock). One owner at a time for `sim.rs`, `save.rs`, `terrain.rs`, `game_ui.gd` (marked **own:**).
-Every world action: one undo step, survives save and load, says why when refused. New object kinds ship with their far
+Every world action: one undo step, survives save and load (same version), says why when refused. New object kinds ship with their far
 version and a frame budget.
 
-## A. Repair the foundation (13)
+## A. Repair the foundation (16)
 
 ### A01 Editor UI off screen, and the launcher
 must, M. game-builder, opus / medium. After: none.
@@ -87,7 +89,7 @@ must, M. world-builder, opus. After: A02.
 ### A04 Code review and open faults
 must, M. reviewer, opus, read-only. After: none.
 * Exists: [BUGS](../BUGS_2027-01-01.md), [CRASH](../CRASH_2027-01-01.md), `unwrap` list in [BACKLOG](../BACKLOG.md).
-* Build: review `master..overhaul`, roads and saves first; confirm open bugs (ramp wedge, driver crash, old saves with
+* Build: review `master..overhaul`, roads and saves first; confirm open bugs (ramp wedge, driver crash; ignore problems that only old saves have, such as
   asymmetric and one-way roads). Findings become fix notes for whoever next owns the file.
 * Verify: each finding has file and line; closed or listed at A13's gate.
 
@@ -108,7 +110,7 @@ code agent in those areas.
 * Exists: `roads.rs` 3,100+ lines, `terrain.rs` 1,900, `sim.rs` 1,450; dev spawn and dead site code.
 * Build: move into modules with no behaviour change; remove scrap and unused code; `docs/ARCHITECTURE.md` updated. Road
   profiles lose nothing.
-* Verify: `tools/dev.sh test`; saves from before load; diff is moves and deletions.
+* Verify: `tools/dev.sh test`; diff is moves and deletions.
 
 ### A07 One id rule
 must, M. opus. After: A06. **own: sim.rs**. (legacy L1)
@@ -130,13 +132,15 @@ must, M. opus. After: A08. **own: sim.rs**. (L3)
   Event numbers never renumbered. Events stay off. Old cities stay off until asked.
 * Verify: old seed tests pass or are re-recorded with a reason.
 
-### A10 Shards that mean something [save 27]
+### A10 Compact columnar shards [save 27]
 must, L. opus. After: A08. **own: save.rs**.
 * Exists: readable sharded folders with atomic swap (`save.rs:268-371`); rows move between shards; `save_world` on the main
   thread (`bridge/src/lib.rs:190`).
-* Build: shard = id range; write only changed shards (link the rest); households and sites sharded; copy then write on a
-  worker. Default name lists locked or versioned.
-* Verify: one changed person rewrites one citizen shard; all local saves load; kill during save recovers.
+* Build: binary columns, shard = id range, slow (identity) and fast (state) files apart
+  ([D3](architecture_decisions.md)); write only changed shards (link the rest); households and sites sharded; copy then
+  write on a worker; a console dump to text. No loader for older versions. Name lists locked or versioned.
+* Verify: one changed person rewrites one citizen shard; round trip is exact; kill during save recovers; size and time
+  of 1M rows written down.
 
 ### A11 Routes that scale
 must, L. opus. After: A09. **own: sim.rs**. (L5)
@@ -154,13 +158,49 @@ must, S. game-builder, opus / medium. After: A08.
 ### A13 Scale run and foundation gate
 must, S. chores, haiku / high. After: A10, A11.
 * Exists: console city (`cargo start`), flat world only (`runner/src/main.rs:260`).
-* Build: 10k, 100k, 1M people: tick, save, memory, written to `docs/`. Set the real-citizen limit from these numbers.
+* Build: 10k, 100k, 1M people: tick, save, memory, written to `docs/`. Everyone is simulated individually (no crowd), so
+  these numbers set the population the game can promise and the wake-up and route budgets.
 * Verify: numbers recorded; A04 findings closed or listed. Gate for track B.
+
+### A14 Sun bleed on open and felled ground
+must, M. world-builder, opus. After: none.
+* Owner: god rays and through-canopy light are too strong in some flat areas and follow the region, not the trees, even
+  where forest was felled. Rays there must come from the sun, directionally.
+* Likely cause (**read, not reproduced**): "in a wood" is the map file's baked tree-cover raster, set once
+  (`world/terrain/terrain_renderer.gd:185-190`, `forest_cover`), and `in_wood()` (`world/sky/canopy_light.gdshaderinc`)
+  never asks about cleared ground or felled trees, unlike the far canopy (`world/vegetation/canopy.gdshader:40,59`,
+  `terrain_control` alpha). Where it says wood, the ground gets 1.8 x sun plus a glow (`terrain.gdshader:278-282`, also
+  roads and plants). The beams (`world/sky/god_rays.gdshader`) switch on from the raster value at the camera only and add
+  light along the view ray from a repeating gap picture, with no test for a crown, shadow or hill in the way.
+* Build: a live wood value (raster minus cleared and removed trees) for all users; beams sampled where the ray really is
+  under crowns and lit along the sun direction, faint away from the sun; tune strength on flat ground.
+* Also check: the screen-space shafts gather open sky, so a flat open horizon with a low sun may be too bright (**guess**).
+* Verify: before and after pictures at a flat meadow, a felled patch, a standing wood, sun ahead, side and behind.
+
+### A15 Weather and time dev tool
+must, L. game-builder (panel, wind data) then world-builder (shaders), opus. After: A14.
+* Exists: weather is three presets (`app/quality.gd` `WEATHER_NAMES`, `world/sky/sky.gd` `COVER`, `SUNLIGHT`, `WIND`);
+  one wind direction for the whole map (`sky.gd` `WIND_TOWARD`, also used by the wind view); time from `app/main.gd`
+  `_update_sky`, with `fixed_hour`.
+* Build: a developer panel, clickable, off in normal play: time of day with scrub and freeze, cloud amount and height of
+  sun effect, wind direction and strength **by region** (a coarse grid blended between cells), plus exposure and haze
+  readouts. One weather state read by sky, shaders, trees, water and the wind view. Room for rain later.
+* Verify: each control changes the picture live; two regions show different wind; no frame over 16.7 ms while scrubbing.
+
+### A16 Light that follows weather and time
+should, L. world-builder, opus. After: A15.
+* Build: ground and foliage colour from sun height and cloud: warm and golden only when the sun is low and unblocked,
+  neutral at noon, flat and soft when overcast; ambient light from the sky of that moment; light passing through leaves
+  and scattering in haze from the sun's direction. No region tints.
+* Verify: contact sheet of 5 hours x 3 cloud states, ground and forest; views hold 60 fps.
 
 ## W. Water (7)
 
 Approach: **connected water, animated** (fill to the rim, spill, run on), not a fluid simulation, unless the prototype fails.
 Details, map figures and costs: [water design](water_design.md). There is no physics water in the game today.
+Owner: predictable, but a hazard if not cared for (rain later); no water infrastructure and no spring object; natural
+landforming only; dams far back burner. So basins and channels carry an inflow and a capacity from the start
+([D9, D10](architecture_decisions.md)).
 
 ### W1 Prototype: dam and trench
 must, S. world-builder, opus. After: none. Throwaway scene on the real map.
@@ -197,22 +237,25 @@ must, L. world-builder, opus. After: W3.
   edge; protect narrow trenches and walls in far detail. Lakes over 3 km2 act like the sea.
 * Verify: dig and wall any map river; 8 trench pictures near and far.
 
-### W6 Dams [save 29]
-must, L. game-builder, opus. After: W4, W5, M6 (save order). **own: save.rs, terrain.rs**.
-* Build: two clicks across a valley, gate height, preview of flooded ground, roads and trees, spillway, fill with the W3
-  animation; one-click pond.
-* Verify: fills, spills, drains when removed, survives save and load, undo.
+### W6 Natural headwaters and smart flow [save 29]
+should, L. world-builder, opus. After: W5, M6 (save order). **own: save.rs, terrain.rs**.
+* Build: a broad painted headwater area with a strength (no placed object, no fountain point); water gathers into rills,
+  runs downhill, fills hollows and spills on until river, lake, sea or map edge, with a derived shallow bed.
+* Verify: a hillside headwater reaches the sea through two hollows (unit test and picture); reads as natural ground.
 
-### W7 Springs and smart flow
-should, M. world-builder, opus. After: W6.
-* Build: a spring object with a rate; water runs downhill, fills hollows, spills on until river, lake, sea or map edge, with
-  a derived shallow bed.
-* Verify: a hillside spring reaches the sea through two hollows (unit test and picture).
+### W7 Flood readiness
+must, M. world-builder, opus. After: W6 (or W5 if W6 is cut).
+* Build: a basin or river level can rise from extra inflow and fall back; flooded ground, roads and trees are shown
+  beforehand; channel or bank shaping raises capacity. Driven by a dev-panel slider (A15) until rain exists.
+* Verify: a 2 m rise floods the predicted ground and drains again; no frame over 16.7 ms.
 
 ## M. Map and world (6)
 
+Map plan, later (no resources exist yet): spread them sensibly around the start, so fertile soil and the like are a short
+reach away without everything being next to it. M1 and M5 keep such ground in mind.
+
 ### M1 Start area off the forest highway
-must, M. world-builder, opus. After: M2, owner's mark on [start_proposed.png](start_proposed.png). **own: terrain.rs**.
+must, M. world-builder, opus. After: M2. Owner accepted [start_proposed.png](start_proposed.png). **own: terrain.rs**.
 * Exists: `highways/start.rs` picks a 90 m circle beside a highway (today near 6179, -12842; `start_area.json`).
 * Build: proposed pad about 450 x 220 m around (-1550, -12340), Waatch valley, about 1 km from the beach and inland, spur
   off the valley road about 300 m. Hand-drawn polygon (not a circle), raised to about 4 m above sea (the floor is about 2 m),
@@ -224,7 +267,7 @@ must, M. world-builder, opus. After: M2, owner's mark on [start_proposed.png](st
 must, L. game-builder (mechanics), opus. After: A06.
 * Exists: only trunk and "State Highway/Route" roads become editable (`mapdata.rs:188`, `highways.rs`), 8.7 m, 2 lanes, cut
   20 m inside the playable edge; map roads run on as scenery to about 25 km (playable edge 20 km, world 40 km).
-* Build: a designation list adding more two-lane state highways (the forest valley road first); one or two big highways;
+* Build: realistic Washington State practice (check widths and medians in the WSDOT Design Manual first); a designation list adding more two-lane state highways (the forest valley road first); one or two big highways;
   every highway with an outside connection continues past the playable edge with no lane drop at the edge (wide enough not
   to bottleneck: default 2+2 on the big ones). Connection record: id, position, direction, lanes, reserved spawn slot, so
   that **overhaul #2** can end them far out of view with spawn points there. Not built now: those spawn points.
@@ -251,7 +294,7 @@ must, M. world-builder, opus. After: none (python bake; the csmap is not in the 
   `colorsat.png`, aerial tiles.
 * Build: find natural grasslands, meadows and farms; convert artificial farmland to natural grass plains; add more
   believable patches near the start (faking is fine). Rebake ground materials and trees; no terrain height changes.
-* Verify: before and after overview; old saves open; frame time unchanged.
+* Verify: before and after overview; frame time unchanged.
 
 ### M6 Prop and ground-cover brush [save 28]
 must, L. world-builder (scatter, data) then game-builder (tool), opus. After: A10. **own: save.rs, game_ui.gd**.
@@ -288,13 +331,17 @@ must, M. opus. After: B1, A08. **own: sim.rs**.
 ### B4 Jobs, trips and one clock
 must, L. opus. After: B3, A11. **own: sim.rs**.
 * Exists: no job code anywhere; two clocks (`godot/app/main.gd:210` and sim ticks).
-* Build: job is a person id held by a site; home, work, shop trips on sidewalks; the day clock moves into the sim; aptitude
-  affects job fit.
+* Build: job is a person id held by a site, with a shift; needs, leisure, home, work and shop trips on sidewalks; people
+  wake on their next due event ([D2](architecture_decisions.md)); the day clock moves into the sim; aptitude affects job
+  fit. EQ is the economic quotient
+  ([derived definition](architecture_decisions.md)): pay and spending read it from here.
 * Verify: commute happens on schedule in tests; save and load mid-trip.
 
-### B5 Events on again, and what EQ does
+### B5 Events on again
 must, M. opus. After: B4, A09. **own: sim.rs**.
-* Build: drift, couples, then age-based death and births into families; EQ first affects couples and neighbourhood mood.
+* Build: drift, couples (may share a surname, a small seeded share differ; other pairings a small share), then age-based
+  death, with arrivals replacing the dead. Births, children and roommates later. EQ weights couples and drifts daily with work and home
+  ([derived definition](architecture_decisions.md)).
 * Verify: 100 years in the console city stays alive; invariants hold.
 
 ### B6 Money and demand
@@ -307,8 +354,8 @@ must, L. game-builder, opus. After: B3. **own: game_ui.gd**.
 ### B7 Vehicles
 should, L. opus. After: A11, B4.
 * Exists: `lane_point`, `default_lane`, `lane_connections`, `dead_end.rs`; never any moving cars.
-* Build: car with id owned by a household; lane following and junction curves; draw budget first, debranded models; distant
-  traffic counted, not simulated.
+* Build: car with id owned by a household; lane following and junction curves; draw budget first, debranded models; every
+  trip belongs to a person, and far from the camera it is timed, not driven.
 * Verify: 1,000 visible cars within budget; no car off its lane.
 
 ### B8 Junction control and queues
@@ -349,16 +396,16 @@ should, M. game-builder, sonnet / medium. After: A01. **own: game_ui.gd**.
 
 ### C6 Release and records
 must, M. game-builder opus, then haiku. After: all.
-* Build: `tools/dev.sh test`, 12 views on the RX 580, export, run exe, editor and `Play.cmd`; old-save migration check;
+* Build: `tools/dev.sh test`, 12 views on the RX 580, export, run exe, editor and `Play.cmd`;
   UPDATES, COVERAGE, HANDOVER, `SOURCES.md` gaps.
 * Verify: all "done when" lines in roadmap.md.
 
 ## Cuts, in this order
 
-C4, C5 minimap and rebinding, B8, C2, C3, B7, W7, C1. Never cut A, W1-W6, M1-M6 without asking the owner.
+C4, C5 minimap and rebinding, B8, C2, C3, B7, W6, A16, C1. Never cut A01-A15, W1-W5, W7, M1-M6 without asking the owner.
 
 ## Extras, not counted (only if everything else is done)
 
 Terrain-aware wind speed field, grid and parallel road modes, shore reshaping and wetlands, family trees and graveyard,
-school and careers, buses, named shops, share a family as a file, junction lane connector, replace tool, spawn points at
+school and careers, children and roommates, dams (far back burner), buses, named shops, share a family as a file, junction lane connector, replace tool, spawn points at
 far highway ends (overhaul #2).

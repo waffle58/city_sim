@@ -1,5 +1,8 @@
 # Water: which approach, and why
 
+> Owner, 2027-01-01, after this study: predictable but a hazard if not cared for; no spring object or water infrastructure;
+> dams far back burner; old saves need not load. Current choices: [architecture decisions](architecture_decisions.md) D9, D10.
+
 Design study, 2027-01-01. Nothing was built or run for it.
 
 Marks: **read** = seen in the code or a project document; **measured** = from our map file or an earlier measurement in

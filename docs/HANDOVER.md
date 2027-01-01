@@ -107,4 +107,6 @@ The next update is **First City (0.06 to 0.09)**, 40 projects. Read, in order:
 The research behind it is in [research/next_update/INDEX.md](research/next_update/INDEX.md); many claims there are inferred.
 Open decisions for the user are listed in the roadmap and plan: ask before building what depends on them.
 
+Decide architecture in the order given in [planning/architecture_decisions.md](planning/architecture_decisions.md) before building.
+
 State of every aspect: [COVERAGE.md](COVERAGE.md).
