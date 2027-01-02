@@ -149,7 +149,7 @@ fn rural(template: &RoadProfile) -> RoadProfile {
     RoadProfile {
         name: "Rural Road".into(),
         category: "Small".into(),
-        width: 7.3,
+        width: 7.9,
         speed_limit: 11.0,
         sidewalk_width: 0.0,
         shoulder_width: 0.6,

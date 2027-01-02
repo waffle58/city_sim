@@ -115,6 +115,9 @@ func press(point: Vector3, event: InputEventMouseButton) -> void:
 	_stroke_height = point.y
 	_last = Vector2(point.x, point.z)
 	_elapsed = SLICE_SECONDS
+	# Ground a road rests on is held, which would otherwise look like a dead brush.
+	if bridge.road_holds_ground(point.x, point.z, radius):
+		manager.notice.emit("The ground under a road stays as it is")
 
 
 func release() -> void:

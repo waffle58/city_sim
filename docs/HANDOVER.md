@@ -59,14 +59,18 @@ Balance: Haiku is nearly free, so give it the gathering and chores. Timers, flus
   The exe saves to `saves/` beside itself.
 * The `road_surface.gdshader` import error is stale editor cache, harmless.
 
-## Current state (2027-01-01, First City wave 1-2 and wave 2, in progress)
-* Base: first beta `0.05-26-Overhaul-Beta` (save version 26). Wave 1-2 and wave 2 work is **uncommitted** on `overhaul` (about 50 modified and 26 untracked files). Nothing committed or pushed this session.
-* Done per handover notes (checks partly open): A06 split, A07 id rule, C5 city comforts, M2 part 1 with exits, roads R1-R4 with the ramp grade fix, seafloor depth, W1 water verdict (PASS WITH CONDITIONS, stand-in judge). Details in [COVERAGE.md](COVERAGE.md), "Next update".
-* Open: plains ground, forest seam, morning sea (8 h), ramp wedge look, M2 edge scenery, Hoko link (deferred), W2 trench (`sea_test` FAILS), and save findings S4, S5. Save recovery fixes (savefix2) has no result note yet.
-* Not run: the wave-end full test run, still to come. Most per-item reruns are also not recorded.
-* Next: W2 trench, then W3 (gate) per the W1 verdict; A08 after A07.
-* Cleanup (A05) approved by the user; build table done, delete checks not run. Audit: [planning/audit_wave1.md](planning/audit_wave1.md).
-* `Play.cmd` is modified; its export check is unverified.
+## Current state (2027-01-01, First City waves 1-3)
+* Committed on `overhaul` and pushed through `overhaul-clean` (save version 26). Export rebuilt.
+* Tests: full run passed except `tool_cost_test` "moving a road end", since fixed (25.5 -> 15.5 ms; that test and the
+  cargo tests rerun, not the whole suite).
+* Done (9 of 43): A02, A04, A05, A06, A07, W1 (stand-in verdict), W2, M2, C5. Partly: A01, A14, A15, M5.
+* Next, in order: M4 ([planning/m4_brief.md](planning/m4_brief.md)), M3 ([m3_brief.md](planning/m3_brief.md), also fixes
+  the blank exit ends), M1 new start ([m1_brief.md](planning/m1_brief.md)), plains ground grain, canopy seam step 3,
+  A08 then A09 and A10 ([a09_a10_briefs.md](planning/a09_a10_briefs.md)), W3 (conditions in [w1/verdict.md](planning/w1/verdict.md)),
+  8 h sea, ramp wedge look, A03 frame rate.
+* The owner asked for highways, the new start location and grass plains to get done. Decisions made for them are in
+  [planning/decisions_log.md](planning/decisions_log.md).
+* The board in [COVERAGE.md](COVERAGE.md) predates this state (its W2 and full-test rows are stale).
 
 ## Terrain: done (agent's tests)
 Clipmap, culled grid, 12 ground materials with stochastic tiling, sun/sky/haze by hour. No cracks; 2.5-3.0 ms.
