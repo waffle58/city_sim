@@ -21,9 +21,7 @@ const UNDERWATER_SHADER := preload("res://world/water/underwater.gdshader")
 
 var _camera: Camera3D
 var _bridge: Node
-var _sea_level := NAN
 var _underwater: MeshInstance3D
-var _looked_from := Vector3.INF
 var _sea: MeshInstance3D
 var _waiting: Array[Dictionary] = []
 var _render: RefCounted
@@ -40,6 +38,10 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 	_camera = camera
 	_render = render
 	var open_sea := _material(OPEN_SHADER, 0)
+	# The Pacific off Washington: dark slate green, as it scatters back only 2 % of the light.
+	open_sea.set_shader_parameter("deep_color", Color(0.065, 0.17, 0.165))
+	open_sea.set_shader_parameter("shallow_color", Color(0.21, 0.36, 0.35))
+	open_sea.set_shader_parameter("face_lean", 0.16)
 	var lake := _material(OPEN_SHADER, -1)
 	lake.set_shader_parameter("wind", 0.4)
 	lake.set_shader_parameter("surf", 0.0)
@@ -54,7 +56,6 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 	_river_material = river
 	_add_underwater()
 	var sea_level: float = render.get_sea_level()
-	_sea_level = sea_level
 	if not is_nan(sea_level):
 		_sea = MeshInstance3D.new()
 		_sea.name = "Sea"
@@ -105,14 +106,12 @@ func _add_underwater() -> void:
 	add_child(_underwater)
 
 
-## Costs nothing until the camera is below the water and above its bed. The player's camera stays above
+## Draws nothing until the camera is below the water and above its bed. The player's camera stays above
 ## the water; this is for scripted ones.
 func _look_underwater() -> void:
 	var at := _camera.global_position
-	if at == _looked_from:
-		return
-	_looked_from = at
-	var level := _sea_level
+	# The sea may come or go under a camera that stands still; NaN where it does not reach.
+	var level: float = _bridge.get_sea_surface(at.x, at.z)
 	# The camera rig knows the lakes too, as the higher of water and ground.
 	if _camera.has_method("surface_height"):
 		level = _camera.surface_height(at.x, at.z)

@@ -222,6 +222,12 @@ impl Corridors {
         }
     }
 
+    /// The lowest bed or surface of the strips that may reach into a window.
+    pub(crate) fn lowest_near(&self, window: &Window) -> Option<f32> {
+        let strips = self.near(window, 0.0).into_iter();
+        strips.map(|s| s.y[0].min(s.y[1]) - s.depth - 0.5).reduce(f32::min)
+    }
+
     /// Strips at least `width` metres wide that may reach into a window. Every
     /// result is merged with order-independent operations, so neither order nor
     /// repeats matter.
@@ -388,6 +394,8 @@ impl Corridors {
                     // Two metres of lattice past the shoulder keep its edge buried.
                     let (shoulder, bank) = if paved { (3.0, 6.0) } else { (0.5, 3.5) };
                     let drop = if paved { ROAD_CLEARANCE_M } else { 0.0 };
+                    // Wide beds cut deeper into a hillside, so they ease out further.
+                    let bank = if max_half > 10.0 { REACH_M - shoulder } else { bank };
                     for (i, n, _) in gather(shoulder + bank) {
                         let flat = n.half_width + shoulder + widen * 0.5;
                         let bed = Bed {

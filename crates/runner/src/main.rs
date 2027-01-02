@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
-use sim::{Sim, TICKS_PER_SECOND};
+use sim::{public_code, CitizenId, IdKind, Sim, TICKS_PER_SECOND};
 
 const SAVE_DIR: &str = "saves";
 const CONFIG_PATH: &str = "config.json";
@@ -380,7 +380,8 @@ fn main() {
                                     for i in 0..s.dead_civs() as usize {
                                         let d = s.dead_civ(i);
                                         println!(
-                                            "  {} eq={:.2} died_t={}",
+                                            "  {:09} {} eq={:.2} died_t={}",
+                                            d.id,
                                             s.dead_civ_id_display(i),
                                             d.eq,
                                             d.death_tick
@@ -394,7 +395,12 @@ fn main() {
                                     );
                                     for i in 0..s.civs() as usize {
                                         let c = s.civ(i);
-                                        println!("  {} eq={:.2}", s.civ_id_display(i), c.eq);
+                                        println!(
+                                            "  {:09} {} eq={:.2}",
+                                            c.id,
+                                            s.civ_id_display(i),
+                                            c.eq
+                                        );
                                     }
                                 }
                             }
@@ -402,7 +408,7 @@ fn main() {
                         },
                         Command::Pos { id } => match &sim {
                             Some(s) => {
-                                if let Some(i) = s.civ_ids.iter().position(|&c| c == id) {
+                                if let Some(i) = s.row_of(CitizenId(id)) {
                                     let p = s.civ_pos_at(i);
                                     let t = s.civ_target[i];
                                     println!(
@@ -416,9 +422,10 @@ fn main() {
                             None => eprintln!("no world loaded"),
                         },
                         Command::Inspect { id } => match &sim {
-                            Some(s) => match s.find_by_id(id) {
+                            Some(s) => match s.find_by_id(CitizenId(id)) {
                                 Some(v) => {
-                                    println!("citizen {:09}", v.id);
+                                    let code = public_code(IdKind::Citizen, v.id.0, s.world_seed);
+                                    println!("citizen {:09}  code {}", v.id, code);
                                     if v.surname == v.birth_surname {
                                         println!("  name      {} {}", v.given_name, v.surname);
                                     } else {

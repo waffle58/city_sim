@@ -12,6 +12,7 @@ use super::{
     path_length, path_points, CurveType, ElevationMode, RoadProfile, RoadSegment, Roads,
     GRADE_SEPARATION_M,
 };
+use super::grading::FOLLOW_ROAD_MAX_GRADE;
 use crate::terrain::Terrain;
 
 /// Gap between the finished road bed and the road's design height.
@@ -324,7 +325,7 @@ impl Roads {
                 return false;
             };
             let count = (segment.length / STATION_SPACING).ceil().max(1.0) as usize;
-            let mut undercut = false;
+            let mut stations = Vec::new();
             for i in 0..=count {
                 let distance = segment.length * i as f32 / count as f32;
                 let at = self.centerline_at(segment.id, distance).0;
@@ -334,18 +335,36 @@ impl Roads {
                 let (gap, along) = nearest(&line, at);
                 let theirs = self.height_at_distance(segment.id, distance, terrain);
                 let mine = new_height(along, line[(along * steps).round() as usize]);
-                // Roads that meet at a shared level are joined, not crossed.
-                if gap < STATION_SPACING && (mine - theirs).abs() < GRADE_SEPARATION_M {
-                    return false;
-                }
-                // The new road cuts under a ground road, or lies under a cut one.
-                undercut |= heights.is_some()
-                    && !cuts
-                    && removes(mine, theirs, gap, half(profile));
-                // An existing cutting removes the ground a new ground road needs.
-                undercut |= heights.is_none() && cuts && removes(theirs, mine, gap, half(other));
+                let along = along * steps * STATION_SPACING;
+                stations.push((distance, along, gap, mine, theirs));
             }
-            undercut
+            // Roads that meet at a shared level are joined, not crossed. The
+            // ground road of the two then ramps to the other's height there.
+            let meetings: Vec<_> = stations
+                .iter()
+                .filter(|(_, _, gap, mine, theirs)| {
+                    *gap < STATION_SPACING && (mine - theirs).abs() < GRADE_SEPARATION_M
+                })
+                .collect();
+            let pad = half(profile) + half(other) + shoulder;
+            let ramped = |height: f32, met: f32, run: f32| {
+                height.min(met + (run - pad).max(0.0) * FOLLOW_ROAD_MAX_GRADE)
+            };
+            stations.iter().any(|&(distance, along, gap, mine, theirs)| {
+                if heights.is_some() {
+                    // The new road cuts under a ground road.
+                    let theirs = meetings.iter().fold(theirs, |height, met| {
+                        ramped(height, met.3, (met.0 - distance).abs())
+                    });
+                    !cuts && removes(mine, theirs, gap, half(profile))
+                } else {
+                    // An existing cutting removes the ground a new one needs.
+                    let mine = meetings.iter().fold(mine, |height, met| {
+                        ramped(height, met.4, (met.1 - along).abs())
+                    });
+                    cuts && removes(theirs, mine, gap, half(other))
+                }
+            })
         })
     }
 }

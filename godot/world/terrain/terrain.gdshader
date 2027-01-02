@@ -4,6 +4,7 @@ render_mode world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 #include "terrain_cover.gdshaderinc"
 #include "res://world/sky/weather.gdshaderinc"
 #include "res://world/sky/canopy_light.gdshaderinc"
+#include "res://assets/vegetation/materials/canopy.gdshaderinc"
 
 uniform sampler2DArray ground_surface : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray ground_detail : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -28,7 +29,13 @@ const int MOSSY_ROCK = 9;
 const int DIRT_TRACK = 10;
 const int MUD = 11;
 
+// Between these distances the floor of a wood turns into the forest seen from above, before canopy.gdshader begins.
+const vec2 FOREST_FADE = vec2(120.0, 500.0);
+const vec3 FOREST_GAIN = vec3(1.15);
+
 varying highp vec3 world;
+varying vec4 v_kinds;
+varying float v_stand;
 
 struct Ground {
 	vec3 albedo;
@@ -42,6 +49,9 @@ void vertex() {
 	VERTEX = terrain_vertex(VERTEX.xz, UV, MODEL_MATRIX[0][0]);
 	world = VERTEX;
 	NORMAL = vec3(0.0, 1.0, 0.0);
+	vec2 mask = textureLod(cover_mask, (world.xz - cover_mask_area.xy) * cover_mask_area.z, 0.0).rg;
+	v_stand = mask.g < 0.004 ? 24.0 : mask.g * 63.75;
+	v_kinds = forest_mix(world.xz, mask.r, v_stand, world.y - sea_level);
 }
 
 // One texture patch, shifted and turned at random so its repeats never line up.
@@ -160,10 +170,25 @@ void fragment() {
 			Ground other = layer(FLOOR[into > 0.5 ? lower : lower + 1], at, dx, dy, EAST, NORTH, patches, picture, crowns, near);
 			g = cover(g, other, into > 0.5 ? 1.0 - into : into);
 		}
+		float above = smoothstep(FOREST_FADE.x, FOREST_FADE.y, length(VERTEX));
+		if (above > 0.0) {
+			vec2 off = abs(at - forest_area.xy);
+			float known = 1.0 - smoothstep(0.5, 0.6, max(off.x, off.y) / max(forest_area.w, 1.0));
+			above *= mix(1.0, smoothstep(0.02, 0.12, textureLod(forest_cover, at * forest_area.z, 2.0).r * 8.0), known);
+			float drift = smoothstep(0.35, 0.65, texture(cloud_noise, at / 4200.0).r);
+			Canopy c = canopy_sample(at, v_kinds, v_stand, small, drift);
+			g.albedo = mix(g.albedo, c.albedo * FOREST_GAIN * smoothstep(0.1, 0.8, c.open), above);
+			g.bump = mix(g.bump, vec3(c.normal.x, 0.0, c.normal.z), above);
+		}
+	}
+	// Low ground the sea does not reach is land like any other.
+	float above_sea = world.y - sea_level;
+	if (above_sea < 3.0) {
+		above_sea = mix(above_sea, max(above_sea, 6.0), terrain_dry(world.xz));
 	}
 	if (trees < 0.99) {
 		float green = cover_green(picture);
-		int open_layer = cover_open(green, rough_edge, world.y - sea_level);
+		int open_layer = cover_open(green, rough_edge, above_sea);
 		// The imagery's bare soil leans pink; pull it towards brown.
 		vec3 soil = dot(picture, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.76);
 		picture = mix(picture, soil, 0.6 * (1.0 - smoothstep(0.05, 0.25, green)));
@@ -184,7 +209,6 @@ void fragment() {
 		}
 	}
 
-	float above_sea = world.y - sea_level;
 	float sand = cover_sand(mask.a, rough_edge, above_sea, length(normal.xz));
 	if (sand > 0.01) {
 		Ground beach = layer(SAND, at, dx, dy, EAST, NORTH, patches, picture, 0.0, near);

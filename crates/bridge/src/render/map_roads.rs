@@ -28,6 +28,8 @@ const MIN_PIER_HEIGHT_M: f32 = 3.0;
 #[derive(Default)]
 pub struct RoadChunk {
     pub mesh: MeshData,
+    /// The city's highways where they go on past its edge.
+    pub highways: MeshData,
     pub bridges: MeshData,
 }
 
@@ -39,8 +41,7 @@ struct Section {
     along: f32,
 }
 
-fn sections(road: &MapRoad) -> Vec<Section> {
-    let points = &road.points;
+fn sections(points: &[[f32; 3]]) -> Vec<Section> {
     let last = points.len() - 1;
     let mut along = 0.0;
     (0..points.len())
@@ -205,7 +206,12 @@ pub fn chunks(terrain: &Terrain) -> Vec<RoadChunk> {
         if !road.class.is_paved() || road.points.len() < 2 {
             continue;
         }
-        let sections = sections(road);
+        let city = terrain.highways_built && road.is_highway();
+        let sections = if city {
+            sections(&highways::with_crossings(half, &road.points))
+        } else {
+            sections(&road.points)
+        };
         let cell = |s: &Section| s.center.map(|v| (v / CHUNK_M).floor() as i32);
         let mut start = 0;
         while start + 1 < sections.len() {
@@ -220,22 +226,27 @@ pub fn chunks(terrain: &Terrain) -> Vec<RoadChunk> {
                 let origin = sections[start].center;
                 RoadChunk {
                     mesh: MeshData::at(origin),
+                    highways: MeshData::at(origin),
                     bridges: MeshData::at(origin),
                 }
             });
-            let city = terrain.highways_built && road.is_highway();
             let mut joined = false;
+            let mesh = if city {
+                &mut chunk.highways
+            } else {
+                &mut chunk.mesh
+            };
             for span in sections[start..=end].windows(2) {
-                if city && span.iter().all(|s| highways::inside(half, s.center)) {
+                if city && highways::owns(half, span[0].center, span[1].center) {
                     joined = false;
                     continue;
                 }
                 if !joined {
-                    push_row(&mut chunk.mesh, road, &span[0]);
+                    push_row(mesh, road, &span[0]);
                     joined = true;
                 }
-                push_row(&mut chunk.mesh, road, &span[1]);
-                chunk.mesh.join_rows(5);
+                push_row(mesh, road, &span[1]);
+                mesh.join_rows(5);
             }
             if road.is_bridge {
                 add_bridge(&mut chunk.bridges, terrain, road, &sections[start..=end]);

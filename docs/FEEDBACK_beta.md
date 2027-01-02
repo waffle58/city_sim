@@ -83,3 +83,7 @@ and time, with proper scattering and ambient light.
 * Water: streams look good and clear. The **ocean is too bright**, worse with the shallow sea floor. (A) Deepen the sea
   floor: deep enough for future ships not to bug out, shallow enough to stay optimized. (B) Darken the ocean to match
   the real Pacific **without ruining lakes or rivers**.
+
+## Later direction (user, 2027-01-01)
+* Make sure the proposed highway work (M2, M3) and the new start location (M1) get done.
+* Grass plains need work: harsh LODs, clutter, badly placed scatter (too many rocks and fallen trees in a field).

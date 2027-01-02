@@ -4,9 +4,10 @@ extends MultiMeshInstance3D
 const Library := preload("res://assets/vegetation/library.gd")
 const Ground := preload("res://world/terrain/terrain_renderer.gd")
 const SHADER := preload("res://world/vegetation/canopy.gdshader")
-const SHARED := ["color_far", "color_far_area", "cover_mask", "cover_mask_area", "noise_map"]
+const SHARED := ["color_far", "color_far_area", "cover_mask", "cover_mask_area", "noise_map", "sea_level"]
 ## Crowns stand this far above the ground the bridge culls by.
 const TALLEST_M := 65.0
+const FIRST_M := 520.0
 const NO_LIMIT := 1.0e9
 ## With the camera at rest the skin is looked over this often.
 const REFRESH_S := 0.5
@@ -32,8 +33,11 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 	process_priority = 102
 	var material := ShaderMaterial.new()
 	material.shader = SHADER
-	material.set_shader_parameter("canopy_albedo", load(Library.CANOPY_ALBEDO))
-	material.set_shader_parameter("canopy_normal", load(Library.CANOPY_NORMAL))
+	# The ground between single trees is painted with the same crowns.
+	for key: String in ["canopy_albedo", "canopy_normal"]:
+		var picture: Texture = load(Library.CANOPY_ALBEDO if key == "canopy_albedo" else Library.CANOPY_NORMAL)
+		material.set_shader_parameter(key, picture)
+		Ground.shared.set_shader_parameter(key, picture)
 	for key: String in SHARED:
 		material.set_shader_parameter(key, Ground.shared.get_shader_parameter(key))
 	material_override = material
@@ -46,10 +50,11 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 
 ## `far` is where the impostors end.
 func set_start(far: float) -> void:
-	_from = far - 500.0
+	# Nearer than FIRST_M the ground does not know of felled trees (FELLED_LEVEL in clipmap.rs).
+	_from = maxf(FIRST_M, far * 0.2)
 	_age = INF
 	if material_override != null:
-		material_override.set_shader_parameter("rise", Vector2(far - 500.0, far - 100.0))
+		material_override.set_shader_parameter("rise", Vector3(_from, _from * 2.0, far - 100.0))
 
 
 func _process(delta: float) -> void:

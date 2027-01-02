@@ -206,14 +206,13 @@ func _build() -> void:
 	if _plan["problem"] != "":
 		manager.notice.emit(_plan["problem"])
 		return
-	var nodes_before := _node_ids()
-	for id in _pending:
-		nodes_before.erase(id)
+	var token: int = bridge.snapshot_roads()
+	var placed := _pending.duplicate()
 	var end_node := _node_for(_snap)
 	if end_node == start_node:
+		bridge.drop_road_snapshot(token)
 		manager.notice.emit("The road needs two different ends")
 		return
-	_split_crossed_roads(_plan["crossings"])
 	var a: Vector2 = _plan["control_a"]
 	var b: Vector2 = _plan["control_b"]
 	var result: Dictionary
@@ -226,34 +225,18 @@ func _build() -> void:
 		KIND_QUADRATIC: result = bridge.add_road_segment_quadratic(start_node, end_node, a.x, a.y, true, profile_id)
 		KIND_CUBIC: result = bridge.add_road_segment_curved(start_node, end_node, a.x, a.y, b.x, b.y, true, profile_id)
 	if result.is_empty() or result.has("reason"):
+		bridge.drop_road_snapshot(token)
 		_drop_pending_except(start_node)
 		manager.notice.emit(result.get("reason", "A road already connects these points"))
 		return
 	_pending = PackedInt32Array()
-	var added := PackedInt32Array()
-	for id: int in _node_ids():
-		if not nodes_before.has(id):
-			added.append(id)
-	manager.push_undo("road", _undo_build.bind(_plan["points"], added))
+	manager.push_undo("road", _undo_build.bind(token, placed))
 	heading = _plan["end_direction"]
 	start_node = end_node
 	start = _cursor
 	_start_height = end_height
 	bends.clear()
 	_gather_references()
-
-
-## The bridge cuts crossed roads itself, but only remembers how to rejoin the
-## ones cut on request. Cutting them first is what makes undo whole.
-func _split_crossed_roads(crossings: PackedVector2Array) -> void:
-	for crossing in crossings:
-		if not bridge.pick_road_node(crossing.x, crossing.y, 0.5).is_empty():
-			continue
-		var road: Dictionary = bridge.closest_road_segment(crossing.x, crossing.y, 1.0)
-		if not road.is_empty():
-			var id: int = bridge.split_road_segment(road["seg_id"], road["d"])
-			if id >= 0:
-				_pending.append(id)
 
 
 func _drop_pending_except(keep: int) -> void:
@@ -265,38 +248,13 @@ func _drop_pending_except(keep: int) -> void:
 	_pending = PackedInt32Array([keep]) if _pending.has(keep) else PackedInt32Array()
 
 
-## Remove the sections lying on the built path, then the nodes made for it,
-## which also rejoins roads it had split.
-func _undo_build(points: PackedVector2Array, added: PackedInt32Array) -> bool:
-	var doomed := {}
-	for index in points.size():
-		var found: Dictionary = bridge.closest_road_segment(points[index].x, points[index].y, 1.0)
-		if found.is_empty() or doomed.has(found["seg_id"]):
-			continue
-		var on_path := true
-		for end: Vector2 in bridge.get_road_segment_endpoints(found["seg_id"]):
-			on_path = on_path and _distance_to_path(end, points) < 1.0
-		if on_path:
-			doomed[found["seg_id"]] = true
-	for id: int in doomed:
-		bridge.delete_road_segment(id)
-	bridge.cancel_road_nodes(added)
-	return not doomed.is_empty()
-
-
-func _distance_to_path(at: Vector2, points: PackedVector2Array) -> float:
-	var best := INF
-	for index in points.size() - 1:
-		best = minf(best, at.distance_to(Geometry2D.get_closest_point_to_segment(at, points[index], points[index + 1])))
-	return best
-
-
-func _node_ids() -> Dictionary:
-	var buffer: PackedFloat32Array = bridge.get_road_nodes_buffer()
-	var out := {}
-	for index in range(2, buffer.size(), 3):
-		out[int(buffer[index])] = true
-	return out
+## Put the roads back as they were, without the start point `placed` for the
+## build, which also rejoins a road it had split.
+func _undo_build(token: int, placed: PackedInt32Array) -> bool:
+	if not bridge.restore_roads(token):
+		return false
+	bridge.cancel_road_nodes(placed)
+	return true
 
 
 func _node_for(snap: Dictionary) -> int:

@@ -4,6 +4,7 @@ pub mod flow;
 pub mod forest;
 pub mod ground;
 pub mod highways;
+mod ids;
 pub mod lakes;
 mod junction;
 pub mod landcover;
@@ -17,11 +18,13 @@ mod random;
 pub mod rivers;
 mod roads;
 mod save;
+pub mod sea;
 mod sim;
 mod terrain;
 mod tunables;
 mod water;
 
+pub use self::ids::{public_code, CitizenId, HouseholdId, IdKind};
 pub use self::junction::{JunctionCorner, LaneConnection, Turn};
 pub use self::pathfinding::{find_path, segment_cost};
 pub use self::profiling::{drain_profile_samples, ProfileSample, ProfileScope};
@@ -32,7 +35,7 @@ pub use self::roads::{
 };
 pub use self::sim::{
     RoadSnapshot,
-    Civ, DeadCiv, InspectView, PopStats, Sim, Site, EVENT_SPAWN_AT_NODE, EVENT_SPAWN_AT_NODE_END,
+    Civ, DeadCiv, InspectView, PopStats, Sim, EVENT_SPAWN_AT_NODE, EVENT_SPAWN_AT_NODE_END,
 };
 pub use self::terrain::{
     CellEdit, EditSource, Terrain, TerrainBrushMode, TerrainEditBatch, TerrainSaveData,

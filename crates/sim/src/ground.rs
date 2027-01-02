@@ -354,6 +354,11 @@ impl Ground {
         self.corridors.shape(window, out);
     }
 
+    /// The map's layers alone, without detail, rivers or roads.
+    pub(crate) fn fill_smooth(&self, window: &Window, out: &mut [f32]) {
+        self.fill_layer(0, window, out);
+    }
+
     /// Paint the surface control (RGBA: track, water's edge, paved shoulder,
     /// cleared ground) of a window. Lakes count as cleared ground.
     pub fn paint(&self, window: &Window, control: &mut [[u8; 4]]) {

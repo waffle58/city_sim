@@ -16,9 +16,12 @@ func run() -> void:
 	print("  world ready after %d ms" % (Time.get_ticks_msec() - started))
 	var bridge: Node = main.bridge
 	var count: int = bridge.get_road_segment_count()
-	check(count > 100 and count < 1500, "highway segments: %d" % count)
+	check(count > 1500 and count < 3000, "highway segments: %d" % count)
 	var types: Array = bridge.get_road_profiles().map(func(p: Dictionary) -> String: return p["name"])
 	check("State Highway" in types, "highway road type exists")
+	check("Divided Highway" in types, "divided highway road type exists")
+	var exits: Array = bridge.get_outside_connections()
+	check(exits.size() == 2, "roads out of the city: %s" % [exits])
 	# A node half way along SR 112.
 	var nodes: PackedFloat32Array = bridge.get_road_nodes_buffer()
 	var middle := Vector2(nodes[nodes.size() / 6 * 3], nodes[nodes.size() / 6 * 3 + 1])
@@ -28,6 +31,11 @@ func run() -> void:
 	main.camera.jump_to(middle, 1500.0)
 	await seconds(4.0)
 	await shot("highway_far")
+	# Where the city's roads hand over to the scenery, and where SR 112 widens.
+	for spot: Array in [["edge_sr112", 19980, -4417], ["edge_hoko", 19980, -2349], ["widen", 17463, -5713]]:
+		main.camera.jump_to(Vector2(spot[1], spot[2]), 220.0)
+		await seconds(5.0)
+		await shot("highway_" + spot[0])
 	var start: Vector3 = bridge.get_start_area()
 	check(start.z > 0.0, "starting patch at %s" % start)
 	var ground: float = bridge.get_terrain_height(start.x, start.y)
@@ -62,6 +70,7 @@ func run() -> void:
 	get_tree().root.add_child(main)
 	await main.world_ready
 	check(main.bridge.get_road_segment_count() == saved, "highways survive a reload")
+	check(main.bridge.get_outside_connections() == exits, "and so do the roads out of the city")
 	check(main.bridge.get_start_area() == start, "the starting patch is remembered")
 	check(absf(main.bridge.get_terrain_height(start.x, start.y) - ground) < 0.05, "and stays level")
 	TestWorlds.remove(path)

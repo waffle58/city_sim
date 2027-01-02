@@ -23,18 +23,21 @@ const NEAR_SHARE := 0.22
 ## Kinds: the library's undergrowth, then needle litter made here.
 const NEEDLES := {"name": "needles", "meshes": ["needles"], "height_m": 0.06, "radius_m": 0.4, "draw_distance_m": 32.0}
 ## Instances per hectare on the four forest floors the terrain draws (bare soil, needles, moss,
-## turf), in the open and on the shore; clumping (0 even .. 1 patchy), scale range, lying on the slope.
+## turf), in the open (logged land), in fields and on the shore; `group` is the share of field cells
+## that hold a group of them; clumping (0 even .. 1 patchy), scale range, lying on the slope.
 const RULES := {
-	"sword_fern": {"floor": [1200, 1500, 2600, 300], "open": 60, "shore": 0, "clump": 0.7, "scale": [0.6, 1.4], "lie": false},
-	"salal": {"floor": [0, 120, 500, 100], "open": 100, "shore": 60, "clump": 0.85, "scale": [0.5, 1.0], "lie": false},
-	"driftwood": {"floor": [0, 0, 0, 0], "open": 0, "shore": 45, "clump": 0.4, "scale": [0.5, 1.2], "lie": true},
-	"fallen_log": {"floor": [30, 25, 25, 8], "open": 4, "shore": 0, "clump": 0.4, "scale": [0.6, 1.3], "lie": true},
-	"mossy_boulder": {"floor": [10, 10, 30, 8], "open": 8, "shore": 40, "clump": 0.8, "scale": [0.3, 2.0], "lie": true},
-	"stump": {"floor": [25, 30, 20, 10], "open": 12, "shore": 0, "clump": 0.3, "scale": [0.7, 1.6], "lie": false},
-	"needles": {"floor": [2500, 14000, 3000, 600], "open": 0, "shore": 0, "clump": 0.35, "scale": [0.6, 1.5], "lie": true},
+	"sword_fern": {"floor": [1200, 1500, 2600, 300], "open": 60, "field": 8, "shore": 0, "clump": 0.7, "scale": [0.6, 1.4], "lie": false},
+	"salal": {"floor": [0, 120, 500, 100], "open": 100, "field": 12, "shore": 60, "clump": 0.85, "scale": [0.5, 1.0], "lie": false},
+	"driftwood": {"floor": [0, 0, 0, 0], "open": 0, "field": 0, "shore": 45, "clump": 0.4, "scale": [0.5, 1.2], "lie": true},
+	"fallen_log": {"floor": [30, 25, 25, 8], "open": 4, "field": 0.05, "shore": 0, "clump": 0.4, "scale": [0.6, 1.3], "lie": true},
+	"mossy_boulder": {"floor": [10, 10, 30, 8], "open": 8, "field": 0, "group": 0.03, "shore": 40, "clump": 0.8, "scale": [0.3, 2.0], "lie": true},
+	"stump": {"floor": [25, 30, 20, 10], "open": 12, "field": 0.05, "shore": 0, "clump": 0.3, "scale": [0.7, 1.6], "lie": false},
+	"needles": {"floor": [2500, 14000, 3000, 600], "open": 0, "field": 0, "shore": 0, "clump": 0.35, "scale": [0.6, 1.5], "lie": true},
 }
 ## Must match the noise of terrain_renderer.gd, which the terrain shader picks its ground with.
 const NOISE_SIDE := 512
+## Greenness of the map picture, by cover_green(): logged land below the first, fields above the second.
+const LOGGED_GREEN := Vector2(0.38, 0.50)
 
 var _bridge: Node
 var _camera: Camera3D
@@ -44,6 +47,10 @@ var _mask_origin := Vector2.ZERO
 var _mask_spacing := 1.0
 var _mask_side := 0
 var _mask_channels := 1
+var _picture := PackedByteArray()
+var _picture_origin := Vector2.ZERO
+var _picture_spacing := 1.0
+var _picture_side := 0
 ## {cell, reach, types: PackedInt32Array, cells: {Vector2i: Array per mesh},
 ## cleared: {Vector2i: bytes, only where trees were felled}}
 var _layers: Array[Dictionary] = []
@@ -68,6 +75,12 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 		_mask_spacing = mask["spacing"]
 		_mask_side = mask["side"]
 		_mask_channels = _mask.size() / (_mask_side * _mask_side)
+	var picture_map: Dictionary = render.get_raster("COLR")
+	if not picture_map.is_empty():
+		_picture = picture_map["data"]
+		_picture_origin = picture_map["origin"]
+		_picture_spacing = picture_map["spacing"]
+		_picture_side = picture_map["side"]
 	var source: ShaderMaterial = load(Library.UNDERGROWTH_MATERIAL)
 	_layers = [
 		{"cell": 16.0, "reach": 0.0, "types": PackedInt32Array(), "cells": {}, "cleared": {}},
@@ -231,21 +244,36 @@ func _forest(x: float, z: float) -> float:
 	return _mask[(j * _mask_side + i) * _mask_channels] / 255.0
 
 
-## Share of beach, as cover_sand() in terrain_cover.gdshaderinc draws it, without its rough edge.
-func _sand(at: Vector2, above_sea: float) -> float:
+## Share of logged land rather than field on open ground. Wider than SLASH in terrain_cover.gdshaderinc,
+## which takes only the bare cuts.
+func _logged(at: Vector2, above_sea: float, rough_edge: float) -> float:
+	if _picture_side == 0 or smoothstep(25.0, 60.0, above_sea + rough_edge * 20.0) <= 0.5:
+		return 0.0
+	var i := clampi(roundi((at.x - _picture_origin.x) / _picture_spacing), 0, _picture_side - 1)
+	var j := clampi(roundi((at.y - _picture_origin.y) / _picture_spacing), 0, _picture_side - 1)
+	var byte := (j * _picture_side + i) * 3
+	var colour := Color8(_picture[byte], _picture[byte + 1], _picture[byte + 2]).srgb_to_linear()
+	var green := colour.g / maxf(0.5 * (colour.r + colour.b), 0.002) - 1.0
+	return 1.0 - smoothstep(LOGGED_GREEN.x, LOGGED_GREEN.y, green + rough_edge * 0.1)
+
+
+## x: share of beach, as cover_sand() in terrain_cover.gdshaderinc draws it, without its rough edge.
+## y: 1 on a flat low shore that is no mapped beach: a marsh or a river bank.
+func _sand(at: Vector2, above_sea: float) -> Vector2:
 	var beach := 0.0
 	if _mask_side > 0 and _mask_channels > 3:
 		var i := clampi(roundi((at.x - _mask_origin.x) / _mask_spacing), 0, _mask_side - 1)
 		var j := clampi(roundi((at.y - _mask_origin.y) / _mask_spacing), 0, _mask_side - 1)
 		beach = smoothstep(0.2, 0.6, _mask[(j * _mask_side + i) * _mask_channels + 3] / 255.0)
 	if beach >= 1.0:
-		return 1.0
+		return Vector2(1.0, 0.0)
 	# Length of the ground normal's xz.
 	var slope := Vector2(
 		_bridge.get_terrain_height(at.x + 4.0, at.y) - _bridge.get_terrain_height(at.x - 4.0, at.y),
 		_bridge.get_terrain_height(at.x, at.y + 4.0) - _bridge.get_terrain_height(at.x, at.y - 4.0)).length() / 8.0
-	var top := lerpf(1.2, 3.2, smoothstep(0.04, 0.10, slope / sqrt(1.0 + slope * slope)))
-	return maxf(beach, 1.0 - smoothstep(top * 0.35, top, above_sea))
+	var steep := smoothstep(0.04, 0.10, slope / sqrt(1.0 + slope * slope))
+	var top := lerpf(1.2, 3.2, steep)
+	return Vector2(maxf(beach, 1.0 - smoothstep(top * 0.35, top, above_sea)), (1.0 - beach) * (1.0 - steep))
 
 
 ## One buffer per mesh for a cell.
@@ -274,6 +302,10 @@ func _place(cell: Vector2i, layer: Dictionary) -> Array[PackedFloat32Array]:
 		var most: int = maxi(rule["floor"].max(), maxi(rule["open"], rule["shore"]))
 		var tries := int(most * size * size / 10000.0 + random.randf())
 		var clump: float = rule["clump"]
+		# In a field boulders lie in a few groups: a chosen cell keeps all its tries there.
+		var field: float = rule["field"]
+		if rule.has("group") and (hash(Vector3i(cell.x, cell.y, type + 100)) & 0xffff) < rule["group"] * 0x10000:
+			field = most
 		var centre := Vector2.ZERO
 		for n in tries:
 			# Clumped kinds gather round a centre shared by a handful of tries.
@@ -291,14 +323,19 @@ func _place(cell: Vector2i, layer: Dictionary) -> Array[PackedFloat32Array]:
 			var over := INF if is_nan(_sea) else ground - _sea
 			if over < 0.3:
 				continue
-			var sand := _sand(point, over) if over < 3.0 else 0.0
+			var sand := _sand(point, over) if over < 3.0 else Vector2.ZERO
 			var density := 0.0
-			if sand < 1.0:
-				density = _density(rule, point)
+			if sand.x < 1.0:
+				var kind := _floor(point)
+				density = lerpf(rule["open"], rule["floor"][clampi(roundi(kind.y), 0, 3)], kind.x)
+				var felled := 0.0
 				if not cleared.is_empty():
 					var texel := Vector2i(((point - low) / 8.0).round()).clamp(Vector2i.ZERO, Vector2i.ONE * (cleared_side - 1))
-					density = minf(density, lerpf(density, rule["open"], cleared[texel.y * cleared_side + texel.x] / 255.0))
-			density = lerpf(density, rule["shore"], sand)
+					felled = cleared[texel.y * cleared_side + texel.x] / 255.0
+					density = minf(density, lerpf(density, rule["open"], felled))
+				if kind.x < 1.0:
+					density += (field - rule["open"]) * (1.0 - kind.x) * (1.0 - felled) * (1.0 - _logged(point, over, kind.z))
+			density = lerpf(density, lerpf(rule["shore"], field, sand.y), sand.x)
 			if keep >= density:
 				continue
 			var up := Vector3.UP
@@ -428,20 +465,14 @@ func _sample(u: float, v: float) -> float:
 	return lerpf(lerpf(_noise[c + a], _noise[c + b], x - i), lerpf(_noise[d + a], _noise[d + b], x - i), y - j) / 255.0
 
 
-## x: share of forest floor, y: 0 bare soil, 1 needles, 2 moss, 3 grass; by terrain_cover.gdshaderinc.
-func _floor(at: Vector2) -> Vector2:
+## x: share of forest floor, y: 0 bare soil, 1 needles, 2 moss, 3 grass, z: rough edge; by terrain_cover.gdshaderinc.
+func _floor(at: Vector2) -> Vector3:
 	var medium := _sample((0.454 * at.x - 0.891 * at.y) / 311.0, (0.891 * at.x + 0.454 * at.y) / 311.0)
 	var small := _sample(at.x / 83.0, at.y / 83.0)
 	var cover := _forest(at.x, at.y)
 	var trees := smoothstep(0.25, 0.65, cover + (medium + small - 1.0) * 0.35)
 	var litter := clampf((medium * 0.45 + small * 0.55 - 0.5) * 2.6 + 0.5 + (0.5 - cover) * 0.3, 0.0, 1.0)
-	return Vector2(trees, smoothstep(0.16, 0.28, litter) + smoothstep(0.52, 0.66, litter) + smoothstep(0.78, 0.9, litter))
-
-
-## Density at a point inland.
-func _density(rule: Dictionary, at: Vector2) -> float:
-	var kind := _floor(at)
-	return lerpf(rule["open"], rule["floor"][clampi(roundi(kind.y), 0, 3)], kind.x)
+	return Vector3(trees, smoothstep(0.16, 0.28, litter) + smoothstep(0.52, 0.66, litter) + smoothstep(0.78, 0.9, litter), medium + small - 1.0)
 
 
 ## Deep forest with no moss or grass within a few metres.

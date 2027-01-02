@@ -1,6 +1,6 @@
 # W1 water prototype: notes
 
-State: **recorded runs done; the launcher has one fault to fix before the owner judges** (see Next 1).
+State: **recorded runs done; launcher works, but "Lake up 2 m" starts without its trees** (see Next 1). Dam and Trench can be judged.
 Pictures: `contact_sheet.jpg`. Rows: dam wide, dam close, lake up 2 m wide, close, trench wide, close; time runs left to right,
 last column settled. Posed stills at parts of 10 s, not frames of a timed run. `survey_sheet.jpg` is the older, superseded one.
 
@@ -44,15 +44,30 @@ take far more than a frame, which supports W3's worker. Reach map (GDScript, pro
 * Checked off-screen only: `set DEV_WINDOW=off`, then `watch_water.cmd -- --watch=test`. Starts, all three scenes play, a
   return to the dam works. Never opened visibly; the buttons were called from code, not clicked.
 
+## Since (w1c)
+* Fixed a parse error at `_run` (`return await` in a void function) that stopped the prototype from loading at all.
+* `_stream_all` now waits for all streaming (up to 120 s) before the lake is made. Streaming took 11.9 s in flat, just
+  under the old 12 s limit. **This did not fix the bare basin.**
+* The off-screen check (`-- --watch=test`) runs all scenes with no script errors and now also shoots `watch_*_start.jpg`.
+
 ## Next
-1. **Fault: in the launcher's "Lake up 2 m" the basin is already bare of trees before the water arrives** (fine in `--record`).
-   Guess, not checked: with vsync on, chunks still stream when `_settle` gives up after 12 s, and load after the lake is made.
-   Try waiting in `_build_lake` and `_replant` until `main.pending_work()` is 0. Then run the off-screen check and
-   look at `captures/proto_water/watch_flat_30.jpg`.
-2. The same check printed "async function without await" at `_check_watching`; `await` was added since, not run.
-3. A white streak runs along one bank of the trench, also when dry. Widening the sea's dry strip to 32 m did not remove it.
-4. Undergrowth and ground cover close to the camera may still go early; not looked at.
-5. Then the owner judges.
+1. **Fault still there: "Lake up 2 m" in the launcher starts with the basin bare of trees** (fine in `--record`).
+   Checked: also bare with the flat scene alone, with 0 pending, and with the flood rule in the tree shaders switched
+   off. So the trees are really not there, not hidden by the shader; 41 regions were held. Untried idea: the interactive
+   camera (`_go` uses `camera.jump_to`) makes vegetation rebuild cells after the lake exists. Test by using `_aim` with
+   `camera.controlled = false` for flat. If so, restore the controls only after the scene, or have W3 give the
+   vegetation a way to ignore a lake while it fills.
+2. White streak on a trench bank, also dry: probably the terrain shader's wave run-up foam and wet film (above_sea about
+   0 to 0.5 m), which the bank slopes cross; not tested, and outside the prototype's folder.
+3. Undergrowth and ground cover close to the camera may still go early; not looked at.
+4. Then the owner judges.
 
 Commands: `DEV_TIMEOUT=420 tools/dev.sh godot res://dev/proto_water/proto.tscn -- --record=dam,flat` (then `big,trench`);
 `--survey=dam,flat,trench` for stills, `--survey=sites` for trench places, `--survey=search` for search times.
+
+## For the owner
+Run `docs/planning/w1/watch_water.cmd` (double-click). A window opens after a short load; each button plays a scene over
+that many seconds. The first press of a scene takes a while to prepare. Close the window when done (agents' Godot runs
+wait while it is open). Judge **Dam** and **Trench**; in "Lake up 2 m" the missing trees are a known fault.
+
+**Question: does the water look real enough while it fills, or does it look fake? If fake, what gives it away?**

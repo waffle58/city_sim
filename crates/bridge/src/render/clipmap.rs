@@ -20,6 +20,8 @@ pub struct Level {
     /// World-space normal x and z.
     pub normal: Vec<f16>,
     pub control: Vec<[u8; 4]>,
+    /// 255 where ground below sea level is dry, see `SeaMask::fill_dry`.
+    pub dry: Vec<u8>,
     pub bounds: TileBounds,
 }
 
@@ -85,6 +87,7 @@ impl Level {
         wrap(&mut self.height, SIDE, x, z);
         wrap(&mut self.normal, SIDE * 2, x * 2, z);
         wrap(&mut self.control, SIDE, x, z);
+        wrap(&mut self.dry, SIDE, x, z);
         self
     }
 }
@@ -152,6 +155,10 @@ pub fn build(
     if level >= FELLED_LEVEL {
         trees.paint_cleared(&window, &mut control);
     }
+    let mut dry = vec![0; window.len()];
+    if let Some(sea) = terrain.sea_mask() {
+        sea.fill_dry(&window, &heights, &mut dry);
+    }
     Level {
         level,
         corner,
@@ -159,6 +166,7 @@ pub fn build(
         height,
         normal,
         control,
+        dry,
     }
 }
 

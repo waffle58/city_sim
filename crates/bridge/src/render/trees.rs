@@ -345,13 +345,22 @@ struct Floor {
     window: Window,
     heights: Vec<f32>,
     control: Vec<[u8; 4]>,
+    /// Ground below sea level where trees can stand, see `SeaMask::fill_dry`.
+    dry: Vec<u8>,
     shore: f32,
 }
 
 impl Floor {
     fn new(site: &Site, window: Window) -> Self {
-        let mut heights = vec![0.0; window.len()];
-        site.terrain.fill_heights(&window, &mut heights);
+        let wide = window.grown(1);
+        let mut around = vec![0.0; wide.len()];
+        site.terrain.fill_heights(&wide, &mut around);
+        let mut dry = vec![0; window.len()];
+        if let Some(sea) = site.terrain.sea_mask() {
+            sea.fill_dry(&window, &around, &mut dry);
+        }
+        let rows = around.chunks_exact(wide.cols).skip(1).take(window.rows);
+        let heights = rows.flat_map(|row| &row[1..=window.cols]).copied().collect();
         let mut control = vec![[0; 4]; window.len()];
         site.terrain.paint(&window, &mut control);
         site.built_roads.paint(&window, &mut control);
@@ -360,6 +369,7 @@ impl Floor {
             window,
             heights,
             control,
+            dry,
             shore: sea.unwrap_or(f32::NEG_INFINITY) + SHORE_M,
         }
     }
@@ -375,7 +385,8 @@ impl Floor {
         let y = (a + (b - a) * tx) * (1.0 - tz) + (c + (d - c) * tx) * tz;
         let grade = ((b + d - a - c) * 0.25).hypot((c + d - a - b) * 0.25);
         let nearest = at + tx.round() as usize + tz.round() as usize * cols;
-        (y >= self.shore && self.control[nearest][3] <= CLEARED).then_some((y, grade))
+        let is_dry = y >= self.shore || self.dry[nearest] == 255;
+        (is_dry && self.control[nearest][3] <= CLEARED).then_some((y, grade))
     }
 }
 

@@ -7,7 +7,7 @@ Delegator, whenever an agent reports: check its result, update this table, start
 (within the team limits in AGENT_GUIDE.md), and leave no row without an owner or a trigger.
 On a new session, read this after HANDOVER.md.
 
-Updated 2027-01-01 at session close, then First City wave 1-2 rows added (uncommitted); shipped build is the first beta (`0.05-26-Overhaul-Beta`). `backups/` is now `BACKUP/backups/`.
+Updated 2027-01-01 at session close, then First City wave 1-2 and wave 2 rows added (uncommitted); shipped build is the first beta (`0.05-26-Overhaul-Beta`). `backups/` is now `BACKUP/backups/`.
 
 **Scope (user, 2027-01-01):** the whole roadmap is not needed yet. Buildings, vehicles, economy and the like stay
 "later"; the focus is the overhaul.
@@ -16,7 +16,9 @@ Updated 2027-01-01 at session close, then First City wave 1-2 rows added (uncomm
 
 Plan in [roadmap.md](../roadmap.md) and [planning/next_update_plan.md](planning/next_update_plan.md). Queued for the next session; playtest notes in [FEEDBACK_beta.md](FEEDBACK_beta.md).
 
-### First City wave 1-2 (this session, uncommitted)
+### First City wave 1-2 and wave 2 (this session, uncommitted)
+
+Status below is from the handover notes in `docs/handover/` and `docs/planning/`; a note saying "not run" or "open" means it is unverified.
 
 | Aspect | State | Owner / trigger |
 |---|---|---|
@@ -25,16 +27,28 @@ Plan in [roadmap.md](../roadmap.md) and [planning/next_update_plan.md](planning/
 | A14 sun beams and light on felled ground (live wood value) | open | beam strength in dense old wood; tree_test assertion; full dev.sh test not run |
 | A15 weather panel, regional wind | open | water does not read weather (uniform `wind` clash); views_test and tools_test not rerun |
 | M5 grassland and painted streets (map bake) | open | full bake not run; scatter.gd shore rule (drift agent); overview.png and cape_flattery*.webp stale |
-| R1, R2 road deck height and crossing refusal | open | tools_test rerun not done |
-| R3 road undercuts (earthworks.rs) | open | no owner; not started |
-| R4 road undo by position (road_tool.gd) | open | no owner; not started |
-| Ramp wedge under a raised road (road_structures.gd) | open | no owner |
-| Save findings S4 (locked .bak blocks saves), S5 (no way back to .bak) | open | no owner |
-| Save recovery fixes | active | savefix2 agent |
-| Full test run | active | running; result not yet known |
-| W1 water prototype (lake basin, white streak on trench) | active | judging agent rules on W1; W2-W7 and C4 held until then |
-| A06 split of roads.rs, terrain.rs, sim.rs | later | starts after savefix2 leaves save.rs and wave 1 is committed ([planning/a06_split.md](planning/a06_split.md)) |
-| M2/M3 highways | later | design in [planning/m2_highways.md](planning/m2_highways.md); needs A06 first |
+| R1, R2 road deck height and crossing refusal | done per note | roadfix; tools_test rerun not done |
+| R3 road undercuts (earthworks.rs) | done per note (roadfix 2) | two tests in roads/tests.rs; no run recorded |
+| R4 road undo by position (road_tool.gd) | done per note (roadfix 3) | `_stacked_roads` in tools_test.gd; tools_test, elevation_test, highway_test not rerun since |
+| Ramp grade fix (roadfix 3, limit_grade, too_steep_to_join) | done per note | accepted_ramps test un-ignored; no run recorded |
+| Ramp wedge look under a raised road (road_structures.gd) | open | flat earth colour and closing wall not changed; check with elevation_test `elevation_side` |
+| Save findings S4 (locked .bak blocks saves), S5 (no way back to .bak) | open | no owner; see [review_wave2.md](planning/review_wave2.md) items 1-2 |
+| Save recovery fixes | active | savefix2 agent; no result note yet; review_wave2.md items 1-7 |
+| Full test run | to come | wave-end full run not yet run |
+| W1 water prototype (lake basin, white streak on trench) | done, PASS WITH CONDITIONS | stand-in judge, not the owner's check ([w1/verdict.md](planning/w1/verdict.md)); conditions apply to W3 |
+| W2 dry unless reached (sea mask, dry pits) | open, not finished | sea_test FAILS: trench does not flood pit; bridge cargo tests, lake_test, river_test, benchmark not rerun ([handover/w2.md](handover/w2.md)) |
+| W2 trench (water front, flooding) | open | bed stays at 504.5 beside a map road; find cause or give `_coast_spot()` a road-free shore |
+| Seafloor depth (map bake, `seafloor.py`) | done | full bake not run; existing saves keep the old map; ships need 350 m clearance |
+| A06 split of roads.rs, terrain.rs, sim.rs | done | parts 1 and 2 ([handover/a06.md](handover/a06.md)) |
+| A07 one id rule | done | A08 next: swap_remove and the one `.position(` left in remove_member ([handover/a07.md](handover/a07.md)) |
+| C5 city comforts (rename, Save as, Continue, Recentre) | done | key rebinding and minimap skipped on purpose |
+| M2 highways part 1 and exits (designation, edge continuation) | done | Hoko Ozette Road and SR 112 exits at 2+2; new cities only ([handover/m2.md](handover/m2.md)) |
+| M2 edge scenery (lane paint on scenery part, exit marker, side roads under divided road) | open | m2.md next 1-2; plain asphalt stops at the edge |
+| Hoko link (Hoko Ozette Road to SR 112 inside the city) | deferred | about 80 routes tried, none fit; revisit once map roads can bridge gullies ([decisions_log](planning/decisions_log.md)) |
+| M3 highways (median, carriageways, dead ends, markings) | later | needs M2 part 2 done; divided road is a plain slab until then |
+| Plains ground (grass plains: ground grain, tufts end, field band, tiling) | open | clutter and tufts done ([handover/plains.md](handover/plains.md)); critique 3.2-3.4 not done; `terrain.gdshader` still has its own cover copy |
+| Forest seam (single trees to far skin, step 2) | open | tone closer, not equal; alder dots, skin contrast, clearing edges, horizon strip open; movement, overcast, Low/High unchecked ([handover/foliage.md](handover/foliage.md)) |
+| Morning sea (8 h, pale milky blue) | open | 10 h a little pale; morning mist in sky.gd; critique 2.1-2.4 ([critique_wave2.md](planning/critique_wave2.md)) |
 | A05 cleanup | open | approved; delete checks not run; BUGS.md, PLANNED_FEATURES.md, ROAD_EDITING_DESIGN.md still tracked |
 
 ## Overhaul

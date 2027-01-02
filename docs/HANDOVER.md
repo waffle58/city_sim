@@ -59,11 +59,12 @@ Balance: Haiku is nearly free, so give it the gathering and chores. Timers, flus
   The exe saves to `saves/` beside itself.
 * The `road_surface.gdshader` import error is stale editor cache, harmless.
 
-## Current state (2027-01-01, First City wave 1-2, in progress)
-* Base: first beta `0.05-26-Overhaul-Beta` (save version 26). Wave 1-2 work is **uncommitted** on `overhaul` (about 50 modified and 26 untracked files). Nothing committed or pushed this session.
-* Wave 1-2 items A01, A02, A14, A15, M5, R1 and R2 are built, but several checks are open (by-eye look, reruns, full bake). Details in [COVERAGE.md](COVERAGE.md), "Next update".
-* Running: the full test run; save recovery fixes (savefix2); W1 water prototype (w1c), awaiting a judging agent's ruling. W2-W7 and C4 wait for that ruling ([planning/decisions_log.md](planning/decisions_log.md)).
-* Open with no owner: save findings S4 and S5, road R3 and R4, and the ramp wedge under a raised road.
+## Current state (2027-01-01, First City wave 1-2 and wave 2, in progress)
+* Base: first beta `0.05-26-Overhaul-Beta` (save version 26). Wave 1-2 and wave 2 work is **uncommitted** on `overhaul` (about 50 modified and 26 untracked files). Nothing committed or pushed this session.
+* Done per handover notes (checks partly open): A06 split, A07 id rule, C5 city comforts, M2 part 1 with exits, roads R1-R4 with the ramp grade fix, seafloor depth, W1 water verdict (PASS WITH CONDITIONS, stand-in judge). Details in [COVERAGE.md](COVERAGE.md), "Next update".
+* Open: plains ground, forest seam, morning sea (8 h), ramp wedge look, M2 edge scenery, Hoko link (deferred), W2 trench (`sea_test` FAILS), and save findings S4, S5. Save recovery fixes (savefix2) has no result note yet.
+* Not run: the wave-end full test run, still to come. Most per-item reruns are also not recorded.
+* Next: W2 trench, then W3 (gate) per the W1 verdict; A08 after A07.
 * Cleanup (A05) approved by the user; build table done, delete checks not run. Audit: [planning/audit_wave1.md](planning/audit_wave1.md).
 * `Play.cmd` is modified; its export check is unverified.
 

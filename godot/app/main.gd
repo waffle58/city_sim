@@ -7,6 +7,7 @@ signal world_opened
 signal world_ready
 
 const Session := preload("res://app/session.gd")
+const Saves := preload("res://app/saves.gd")
 const LoadingScreen := preload("res://ui/loading_screen.gd")
 const Citizens := preload("res://app/citizens.gd")
 
@@ -140,6 +141,11 @@ func _wait_for_streaming(loading: LoadingScreen) -> void:
 		loading.show_progress("Streaming the surroundings", 0.65 + 0.35 * (1.0 - float(pending) / most))
 
 
+## Back to the start area, as when the city was opened.
+func recentre() -> void:
+	_place_camera()
+
+
 func _place_camera() -> void:
 	var start: Vector3 = bridge.get_start_area()
 	if start.z > 0.0:
@@ -269,9 +275,29 @@ func _autosave(delta: float) -> void:
 		ui.show_notice("Autosave failed")
 
 
+## Saves the city under a new name and goes on with that one; the old one stays as it
+## was last saved. Returns why it could not, or "".
+func save_city_as(city: String) -> String:
+	var why := Saves.refusal(city)
+	if why != "":
+		return why
+	tools.cancel_all()
+	bridge.prune_orphan_road_nodes()
+	var path := Session.saves_root.path_join(city)
+	if not bridge.save_world_as(path):
+		return "The city could not be saved."
+	Session.save_path = path
+	# The game is on the new name by now, so this is a notice and not a refusal.
+	if not _write_clock():
+		ui.show_notice("The city was saved, but not its clock")
+	return ""
+
+
 func _write_save() -> bool:
-	if not bridge.save_world():
-		return false
+	return bridge.save_world() and _write_clock()
+
+
+func _write_clock() -> bool:
 	var file := FileAccess.open(Session.save_path.path_join(CLOCK_FILE), FileAccess.WRITE)
 	if file == null:
 		return false

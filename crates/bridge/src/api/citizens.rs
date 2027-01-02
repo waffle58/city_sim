@@ -1,8 +1,8 @@
-//! Citizens, sites and their routes.
+//! Citizens and their routes.
 
 use godot::prelude::*;
 
-use sim::RoadDirection;
+use sim::{CitizenId, RoadDirection};
 use std::collections::HashSet;
 
 use crate::CityBridge;
@@ -36,61 +36,6 @@ impl CityBridge {
     }
 
     #[func]
-    fn get_sites_buffer(&self) -> PackedFloat32Array {
-        let _profile_scope = sim::ProfileScope::new("RustBridge/get_sites_buffer");
-        let Some(s) = &self.sim else {
-            return PackedFloat32Array::new();
-        };
-        let n = s.site_count() as usize;
-        // 13 floats per site: 12 transform + 1 kind
-        let mut buf = Vec::with_capacity(n * 13);
-        for i in 0..n {
-            let site = s.site(i);
-            let x = site.pos[0];
-            let z = site.pos[1];
-            buf.extend_from_slice(&[
-                1.0,
-                0.0,
-                0.0,
-                x,
-                0.0,
-                1.0,
-                0.0,
-                3.0,
-                0.0,
-                0.0,
-                1.0,
-                z,
-                site.kind as f32,
-            ]);
-        }
-        PackedFloat32Array::from(buf.as_slice())
-    }
-
-    #[func]
-    fn get_site_count(&self) -> u32 {
-        self.sim.as_ref().map(|s| s.site_count()).unwrap_or(0)
-    }
-
-    #[func]
-    fn spawn_civs(&mut self, n: i32) -> i32 {
-        if n <= 0 {
-            return 0;
-        }
-        let Some(sim) = self.sim.as_mut() else {
-            return 0;
-        };
-        let mut added = 0;
-        for _ in 0..n {
-            if sim.spawn_civ(false).is_none() {
-                break;
-            }
-            added += 1;
-        }
-        added
-    }
-
-    #[func]
     fn get_civ_count(&self) -> i32 {
         self.sim.as_ref().map(|s| s.civ_count() as i32).unwrap_or(0)
     }
@@ -100,11 +45,11 @@ impl CityBridge {
         let Some(sim) = &self.sim else {
             return VarDictionary::new();
         };
-        let Some(view) = sim.find_by_id(civ_id) else {
+        let Some(view) = sim.find_by_id(CitizenId(civ_id)) else {
             return VarDictionary::new();
         };
         let mut out = VarDictionary::new();
-        out.set("id", view.id as i32);
+        out.set("id", view.id.0 as i32);
         out.set("alive", view.alive);
         out.set("female", view.female);
         out.set("native_born", view.native_born);
@@ -124,7 +69,7 @@ impl CityBridge {
         let Some(sim) = &self.sim else {
             return PackedVector3Array::new();
         };
-        let Some(idx) = sim.civ_ids.iter().position(|&c| c == civ_id) else {
+        let Some(idx) = sim.row_of(CitizenId(civ_id)) else {
             return PackedVector3Array::new();
         };
         let route = &sim.civ_route[idx];
@@ -185,7 +130,7 @@ impl CityBridge {
             let sq = dx * dx + dy * dy;
             if sq < best_sq {
                 best_sq = sq;
-                best_id = sim.civ_ids[i] as i32;
+                best_id = sim.civ_ids[i].0 as i32;
             }
         }
         best_id
@@ -223,7 +168,7 @@ impl CityBridge {
             let Some(id) = sim.spawn_civ_at_node(start_node_id, false) else {
                 break;
             };
-            if let Some(idx) = sim.civ_ids.iter().position(|&c| c == id) {
+            if let Some(idx) = sim.row_of(id) {
                 sim.civ_target[idx] = end_pos;
                 sim.assign_route(idx);
             }

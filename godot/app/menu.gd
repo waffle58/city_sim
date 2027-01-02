@@ -4,6 +4,7 @@ extends Control
 
 const Kit := preload("res://ui/ui_kit.gd")
 const Session := preload("res://app/session.gd")
+const Saves := preload("res://app/saves.gd")
 const MAP := preload("res://ui/images/cape_flattery_map.webp")
 ## The part of the title map holding the cape, for the preview on the new city screen.
 const MAP_PREVIEW := Rect2(840, 0, 1440, 1440)
@@ -114,11 +115,23 @@ func show_title() -> void:
 	var title := Kit.label("City Sim", "Title")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	page.add_child(title)
-	for entry: Array in [["New city", show_new, "PrimaryButton"], ["Load city", show_load, ""],
-			["Settings", show_settings, ""], ["Quit", get_tree().quit, ""]]:
+	var entries := [["New city", show_new, "PrimaryButton"], ["Load city", show_load, ""],
+			["Settings", show_settings, ""], ["Quit", get_tree().quit, ""]]
+	# The city saved most recently, which autosaves keep up to date while playing.
+	var saves := list_saves()
+	if not saves.is_empty():
+		var last: String = saves[0]["name"]
+		entries[0][2] = ""
+		entries.push_front(["Continue", open_save.bind(last), "PrimaryButton"])
+	for entry: Array in entries:
 		var item := Kit.button(entry[0], entry[1], entry[2])
 		item.custom_minimum_size.y = 42
 		page.add_child(item)
+		if entry[0] == "Continue":
+			var city := Kit.label(saves[0]["name"], "Caption")
+			city.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			city.clip_text = true
+			page.add_child(city)
 	var credit := Kit.label("Map data: (c) OpenStreetMap contributors, USGS, NOAA, ESA WorldCover, Meta/WRI canopy height (CC BY 4.0)", "Caption")
 	credit.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	credit.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -246,6 +259,7 @@ func show_load() -> void:
 	var open := Kit.button("Open", func() -> void: _with_selection(open_save), "PrimaryButton")
 	open.custom_minimum_size.y = 46
 	details.add_child(open)
+	details.add_child(Kit.button("Rename", func() -> void: _with_selection(_ask_rename)))
 	details.add_child(Kit.button("Delete", func() -> void: _with_selection(_confirm_delete), "DangerButton"))
 	var group := ButtonGroup.new()
 	for save: Dictionary in saves:
@@ -292,7 +306,12 @@ func recover_saves() -> void:
 		return
 	for folder in DirAccess.get_directories_at(Session.saves_root):
 		var path := Session.saves_root.path_join(folder.left(-4))
-		if not folder.to_lower().ends_with(".bak") or DirAccess.dir_exists_absolute(path):
+		if not _is_leftover(folder) or DirAccess.dir_exists_absolute(path):
+			continue
+		# A lone finished .tmp is a first save whose last rename failed. A .bak.tmp is
+		# not one: its base name is itself a leftover.
+		if folder.to_lower().ends_with(".tmp") and (_is_leftover(path)
+				or DirAccess.dir_exists_absolute(path + ".bak")):
 			continue
 		if FileAccess.file_exists(path + ".tmp/complete") \
 				and DirAccess.rename_absolute(path + ".tmp", path) == OK:
@@ -337,6 +356,33 @@ func _confirm_delete(city: String) -> void:
 	dialog.popup_centered()
 
 
+func _ask_rename(city: String) -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Rename city"
+	dialog.ok_button_text = "Rename"
+	var input := LineEdit.new()
+	input.max_length = 48
+	input.text = city
+	input.custom_minimum_size.x = 340
+	dialog.add_child(input)
+	dialog.register_text_enter(input)
+	dialog.confirmed.connect(func() -> void: rename_save(city, input.text.strip_edges()))
+	dialog.visibility_changed.connect(func() -> void:
+		if not dialog.visible:
+			dialog.queue_free())
+	add_child(dialog)
+	dialog.popup_centered()
+	input.grab_focus()
+	input.select_all()
+
+
+func rename_save(city: String, to: String) -> void:
+	recover_saves()
+	var why := Saves.rename(city, to)
+	show_load()
+	status.text = why
+
+
 func delete_save(city: String) -> void:
 	if not _usable_name(city):
 		return
@@ -359,13 +405,11 @@ func open_save(city: String) -> void:
 func create_city() -> void:
 	recover_saves()
 	var city := _name_input.text.strip_edges()
-	if not _usable_name(city):
-		status.text = "Enter a name that can also be a folder name."
+	var why := Saves.refusal(city)
+	if why != "":
+		status.text = why
 		return
 	var path := Session.saves_root.path_join(city)
-	if _name_taken(city):
-		status.text = "There is already a city called \"%s\"." % city
-		return
 	if _terrain == 2 and not _heightmap.has_source():
 		status.text = "Choose a heightmap first."
 		return
@@ -385,18 +429,16 @@ func create_city() -> void:
 
 
 func _usable_name(city: String) -> bool:
-	return not city.is_empty() and city.is_valid_filename() and not city.begins_with(".") \
-		and not city.ends_with(".") and not _is_leftover(city)
+	return Saves.usable_name(city)
 
 
-## The folders a save leaves beside a city. Windows ignores case in folder names.
+## The folders a save leaves beside a city.
 func _is_leftover(folder: String) -> bool:
-	return folder.to_lower().ends_with(".tmp") or folder.to_lower().ends_with(".bak")
+	return Saves.is_leftover(folder)
 
 
 func _name_taken(city: String) -> bool:
-	var path := Session.saves_root.path_join(city)
-	return DirAccess.dir_exists_absolute(path) or DirAccess.dir_exists_absolute(path + ".bak")
+	return Saves.name_taken(city)
 
 
 func _free_name(base: String) -> String:

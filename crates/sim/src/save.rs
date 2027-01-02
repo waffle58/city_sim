@@ -1,4 +1,5 @@
 use crate::forest::Forest;
+use crate::ids::{CitizenId, HouseholdId};
 use crate::mapdata::MapData;
 use crate::roads::Roads;
 use crate::sim::{CivRoute, Sim};
@@ -37,7 +38,7 @@ struct Meta {
 
 #[derive(Serialize, Deserialize)]
 struct Shard {
-    ids: Vec<u32>,
+    ids: Vec<CitizenId>,
     eq: Vec<f32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     base_eq: Vec<f32>,
@@ -50,9 +51,9 @@ struct Shard {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     death_tick: Vec<u64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    household_id: Vec<u32>,
+    household_id: Vec<HouseholdId>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    surname_from: Vec<u32>,
+    surname_from: Vec<CitizenId>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pos: Vec<[f32; 2]>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -60,10 +61,11 @@ struct Shard {
 }
 #[derive(Serialize, Deserialize)]
 struct HouseholdShard {
-    ids: Vec<u32>,
+    ids: Vec<HouseholdId>,
     member_starts: Vec<u32>,
-    member_ids: Vec<u32>,
+    member_ids: Vec<CitizenId>,
 }
+/// Sites were removed; the file is still written, empty, so the save layout is unchanged.
 #[derive(Serialize, Deserialize)]
 struct SitesShard {
     ids: Vec<u32>,
@@ -156,14 +158,14 @@ fn migrate_legacy_road_widths(roads: &mut Roads, save_version: u32) {
 
 fn save_shards(
     dir: &Path,
-    ids: &[u32],
+    ids: &[CitizenId],
     eq: &[f32],
     base_eq: &[f32],
     native_born: &[bool],
     aptitude: &[f32],
     female: &[bool],
-    household_id: &[u32],
-    surname_from: &[u32],
+    household_id: &[HouseholdId],
+    surname_from: &[CitizenId],
     pos: &[[f32; 2]],
     target: &[[f32; 2]],
     death_tick: Option<&[u64]>,
@@ -217,15 +219,15 @@ fn save_shards(
 }
 
 struct LoadedShards {
-    ids: Vec<u32>,
+    ids: Vec<CitizenId>,
     eq: Vec<f32>,
     base_eq: Vec<f32>,
     native_born: Vec<bool>,
     aptitude: Vec<f32>,
     female: Vec<bool>,
     death_tick: Vec<u64>,
-    household_id: Vec<u32>,
-    surname_from: Vec<u32>,
+    household_id: Vec<HouseholdId>,
+    surname_from: Vec<CitizenId>,
     pos: Vec<[f32; 2]>,
     target: Vec<[f32; 2]>,
 }
@@ -294,16 +296,16 @@ impl Sim {
             total_deaths: self.total_deaths,
             next_household_id: self.next_household_id,
             next_couple_tick: self.next_couple_tick,
-            next_site_id: self.next_site_id,
+            next_site_id: 0,
         };
         write_json(&tmp_path.join("meta.json"), &meta)?;
         let sites_dir = tmp_path.join("sites");
         fs::create_dir_all(&sites_dir)?;
         let sites_shard = SitesShard {
-            ids: self.sites.iter().map(|s| s.id).collect(),
-            xs: self.sites.iter().map(|s| s.pos[0]).collect(),
-            ys: self.sites.iter().map(|s| s.pos[1]).collect(),
-            kinds: self.sites.iter().map(|s| s.kind).collect(),
+            ids: Vec::new(),
+            xs: Vec::new(),
+            ys: Vec::new(),
+            kinds: Vec::new(),
         };
         write_json(&sites_dir.join("data.json"), &sites_shard)?;
         let citizens_dir = tmp_path.join("citizens");
@@ -390,6 +392,20 @@ impl Sim {
         Ok(())
     }
 
+    /// "Save as": saves only where there is no city and nothing a city could be
+    /// recovered from, so another city can never be overwritten.
+    pub fn save_new(&self, dir: &str) -> std::io::Result<()> {
+        let path = Path::new(dir);
+        let taken = path.exists()
+            || beside(path, ".bak").exists()
+            || beside(path, ".bak.tmp").exists()
+            || beside(path, ".tmp").join(COMPLETE_FILE).exists();
+        if taken {
+            return Err(std::io::ErrorKind::AlreadyExists.into());
+        }
+        self.save(dir)
+    }
+
     pub fn load(dir: &str) -> std::io::Result<Self> {
         let root = Path::new(dir);
         let meta: Meta = read_json(&root.join("meta.json"))?;
@@ -456,16 +472,6 @@ impl Sim {
                 "sites shard column lengths mismatched",
             ));
         }
-        let sites: Vec<crate::sim::Site> = sites_shard
-            .ids
-            .iter()
-            .enumerate()
-            .map(|(i, &id)| crate::sim::Site {
-                id,
-                pos: [sites_shard.xs[i], sites_shard.ys[i]],
-                kind: sites_shard.kinds[i],
-            })
-            .collect();
 
         if household_shard.member_starts.len() != household_shard.ids.len() + 1 {
             return Err(std::io::Error::new(
@@ -500,7 +506,7 @@ impl Sim {
             }
         }
 
-        let mut seen: std::collections::HashSet<u32> = std::collections::HashSet::new();
+        let mut seen: std::collections::HashSet<CitizenId> = std::collections::HashSet::new();
         for &civ_id in &household_shard.member_ids {
             if !seen.insert(civ_id) {
                 return Err(std::io::Error::new(
@@ -553,6 +559,10 @@ impl Sim {
         }
 
         terrain.highways_built = roads.map_highways;
+        if let Some(map) = terrain.map() {
+            let half = crate::highways::half_extent(&terrain);
+            crate::highways::exits::refresh(&mut roads, &map.roads, half);
+        }
         let mut sim = Sim {
             world_seed: meta.world_seed,
             tick_count: meta.tick_count,
@@ -579,16 +589,18 @@ impl Sim {
             next_household_id: meta.next_household_id,
             next_couple_tick: meta.next_couple_tick,
             civ_surname_from: alive.surname_from,
-            sites,
-            next_site_id: meta.next_site_id,
             civ_pos: alive.pos,
             civ_target: alive.target,
             civ_route: vec![CivRoute::default(); n],
+            civ_rows: Default::default(),
+            dead_rows: Default::default(),
+            household_rows: Default::default(),
             terrain,
             roads,
             forest,
             road_grader: Default::default(),
         };
+        sim.rebuild_id_maps();
         sim.sync_roads_terrain();
         Ok(sim)
     }
@@ -681,6 +693,34 @@ mod road_width_migration_tests {
         sim.save(path.to_str().unwrap()).unwrap();
         assert_eq!(food(&bak), sim.food - 1);
         assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn save_as_never_overwrites_a_city_or_what_is_left_of_one() {
+        let root = std::env::temp_dir().join(format!("city_sim_save_as_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let sim = Sim::new(7);
+        let save_new = |name: &str| sim.save_new(root.join(name).to_str().unwrap());
+        save_new("Town").unwrap();
+        for left in ["Bak.bak", "Spare.bak.tmp", "Whole.tmp"] {
+            fs::create_dir_all(root.join(left)).unwrap();
+        }
+        fs::write(root.join("Whole.tmp").join(COMPLETE_FILE), "").unwrap();
+        fs::write(root.join("File"), "x").unwrap();
+        let mut names = vec!["Town", "Bak", "Spare", "Whole", "File"];
+        if cfg!(windows) {
+            names.push("tOWN");
+        }
+        for name in names {
+            let error = save_new(name).unwrap_err();
+            assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{name}");
+        }
+        assert_eq!(fs::read_to_string(root.join("File")).unwrap(), "x");
+        assert!(!root.join("Town.bak").exists(), "the city was not saved over");
+        // An unfinished first save is no city.
+        fs::create_dir_all(root.join("Cut.tmp")).unwrap();
+        save_new("Cut").unwrap();
         fs::remove_dir_all(&root).unwrap();
     }
 

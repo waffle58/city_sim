@@ -25,6 +25,8 @@ var _camera: Camera3D
 var _height: Texture2DArray
 var _normal: Texture2DArray
 var _control: Texture2DArray
+## Where ground below sea level is dry.
+var _dry: Texture2DArray
 ## Corner of each loaded window, INF while it has none.
 var _origins: Array[Vector2] = []
 var _ground: MultiMeshInstance3D
@@ -42,9 +44,11 @@ func setup(bridge: Node, render: RefCounted, camera: Camera3D) -> void:
 	_height = _window_texture(Image.FORMAT_RF)
 	_normal = _window_texture(Image.FORMAT_RGH)
 	_control = _window_texture(Image.FORMAT_RGBA8)
+	_dry = _window_texture(Image.FORMAT_R8)
 	RenderingServer.global_shader_parameter_set("terrain_height_map", _height.get_rid())
 	RenderingServer.global_shader_parameter_set("terrain_normal_map", _normal.get_rid())
 	RenderingServer.global_shader_parameter_set("terrain_control_map", _control.get_rid())
+	RenderingServer.global_shader_parameter_set("terrain_dry_map", _dry.get_rid())
 	var mesh := _grid_mesh()
 	grid = mesh
 	shared = _ground_material()
@@ -65,7 +69,7 @@ func pending_work() -> int:
 func _exit_tree() -> void:
 	shared = null
 	grid = null
-	for map: String in ["terrain_height_map", "terrain_normal_map", "terrain_control_map"]:
+	for map: String in ["terrain_height_map", "terrain_normal_map", "terrain_control_map", "terrain_dry_map"]:
 		RenderingServer.global_shader_parameter_set(map, RID())
 
 
@@ -100,6 +104,7 @@ func _receive_window() -> void:
 	_height.update_layer(Image.create_from_data(SIDE, SIDE, false, Image.FORMAT_RF, window["height"]), level)
 	_normal.update_layer(Image.create_from_data(SIDE, SIDE, false, Image.FORMAT_RGH, window["normal"]), level)
 	_control.update_layer(Image.create_from_data(SIDE, SIDE, false, Image.FORMAT_RGBA8, window["control"]), level)
+	_dry.update_layer(Image.create_from_data(SIDE, SIDE, false, Image.FORMAT_R8, window["dry"]), level)
 	_origins[level] = window["origin"]
 
 

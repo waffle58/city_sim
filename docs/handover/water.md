@@ -80,3 +80,24 @@ Role: `world-builder` (opus). Owns `godot/world/water/`, `crates/sim/src/lakes.r
 
 * Breakers now vary along the shore and the cliff collar is wider (`surf_foam()`); wet sand is darker and wider (`terrain.gdshader`). The cliff collar is still thin in `coast_cliffs`. Surf was not watched in movement.
 * `underwater.gdshader`: visible bed with caustics, uneven shafts, a surface from below, daylight from `canopy_sun`. New view `underwater` in `views.json`, 6.1 ms. Night not looked at.
+
+## Session: darker ocean
+
+* The sea has its own colours and `face_lean`, set on `open_sea` in `water_renderer.gd` `setup()`. Lakes and rivers keep theirs,
+  and `face_lean` is 0 in the shader, so lakes draw as before. Tune the sea there, not in `water_common.gdshaderinc`.
+* `deep_color` (0.065, 0.17, 0.165) is about 2 % reflectance, an estimate for green coastal water, not a measured value.
+  `shallow_color` (0.21, 0.36, 0.35) keeps the shallows lighter.
+* `face_lean` 0.16 (`water_open.gdshader`): beyond 40-1500 m the normal leans to the eye, as distant waves hide their backs. The
+  sea then mirrors less sky, the horizon line is dark and the sun's glitter is wider.
+* Checked at 8, 10, 14, 17 and 19 h clear, 11 h broken, 14 h overcast. Mean colour of the same water before and after (sRGB):
+
+| View, 14 h | Clear | Overcast |
+|---|---|---|
+| `ocean_high` | 67 117 135 to 23 66 77 | 74 103 114 to 51 71 74 |
+| `coast_cliffs` | 69 120 138 to 39 85 103 | 76 106 117 to 62 83 88 |
+| `ozette_lake` | 67 103 114, same | 65 88 92, same |
+| `hoko_river_close` | 144 148 132, same | 110 121 109, same |
+
+* Still light at 8 h (`ocean_high` 95 130 153 to 84 116 138): that is the morning mist in `sky.gd`, which lies over the sea until 11 h.
+  Less mist would change the land and lakes too, so it was left.
+* Pictures: `docs/planning/ocean/`. Not checked: motion, the Low and High presets, player lakes (they use the same lake material).

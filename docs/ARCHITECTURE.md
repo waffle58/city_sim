@@ -106,7 +106,7 @@ Details the renderers rely on:
 * Control R/G/B/A fade with distance to the spline. A also covers lake interiors, and roads the player built count as well. Ground that was only bulldozed is not marked cleared.
 * Tree custom data is (tint 0..1, phase 0..1, height in metres, stand height / 60 clamped to 1). Tree chunk (cx, cz) covers [cx, cx+1) * chunk_size in x, and the same in z.
 * `get_sea_level()` is NaN without a sea. Version 1 maps return their old water triangles as 2 km pieces through `get_lake_meshes()`.
-* `take_dirty_regions()` covers terrain edits and road changes. Brushes never move the ground under a paved map road.
+* `take_dirty_regions()` covers terrain edits and road changes. Brushes never move the ground under a paved map road, so a trench across one stays dammed; `road_holds_ground(x, z, radius)` tells a tool so, for city roads too.
 
 Tree species order: 0 Sitka spruce, 1 western hemlock, 2 Douglas-fir, 3 red alder, 4 young conifer, 5 snag.
 
@@ -117,6 +117,20 @@ Player lakes and flow (`crates/sim/src/lakes.rs`, `flow.rs`; calls in `crates/br
 * Test: `tools/dev.sh godot res://dev/tests/lake_test.tscn`.
 
 Existing `CityBridge` methods (roads, editing, citizens, saving, picking) keep their names.
+
+## Simulation crate modules (`crates/sim/src`)
+
+Root files keep the main structs, constructors and lookups and re-export the public items; outside paths stay `sim::roads::X`.
+
+| Root | Modules |
+|---|---|
+| `roads.rs` | `roads/`: `profile` (road profiles), `curve`, `spatial` (index, picks), `geometry` (centreline, heights, lanes), `edit`, `split`, `crossings`, `dead_end`, `earthworks`, `grading` |
+| `terrain.rs` | `terrain/`: `tiles`, `edits` (brushes), `persist`, `window` (renderer reads), `query` (heights, slope, raycast) |
+| `sim.rs` | `sim/`: `population` (citizens, households), `tick`, `inspect` (read-only views), `routes`, `road_edit` (road edits that sync terrain and routes) |
+| `highways.rs` | `highways/`: `designate` (which map roads, widths), `exits` (roads out of the city, derived from the map, not saved), `start` (starting patch) |
+| `ids.rs` | `CitizenId`, `HouseholdId`, `IdMap` (id to row, never iterated, rebuilt on load), `public_code`. Ids are never reused and never a row number |
+
+Modules start with `use super::*;`, so shared imports live in the root file. Tests sit beside them in `tests.rs` and `*_tests.rs`.
 
 ## Godot layout
 
@@ -158,6 +172,7 @@ Interface and tool tests drive the game with synthetic input: `tools/dev.sh godo
 * Reference pictures, plant lists, street dimensions and checked findings are in `research/`. Use them, and the summary in [VISUAL_TARGETS.md](VISUAL_TARGETS.md), for proportions and colours; never ship a file from there.
 * Run Godot and build the bridge only through `tools/dev.sh`; it holds a lock so runs never overlap and timings stay honest.
 * Textures: BC-compressed with mipmaps, 2K at most unless measured and justified.
+* A save is written to `X.tmp` (its `complete` marker last), the old one becomes `X.bak`, then `.tmp` becomes `X`; `X.bak.tmp` is a short-lived spare. `menu.gd` `recover_saves()` mends an interrupted swap.
 * Saves in `saves/` belong to the player. Tests write to `target/test_worlds/` only.
 * No git commits.
 * The old renderer is in `backups/2026-12-31_pre_overhaul/` for reference only.

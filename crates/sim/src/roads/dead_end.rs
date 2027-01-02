@@ -51,6 +51,10 @@ impl Roads {
             [only] => *only,
             _ => return None,
         };
+        // The road goes on past the edge of the city.
+        if self.is_exit(node_id) {
+            return None;
+        }
         let segment = self.get_segment(segment_id)?;
         if segment.length <= 1e-3 || segment.a == segment.b {
             return None;

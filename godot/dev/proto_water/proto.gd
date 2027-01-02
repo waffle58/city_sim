@@ -85,7 +85,8 @@ func _run() -> void:
 		return get_tree().quit()
 	_add_buttons()
 	if options["watch"] == "test":
-		return await _check_watching()
+		await _check_watching()
+		return
 	_play("dam", 10.0)
 
 

@@ -3,6 +3,7 @@ extends Node3D
 ## player roads an earth bank with buttresses, or a deck on piers where the
 ## drop is deep or wet. Nothing here changes the terrain.
 
+const RoadRenderer := preload("res://world/roads/road_renderer.gd")
 const BANK_LIMIT := 6.0
 const MIN_RISE := 0.2
 const DECK_DEPTH := 1.0
@@ -19,6 +20,7 @@ var _map: MeshInstance3D
 var _raised: MeshInstance3D
 var _road_revision := -1
 var _map_done := false
+var _asphalt: ShaderMaterial
 
 
 func setup(bridge: Node, render: RefCounted, _camera: Camera3D) -> void:
@@ -28,6 +30,7 @@ func setup(bridge: Node, render: RefCounted, _camera: Camera3D) -> void:
 	_concrete.roughness = 0.9
 	_earth.albedo_color = Color(0.27, 0.28, 0.17)
 	_earth.roughness = 1.0
+	_asphalt = RoadRenderer.surface_material("asphalt", RoadRenderer.surface_noise())
 	for material: StandardMaterial3D in [_concrete, _earth]:
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_map = MeshInstance3D.new()
@@ -49,19 +52,20 @@ func _process(_delta: float) -> void:
 		_build_raised()
 
 
-## The map's bridges never change; they arrive once its meshes are built.
+## The map's bridges and the highways beyond the city never change; they arrive once its meshes are built.
 func _build_map() -> void:
 	var chunks: Array = _render.get_map_road_chunks()
 	if chunks.is_empty():
 		return
 	_map_done = true
 	for chunk: Dictionary in chunks:
-		var arrays: Array = chunk["bridge_arrays"]
-		if arrays.is_empty():
-			continue
 		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		mesh.surface_set_material(0, _concrete)
+		for part: Array in [["bridge_arrays", _concrete], ["highway_arrays", _asphalt]]:
+			if not chunk[part[0]].is_empty():
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, chunk[part[0]])
+				mesh.surface_set_material(mesh.get_surface_count() - 1, part[1])
+		if mesh.get_surface_count() == 0:
+			continue
 		var instance := MeshInstance3D.new()
 		instance.mesh = mesh
 		instance.position = chunk["origin"]

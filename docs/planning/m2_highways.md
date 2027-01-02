@@ -30,9 +30,8 @@ Coordinates are (x, z) metres. Playable square is +-20000; nodes stop at +-19980
 
 ## Connection record (`Roads::connections: Vec<OutsideConnection>`)
 `id: u32`, `node_id: u32`, `route: String`, `position: [f32;3]`, `direction: [f32;2]` (unit, outward), `lanes_in: u8`, `lanes_out: u8`, `spawn_slot: u32` (reserved, unique, = id; no spawning built).
-- Made once at spawn, one per edge crossing of a designated route: two today (2+2 each). Saved with roads; `#[serde(default)]`.
-- Save version: 28 (shared with M6). Whichever lands first bumps `SAVE_VERSION`; no migration.
-- Deleting the node deletes its record.
+- As built: `highways/exits.rs`. Derived from the map for a new city and at load, one per edge crossing: two today (2+2 each). Not saved.
+- The node and lanes are looked up when asked, so deleting the road ends the connection and rebuilding to the same spot restores it. `id` serves as the spawn slot.
 
 ## Files
 M2 (first):

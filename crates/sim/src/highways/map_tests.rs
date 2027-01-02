@@ -1,6 +1,7 @@
 //! The shipped map's default roads: nothing pokes through them and the
 //! highways leave the buildable square.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -56,20 +57,10 @@ fn default_roads_are_not_clipped_by_terrain() {
     assert!(worst.values().all(|w| w.1 == 0), "{worst:?}");
 }
 
-#[test]
-fn default_roads_reach_the_map_edge_as_one_network() {
-    let sim = city(PLAYABLE_M);
-    let (roads, [x0, z0, x1, z1]) = (&sim.roads, sim.terrain.extent());
-    let exit = roads
-        .nodes
-        .iter()
-        .find(|node| {
-            let [x, z] = node.pos;
-            (x - x0).min(x1 - x).min(z - z0).min(z1 - z) < 40.0
-        })
-        .expect("a default road leaves the map");
-    let mut reached = std::collections::BTreeSet::from([exit.id]);
-    let mut open = vec![exit.id];
+/// Nodes reachable from `from`.
+fn reached(roads: &crate::roads::Roads, from: u32) -> BTreeSet<u32> {
+    let mut reached = BTreeSet::from([from]);
+    let mut open = vec![from];
     while let Some(node) = open.pop() {
         for (next, _) in roads.neighbors(node) {
             if reached.insert(next) {
@@ -77,9 +68,48 @@ fn default_roads_reach_the_map_edge_as_one_network() {
             }
         }
     }
-    assert_eq!(
-        reached.len(),
-        roads.nodes.len(),
-        "roads cut off from the edge"
-    );
+    reached
+}
+
+#[test]
+fn default_highways_join_up_and_leave_the_map_at_full_width() {
+    let sim = city(PLAYABLE_M);
+    let roads = &sim.roads;
+    let exits: Vec<_> = roads
+        .nodes
+        .iter()
+        .filter(|node| node.pos.iter().any(|v| v.abs() >= 19_979.9))
+        .collect();
+    for exit in &exits {
+        let (_, segment) = roads.neighbors(exit.id)[0];
+        let segment = roads.get_segment(segment).unwrap();
+        let profile = roads.get_profile(segment.profile_id).unwrap();
+        println!("exit {:?}: {} {}", exit.pos, profile.name, profile.lanes);
+        assert_eq!((profile.lanes, profile.median_width), (4, 11.4));
+    }
+    assert_eq!(exits.len(), 2, "SR 112 and Hoko Ozette Road");
+    let connections: Vec<_> = roads.outside_connections().collect();
+    for c in &connections {
+        println!("{c:?}");
+        assert!(exits.iter().any(|exit| exit.id == c.node_id));
+        assert_eq!((c.lanes_in, c.lanes_out), (2, 2));
+        assert!(c.direction[0] > 0.0, "points out of the city");
+        assert!(roads.dead_end(c.node_id, &sim.terrain).is_none(), "road goes on");
+    }
+    let mut routes: Vec<_> = connections.iter().map(|c| c.route).collect();
+    routes.sort();
+    assert_eq!(routes, ["Hoko Ozette Road", "State Highway 112"]);
+    // Hoko Ozette Road meets SR 112 outside the square only.
+    let parts = exits.iter().map(|exit| reached(roads, exit.id));
+    let parts: Vec<_> = parts.collect();
+    println!("{} segments, parts {:?}", roads.segments.len(), parts.iter().map(|p| p.len()).collect::<Vec<_>>());
+    let all: BTreeSet<u32> = parts.iter().flatten().copied().collect();
+    assert_eq!(all.len(), roads.nodes.len(), "roads cut off from the edge");
+    // The forest valley road ends on SR 112 where that becomes divided.
+    let meeting = roads
+        .nodes
+        .iter()
+        .filter(|n| (n.pos[0] - 17_463.0).hypot(n.pos[1] + 5_713.0) < 8.0)
+        .map(|n| roads.neighbors(n.id).len());
+    assert_eq!(meeting.collect::<Vec<_>>(), [3]);
 }

@@ -208,6 +208,26 @@ impl CityBridge {
         }
     }
 
+    /// Saves under a folder that holds no city yet and makes it the open one.
+    #[func]
+    fn save_world_as(&mut self, save_path: GString) -> bool {
+        let Some(sim) = self.sim.as_ref() else {
+            godot_error!("save_world_as: no sim loaded");
+            return false;
+        };
+        let path = save_path.to_string();
+        match sim.save_new(&path) {
+            Ok(()) => {
+                self.loaded_path = Some(path);
+                true
+            }
+            Err(e) => {
+                godot_error!("bridge: save as failed: {}", e);
+                false
+            }
+        }
+    }
+
     /// Why the last `init_world` failed, "" when it did not.
     #[func]
     fn get_load_error(&self) -> String {

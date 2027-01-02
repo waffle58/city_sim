@@ -371,9 +371,11 @@ fn obstacle(terrain: &Terrain, roads: &Roads, at: [f32; 2]) -> Option<&'static s
     if !(x0..=x1).contains(&x) || !(z0..=z1).contains(&z) {
         return Some("Outside the city");
     }
+    // Low ground that the sea does not reach can hold trees; the shore cannot.
     let sea = terrain.map().and_then(|map| map.sea_level);
+    let y = terrain.height_at_world(x, z);
     if terrain.water_flow(x, z).is_some()
-        || sea.is_some_and(|sea| terrain.height_at_world(x, z) < sea + SHORE_M)
+        || sea.is_some_and(|sea| y < sea + SHORE_M && (y >= sea || terrain.sea_mask().is_none()))
     {
         return Some("Trees cannot stand in water");
     }

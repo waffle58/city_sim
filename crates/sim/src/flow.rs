@@ -259,7 +259,7 @@ impl Terrain {
         found.extend(made.index.river_at(&made.courses, x, z));
         if let Some(ground) = self.ground() {
             let (map, index) = (ground.map(), ground.flow());
-            if let Some(sea) = map.sea_level {
+            if let Some(sea) = map.sea_level.filter(|_| self.sea_covers(x, z, ground_y)) {
                 found.push(drifting(WaterKind::Sea, SEA_CURRENT, 0.0, sea));
             }
             if let Some(i) = ground.lake_at(x, z) {

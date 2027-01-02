@@ -18,6 +18,7 @@ import grassland
 import grid as g
 import hydro
 import roads
+import seafloor
 import terrain
 
 STAGES = ["terrain", "hydro", "roads", "cover"]
@@ -74,7 +75,10 @@ def main():
         ("ROAD", csmap.roads(ways, f.SEA_Y)),
     ])
     print("grassland", flush=True)
-    grassland.treat(bare, args.out)
+    grassy = f.CACHE / "before_seafloor.csmap"
+    grassland.treat(bare, grassy)
+    print("seafloor", flush=True)
+    seafloor.treat(grassy, args.out)
     print(f"wrote {args.out} in {time.time() - began:.0f} s")
 
 

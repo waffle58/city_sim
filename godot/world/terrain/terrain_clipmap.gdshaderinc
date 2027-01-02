@@ -6,6 +6,7 @@
 global uniform highp sampler2DArray terrain_height_map : filter_linear, repeat_enable;
 global uniform sampler2DArray terrain_normal_map : filter_linear, repeat_enable;
 global uniform sampler2DArray terrain_control_map : filter_linear, repeat_enable;
+global uniform sampler2DArray terrain_dry_map : filter_linear, repeat_enable;
 // Camera x, z, its height above the ground, and the finest level that is loaded.
 global uniform highp vec4 terrain_view;
 
@@ -46,6 +47,16 @@ vec3 terrain_normal(vec2 world_xz) {
 		slope = mix(slope, textureLod(terrain_normal_map, terrain_uv(world_xz, level.x + 1.0), 0.0).rg, level.y);
 	}
 	return vec3(slope.x, sqrt(max(1.0 - dot(slope, slope), 0.0025)), slope.y);
+}
+
+// 1 on ground below sea level that the sea does not reach, 0 in the sea and on high ground.
+float terrain_dry(vec2 world_xz) {
+	vec2 level = terrain_level(world_xz);
+	float dry = textureLod(terrain_dry_map, terrain_uv(world_xz, level.x), 0.0).r;
+	if (level.y > 0.0) {
+		dry = mix(dry, textureLod(terrain_dry_map, terrain_uv(world_xz, level.x + 1.0), 0.0).r, level.y);
+	}
+	return smoothstep(0.4, 0.6, dry);
 }
 
 // R track, G river bank, B paved shoulder, A cleared.

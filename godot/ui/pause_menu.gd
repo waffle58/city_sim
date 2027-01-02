@@ -10,6 +10,9 @@ var _speed_before := 1
 var _buttons: PanelContainer
 var _settings: PanelContainer
 var _quit: PanelContainer
+var _save_as: PanelContainer
+var _new_name: LineEdit
+var _refusal: Label
 var _question: Label
 var _loss: Label
 var _save_first: Button
@@ -43,6 +46,7 @@ func setup(main: Node3D, ui: CanvasLayer) -> void:
 	column.add_child(Kit.label("Paused", "Heading"))
 	column.add_child(Kit.button("Resume", close, "PrimaryButton"))
 	column.add_child(Kit.button("Save city", _ui.save))
+	column.add_child(Kit.button("Save as", _show_save_as))
 	column.add_child(Kit.button("Settings", _show_settings.bind(true)))
 	column.add_child(HSeparator.new())
 	column.add_child(Kit.button("Save and exit to menu", _save_and_exit))
@@ -84,7 +88,22 @@ func setup(main: Node3D, ui: CanvasLayer) -> void:
 	_drop = Kit.button("", _go, "DangerButton")
 	ask.add_child(_drop)
 	ask.add_child(Kit.button("Cancel", _show_settings.bind(false)))
-	for panel: PanelContainer in [_buttons, _settings, _quit]:
+	_save_as = PanelContainer.new()
+	center.add_child(_save_as)
+	var naming := VBoxContainer.new()
+	naming.custom_minimum_size.x = 340
+	_save_as.add_child(Kit.margin(naming, 12))
+	naming.add_child(Kit.label("Save as", "Heading"))
+	_new_name = LineEdit.new()
+	_new_name.max_length = 48
+	_new_name.placeholder_text = "City name"
+	_new_name.text_submitted.connect(func(_text: String) -> void: save_as())
+	naming.add_child(_new_name)
+	_refusal = Kit.wrapped("", "")
+	naming.add_child(_refusal)
+	naming.add_child(Kit.button("Save", save_as, "PrimaryButton"))
+	naming.add_child(Kit.button("Cancel", _show_settings.bind(false)))
+	for panel: PanelContainer in [_buttons, _settings, _quit, _save_as]:
 		Kit.glass(panel)
 
 
@@ -145,8 +164,28 @@ func _save_and_quit() -> void:
 		_ui.show_notice("The city could not be saved")
 
 
+func _show_save_as() -> void:
+	_show_settings(false)
+	_buttons.visible = false
+	_save_as.visible = true
+	_new_name.text = _main.city_name()
+	_refusal.text = "The city as last saved under its old name is kept."
+	_new_name.grab_focus()
+	_new_name.select_all()
+
+
+func save_as() -> void:
+	var why: String = _main.save_city_as(_new_name.text.strip_edges())
+	if why != "":
+		_refusal.text = why
+		return
+	_show_settings(false)
+	_ui.show_notice("Saved as %s" % _main.city_name())
+
+
 func _show_settings(on: bool) -> void:
 	_quit.visible = false
+	_save_as.visible = false
 	_settings.visible = on
 	_buttons.visible = not on
 
@@ -163,8 +202,10 @@ func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey:
 		return
 	if event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		if _settings.visible or _quit.visible:
+		if _settings.visible or _quit.visible or _save_as.visible:
 			_show_settings(false)
 		else:
 			close()
+	elif _save_as.visible and _new_name.has_focus():
+		return # Typing the name.
 	get_viewport().set_input_as_handled()

@@ -44,6 +44,20 @@ impl CityBridge {
             .unwrap_or(-1.0)
     }
 
+    /// The sea's surface over a spot, NaN where the sea does not reach.
+    #[func]
+    fn get_sea_surface(&self, x: f32, z: f32) -> f32 {
+        let terrain = self.sim.as_ref().map(|s| &s.terrain);
+        terrain.and_then(|terrain| terrain.sea_surface(x, z)).unwrap_or(f32::NAN)
+    }
+
+    /// Whether a road within `radius` metres keeps the ground under it, so that
+    /// a brush cannot dig through there.
+    #[func]
+    fn road_holds_ground(&self, x: f32, z: f32, radius: f32) -> bool {
+        self.sim.as_ref().is_some_and(|sim| sim.road_holds_ground([x, z], radius))
+    }
+
     #[func]
     fn raycast_terrain(
         &self,

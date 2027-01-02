@@ -81,7 +81,9 @@ func surface_height(x: float, z: float) -> float:
 	# A spot that is not a number once crashed the game: docs/CRASH_2027-01-01.md.
 	if _bridge == null or not (is_finite(x) and is_finite(z)):
 		return 0.0
-	var height: float = maxf(_bridge.get_terrain_height(x, z), _sea_level)
+	var height: float = _bridge.get_terrain_height(x, z)
+	if height < _sea_level and not is_nan(_bridge.get_sea_surface(x, z)):
+		height = _sea_level
 	for lake: Dictionary in _lakes.get(Vector2i(floori(x / LAKE_CELL), floori(z / LAKE_CELL)), []):
 		if lake["shore"].has_point(Vector2(x, z)):
 			height = maxf(height, lake["surface_y"])

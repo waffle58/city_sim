@@ -1,4 +1,4 @@
-"""Last stage: natural grass plains in COLR, COL1 and MASK, and town streets out of ROAD.
+"""Second to last stage: natural grass plains in COLR, COL1 and MASK, and town streets out of ROAD.
 
 Usage: python tools/mapbake/grassland.py IN.csmap OUT.csmap
 IN must be a map this stage has not treated yet (bake.py runs it by itself). Every other section, heights
@@ -33,7 +33,7 @@ STRAW = np.float32([122, 119, 74])
 DUNE = np.float32([134, 130, 90])
 FLOOR = (cover.FOREST_FLOOR + cover.FLOOR_MOSS) / 2
 
-VERSION = 1  # raise it whenever a changed map ships
+VERSION = 1  # map id of this stage; the shipped id is seafloor.VERSION
 SMALLEST_MEADOW_M2 = 30_000
 SMALLEST_CUT_M2 = 50_000
 

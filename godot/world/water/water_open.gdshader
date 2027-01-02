@@ -9,6 +9,9 @@ render_mode blend_premul_alpha, depth_draw_always, cull_disabled, diffuse_lamber
 uniform float wind : hint_range(0.0, 1.5) = 1.0;
 // Breaking waves, 0 on lakes.
 uniform float surf : hint_range(0.0, 1.0) = 1.0;
+// Far off, waves hide their own backs: the faces left in view lean towards the
+// eye by this slope, so open sea mirrors higher sky and less of it. 0 on lakes.
+uniform float face_lean : hint_range(0.0, 0.5) = 0.0;
 
 // Rivers in and out of a lake: x, z, m3/s (negative for outlets).
 uniform vec4 ports[8];
@@ -63,6 +66,11 @@ float surf_foam(vec2 at, float depth, float steep, float lace, float bubbles) {
 
 void fragment() {
 	vec2 at = world_position.xz;
+	// The sea stays off low ground that no way leads to. Lakes are only where they should be.
+	float reached = surf > 0.0 ? 1.0 - terrain_dry(at) : 1.0;
+	if (reached < 0.01) {
+		discard;
+	}
 	float away = length(VERTEX);
 	float depth = max(world_position.y - terrain_height(at), 0.0);
 
@@ -95,6 +103,7 @@ void fragment() {
 	vec3 normal = normalize(vec3(slope.x, 1.0, slope.y));
 	// Grazing pixels would otherwise look at the back of a wave.
 	vec3 to_eye = normalize(CAMERA_POSITION_WORLD - world_position);
+	normal = normalize(normal + vec3(to_eye.x, 0.0, to_eye.z) * face_lean * smoothstep(40.0, 1500.0, away));
 	normal = normalize(normal + to_eye * max(0.0, 0.04 - dot(normal, to_eye)) * 1.5);
 
 	float opacity = 1.0 - exp(-depth * murk);
@@ -113,7 +122,7 @@ void fragment() {
 	}
 
 	// The last centimetres fade out, so the shore has no hard line.
-	float presence = smoothstep(0.0, 0.12, depth);
+	float presence = smoothstep(0.0, 0.12, depth) * reached;
 	foam *= presence;
 	float facing = clamp(dot(normal, to_eye), 0.0, 1.0);
 	float mirror = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
@@ -130,7 +139,7 @@ void fragment() {
 		float window = smoothstep(0.55, 0.75, up_at.y + (slope.x + slope.y) * 0.4);
 		ALBEDO = vec3(0.0);
 		EMISSION = mix(deep_color * 0.35, vec3(0.45, 0.62, 0.66), window);
-		ALPHA = 0.92;
+		ALPHA = 0.92 * reached;
 		SPECULAR = 0.0;
 		ROUGHNESS = 1.0;
 	}

@@ -24,9 +24,32 @@ func run() -> void:
 	await frames(3)
 	city = await _open()
 	check(city.day == 7 and absf(city.clock_hours - 15.5) < 0.5, "day and clock are restored")
+	city.recentre()
+	var copy := path + "_as"
+	var old_meta := FileAccess.get_file_as_string(path.path_join("meta.json"))
+	var nodes: int = city.bridge.get_road_nodes_buffer().size()
+	city.bridge.add_road_node(0.0, 200.0)
+	city.day = 9
+	city.ui.pause_menu.open()
+	city.ui.pause_menu._show_save_as()
+	city.ui.pause_menu.save_as()
+	check(city.ui.pause_menu._save_as.visible and city.city_name() == path.get_file(), "its own name is refused")
+	await click(center_of(city.ui.pause_menu._new_name))
+	await shot("save_as")
+	city.ui.pause_menu._new_name.clear()
+	await type_text(copy.get_file())
+	city.ui.pause_menu.save_as()
+	check(city.city_name() == copy.get_file() and not city.has_unsaved_changes(), "save as switches to the new city")
+	check(FileAccess.get_file_as_string(path.path_join("meta.json")) == old_meta
+			and city.save_city_as(path.get_file()) != "", "the old city is untouched")
 	city.queue_free()
 	await frames(3)
-	TestWorlds.remove(path)
+	city = await _open()
+	check(city.day == 9 and city.bridge.get_road_nodes_buffer().size() >= nodes, "the new city loads with its clock")
+	city.queue_free()
+	await frames(3)
+	for made: String in [path, copy]:
+		TestWorlds.remove(made)
 
 
 func _open() -> Node3D:

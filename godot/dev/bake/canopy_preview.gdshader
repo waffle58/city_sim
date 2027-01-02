@@ -13,7 +13,7 @@ void vertex() {
 }
 
 void fragment() {
-	Canopy c = canopy_sample(v_world, 0.0);
+	Canopy c = canopy_sample(v_world, vec4(0.58, 0.69, 0.75, 0.0), 40.0, 0.5, 0.5);
 	ALBEDO = c.albedo;
 	NORMAL = normalize(mat3(VIEW_MATRIX) * c.normal);
 	v_open = c.open;

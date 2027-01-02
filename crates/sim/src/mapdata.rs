@@ -186,10 +186,7 @@ pub struct MapRoad {
 impl MapRoad {
     /// A highway or state route: the only map roads a new city gets as its own.
     pub fn is_highway(&self) -> bool {
-        self.class == RoadClass::Trunk
-            || ["State Highway ", "State Route "]
-                .iter()
-                .any(|prefix| self.name.starts_with(prefix))
+        crate::highways::designate::is_highway(self)
     }
 }
 
@@ -571,7 +568,10 @@ impl MapData {
                 b"MASK" => map.mask = Some(read_raster(c, 4)?),
                 b"RIVR" => map.rivers = read_rivers(c)?,
                 b"LAKE" => map.lakes = read_lakes(c)?,
-                b"ROAD" => map.roads = read_roads(c)?,
+                b"ROAD" => {
+                    map.roads = read_roads(c)?;
+                    crate::highways::designate::apply(&mut map.roads);
+                }
                 b"WTRI" => map.legacy_water = read_triangles(c)?,
                 _ => {}
             }

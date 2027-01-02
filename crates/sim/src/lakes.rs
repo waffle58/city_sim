@@ -127,8 +127,6 @@ impl Hollow {
             spill: f32::INFINITY,
             escape: start,
         };
-        let sea = terrain.map().and_then(|map| map.sea_level);
-        let sea = sea.unwrap_or(f32::NEG_INFINITY);
         let [x0, z0, x1, z1] = terrain.extent();
         // Lowest first, so each texel is met at the lowest level that reaches
         // it. Among equals the lower ground goes first, straight downhill.
@@ -145,7 +143,8 @@ impl Hollow {
             let on_border = col == 0 || row == 0 || col == SIDE - 1 || row == SIDE - 1;
             let outside = x <= x0 || x >= x1 || z <= z0 || z >= z1;
             met += 1;
-            if on_border || outside || f32::from_bits(height) < sea || met > MAX_TEXELS {
+            let at_sea = terrain.sea_covers(x, z, f32::from_bits(height));
+            if on_border || outside || at_sea || met > MAX_TEXELS {
                 (out.spill, out.escape) = (at, index);
                 break;
             }
@@ -476,7 +475,7 @@ impl Terrain {
         }
         let ground = self.height_at_world(x, z);
         let on_map_water = self.map().is_some_and(|map| {
-            map.sea_level.is_some_and(|sea| ground < sea)
+            self.sea_covers(x, z, ground)
                 || map
                     .lakes
                     .iter()
@@ -577,6 +576,22 @@ impl Terrain {
         }
         self.lakes = lakes;
         self.lakes_seen_revision = Some(self.revision);
+    }
+
+    /// Has `refresh_lakes` pour the lakes near these areas again, or all.
+    pub(crate) fn recheck_lakes(&mut self, areas: Option<&[[f32; 4]]>) {
+        // As far as a search goes from its spot.
+        const REACH_M: f32 = SIDE as f32 * 0.5 * TEXEL;
+        for lake in &mut self.lakes {
+            let [x, z] = lake.seed;
+            let is_near = |[x0, z0, x1, z1]: &[f32; 4]| {
+                x > x0 - REACH_M && x < x1 + REACH_M && z > z0 - REACH_M && z < z1 + REACH_M
+            };
+            if areas.is_none_or(|areas| areas.iter().any(is_near)) {
+                lake.seen = 0;
+            }
+        }
+        self.lakes_seen_revision = None;
     }
 
     /// Everything drawn or planted on a lake's ground has to be done again.

@@ -58,6 +58,8 @@ pub struct WorldRender {
     lakes_revision: u32,
     rivers_revision: u32,
     forest_revision: u32,
+    /// Works out on its own thread where the sea reaches.
+    sea: sim::sea::SeaWatch,
     painted: HashMap<u32, PaintedRoad>,
     /// Changed world areas not yet handed to Godot.
     dirty: Vec<Rect>,
@@ -81,6 +83,7 @@ impl WorldRender {
             lakes_revision: 0,
             rivers_revision: 0,
             forest_revision: 0,
+            sea: Default::default(),
             painted: HashMap::new(),
             dirty: Vec::new(),
             dirty_trees: Vec::new(),
@@ -102,17 +105,21 @@ impl WorldRender {
             return;
         };
         // Water settles once the brush is lifted.
+        let mut flooded = Vec::new();
         if !is_editing {
+            flooded = self.sea.poll(&mut sim.terrain).unwrap_or_default();
             sim.terrain.refresh_lakes();
         }
         let is_new = sim.terrain.instance_id() != self.terrain_id;
         let roads_changed = is_new || sim.roads.geometry_revision != self.roads_revision;
         let ground_changed = roads_changed || sim.terrain.revision != self.terrain_revision;
         let (trees, felled) = sim.forest.take_changes();
-        if !ground_changed && sim.forest.revision == self.forest_revision && felled.is_empty() {
+        let trees_changed = sim.forest.revision != self.forest_revision || !felled.is_empty();
+        if !ground_changed && !trees_changed && flooded.is_empty() {
             return;
         }
         let mut dirty = merged(sim.terrain.take_dirty_regions());
+        dirty.extend(merged(flooded));
         if roads_changed {
             let roads = painted_roads(&sim.roads);
             for (id, road) in &roads {
@@ -320,15 +327,19 @@ impl WorldRender {
         let normal: &[u16] = half::slice::HalfFloatSliceExt::reinterpret_cast(&level.normal[..]);
         out.set("normal", &bytes(bytemuck::cast_slice(normal)));
         out.set("control", &bytes(level.control.as_flattened()));
+        out.set("dry", &bytes(&level.dry));
         self.bounds[level.level as usize] = Some(level.bounds);
         out
     }
 
-    /// Terrain windows requested but not yet polled.
+    /// Terrain windows requested but not yet polled. One more until a new city
+    /// knows where its sea is, as low ground is drawn wet up to then.
     #[func]
     fn pending_clipmap(&mut self) -> i64 {
         self.sync();
-        self.workers.levels_pending() as i64
+        let world = self.workers.world();
+        let has_mask = world.is_some_and(|world| world.terrain.sea_mask().is_some());
+        self.workers.levels_pending() as i64 + i64::from(self.sea.is_busy() && !has_mask)
     }
 
     /// Terrain grid nodes to draw, as a MultiMesh transform buffer. `above` is
@@ -537,6 +548,7 @@ impl WorldRender {
             .map(|chunk| {
                 let mut out = chunk.mesh.to_dictionary();
                 out.set("bridge_arrays", &chunk.bridges.to_arrays());
+                out.set("highway_arrays", &chunk.highways.to_arrays());
                 out
             })
             .collect()

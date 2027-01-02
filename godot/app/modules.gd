@@ -44,6 +44,9 @@ static func register() -> void:
 	UiRegistry.add_stat("demand", {"icon": "demand", "title": "Demand (homes, shops, industry): not simulated yet",
 		"order": 2, "widget": _demand_bars, "value": func(_city: Node) -> String: return "-"})
 
+	UiRegistry.add_tool("recentre", {"group": "camera", "icon": "recentre", "title": "Recentre",
+		"tooltip": "Recentre on the start area", "order": 94,
+		"action": func(city: Node) -> void: city.recentre()})
 	PhotoMode.register()
 
 	for view: Script in VIEWS:

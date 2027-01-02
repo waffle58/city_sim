@@ -24,6 +24,17 @@ float cover_green(vec3 picture) {
 	return picture.g / max(0.5 * (picture.r + picture.b), 0.002) - 1.0;
 }
 
+// The picture on open ground. Its bare soil leans pink; this pulls it towards brown.
+vec3 cover_soil(vec3 picture, float green) {
+	vec3 soil = dot(picture, vec3(0.3, 0.6, 0.1)) * vec3(1.12, 1.0, 0.76);
+	return mix(picture, soil, 0.6 * (1.0 - smoothstep(0.05, 0.25, green)));
+}
+
+// Broad light and dark over all ground; `coarse` is the noise map at 1730 m.
+float cover_shade(float coarse, float medium) {
+	return 0.55 + 0.45 * coarse + 0.45 * medium;
+}
+
 // Layer of open ground.
 int cover_open(float green, float rough_edge, float above_sea) {
 	float by_sea = 1.0 - smoothstep(25.0, 60.0, above_sea + rough_edge * 20.0);

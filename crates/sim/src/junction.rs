@@ -2,7 +2,7 @@
 use crate::roads::{JunctionTriangle, RoadProfile, Roads};
 use crate::terrain::Terrain;
 
-const CORNER_RADIUS: f32 = 3.0;
+pub(crate) const CORNER_RADIUS: f32 = 3.0;
 const MAX_TRIM_SHARE: f32 = 0.55;
 const BEND_MIN_DEGREES: f32 = 0.005;
 const CORNER_STEPS: usize = 32;

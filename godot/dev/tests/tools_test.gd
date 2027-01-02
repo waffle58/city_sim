@@ -105,6 +105,7 @@ func _roads() -> void:
 	await key(KEY_ESCAPE)
 	check(counts() == before, "nothing is left behind: %s %s" % [before, counts()])
 	await _road_aids(road)
+	_stacked_roads(road)
 
 
 ## Guides run on from dead ends; curve handles hold the joined road's tangent.
@@ -144,6 +145,41 @@ func _road_aids(road: Node3D) -> void:
 	await shot("tool_road_arrive")
 	await key(KEY_ESCAPE)
 	road.set_mode(road.Mode.STRAIGHT)
+
+
+## Building and undoing leave roads far above or below the new one alone.
+func _stacked_roads(road: Node3D) -> void:
+	while road.cancel():
+		pass
+	road.set_option("snap_to_grid", true)
+	var token: int = bridge.snapshot_roads()
+	var ground: float = bridge.get_terrain_height(0, 200)
+	var node := func(x: float, z: float) -> int: return bridge.add_road_node(x, z)
+	# A deck and a ground road over the same spot, where the new road crosses.
+	bridge.add_elevated_road(node.call(-90, 170), node.call(90, 230), 0, 0, Vector2.ZERO, Vector2.ZERO, Vector2(ground + 9, ground + 9))
+	bridge.add_road_segment(node.call(-60, 200), node.call(60, 200), true, 0)
+	road.set_mode(road.Mode.STRAIGHT)
+	road.set_profile(0)
+	var before := counts()
+	var build := func(from: Vector2, to: Vector2, lift: float) -> void:
+		road.elevation = lift
+		for stop: Vector2 in [from, to]:
+			road.hover(Vector3(stop.x, ground, stop.y))
+			road.press(Vector3.ZERO, null)
+		check(road._plan.get("problem", "") == "", "stacked road: %s" % road._plan.get("problem", ""))
+		road.cancel()
+		road.elevation = 0.0
+	build.call(Vector2(0, 150), Vector2(0, 250), 0.0)
+	var built := counts()
+	check(built == before + Vector2i(3, 3), "only the road on the ground is cut: %s to %s" % [before, built])
+	tools.undo()
+	check(counts() == before, "undo heals it: %s to %s" % [before, counts()])
+	tools.redo()
+	check(counts() == built, "redo builds it again: %s to %s" % [built, counts()])
+	tools.undo()
+	check(counts() == before, "undo after redo: %s to %s" % [before, counts()])
+	road.set_option("snap_to_grid", false)
+	bridge.restore_roads(token)
 
 
 func _road_types() -> void:

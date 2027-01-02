@@ -8,7 +8,7 @@ use super::{ElevationMode, FollowHeightProfile, RoadSegment, Roads};
 use crate::terrain::Terrain;
 
 pub(super) const FOLLOW_ROAD_MAX_GRADE: f32 = 0.12;
-const SAMPLE_SPACING: f32 = 2.0;
+pub(super) const SAMPLE_SPACING: f32 = 2.0;
 /// Standard deviation, in metres, of the longitudinal smoothing.
 const SMOOTHING_LENGTH: f32 = 16.0;
 
@@ -58,8 +58,21 @@ impl Graph {
     /// Replace the heights with the mean of the tightest grade-limited surfaces
     /// above and below them, which shares the correction between cut and fill.
     fn limit_grade(&mut self, max_grade: f32) {
-        let upper = self.envelope(max_grade, 1.0);
-        let lower = self.envelope(max_grade, -1.0);
+        // First into reach of the fixed heights. A free height out of reach
+        // would pull the mean at a fixed vertex off it, leaving a step there.
+        let lowest = self.envelope(max_grade, 1.0, true);
+        let highest = self.envelope(max_grade, -1.0, true);
+        for i in 0..self.heights.len() {
+            if !self.fixed[i] {
+                self.heights[i] = if lowest[i] <= highest[i] {
+                    self.heights[i].clamp(lowest[i], highest[i])
+                } else {
+                    (lowest[i] + highest[i]) * 0.5
+                };
+            }
+        }
+        let upper = self.envelope(max_grade, 1.0, false);
+        let lower = self.envelope(max_grade, -1.0, false);
         for i in 0..self.heights.len() {
             if !self.fixed[i] {
                 self.heights[i] = (upper[i] + lower[i]) * 0.5;
@@ -68,7 +81,8 @@ impl Graph {
     }
 
     /// `sign` 1 gives max(h_j - g*distance); -1 gives min(h_j + g*distance).
-    fn envelope(&self, max_grade: f32, sign: f32) -> Vec<f32> {
+    /// Over the fixed vertices only, it is infinite where none is connected.
+    fn envelope(&self, max_grade: f32, sign: f32, fixed_only: bool) -> Vec<f32> {
         #[derive(PartialEq)]
         struct Entry(f32, usize);
         impl Eq for Entry {}
@@ -83,9 +97,14 @@ impl Graph {
             }
         }
 
-        let mut best: Vec<f32> = self.heights.iter().map(|h| h * sign).collect();
-        let mut open: BinaryHeap<Entry> =
-            best.iter().enumerate().map(|(i, &h)| Entry(h, i)).collect();
+        let counts = |i: usize| self.fixed[i] || !fixed_only;
+        let mut best: Vec<f32> = (self.heights.iter().enumerate())
+            .map(|(i, h)| if counts(i) { h * sign } else { f32::NEG_INFINITY })
+            .collect();
+        let mut open: BinaryHeap<Entry> = (best.iter().enumerate())
+            .filter(|&(i, _)| counts(i))
+            .map(|(i, &h)| Entry(h, i))
+            .collect();
         while let Some(Entry(height, i)) = open.pop() {
             if height < best[i] {
                 continue;

@@ -9,7 +9,56 @@ State on 2027-01-01. What exists, costs and open points: [../FOLIAGE.md](../FOLI
 * Not checked: planted trees are not drawn past about 2.6 km; frame time of a 300 m brush not measured.
 * Test: `tools/dev.sh godot res://dev/tests/tree_test.tscn`.
 
-## Last step: High budget, road in the wood, ferns (graphics4)
+## Last step: seam between single trees and the far forest skin (seam), step 2 begun
+Pictures: `docs/planning/seam/step1_before_after.png` (before at 14 h, after at 14 h, after at 17.2 h with the sun 12 degrees up).
+
+Cause, measured at the same spots with trees only and with skin only: the brown forest floor showed between single trees,
+more so past 1.0-1.3 km where half of them fade out, while the skin is a closed green roof. The skin was 15-45% darker and much less
+red. It also rose only at 2.1-2.5 km, and took kinds of trees and brightness from pictures that single trees do not use.
+
+Done:
+* `terrain.gdshader`: the floor of a wood turns into the crown picture between 120 and 500 m (`FOREST_FADE`, `FOREST_GAIN`).
+  Within about 600 m of the middle of `forest_cover` it follows the live crown count.
+* `canopy.gdshader`: `rise` is now first crowns, all crowns, full height (520, 1040, 2500 m on Medium). The skin starts as low
+  growth on ground painted alike and reaches full height where the last trees fade. The map's brightness counts only beyond 2.5 km.
+* `canopy.gdshaderinc`: `forest_mix()` repeats the noise and weights of `Habitat::species()` in `trees.rs`; **change both together**.
+  It leaves out the riverside and distance to the sea.
+* `dev/seam.tscn` takes the pictures, `tools/seam_tone.py captures/<label>` prints tone by distance (1.00 = same as trees).
+
+GPU ms at 14 h, Medium, one run each, other agents working: ridge 3.95 to 4.21, over 4.71 to 5.14, high 4.27 to 4.57, valley 4.29 to 4.76.
+
+### Step 2, first pass (seam2): tone closer, not equal; the rest of step 2 is open
+Picture: `docs/planning/seam/step2_tone.png` (rows ridge, over, high; step 1 at 14 h, now at 14 h, now at 17.2 h).
+
+Done, Medium, clear:
+* `canopy.gdshader`: `SKIN_GAIN` 1.2 to 1.48; new `SUN_GAIN` (sun low, sun high); the map's brightness is now divided by 0.073 so
+  that its average in woods should be about 1 (worked out from tone ratios, not read from the picture). `terrain.gdshader`: `FOREST_GAIN` 0.9 to 1.15.
+* Judge by "now" over "trees" at 2600-3000 m, where only the skin is left. The "skin" mode flattered it, because the map's
+  brightness already counts there; the 0.84-0.98 of step 1 came from that mode.
+
+| now / trees, 2600-3000 m | 14 h before | 14 h now | 17.2 h before | 17.2 h now |
+|---|---|---|---|---|
+| ridge | 0.73 | 0.86 | 0.85 | 0.94 |
+| over | 0.64 | 0.79 | 0.78 | 0.88 |
+| high | 0.66 | 0.81 | 0.79 | 0.88 |
+
+GPU ms in the same run (one run, other agents working): ridge 4.46, over 5.17, high 4.62 at 14 h. Not trimmed. Step 1 had 4.21, 5.14, 4.57.
+
+Next:
+1. Tone: the skin is still 14-21% dark at 14 h and 6-12% at 17.2 h. Raise `SKIN_GAIN` and the high end of `SUN_GAIN`. Take overcast first
+   (`--weather=overcast`): it shows `SKIN_GAIN` almost alone; then set `SUN_GAIN` by the two hours. Ridge at 900-1300 m is already
+   9-12% too bright, so do not raise `FOREST_GAIN` along with it.
+2. The skin is smoother than trees: contrast 0.6-0.9 of theirs past 2600 m. Idea, not tried: a negative mip bias or stronger gaps in the skin.
+3. Cost: the ground paints crowns also where the skin hides it; use a mean colour beyond `rise.y`.
+4. Not checked: movement, overcast, Low and High, felled and planted woods, roads near 600 m, bench with flight, `terrain_test`.
+   Alder dots in `over` and trees missing at ragged clearing edges are also open.
+5. `seam.gd` has new options: `--modes=now,trees` and `--hours=14` were used; `--steps=12` (flies ahead by 10 m a picture) and the view
+   `edited` (clearings at 400, 800, 1400 m, two replanted) were written after the last run and **have never been run**. Check the order of
+   the five weights in `_edit_woods()` against `tree_tool.gd`.
+
+Shaders from before are in `target/seam_orig/` (not kept in git; `git diff` shows the same).
+
+## Before that: High budget, road in the wood, ferns (graphics4)
 * High shadow map is 2048 (`quality.gd`): 16.09 to 13.36 ms in `forest_ground`, scattered cloud. No difference seen in stills among trunks.
 * Sword fern is a deeper green with the needles' glow (`FERN_TONE` in `tree_mesh.gdshaderinc`).
 * A road with a junction built through the bridge (`add_road_node`, `add_road_segment`) in a wood: trees cleared, spots and crown shade fall on it (clear weather, 12 to 13 ms).

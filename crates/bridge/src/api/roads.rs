@@ -15,6 +15,29 @@ impl CityBridge {
         area.map_or(Vector3::ZERO, |[x, z, r]| Vector3::new(x, z, r))
     }
 
+    /// Roads that leave the city: id, node, route, position, direction
+    /// (outward), lanes_in and lanes_out.
+    #[func]
+    fn get_outside_connections(&self) -> Array<VarDictionary> {
+        let Some(sim) = &self.sim else {
+            return Array::new();
+        };
+        sim.roads
+            .outside_connections()
+            .map(|c| {
+                let mut out = VarDictionary::new();
+                out.set("id", c.id as i64);
+                out.set("node", c.node_id as i64);
+                out.set("route", c.route);
+                out.set("position", Vector3::from_array(c.position));
+                out.set("direction", Vector2::from_array(c.direction));
+                out.set("lanes_in", c.lanes_in as i64);
+                out.set("lanes_out", c.lanes_out as i64);
+                out
+            })
+            .collect()
+    }
+
     #[func]
     fn get_roads_revision(&self) -> u32 {
         self.sim.as_ref().map(|s| s.roads.revision).unwrap_or(0)
@@ -755,14 +778,6 @@ impl CityBridge {
             .as_ref()
             .map(|s| s.roads.segments.len() as u32)
             .unwrap_or(0)
-    }
-
-    #[func]
-    fn remove_trailing_orphan_nodes(&mut self) -> i32 {
-        let Some(sim) = self.sim.as_mut() else {
-            return 0;
-        };
-        sim.roads.remove_trailing_orphan_nodes() as i32
     }
 
     #[func]

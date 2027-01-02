@@ -1169,6 +1169,47 @@ fn ground_road_preview_ignores_a_raised_deck() {
     assert_eq!(r.preview_segment_intersections(c, [30.0, 50.0], None).len(), 1);
 }
 
+/// A ground road along x on ground at 50 m, and a new sloping one drawn
+/// across it at `from` and `to`.
+fn undercuts_a_ground_road(
+    from: [f32; 2],
+    to: [f32; 2],
+    curve: Option<CurveType>,
+    heights: [f32; 2],
+) -> bool {
+    let mut terrain = Terrain::flat(160, 160, 4.0, (50.0 / crate::HEIGHT_UNIT) as u16);
+    terrain.origin = [-320.0, -320.0];
+    let mut roads = Roads::default();
+    roads.profiles = RoadProfile::default_profiles();
+    let (a, b) = (roads.add_node([-150.0, 0.0]), roads.add_node([150.0, 0.0]));
+    roads.add_segment(a, b, 0).unwrap();
+    let ground = terrain.height_at_world(0.0, 0.0);
+    let heights = heights.map(|lift| ground + lift);
+    roads.undercuts(from, to, &roads.profiles[0], curve.as_ref(), Some(heights), &terrain)
+}
+
+#[test]
+fn a_level_meeting_does_not_excuse_an_undercut_elsewhere() {
+    // Crosses level near one end, then 12 m down where the curve comes back.
+    let hook = Some(CurveType::CubicBezier {
+        ctrl_a: [-80.0, 90.0],
+        ctrl_b: [80.0, 90.0],
+    });
+    assert!(undercuts_a_ground_road([-80.0, -5.0], [80.0, -5.0], hook, [0.0, -14.0]));
+}
+
+#[test]
+fn level_meetings_are_not_undercuts() {
+    for lift in [0.0, -2.0, -4.0] {
+        for to in [[0.0, 100.0], [70.0, 70.0]] {
+            let from = [-to[0], -to[1]];
+            assert!(!undercuts_a_ground_road(from, to, None, [lift; 2]), "{lift} m towards {to:?}");
+        }
+        let (from, to) = ([0.0, 100.0], [0.0, 0.0]);
+        assert!(!undercuts_a_ground_road(from, to, None, [lift - 10.0, lift]), "ending {lift} m");
+    }
+}
+
 #[test]
 fn a_deep_cut_banks_back_without_a_wall() {
     let mut terrain = Terrain::flat(160, 160, 4.0, (50.0 / crate::HEIGHT_UNIT) as u16);

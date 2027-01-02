@@ -34,6 +34,8 @@ varying vec3 v_card;
 varying flat vec3 v_tint; // negative for flowers, which keep their colours
 varying float v_up;
 varying flat float v_light;
+varying flat float v_solid; // falls to 0 where the tuft gives way to bare ground
+varying flat float v_blend; // 1 where the tuft takes the ground's colour alone
 
 float noise(vec2 at) {
 	return textureLod(noise_map, at, 0.0).r;
@@ -51,9 +53,9 @@ void vertex() {
 	vec4 other = hash4(floor(mod(at, 4096.0) * 16.0) + 71.0);
 	vec3 eye = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
 	float limit = mix(thin.x, thin.y, random.x);
-	float grown = clamp((limit - distance(at, eye.xz)) / (limit * 0.15), 0.0, 1.0);
 	float ground = terrain_height(at);
-	grown *= step(distance(vec3(at.x, ground, at.y), eye), thin.y);
+	float away = distance(vec3(at.x, ground, at.y), eye);
+	float grown = clamp((limit - away) / (limit * 0.35), 0.0, 1.0);
 	float amount = 0.0;
 	float medium;
 	float small;
@@ -126,7 +128,7 @@ void vertex() {
 		}
 		size *= mix(0.7, 1.3, random.w) * (0.75 + 0.5 * medium);
 		// Sparse distant tufts are wider, so the cover looks as full.
-		size.x *= 1.0 + 0.5 * smoothstep(12.0, 50.0, distance(at, eye.xz)) * (flower ? 0.3 : 1.0);
+		size.x *= 1.0 + 0.5 * smoothstep(12.0, 50.0, away) * (flower ? 0.3 : 1.0);
 
 		float turn = other.w * TAU;
 		vec2 flat_offset = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * VERTEX.xz * size.x;
@@ -135,32 +137,40 @@ void vertex() {
 		float gust = wind_gust(at, blows.z);
 		float bow = gust * (0.55 + 0.06 * sin(TIME * 2.1 + random.z * TAU)) * (flower ? 0.6 : 1.0) * VERTEX.y;
 		vec2 sway = (blows.xy * bow + vec2(-blows.y, blows.x) * sin(TIME * 1.7 + random.w * TAU) * 0.05 * gust * VERTEX.y) * size.y;
-		vec3 world = vec3(at.x, ground - 0.02, at.y) + vec3(flat_offset.x + sway.x, VERTEX.y * size.y * grown * (1.0 - 0.45 * bow * bow), flat_offset.y + sway.y);
+		vec3 world = vec3(at.x, ground - 0.02, at.y) + vec3(flat_offset.x + sway.x, VERTEX.y * size.y * mix(0.35, 1.0, grown) * (1.0 - 0.45 * bow * bow), flat_offset.y + sway.y);
 		VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
 		POSITION = PROJECTION_MATRIX * vec4(VERTEX, 1.0);
 		v_up = 1.0 - UV.y;
+		v_solid = smoothstep(0.0, 1.0, grown);
+		v_blend = smoothstep(6.0, 55.0, away);
 
-		// The ground's own colour there, leaning to green or straw tuft by tuft.
+		// The ground's own colour there, as terrain.gdshader paints it; near tufts lean to green or straw.
 		vec3 mean = layers[trees > 0.5 ? COASTAL_GRASS : layer].rgb;
-		mean *= mix(vec3(1.0), clamp(picture / mean, vec3(0.25), vec3(3.0)), trees > 0.5 ? 0.2 : 0.55);
+		vec3 seen = trees > 0.5 ? picture : cover_soil(picture, cover_green(picture));
+		mean *= mix(vec3(1.0), clamp(seen / mean, vec3(0.25), vec3(3.0)), trees > 0.5 ? 0.2 : 0.7);
+		mean *= cover_shade(noise(mat2(vec2(0.921, 0.391), vec2(-0.391, 0.921)) * at / 1730.0), medium);
 		const vec3 GREEN = vec3(0.075, 0.125, 0.026);
 		const vec3 YELLOWISH = vec3(0.165, 0.165, 0.045);
 		const vec3 STRAW = vec3(0.24, 0.185, 0.085);
 		vec3 own = kind == 3 ? STRAW : mix(GREEN, YELLOWISH, clamp((dry - 0.36) * 3.0 + (random.z - 0.5) * 0.5, 0.0, 1.0));
-		v_tint = flower ? vec3(-1.0) : mix(mean, own, 0.6) * mix(0.85, 1.2, other.z);
+		v_tint = flower ? vec3(-1.0) : mix(mean, own, mix(0.5, 0.0, v_blend)) * mix(1.0, mix(0.85, 1.2, other.z), 1.0 - 0.6 * v_blend);
 		// Bowed blades show their paler sides, so a gust runs over a field as a wave of light.
-		v_light = cloud_light(at) * (flower ? 0.8 : 0.9 + 0.45 * gust);
+		v_light = cloud_light(at) * (flower ? 0.8 : 0.82 + mix(0.4, 0.2, v_blend) * gust);
 	}
 }
 
 void fragment() {
 	vec4 texel = texture(cards, v_card);
-	if (texel.a < 0.5) {
+	// Interleaved gradient noise, so a fading tuft dissolves instead of vanishing.
+	float grain = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+	if (texel.a < 0.5 || grain >= v_solid) {
 		discard;
 	}
+	// Both sides of a card are lit as the ground is; the engine has turned the back's normal.
+	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 	// The cards are drawn around a mean of 0.25. Blades darken towards the root.
 	vec3 colour = v_tint.r < 0.0 ? texel.rgb : texel.rgb * 4.0 * v_tint;
-	ALBEDO = colour * mix(0.55, 1.15, v_up) * v_light;
+	ALBEDO = colour * mix(mix(0.38, 0.8, v_blend), mix(1.15, 1.05, v_blend), v_up) * v_light;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }

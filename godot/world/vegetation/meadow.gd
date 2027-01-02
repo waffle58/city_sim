@@ -11,8 +11,8 @@ const REFILL_M := 4.0
 ## Patch side, tufts per patch, cards per tuft, and the distances over which tufts thin out.
 ## The first lies over the second.
 const FIELDS: Array[Dictionary] = [
-	{"size": 4.0, "tufts": 150, "cards": 3, "thin": Vector2(9.0, 26.0)},
-	{"size": 8.0, "tufts": 210, "cards": 2, "thin": Vector2(38.0, 85.0)},
+	{"size": 4.0, "tufts": 150, "cards": 3, "thin": Vector2(7.0, 32.0)},
+	{"size": 8.0, "tufts": 210, "cards": 2, "thin": Vector2(24.0, 115.0)},
 ]
 const SHARED := ["layers", "color_near", "color_near_area", "cover_mask", "cover_mask_area", "noise_map", "sea_level"]
 

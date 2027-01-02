@@ -27,6 +27,12 @@ var _revision_done := -1
 
 func setup(bridge: Node, _render: RefCounted, _camera: Camera3D) -> void:
 	_bridge = bridge
+	var noise_map := surface_noise()
+	for part: String in PARTS:
+		_materials[part] = surface_material(part, noise_map)
+
+
+static func surface_noise() -> NoiseTexture2D:
 	var noise := FastNoiseLite.new()
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.frequency = 0.02
@@ -37,13 +43,16 @@ func setup(bridge: Node, _render: RefCounted, _camera: Camera3D) -> void:
 	noise_map.seamless = true
 	noise_map.generate_mipmaps = true
 	noise_map.noise = noise
-	for part: String in PARTS:
-		var material := ShaderMaterial.new()
-		material.shader = SURFACE_SHADER
-		for key: String in PARTS[part]:
-			material.set_shader_parameter(key, PARTS[part][key])
-		material.set_shader_parameter("noise_map", noise_map)
-		_materials[part] = material
+	return noise_map
+
+
+static func surface_material(part: String, noise_map: Texture2D) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = SURFACE_SHADER
+	for key: String in PARTS[part]:
+		material.set_shader_parameter(key, PARTS[part][key])
+	material.set_shader_parameter("noise_map", noise_map)
+	return material
 
 
 func pending_work() -> int:

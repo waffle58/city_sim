@@ -62,6 +62,15 @@ func run() -> void:
 	check(menu.status.text.begins_with("There is already") and DirAccess.dir_exists_absolute(saved_at),
 			"a new city does not replace an interrupted save")
 
+	test_rename(menu, city)
+	test_leftovers(menu, city)
+	menu.show_title()
+	await frames(3)
+	var buttons: Array = menu.page.get_children().filter(func(child: Node) -> bool: return child is Button)
+	check(buttons[0].text == "Continue" and menu.page.get_child(2).text == menu.list_saves()[0]["name"],
+			"the title screen offers the last saved city")
+	await shot("menu_continue")
+
 	menu.show_load()
 	await frames(3)
 	var names: Array = menu.list_saves().map(func(save: Dictionary) -> String: return save["name"])
@@ -103,6 +112,10 @@ func run() -> void:
 			and not DirAccess.dir_exists_absolute(saved_at + ".tmp") \
 			and not DirAccess.dir_exists_absolute(saved_at + ".bak.tmp"), "its leftovers go with it")
 
+	menu._confirm_delete("nothing") # Only to see that a dialog does not outlive its screen.
+	for child in menu.get_children():
+		if child is ConfirmationDialog:
+			child.hide()
 	menu.show_settings()
 	await frames(3)
 	await shot("menu_settings")
@@ -111,3 +124,72 @@ func run() -> void:
 		menu.show_title()
 		await frames(6)
 		await shot("menu_%dx%d" % [size.x, size.y])
+
+
+func test_leftovers(menu: Control, city: String) -> void:
+	var root := Session.saves_root
+	var at := root.path_join(city)
+	var to := at + "_moved"
+	for device: String in ["con", "NUL", "com1", "Lpt9.x", "aux .b"]:
+		check(not menu._usable_name(device), "no city may be called " + device)
+	check(menu._usable_name("Console"), "a name may only start like a device")
+
+	# A first save whose last rename failed leaves only a finished .tmp.
+	DirAccess.rename_absolute(at, at + ".tmp")
+	menu.recover_saves()
+	check(DirAccess.dir_exists_absolute(at) and not DirAccess.dir_exists_absolute(at + ".tmp"),
+			"a finished first save is recovered")
+
+	var endings: Array[String] = ["", ".bak", ".tmp", ".bak.tmp"]
+	var there := func(path: String) -> Array:
+		return endings.filter(func(end: String) -> bool: return DirAccess.dir_exists_absolute(path + end))
+	for end: String in endings.slice(1):
+		DirAccess.make_dir_recursive_absolute(at + end)
+		FileAccess.open(at + end + "/complete", FileAccess.WRITE).close()
+	# An unfinished .tmp in the way of the third folder: the first two must come back.
+	DirAccess.make_dir_recursive_absolute(to + ".tmp")
+	FileAccess.open(to + ".tmp/junk", FileAccess.WRITE).close()
+	menu.rename_save(city, city + "_moved")
+	check(menu.status.text != "" and there.call(at) == endings and there.call(to) == [".tmp"],
+			"a rename that fails part way moves nothing")
+	DirAccess.remove_absolute(to + ".tmp/junk")
+	DirAccess.remove_absolute(to + ".tmp")
+	menu.rename_save(city, city + "_moved")
+	check(there.call(to) == endings and there.call(at).is_empty() and menu._free_name(city) == city,
+			"leftovers are renamed with the city")
+	menu.rename_save(city + "_moved", city)
+	check(there.call(at) == endings, "and back with it")
+	for end: String in endings.slice(1):
+		DirAccess.remove_absolute(at + end + "/complete")
+		DirAccess.remove_absolute(at + end)
+
+
+func test_rename(menu: Control, city: String) -> void:
+	var root := Session.saves_root
+	var other := city + "_other"
+	var renamed := city + "_renamed"
+	for folder: String in [other, renamed + "_b.bak"]:
+		DirAccess.make_dir_recursive_absolute(root.path_join(folder))
+		FileAccess.open(root.path_join(folder + "/meta.json"), FileAccess.WRITE).store_string(folder)
+	DirAccess.make_dir_recursive_absolute(root.path_join(city + ".bak"))
+	FileAccess.open(root.path_join(city + ".bak/old"), FileAccess.WRITE).close()
+	for bad: String in [other, other.to_upper(), renamed + "_b", "", "../out", "x.bak", "x.TMP", "x."]:
+		menu.rename_save(city, bad)
+		check(menu.status.text != "" and DirAccess.dir_exists_absolute(root.path_join(city))
+				and FileAccess.get_file_as_string(root.path_join(other + "/meta.json")) == other,
+				"rename refused: '%s'" % bad)
+	var has := func(folder: String) -> bool: return DirAccess.get_directories_at(root).has(folder)
+	menu.rename_save(city, city.to_upper())
+	check(menu.status.text == "" and has.call(city.to_upper()) and has.call(city.to_upper() + ".bak")
+			and not has.call(city), "a rename may change only capitals")
+	menu.rename_save(city.to_upper(), renamed)
+	check(has.call(renamed) and has.call(renamed + ".bak") and FileAccess.file_exists(root.path_join(renamed + "/meta.json"))
+			and FileAccess.file_exists(root.path_join(renamed + ".bak/old")), "the city and its backup are renamed")
+	menu.recover_saves()
+	check(not has.call(city) and not has.call(city.to_upper()), "the old name does not come back")
+	menu.rename_save(renamed, city)
+	check(menu.status.text == "" and has.call(city), "and back again")
+	for folder: String in [other, renamed + "_b.bak", city + ".bak"]:
+		for file in DirAccess.get_files_at(root.path_join(folder)):
+			DirAccess.remove_absolute(root.path_join(folder).path_join(file))
+		DirAccess.remove_absolute(root.path_join(folder))
